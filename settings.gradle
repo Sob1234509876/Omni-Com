@@ -2,7 +2,9 @@ rootProject.name = 'oc'
 
 include 'projects:oc:oc-googology'
 include 'projects:oc:oc-engine-api'
+include 'projects:oc:oc-engine'
 include 'projects:oc:oc-collection-library'
+include 'projects:oc:oc-server-api'
 
 include 'projects:osa:osa-api'
 include 'projects:osa:osa-server'
@@ -11,3 +13,6 @@ include 'projects:osc:osc-api'
 include 'projects:osc:osc-server'
 
 include 'projects:osftp:osftp-library'
+
+include 'projects:osa:osa-client'
+include 'projects:osc:osc-client'

@@ -1,0 +1,70 @@
+plugins {
+    id 'java-library'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'io.github.sob1234509876.osc'
+version = '1.0a'
+description = 'Omni Spring Chat client gives a REST + event-bus client library for OSC chat servers.'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    modularity.inferModulePath = true
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+// Same Boot BOM alignment as osc-api: versions come from the BOM, but the module stays a plain
+// library (no Boot plugin, no starters). The REST surface is plain spring-web RestClient and the
+// event bus is plain spring-websocket, so consumers can embed the client in any Spring 6 app.
+dependencyManagement {
+    imports {
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:3.5.6'
+    }
+}
+
+dependencies {
+    // osc-api DTOs are the wire contract of every operation, so they travel with the client.
+    api project(':projects:osc:osc-api')
+
+    api 'org.springframework:spring-web'
+    api 'org.springframework:spring-websocket'
+    // 'api' on purpose: OscClientConfiguration is part of the published surface (its
+    // @ConditionalOnMissingBean beans are the osftp-style override points), and it needs the
+    // Boot autoconfigure classes for that. It transitively pulls spring-boot for
+    // @ConfigurationProperties and spring-context/spring-core for the rest.
+    api 'org.springframework.boot:spring-boot-autoconfigure'
+    api 'com.fasterxml.jackson.core:jackson-databind'
+    // osc-server serializes Instant fields as ISO-8601 strings (Boot defaults); the client
+    // mapper needs JavaTimeModule to read them back into the osc-api Instant fields.
+    api 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+    api 'org.jetbrains:annotations:26.0.2'
+
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    // Pure-library test setup (no Boot test starter): the Boot-aligned JUnit 5 trio plus
+    // spring-test for MockRestServiceServer, which stubs RestClient without a network.
+    // Tests run on the classpath (Gradle default for modular main sources), so the module
+    // is exercised as its consumers would load it.
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.springframework:spring-test'
+    // MockRestServiceServer's matchers speak org.hamcrest — spring-test does not pull it.
+    testImplementation 'org.hamcrest:hamcrest'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}

@@ -1,0 +1,105 @@
+package io.github.sob1234509876.oc.engine.gt;
+
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityTag;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiCarrier;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactory;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventory;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiPortal;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilder;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
+
+import io.github.sob1234509876.oc.collection.Occ;
+import io.github.sob1234509876.oc.collection.OccObservableList;
+import io.github.sob1234509876.oc.engine.api.gt.EntityType;
+import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRender;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
+import io.github.sob1234509876.oc.engine.render.OcEngineEntityRender;
+import io.github.sob1234509876.oc.googology.Natural;
+import io.github.sob1234509876.oc.googology.NaturalNumber;
+import lombok.Data;
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.net.URL;
+import java.util.Optional;
+
+/**
+ * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity}: the type
+ * half of the entity pair. Every component list is an observable collection and every numeric
+ * default is a sane value ({@link Natural#ONE} health, zero speed) so a freshly built type is
+ * always valid before content fills in the real numbers.
+ */
+@Data
+public class OcEngineEntity implements OcEngineApiEntity {
+
+    @NonNull
+    private String name;
+
+    @NonNull
+    private String description;
+
+    private final long creationTime;
+
+    @NonNull
+    private Optional<@Nullable URL> texture = Optional.empty();
+
+    @NonNull
+    private OcEngineApiRender render = OcEngineEntityRender.getInstance();
+
+    @NonNull
+    private EntityType entityType = EntityType.PASSIVE;
+
+    private double mass = 1d;
+
+    private double radius = 0.3d;
+
+    @NonNull
+    private NaturalNumber size = Natural.ONE;
+
+    private double accelerationSpeed = 1d;
+
+    private double decelerationSpeed = 1d;
+
+    private double maxSpeed = 1d;
+
+    @NonNull
+    private NaturalNumber maxHealth = Natural.ONE;
+
+    @NonNull
+    private NaturalNumber healthRegenerationRate = Natural.ZERO;
+
+    @NonNull
+    private NaturalNumber maxShield = Natural.ZERO;
+
+    @NonNull
+    private NaturalNumber shieldRegenerationRate = Natural.ZERO;
+
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiFactory> factories = Occ.list();
+
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiCarrier> carriers = Occ.list();
+
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiInventory> inventories = Occ.list();
+
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiPortal> portals = Occ.list();
+
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiBuilder> builders = Occ.list();
+
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiTurret> turrets = Occ.list();
+
+    @NonNull
+    private OccObservableList<@NonNull OcEngineAntiBullet> antiBullet = Occ.list();
+
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiEntityTag> tags = Occ.list();
+
+}

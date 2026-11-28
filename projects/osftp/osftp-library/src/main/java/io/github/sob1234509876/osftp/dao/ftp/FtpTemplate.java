@@ -1,6 +1,6 @@
 package io.github.sob1234509876.osftp.dao.ftp;
 
-import io.github.sob1234509876.osftp.lbi.OsftpLibraryProperty;
+import io.github.sob1234509876.osftp.api.OsftpLibraryProperty;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.net.ftp.FTP;

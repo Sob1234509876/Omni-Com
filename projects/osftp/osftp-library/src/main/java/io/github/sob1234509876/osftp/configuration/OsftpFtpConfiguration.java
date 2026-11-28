@@ -3,7 +3,7 @@ package io.github.sob1234509876.osftp.configuration;
 import io.github.sob1234509876.osftp.dao.ftp.FtpTemplate;
 import io.github.sob1234509876.osftp.component.OsftpLibraryPropertyComponent;
 import io.github.sob1234509876.osftp.internal.CustomFtpClient;
-import io.github.sob1234509876.osftp.lbi.OsftpLibraryProperty;
+import io.github.sob1234509876.osftp.api.OsftpLibraryProperty;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;

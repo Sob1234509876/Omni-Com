@@ -1,0 +1,89 @@
+package io.github.sob1234509876.oc.engine;
+
+import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiDimension;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiWeather;
+import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NonNull;
+import lombok.ToString;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Implementation of {@link io.github.sob1234509876.oc.engine.api.OcEngineApiDimension}: one named
+ * world layer that stores its loaded chunks and generates missing ones from its seeded noise
+ * generator. Chunks are kept in a {@link LinkedHashMap}, so the iteration order of the loaded set is
+ * deterministic, which the snapshot and every simulation system rely on.
+ */
+@Data
+public class OcEngineDimension implements OcEngineApiDimension {
+
+    @NonNull
+    private String name;
+
+    @NonNull
+    private String description;
+
+    private final long creationTime;
+
+    @NonNull
+    private OcEngineApiWeather weather;
+
+    private long time;
+
+    /** Seeded terrain source for chunks that are not loaded yet; never null after construction. */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @NonNull
+    private OcEngineNoiseChunkGenerator generator;
+
+    /** Loaded chunks keyed by packed chunk coordinate; insertion ordered for determinism. */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @NonNull
+    private Map<Long, OcEngineApiChunk> chunks = new LinkedHashMap<>();
+
+    @Override
+    public boolean isLoadedChunk(long chunkX, long chunkY) {
+        return chunks.containsKey(pack(chunkX, chunkY));
+    }
+
+    @Override
+    public @NonNull OcEngineChunk loadChunk(long chunkX, long chunkY) {
+        long key = pack(chunkX, chunkY);
+        OcEngineApiChunk loaded = chunks.get(key);
+        if (loaded instanceof OcEngineChunk chunk) {
+            return chunk;
+        }
+        OcEngineChunk generated = generator.generate(this, chunkX, chunkY);
+        chunks.put(key, generated);
+        return generated;
+    }
+
+    @Override
+    public void setChunk(long chunkX, long chunkY, @NonNull OcEngineApiChunk chunk) {
+        chunks.put(pack(chunkX, chunkY), chunk);
+    }
+
+    /**
+     * The loaded chunk collection in deterministic (insertion) order; the simulation systems iterate
+     * this instead of the key set so the phase order never depends on hashing.
+     */
+    @NonNull
+    public Collection<OcEngineApiChunk> getLoadedChunks() {
+        return chunks.values();
+    }
+
+    /**
+     * Packed chunk coordinate key; the low 32 bits carry {@code y}, the high 32 bits {@code x}, which
+     * keeps negative coordinates distinguishable.
+     */
+    public static long pack(long chunkX, long chunkY) {
+        return (chunkX << 32) | (chunkY & 0xFFFFFFFFL);
+    }
+}

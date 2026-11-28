@@ -1,4 +1,4 @@
-package io.github.sob1234509876.osftp.lbi;
+package io.github.sob1234509876.osftp.api;
 
 public interface OsftpLibraryProperty {
     String getHost();

@@ -18,4 +18,30 @@ public interface OccObservableList<E> extends List<E> {
     @NonNull
     Consumer<@NonNull Integer> getOnRemove();
 
+    /**
+     * Registers {@code listener} for add events and returns a handle that unregisters it: after
+     * the handle is closed the listener receives no further add events. The payload carries the
+     * absolute index the element was inserted at; listeners on the same event fire in registration
+     * order.
+     */
+    @NonNull
+    OccSubscription subscribeOnAdd(@NonNull BiConsumer<? super Integer, ? super E> listener);
+
+    /**
+     * Registers {@code listener} for set events and returns a handle that unregisters it: after
+     * the handle is closed the listener receives no further set events. The payload carries the
+     * absolute index and the new element; listeners on the same event fire in registration order.
+     */
+    @NonNull
+    OccSubscription subscribeOnSet(@NonNull BiConsumer<? super Integer, ? super E> listener);
+
+    /**
+     * Registers {@code listener} for remove events and returns a handle that unregisters it: after
+     * the handle is closed the listener receives no further remove events. The payload carries the
+     * absolute index the removed element occupied at the moment of removal; listeners on the same
+     * event fire in registration order.
+     */
+    @NonNull
+    OccSubscription subscribeOnRemove(@NonNull Consumer<? super Integer> listener);
+
 }

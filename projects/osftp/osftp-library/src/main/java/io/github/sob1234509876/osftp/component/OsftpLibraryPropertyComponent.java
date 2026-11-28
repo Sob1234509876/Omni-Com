@@ -1,6 +1,6 @@
 package io.github.sob1234509876.osftp.component;
 
-import io.github.sob1234509876.osftp.lbi.OsftpLibraryProperty;
+import io.github.sob1234509876.osftp.api.OsftpLibraryProperty;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

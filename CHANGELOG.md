@@ -6,7 +6,60 @@ the project's own milestone names (Alpha 1.x for the original Omni Spring Librar
 Service era, Alpha 2.x for Omni Com). Commits carry short subjects; the details live in
 this file. English is the default language.
 
-## [Unreleased]
+## Alpha 2.2 Update (2026-11-28)
+
+The stack build-out: observable collection implementations, the engine that
+implements oc-engine-api, the server contract module and the first two Template
+client libraries.
+
+### Added
+- oc-collection-library now ships implementations for every `OccObservable*`
+  interface: package-private `Default*` decorators adapted from the pre-rewrite
+  implementation (snapshot dispatch, re-entrancy safety, real-change suppression,
+  full leak-path interception on List/Map), a brand-new observable `Queue`
+  (ArrayDeque-backed), unmodifiable views, the public `Occ` factory and additive
+  `subscribeOnXxx(...)` methods returning the new `OccSubscription` (idempotent
+  close). 170 JUnit assertions — the ported 127 self-check assertions one-to-one
+  plus 43 new Queue checks — in 9 test classes; module READMEs restored.
+- oc-engine-api gained the Instruction contract layer modeled on the render
+  package: `OcEngineApiInstruction` marker, `OcEngineApiLogisticInstruction`
+  (source/target inventories, item tag white/blacklists, `NaturalNumber` amount,
+  mode), the `OcEngineApiInstructionMode` enum (`TRANSFER` / `KEEP_STOCKED`) and a
+  type-safe `OcEngineApiEngine.getInstructions()` default over the registry
+  mechanism. Its module-info now exports all packages (a latent defect: none were
+  exported before).
+- New `projects/oc/oc-engine` module implementing the whole engine API on
+  algorithms ported from the pre-rewrite oc-rts-engine (commit `ee30417`):
+  a deterministic single-threaded 9-phase tick pipeline (chunk loading, task
+  routing, A* movement, combat with flying bullets and anti-bullet interception,
+  production and building, logistic transfers, portals, regeneration,
+  instructions); the one-shot task family (Move/Build/Produce/Attack/Transfer/
+  Load/Unload/Portal, stamped with issuer and creation tick, unknown tasks falling
+  back to `Runnable.run()`); `OcEngineLogisticInstruction` plus the instruction
+  system (KEEP_STOCKED auto-refill, TRANSFER self-deregistration, cancel by name);
+  render strategies producing text instructions; quantities throughout via
+  `Natural`. 56-test suite including a byte-identical determinism double-run.
+- New `projects/oc/oc-server-api` contract module: player / world / dimension /
+  chunk meta / entity / building / command (10 command types including
+  `INSTRUCTION_SET` / `INSTRUCTION_CANCEL`) / instruction DTOs and DAOs in the
+  osc-api style, with `_FIELD` constants and Natural-parseable quantity strings.
+- New `projects/osa/osa-client`: `OsaTemplate` (the `FtpTemplate` shape) over
+  Spring `RestClient`, covering every OSA endpoint with automatic Bearer handling,
+  plain-text JWT login, multipart avatar uploads and the status + `description`
+  error contract (falling back to the `/error` JSON `error` field); 10 stubbed
+  tests — one of which caught a missing Authorization header that was fixed.
+- New `projects/osc/osc-client`: `OscTemplate` (all 30 OSC endpoints) plus
+  `OscTemplateEventBus` — a Spring WebSocket client for `/private/event-bus` with
+  per-event dispatch, idempotent subscriptions, a generation probe so failed
+  handshakes still reconnect after 3 seconds, and manual disconnect suppression;
+  12 tests.
+
+### Changed
+- osftp-library: the `lbi` package (library interface) is renamed to `api`
+  (`OsftpLibraryProperty` class unchanged); the new client libraries follow this
+  convention for their property SPI.
+
+## Alpha 2.1 Update (2026-11-28)
 
 ### Changed
 - Renamed `LICENSE` to `LICENSE.md` and `readme` to a full `README.md`.

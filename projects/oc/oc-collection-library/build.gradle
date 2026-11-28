@@ -28,6 +28,25 @@ dependencies {
 
     compileOnly 'org.projectlombok:lombok:1.18.40'
     annotationProcessor 'org.projectlombok:lombok:1.18.40'
+
+    // The test suite is the module's single third-party dependency: JUnit 5 (Jupiter), the Spring
+    // Boot default framework, per CODE STYLE section 7. Pure oc libraries pin the Boot-aligned
+    // junit-bom instead of importing the Boot BOM itself, so this module tests against the same
+    // JUnit the Spring modules resolve. The launcher is a runtime-only concern: without it on the
+    // test runtime classpath Gradle cannot discover or execute the tests.
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The tests are a JUnit 5 suite: one test class per domain (value, list, set, map, queue,
+// subscription, re-entrancy, unmodifiable views, contracts), one @Test per behaviour group of the
+// former self check, Chinese section titles in @DisplayName. The suite compiles and runs on the
+// classpath rather than the module path: the main module keeps its dependency-free
+// module-info.java, and the test sources must not grow a 'requires org.junit.jupiter.api' that
+// would leak the test framework into the published module.
+test {
+    useJUnitPlatform()
 }
 
 // Comments and descriptions may contain non-ASCII text, so the build must not fall back to the

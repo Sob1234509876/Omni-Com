@@ -1,0 +1,72 @@
+plugins {
+    id 'java-library'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'io.github.sob1234509876.osa'
+version = '1.0a'
+description = 'Omni Spring Authorization Server Client'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    modularity.inferModulePath = true
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencyManagement {
+    imports {
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:3.5.6'
+    }
+}
+
+dependencies {
+    // OsaTemplate hands out OsaApiUser, the shared user contract of the osa family.
+    api project(':projects:osa:osa-api')
+
+    // The HTTP stack and just enough Spring wiring for a plain client library - no
+    // starter, every jar here is a type the library itself names in its API surface:
+    // spring-web (RestClient), spring-core (ParameterizedTypeReference/resources),
+    // spring-beans (InitializingBean/DisposableBean on OsaOperations), spring-context
+    // (@Configuration/@Component/@Bean) and Boot's @ConfigurationProperties plus
+    // @ConditionalOnMissingBean.
+    api 'org.springframework:spring-web'
+    api 'org.springframework:spring-core'
+    api 'org.springframework:spring-beans'
+    api 'org.springframework:spring-context'
+    api 'org.springframework.boot:spring-boot'
+    api 'org.springframework.boot:spring-boot-autoconfigure'
+
+    // RestClient only activates its JSON message converter when jackson-databind is on
+    // the classpath; without it requestJson would fail on every application/json body
+    // (version managed by the Boot BOM above).
+    api 'com.fasterxml.jackson.core:jackson-databind'
+    api 'org.jetbrains:annotations:26.0.2'
+
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    // Pure-library test stack: the Boot-aligned JUnit trio (CODE STYLE §7) plus
+    // spring-test, whose MockRestServiceServer stubs the RestClient request factory;
+    // hamcrest is pulled in because the spring-test request matchers expose it in
+    // their signatures (version managed by the Boot BOM).
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'org.springframework:spring-test'
+    testImplementation 'org.hamcrest:hamcrest'
+}
+
+test {
+    useJUnitPlatform()
+}

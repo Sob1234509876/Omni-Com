@@ -1,0 +1,50 @@
+package io.github.sob1234509876.oc.engine.gt.turret;
+
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBulletInstance;
+
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBulletInstance}:
+ * the live half of the bullet pair. The engine keeps the remaining flight time and the shooter's id
+ * (so a bullet never hits the entity that fired it) as extra implementation fields; the bullet flies
+ * in its owning chunk's {@code entities} list, which is what the server push observes.
+ */
+@Data
+public class OcEngineBulletInstance
+        implements OcEngineApiBulletInstance {
+
+    @NonNull
+    private final String id;
+
+    @NonNull
+    private final OcEngineBullet type;
+
+    private double x;
+
+    private double y;
+
+    private double rotation;
+
+    /** Remaining flight ticks; the combat system removes the bullet when it reaches zero. */
+    @EqualsAndHashCode.Exclude
+    private long remainingLifespan;
+
+    /** Id of the entity or building that fired this bullet; excluded from value identity. */
+    @EqualsAndHashCode.Exclude
+    @Nullable
+    private String shooterId;
+
+    /**
+     * Creates an instance without the type deep copy; prefer the factory in the root package, which
+     * fills the remaining lifespan from the type.
+     */
+    public OcEngineBulletInstance(@NonNull String id, @NonNull OcEngineBullet type) {
+        this.id = id;
+        this.type = type;
+        this.remainingLifespan = type.getLifespan();
+    }
+}

@@ -14,4 +14,20 @@ public interface OccObservableCollection<E> extends Collection<E> {
     @NonNull
     Consumer<@Nullable E> getOnRemove();
 
+    /**
+     * Registers {@code listener} for add events and returns a handle that unregisters it: after
+     * the handle is closed the listener receives no further add events. Listeners on the same
+     * event fire in registration order.
+     */
+    @NonNull
+    OccSubscription subscribeOnAdd(@NonNull Consumer<? super E> listener);
+
+    /**
+     * Registers {@code listener} for remove events and returns a handle that unregisters it: after
+     * the handle is closed the listener receives no further remove events. Listeners on the same
+     * event fire in registration order.
+     */
+    @NonNull
+    OccSubscription subscribeOnRemove(@NonNull Consumer<? super E> listener);
+
 }

@@ -1,0 +1,310 @@
+package io.github.sob1234509876.oc.engine;
+
+import io.github.sob1234509876.oc.collection.OccObservableList;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
+import io.github.sob1234509876.oc.engine.gt.OcEngineCarrier;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
+import io.github.sob1234509876.oc.engine.gt.logistic.OcEnginePipe;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBullet;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
+import io.github.sob1234509876.oc.googology.NaturalNumber;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBulletInstance;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
+import io.github.sob1234509876.oc.engine.gt.logistic.OcEnginePipeInstance;
+import io.github.sob1234509876.oc.googology.Natural;
+import lombok.NonNull;
+import lombok.experimental.UtilityClass;
+
+/**
+ * The type to instance factory. The API models content in pairs: the type (blueprint) carries the
+ * numbers, the instance is a deep copy of that blueprint with its own live state. Every
+ * {@code instantiate} here walks the type's component lists, instantiates each component and links
+ * the instance back to its type ({@code getType()}), with ids minted from the engine counter so they
+ * are unique per engine run.
+ */
+@UtilityClass
+public class OcEngineInstances {
+
+    /**
+     * Instantiates an entity type and spawns the instance at the tile centre of
+     * {@code (tileX, tileY)} in the dimension, loading the chunk on demand.
+     */
+    @NonNull
+    public OcEngineEntityInstance spawn(@NonNull OcEngine engine,
+            @NonNull OcEngineEntity type,
+            @NonNull OcEngineDimension dimension, long tileX, long tileY) {
+        OcEngineEntityInstance instance = instantiate(engine, type);
+        OcEngineChunk chunk = dimension.loadChunk(chunkX(tileX), chunkY(tileY));
+        instance.setX(tileX + 0.5d);
+        instance.setY(tileY + 0.5d);
+        instance.setChunk(chunk);
+        chunk.getEntities().add(instance);
+        return instance;
+    }
+
+    /**
+     * Deep copies an entity type into a live instance: health and shield start full and every
+     * component list (factories, carriers, inventories, portals, builders, turrets, anti bullets) is
+     * instantiated from the type's component types.
+     */
+    @NonNull
+    public OcEngineEntityInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineEntity type) {
+        OcEngineEntityInstance instance = new OcEngineEntityInstance(engine.nextInstanceId(), type,
+                OcEngineAmounts.natural(type.getMaxHealth()),
+                OcEngineAmounts.natural(type.getMaxShield()));
+        for (var factory : type.getFactories()) {
+            instance.getFactories().add(instantiate(engine, (OcEngineFactory) factory, instance));
+        }
+        for (var carrier : type.getCarriers()) {
+            instance.getCarriers().add(instantiate(engine, (OcEngineCarrier) carrier, instance));
+        }
+        for (var inventory : type.getInventories()) {
+            instance.getInventories().add(instantiate(engine, (OcEngineInventory) inventory));
+        }
+        for (var portal : type.getPortals()) {
+            instance.getPortals().add(instantiate(engine, (OcEnginePortal) portal));
+        }
+        for (var builder : type.getBuilders()) {
+            instance.getBuilders().add(instantiate(engine, (OcEngineBuilder) builder, instance));
+        }
+        for (var turret : type.getTurrets()) {
+            instance.getTurrets().add(instantiate(engine, (OcEngineTurret) turret));
+        }
+        for (var antiBullet : type.getAntiBullet()) {
+            instance.getAntiBullet().add(instantiate(engine, (OcEngineAntiBullet) antiBullet));
+        }
+        return instance;
+    }
+
+    /**
+     * Deep copies a building type into a live instance; the caller places it in a chunk by setting
+     * the coordinates and the chunk back-reference.
+     */
+    @NonNull
+    public OcEngineBuildingInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineBuilding type) {
+        OcEngineBuildingInstance instance = new OcEngineBuildingInstance(engine.nextInstanceId(), type,
+                OcEngineAmounts.natural(type.getMaxHealth()),
+                OcEngineAmounts.natural(type.getMaxShield()));
+        for (var factory : type.getFactories()) {
+            instance.getFactories().add(instantiate(engine, (OcEngineFactory) factory, instance));
+        }
+        for (var portal : type.getPortals()) {
+            instance.getPortals().add(instantiate(engine, (OcEnginePortal) portal));
+        }
+        for (var inventory : type.getInventories()) {
+            instance.getInventories().add(instantiate(engine, (OcEngineInventory) inventory));
+        }
+        for (var carrier : type.getCarriers()) {
+            instance.getCarriers().add(instantiate(engine, (OcEngineCarrier) carrier, instance));
+        }
+        for (var turret : type.getTurrets()) {
+            instance.getTurrets().add(instantiate(engine, (OcEngineTurret) turret));
+        }
+        for (var builder : type.getBuilders()) {
+            instance.getBuilders().add(instantiate(engine, (OcEngineBuilder) builder, instance));
+        }
+        for (var antiBullet : type.getAntiBullet()) {
+            instance.getAntiBullet().add(instantiate(engine, (OcEngineAntiBullet) antiBullet));
+        }
+        return instance;
+    }
+
+    @NonNull
+    public OcEngineFactoryInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineFactory type) {
+        return new OcEngineFactoryInstance(engine.nextInstanceId(), type);
+    }
+
+    @NonNull
+    public OcEngineFactoryInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineFactory type,
+            @NonNull Object owner) {
+        OcEngineFactoryInstance instance = instantiate(engine, type);
+        instance.setOwner(owner);
+        return instance;
+    }
+
+    @NonNull
+    public OcEngineBuilderInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineBuilder type) {
+        return new OcEngineBuilderInstance(engine.nextInstanceId(), type);
+    }
+
+    @NonNull
+    public OcEngineBuilderInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineBuilder type,
+            @NonNull Object owner) {
+        OcEngineBuilderInstance instance = instantiate(engine, type);
+        instance.setOwner(owner);
+        return instance;
+    }
+
+    @NonNull
+    public OcEngineCarrierInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineCarrier type) {
+        return new OcEngineCarrierInstance(engine.nextInstanceId(), type);
+    }
+
+    @NonNull
+    public OcEngineCarrierInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineCarrier type, @NonNull Object owner) {
+        OcEngineCarrierInstance instance = instantiate(engine, type);
+        instance.setOwner(owner);
+        return instance;
+    }
+
+    @NonNull
+    public OcEngineInventoryInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineInventory type) {
+        return new OcEngineInventoryInstance(engine.nextInstanceId(), type);
+    }
+
+    @NonNull
+    public OcEnginePortalInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEnginePortal type) {
+        return new OcEnginePortalInstance(engine.nextInstanceId(), type);
+    }
+
+    @NonNull
+    public OcEngineTurretInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineTurret type) {
+        return new OcEngineTurretInstance(engine.nextInstanceId(), type);
+    }
+
+    @NonNull
+    public OcEngineBulletInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineBullet type) {
+        return new OcEngineBulletInstance(engine.nextInstanceId(), type);
+    }
+
+    @NonNull
+    public OcEngineAntiBulletInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEngineAntiBullet type) {
+        return new OcEngineAntiBulletInstance(engine.nextInstanceId(), type);
+    }
+
+    /**
+     * Instantiates a pipe type with its output side; the API getter for the output inventory is
+     * non-null, so the caller has to supply the inventory instance the pipe pushes into.
+     */
+    @NonNull
+    public OcEnginePipeInstance instantiate(@NonNull OcEngine engine,
+            @NonNull OcEnginePipe type,
+            @NonNull OcEngineInventoryInstance output) {
+        return new OcEnginePipeInstance(engine.nextInstanceId(), type, output);
+    }
+
+    /**
+     * Copies one stack's item into a fresh live stack of the given amount; used by tasks and the
+     * instruction system so the source stack object is never shared between inventories.
+     */
+    @NonNull
+    public OcEngineItemStack stackOf(@NonNull OcEngineItem item,
+            @NonNull NaturalNumber amount) {
+        return OcEngineItemStack.of(item, amount);
+    }
+
+    /**
+     * Convenience for the server and tests: builds a production order for the factory with the
+     * owner's first input bus (or first inventory) as input and the first output bus (or first
+     * inventory) as output, then offers it on the factory's order queue. Returns the order, or
+     * {@code null} when the factory owner has no inventory at all.
+     */
+    public OcEngineProductionOrder offerProduction(@NonNull OcEngineFactoryInstance factory,
+            @NonNull OcEngineRecipe recipe,
+            @NonNull NaturalNumber amount) {
+        OcEngineInventoryInstance input = busOf(factory, true);
+        OcEngineInventoryInstance output = busOf(factory, false);
+        if (input == null || output == null) {
+            return null;
+        }
+        OcEngineProductionOrder order = new OcEngineProductionOrder(recipe, amount, output, input);
+        factory.getOrders().offer(order);
+        return order;
+    }
+
+    /**
+     * Convenience for the server and tests: builds a build order for the builder with the owner's
+     * inventories (same rule as production) and offers it on the builder's order queue. Returns the
+     * order, or {@code null} when the builder owner has no inventory.
+     */
+    public OcEngineBuildOrder offerBuild(@NonNull OcEngineBuilderInstance builder,
+            @NonNull OcEngineBuildRecipe recipe, long tileX, long tileY) {
+        OcEngineInventoryInstance input = busOf(builder, true);
+        OcEngineInventoryInstance output = busOf(builder, false);
+        if (input == null || output == null) {
+            return null;
+        }
+        OcEngineBuildOrder order = new OcEngineBuildOrder(recipe, tileX, tileY, output, input);
+        builder.getOrders().offer(order);
+        return order;
+    }
+
+    /**
+     * The owner's first input bus (or first inventory) when {@code input}, the first output bus (or
+     * first inventory) otherwise; {@code null} when the owner has none.
+     */
+    private OcEngineInventoryInstance busOf(@NonNull OcEngineFactoryInstance factory, boolean input) {
+        return busOfOwner(factory.getOwner(), input);
+    }
+
+    private OcEngineInventoryInstance busOf(@NonNull OcEngineBuilderInstance builder, boolean input) {
+        return busOfOwner(builder.getOwner(), input);
+    }
+
+    private OcEngineInventoryInstance busOfOwner(Object owner, boolean input) {
+        if (owner instanceof OcEngineEntityInstance entity && !entity.getInventories().isEmpty()) {
+            return pickBus(entity.getInventories(), input);
+        }
+        if (owner instanceof OcEngineBuildingInstance building && !building.getInventories().isEmpty()) {
+            return pickBus(building.getInventories(), input);
+        }
+        return null;
+    }
+
+    private OcEngineInventoryInstance pickBus(
+            @NonNull OccObservableList<io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance> inventories,
+            boolean input) {
+        for (io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance candidate : inventories) {
+            if (input ? candidate.getType().isInputBus() : candidate.getType().isOutputBus()) {
+                return (OcEngineInventoryInstance) candidate;
+            }
+        }
+        return (OcEngineInventoryInstance) inventories.get(0);
+    }
+
+    static long chunkX(long tileX) {
+        return Math.floorDiv(tileX, OcEngineChunk.DEFAULT_WIDTH);
+    }
+
+    static long chunkY(long tileY) {
+        return Math.floorDiv(tileY, OcEngineChunk.DEFAULT_HEIGHT);
+    }
+
+    /** Zero helper for tests that need an explicit zero amount. */
+    @NonNull
+    public Natural zero() {
+        return Natural.ZERO;
+    }
+}
