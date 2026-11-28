@@ -1,5 +1,8 @@
 package io.github.sob1234509876.oc.googology.bms;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.Ordinal;
@@ -83,13 +86,12 @@ import java.util.Optional;
  * @see NonRecursiveBms
  * @see io.github.sob1234509876.oc.googology.ComparisonResult#of(int)
  */
+// The constructor is a pure field assignment, so Lombok generates it. equals and hashCode stay
+// hand-written on this published delegation type per CODE STYLE section 6.
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BmsOrdinal implements Ordinal {
 
     private final BmsMatrix matrix;
-
-    private BmsOrdinal(BmsMatrix matrix) {
-        this.matrix = matrix;
-    }
 
     /**
      * Reads a matrix as an ordinal, normalising it first: trailing zeros are dropped and the empty matrix
@@ -601,4 +603,6 @@ public final class BmsOrdinal implements Ordinal {
         }
         return values;
     }
+
+
 }

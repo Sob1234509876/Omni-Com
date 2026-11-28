@@ -1,0 +1,214 @@
+# Changelog
+
+All notable changes to the Omni Com monorepo are documented here. The format loosely
+follows [Keep a Changelog](https://keepachangelog.com/), but the version headings follow
+the project's own milestone names (Alpha 1.x for the original Omni Spring Library N
+Service era, Alpha 2.x for Omni Com). Commits carry short subjects; the details live in
+this file. English is the default language.
+
+## [Unreleased]
+
+### Changed
+- Renamed `LICENSE` to `LICENSE.md` and `readme` to a full `README.md`.
+- Added this `CHANGELOG.md` and a repo-wide `CODE STYLE.md`; the former
+  `Client-Style-Spec.md` was merged into `CODE STYLE.md`.
+- All projects that ship tests now uniformly use JUnit 5 (the Spring Boot default):
+  the oc-googology self-check suite was ported from the in-repo check framework to
+  JUnit Jupiter, and every Spring module wires `spring-boot-starter-test` with
+  `useJUnitPlatform()`.
+- oc-googology now uses Lombok and follows `CODE STYLE.md`.
+
+## Alpha 2.1 Sync (2026-11-28)
+
+- Working-tree sync point after the rewrite era; no functional changes.
+
+## Alpha 2.1: Rewrite (2026-11-20 – 2026-11-28)
+
+The monorepo rewrite: Omni Spring Library N Service and Clients were merged into this
+repository, and the browser client was rebuilt as a Vue shell.
+
+### Added
+- Merged Omni-Spring-Library-N-Service into the monorepo as `projects/osa`,
+  `projects/osc` and `projects/osftp`; adapted Gradle and README to the merged modules
+  and untracked the coordination file.
+- Merged the Clients repository into `web-client/` and adapted it to the monorepo.
+- `osc-api` contract module (request/resource/social DTOs + DAO interfaces, `OscApi`
+  prefix) for the Omni Spring Chat Server.
+- `osc-server` 2.1a: OSA-companion chat server (WebSocket, rooms, files, social
+  requests), OSA-aligned avatars, room member listing.
+- `oc-collection-library`: the observable collections foundation of the rewrite
+  (`OccObservableList/Map/Set/Queue/Value`).
+- Root quick-start Gradle tasks `runOsa`, `runOsaOsc` and `runOsaOscClient` that open
+  each service in its own console window and wait for readiness.
+- `Client-Style-Spec.md` and the OSC fix-request handover sheet were tracked at the
+  repo root.
+- osa-server module README documenting endpoints, auth flow and conventions.
+- Email field with code-verified registration, username search, a whoami endpoint and
+  dual-mode profile update.
+
+### Changed
+- Unified licensing under one repo-wide GPLv3 `LICENSE` and removed the GPL-3 headers
+  from the merged sources.
+- osa/osc nullability pass: JetBrains `Nullable` with plain `requires` (a static
+  `requires` broke Lombok), type positions annotated `@NonNull`, nullable fields marked
+  Spring `Nullable` per actual emptiness.
+- osa-server JWT switched to an Ed25519 key pair with a `kid` header; the public key
+  endpoint became a standard JWKS via the jjwt Jwks API, moved to the RFC 8615 canonical
+  `/.well-known/jwks.json`; CORS simplified to wildcard origins/methods/headers;
+  multipart yml syntax fixed, Spring-managed `MongoClient` adopted, CORS unified in the
+  security configuration; the Mongo URI missing its database name was fixed.
+- Extracted `osa-api` 1.0a as a contract module with the `OsaApi` prefix, folding
+  `SecurePair` into `OsaApiStringUserSecurePair`.
+- `avatarFileId` dropped from the OSC chat user contract.
+- The `extra-java-module-info` plugin switched to the gradlex ID.
+- osftp-library fixes: heartbeat lifecycle, hidden `FtpTemplate` state setters, guarded
+  `FtpPath.toParent`, normalized `Ftp` bean names.
+- The five osc-server defects from the web-client handover report were fixed.
+- Browser client rewritten as a Vue shell with a plugin registry.
+- GraalVM native plugin removed from osa-server (upstream leftover, not planned for use).
+
+## Pre-rewrite development run (2026-10-11 – 2026-11-15)
+
+A long development run that built the OC game platform: headless RTS engine, game
+server, browser client and the googology math core. These commits predate the monorepo
+merge and are grouped by theme.
+
+### Googology / oc-googology
+- Added the googology number library and switched engine quantities to it, then extended
+  it to hyperoperations at transfinite ordinal levels.
+- Comparison machinery: bounded-budget transfinite tower comparison, a four-valued
+  comparison with truncation, certificates and caching, more decided pairs (base ten log
+  distance, recursive descent, level order), the collapse-law ruling, the base-ten
+  promotion pin (step-by-step reduction stops at height eight), transfinite successors
+  versus finite levels through an explicit lower bound, `PROBABLE_LESS` /
+  `PROBABLE_GREATER` separating proofs from leans.
+- Bashicu matrix ordinals in standard form with their order, expansion of Bashicu
+  matrices plus the non-recursive variant, a register of named ordinals above the matrix
+  limit, the transfinite matrix function starting the ordinal ladder, the non-recursive
+  segment with arguments separated from values, the omega-alpha rungs, the cardinal
+  register as the last ladder stage, functions replacing the register for the
+  inaccessible hierarchy, omega values as subscripts of the omega step, recursion-type
+  layering.
+- Division, log and level-resolved inverses, ASCII/LaTeX export and the
+  ordinal-rendering register; `NaturalNumber` interface with `BmsOrdinal` implementing
+  `Ordinal`; Cantor normal form removed in favour of Bashicu matrix as the default.
+- Debugging calculator REPL with a Gradle `calc` task, parentheses in its grammar and
+  expression argument slots, the BMS bad-root expansion exposed as the `ordexp` command
+  and a sharpened `ordcmp` verdict; hyperInverse tower proofs (structural-base anchoring,
+  ladder descent, cross-base tower sandwich) and the structural logarithm floor fix.
+
+### Engine (oc-engine-api / RTS engine)
+- Headless RTS engine: chunked terrain, formations, production, warehouse economy and
+  animation data; documented the engine and fixed the defects the documentation pass
+  uncovered; oc-engine modules replaced by the `projects:oc:oc-rts-engine` scaffold
+  after a WIP refactor.
+
+### Game server
+- Added the Omni Com game server: users, encrypted TCP, plugins and periodic saving; a
+  read-only debug plugin with its CLI over a minimal request seam; server module docs and
+  protocol translation.
+- Pure JDK WebSocket plus static file endpoint with browser client and protocol;
+  same-origin WebSocket clients and a hello-world plugin; textures served from plugins;
+  account registration from the browser.
+- World content driven by plugins, with the classic plugin (five tiers), its economy and
+  an enemy AI; engine combat for melee units; a ticking world streaming snapshots to the
+  browser.
+- Dimensions: several independent maps per world, dimension travel, gateway shipping and
+  per-dimension snapshots, with docs and reservation-gap fixes; cross-dimension supply
+  claims corrected and pinned.
+- Unbounded terrain: deterministic noise instead of a flat map, a chunk budget instead
+  of a finite grid, the unbounded world hosted server-side, windowed snapshots streamed
+  as the camera moves.
+- Static world data served once via `/world/bootstrap`; versioned bootstrap payloads
+  refetched when a dimension is added at runtime; `contentVersion` changes pushed via
+  NOTIFY frames on the game WebSocket.
+- Configurable bot system replacing the single hardcoded enemy.
+
+### Browser client (pre-rewrite)
+- Real game view: Canvas renderer, camera, atlas and the textures contract; a Minecraft
+  style 16x16 terrain atlas as the tested default material set; all classic materials
+  converted to SVG.
+- RTS interface work across many rounds: unit selection (double click, marquee,
+  prioritise units over buildings), control groups, command bar (Rusted Warfare style
+  bottom bar), toasts replacing the permanent log, minimap, building-site legality,
+  warehouse panel, income and queues, production/progress displays, translucent panels,
+  hover tooltips and thumbnails, inventory and full resource page, engineer button,
+  turrets, shift-queued build tasks, logistics surface, camera follow, crosshair and
+  sweep flash, personal markers and a way home, batched upgrades, cooperative builders
+  and pooled haulers, engineer repair/resume/reclaim with paths and waypoints,
+  building upgrades, lumber camps as the wood source, attacks on buildings, warehouses
+  with unreachable-site refusal, planned-site blocking, forced hauls, upgrade-only
+  turret tiers, right-click assist, enemy outposts, building-aware pathing, hell gates,
+  variant and unit upgrades, wild spawns, round-art assets.
+- Accounts kept their faction, idle disconnects stopped, display names shown;
+  resources displayed and units coloured by side; movement interpolated; chrome
+  restyled in greys with the project icon; JetBrains Mono for the interface; settings
+  page and a local music player matching the owner's stylesheet; KaTeX for LaTeX
+  rendering; i18n registry with localized build/order labels and served-label resolution
+  through the client dictionary; login pending state, unit trails, dimension-filtered
+  markers and own cargo tags from playtester rounds; command grammar controls plus a
+  starting base for joining players; faction anchors gated by dimension; sprite anchors
+  centred against the server anchors; placement ghost driven by the served terrains
+  table; the context gate counts the gateway section; bodies kept out of own footprints
+  and wall clicks resolved beside the building; wall-face grind fixed, hell's buildable
+  terrain served, travel and training gated through unfinished buildings; wall detours,
+  body collision, gate pairing, fight resumes and the speed ramp fixed.
+- Command grammar controls given to the browser, logged-in players commanding units and
+  paying for buildings.
+
+### Documentation / docs site
+- Bilingual documents: large-cardinal reference and fake-googology exercise with Chinese
+  versions; cardinal hierarchies built from limit points instead of fixed points; the
+  Chinese inaccessible-cardinal extension; Bashicu matrix reference kept pinned to a
+  revision and moved to `documents/AI/bms`; READMEs made bilingual with English as the
+  default language; engine API appendix audited against the source; the classic gameplay
+  stack documented with check counts refreshed; a bilingual handoff task document for
+  the next contributor; owner Q&A recorded with doc drift fixed; todo list regrouped and
+  the vanilla implementation plan written; the googology decoupling (item 72) recorded.
+
+### Platform
+- GNU GPL text removed from the two module build files.
+- Gradle user home kept inside the checkout for sandboxed builds.
+
+## Alpha 2.2 Indev: Omni Com Googology updates 1–5 (2026-04-02 – 2026-05-20)
+
+- Five indev sync milestones of the Omni Com Googology work.
+
+## Alpha 2.1: Omni Com Engine update (2026-03-15)
+
+- Engine milestone after the OC creation.
+
+## Alpha 2.0: Omni Com Api update (2026-02-04)
+
+- API milestone after the OC creation.
+
+## Created OC (2026-01-25)
+
+- Omni Com was created; the repository restarted the version line at Alpha 2.x.
+
+## Alpha 1.2 Sync (2025-11-16 – 2026-07-06)
+
+- OSA refactors: JWT tokens added to OSA-Server (HTTP Basic plus form login removed),
+  and the OSA client (served at `(host)/public/osa/index.html`) added from the Clients
+  repository.
+- Known bug fixed-era note: in Alpha 1.1 changing a user's name desynced avatar data
+  from the FTP DAO; Alpha 1.2 tracked the follow-up syncs.
+- Several later sync commits (2026-06-30 – 2026-07-06) uploaded the final Alpha 1.2
+  state after the OC line had already started.
+
+## Alpha 1.1 Sync (2025-11-16)
+
+- Bug-era release: renaming a user desynced its avatar data and the FTP DAO could not
+  recognize it (fixed in the Alpha 1.2 line).
+
+## Alpha 1.0 (2025-04-20 – 2025-11-15)
+
+- The original Omni Spring Library N Service: after deleting a number of toy projects
+  (including the old OSP), two projects remained: OSFTP, a light-weight FTP client
+  library used by OSA for storing user avatars, and OSA, a simple authorization and user
+  information database server.
+- Regular sync commits, ending with `Alpha 1.0 Final` and `Alpha 1.0 Quick Fix`.
+
+## First Commit (2025-04-20)
+
+- Repository created.

@@ -3,15 +3,20 @@ package io.github.sob1234509876.oc.googology.check;
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.abstractordinal.AbstractOrdinal;
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinal;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static io.github.sob1234509876.oc.googology.check.CheckCollector.throwsIllegalArgument;
+import static io.github.sob1234509876.oc.googology.check.CheckCollector.throwsNullPointer;
+
 /**
- * The abstract-ordinal section of the self check: the register of names above the BMS limit, its declared
- * ranks, the pairs declared but not established, and the "above every matrix" axiom.
+ * The abstract-ordinal section of the googology checks: the register of names above the BMS limit, its
+ * declared ranks, the pairs declared but not established, and the "above every matrix" axiom.
  *
  * <p>The checks are deliberately structural. The register is not a notation, so there is nothing to expand
  * or compute: what can be checked is that the enum order <em>is</em> the declared rank, that the rank
@@ -21,43 +26,41 @@ import java.util.Set;
  * name against every matrix in the panel - including the reference's TSSO and QSSO nodes - and that every
  * entry has a non-blank, distinct description.
  *
- * <p>It reports into the same counters as {@link GoogologyCheck} through its {@link Result}, so the one
- * printed total still counts every check.
+ * <p>The two numbered sections of the former {@code AbstractOrdinalCheck} are two {@code @Test} methods
+ * with the original titles. Every assertion of a section runs to completion and the failures are reported
+ * together at the end, through {@link CheckCollector}.
  */
-public final class AbstractOrdinalCheck {
+class AbstractOrdinalCheckTest {
 
-    private static int passed;
-    private static final List<String> FAILURES = new ArrayList<>();
+    /** One collector per test method: JUnit instantiates the class per method, so failures never leak. */
+    private final CheckCollector checks = new CheckCollector();
 
-    private AbstractOrdinalCheck() {
-    }
+    // ------------------------------------------------------------------ 19) the register
 
-    /** The checks that ran and the descriptions that failed, for {@link GoogologyCheck} to merge. */
-    public record Result(int passed, List<String> failures) {
-    }
-
-    /** Runs the abstract-ordinal section and returns its counts. */
-    public static Result run() {
-        passed = 0;
-        FAILURES.clear();
-
-        section("19) 抽象序数：BMS 极限之上的名册（AbstractOrdinal）");
+    @Test
+    @DisplayName("19) 抽象序数：BMS 极限之上的名册（AbstractOrdinal）")
+    void theRegister() {
         register();
+        checks.assertAllPassed();
+    }
 
-        section("20) 抽象序数的声明秩、声明未知对与 BMS 关系");
+    // ------------------------------------------------------------------ 20) declared order, unknown pairs, BMS relation
+
+    @Test
+    @DisplayName("20) 抽象序数的声明秩、声明未知对与 BMS 关系")
+    void declaredOrder() {
         ordering();
         declaredUnknown();
         aboveBms();
-
-        return new Result(passed, List.copyOf(FAILURES));
+        checks.assertAllPassed();
     }
 
     // ------------------------------------------------------------------ the register
 
-    private static void register() {
+    private void register() {
         AbstractOrdinal[] values = AbstractOrdinal.values();
-        equal("名册有 5 个具名序数", 5, values.length);
-        equal("枚举顺序就是声明的梯子（从 BMS 极限往上）",
+        checks.equal("名册有 5 个具名序数", 5, values.length);
+        checks.equal("枚举顺序就是声明的梯子（从 BMS 极限往上）",
                 List.of("SHO", "OMEGA_SSO", "GHO", "SYO", "MHO"), names(values));
 
         boolean ranks = true;
@@ -66,17 +69,17 @@ public final class AbstractOrdinalCheck {
                 ranks = false;
             }
         }
-        check("rank 从 0 起与枚举顺序严格同步（0.." + (values.length - 1) + "）", ranks);
+        checks.check("rank 从 0 起与枚举顺序严格同步（0.." + (values.length - 1) + "）", ranks);
 
         for (AbstractOrdinal value : values) {
-            check(value + " 有非空描述", !value.description().isBlank());
+            checks.check(value + " 有非空描述", !value.description().isBlank());
         }
 
         Set<String> descriptions = new HashSet<>();
         for (AbstractOrdinal value : values) {
             descriptions.add(value.description());
         }
-        check("5 个描述互不相同（不是复制粘贴的名字）", descriptions.size() == values.length);
+        checks.check("5 个描述互不相同（不是复制粘贴的名字）", descriptions.size() == values.length);
 
         boolean above = true;
         for (AbstractOrdinal value : values) {
@@ -84,12 +87,12 @@ public final class AbstractOrdinalCheck {
                 above = false;
             }
         }
-        check("isAboveBms 对每个条目都为 true（都从 SHO 起）", above);
+        checks.check("isAboveBms 对每个条目都为 true（都从 SHO 起）", above);
     }
 
     // ------------------------------------------------------------------ declared rank
 
-    private static void ordering() {
+    private void ordering() {
         AbstractOrdinal[] values = AbstractOrdinal.values();
 
         int pairs = 0;
@@ -104,7 +107,7 @@ public final class AbstractOrdinalCheck {
                 }
             }
         }
-        check("全部 " + pairs + " 对按声明秩严格递增，且反向互为相反数", antisymmetric);
+        checks.check("全部 " + pairs + " 对按声明秩严格递增，且反向互为相反数", antisymmetric);
 
         int triples = 0;
         boolean transitive = true;
@@ -119,7 +122,7 @@ public final class AbstractOrdinalCheck {
                 }
             }
         }
-        check("全部 " + triples + " 个三元组满足传递性", transitive);
+        checks.check("全部 " + triples + " 个三元组满足传递性", transitive);
 
         boolean selfZero = true;
         for (AbstractOrdinal value : values) {
@@ -127,7 +130,7 @@ public final class AbstractOrdinalCheck {
                 selfZero = false;
             }
         }
-        check("自比较为 0，compareMagnitude 给 EQUAL", selfZero);
+        checks.check("自比较为 0，compareMagnitude 给 EQUAL", selfZero);
 
         boolean signOfRank = true;
         for (AbstractOrdinal first : values) {
@@ -138,26 +141,26 @@ public final class AbstractOrdinalCheck {
                 }
             }
         }
-        check("compareTo 的符号始终等于 rank 之差的符号", signOfRank);
+        checks.check("compareTo 的符号始终等于 rank 之差的符号", signOfRank);
 
-        check("声明未知的那一对仍然按 rank 有序（SHO 在 MHO 之前）",
+        checks.check("声明未知的那一对仍然按 rank 有序（SHO 在 MHO 之前）",
                 AbstractOrdinal.SHO.compareTo(AbstractOrdinal.MHO) < 0);
     }
 
     // ------------------------------------------------------------------ declared unknown pairs
 
-    private static void declaredUnknown() {
+    private void declaredUnknown() {
         List<AbstractOrdinal.UnknownPair> pairs = AbstractOrdinal.declaredUnknownPairs();
-        check("声明的未知对恰好一对：(SHO, MHO)",
+        checks.check("声明的未知对恰好一对：(SHO, MHO)",
                 pairs.size() == 1
                         && pairs.get(0).first() == AbstractOrdinal.SHO
                         && pairs.get(0).second() == AbstractOrdinal.MHO);
-        check("未知对按声明秩存放（first 在 second 之前）",
+        checks.check("未知对按声明秩存放（first 在 second 之前）",
                 pairs.get(0).first().rank() < pairs.get(0).second().rank());
-        check("未知对带有一段非空的原因（不是只写 unknown）",
+        checks.check("未知对带有一段非空的原因（不是只写 unknown）",
                 !pairs.get(0).reason().isBlank() && pairs.get(0).reason().contains("MHO"));
 
-        check("(SHO, MHO) 的 compareMagnitude 两个方向都是 UNKNOWN",
+        checks.check("(SHO, MHO) 的 compareMagnitude 两个方向都是 UNKNOWN",
                 AbstractOrdinal.SHO.compareMagnitude(AbstractOrdinal.MHO) == ComparisonResult.UNKNOWN
                         && AbstractOrdinal.MHO.compareMagnitude(AbstractOrdinal.SHO) == ComparisonResult.UNKNOWN);
 
@@ -173,7 +176,7 @@ public final class AbstractOrdinalCheck {
                 }
             }
         }
-        check("isDeclaredUnknownWith 对称，且只对 (SHO, MHO) 的两个方向为真（" + unknown + "/2）", symmetric
+        checks.check("isDeclaredUnknownWith 对称，且只对 (SHO, MHO) 的两个方向为真（" + unknown + "/2）", symmetric
                 && unknown == 2);
 
         int proofs = 0;
@@ -190,21 +193,21 @@ public final class AbstractOrdinalCheck {
                 }
             }
         }
-        check("其余 " + proofs + " 对 compareMagnitude 都是与 rank 同向的证明（没有 PROBABLE_*）",
+        checks.check("其余 " + proofs + " 对 compareMagnitude 都是与 rank 同向的证明（没有 PROBABLE_*）",
                 restProved && proofs == 18);
 
-        check("未知对的两端不能是同一个名字",
+        checks.check("未知对的两端不能是同一个名字",
                 throwsIllegalArgument(() -> new AbstractOrdinal.UnknownPair(AbstractOrdinal.SHO,
                         AbstractOrdinal.SHO, "x")));
         AbstractOrdinal.UnknownPair reversed = new AbstractOrdinal.UnknownPair(AbstractOrdinal.MHO,
                 AbstractOrdinal.SHO, "reversed");
-        check("未知对构造器把反向传入的两个名字规范成 rank 顺序",
+        checks.check("未知对构造器把反向传入的两个名字规范成 rank 顺序",
                 reversed.first() == AbstractOrdinal.SHO && reversed.second() == AbstractOrdinal.MHO);
     }
 
     // ------------------------------------------------------------------ above every matrix
 
-    private static void aboveBms() {
+    private void aboveBms() {
         List<BmsOrdinal> matrices = List.of(
                 BmsOrdinal.of(new int[][]{{0}}),
                 BmsOrdinal.of(new int[][]{{0}, {1, 1}, {2, 1}, {3, 1}}),
@@ -221,17 +224,17 @@ public final class AbstractOrdinalCheck {
                 }
             }
         }
-        check("5 个名字对 5 个 BMS 值（含 FSO、SMO、TSSO、QSSO）共 " + comparisons
+        checks.check("5 个名字对 5 个 BMS 值（含 FSO、SMO、TSSO、QSSO）共 " + comparisons
                 + " 次 compareWithBms 全部给 GREATER", greater && comparisons == 25);
 
         ComparisonResult aboveTSSO = AbstractOrdinal.SHO
                 .compareWithBms(BmsOrdinal.of(new int[][]{{0, 0, 0, 0}, {1, 1, 1, 1}}));
-        check("GREATER 是证明值（isProof），既不是倾向也不是 UNKNOWN", aboveTSSO.isProof()
+        checks.check("GREATER 是证明值（isProof），既不是倾向也不是 UNKNOWN", aboveTSSO.isProof()
                 && !aboveTSSO.isProbable() && !aboveTSSO.isUnknown());
 
-        check("compareWithBms 拒绝 null",
+        checks.check("compareWithBms 拒绝 null",
                 throwsNullPointer(() -> AbstractOrdinal.SHO.compareWithBms(null)));
-        check("compareTo / compareMagnitude / isDeclaredUnknownWith 拒绝 null",
+        checks.check("compareTo / compareMagnitude / isDeclaredUnknownWith 拒绝 null",
                 throwsNullPointer(() -> AbstractOrdinal.SHO.compareTo(null))
                         && throwsNullPointer(() -> AbstractOrdinal.SHO.compareMagnitude(null))
                         && throwsNullPointer(() -> AbstractOrdinal.SHO.isDeclaredUnknownWith(null)));
@@ -245,43 +248,5 @@ public final class AbstractOrdinalCheck {
             names.add(value.name());
         }
         return List.copyOf(names);
-    }
-
-    private static boolean throwsIllegalArgument(Runnable action) {
-        try {
-            action.run();
-            return false;
-        } catch (IllegalArgumentException expected) {
-            return true;
-        }
-    }
-
-    private static boolean throwsNullPointer(Runnable action) {
-        try {
-            action.run();
-            return false;
-        } catch (NullPointerException expected) {
-            return true;
-        }
-    }
-
-    private static void check(String description, boolean condition) {
-        if (condition) {
-            passed++;
-            System.out.println("  [ok] " + description);
-        } else {
-            FAILURES.add(description);
-            System.out.println("  [FAIL] " + description);
-        }
-    }
-
-    private static void equal(String description, Object expected, Object actual) {
-        boolean same = expected == null ? actual == null : expected.equals(actual);
-        check(description + "（期望 " + expected + "，实际 " + actual + "）", same);
-    }
-
-    private static void section(String title) {
-        System.out.println();
-        System.out.println("== " + title + " ==");
     }
 }

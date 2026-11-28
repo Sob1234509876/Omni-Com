@@ -1,5 +1,9 @@
 package io.github.sob1234509876.oc.googology.bms;
 
+import lombok.AccessLevel;
+import lombok.EqualsAndHashCode;
+import lombok.RequiredArgsConstructor;
+
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.Ordinal;
 import io.github.sob1234509876.oc.googology.OrdinalNotation;
@@ -28,15 +32,16 @@ import java.util.Optional;
  * @see BmsOrdinalNotation#finite(Natural)
  * @since 2.0a
  */
+// The constructor is a pure field assignment, so Lombok generates it. Equality is the finite value only:
+// every large finite value comes from the one shared notation instance, so the notation field carries no
+// identity and is excluded, exactly as the former hand-written equals compared the value alone.
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class BmsLargeFinite implements Ordinal {
 
     private final BmsOrdinalNotation notation;
+    @EqualsAndHashCode.Include
     private final Natural value;
-
-    BmsLargeFinite(BmsOrdinalNotation notation, Natural value) {
-        this.notation = notation;
-        this.value = value;
-    }
 
     /** The finite value this ordinal represents, which is also its {@link #finiteValue()}. */
     Natural value() {
@@ -157,17 +162,8 @@ final class BmsLargeFinite implements Ordinal {
     }
 
     @Override
-    public boolean equals(Object other) {
-        return other instanceof BmsLargeFinite finite && value.equals(finite.value);
-    }
-
-    @Override
-    public int hashCode() {
-        return value.hashCode();
-    }
-
-    @Override
     public String toString() {
         return value.toString();
     }
+
 }

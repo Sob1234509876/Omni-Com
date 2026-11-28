@@ -1,5 +1,8 @@
 package io.github.sob1234509876.oc.googology.bms;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -32,6 +35,8 @@ import java.util.List;
  * <p>The matrix is read with columns padded by zeros to {@link BmsMatrix#rows()} rows, which is how the
  * reference's fixed-height matrices and this library's short columns meet.
  */
+// The constructor is a pure field assignment in declaration order, so Lombok generates it.
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class BmsAnalysis {
 
     private final List<List<Integer>> columns;
@@ -41,17 +46,6 @@ final class BmsAnalysis {
     private final int badRoot;
     private final int[] delta;
     private final boolean[][] badRootAncestor;
-
-    private BmsAnalysis(List<List<Integer>> columns, int rows, int lastColumn, int lnzRow, int badRoot,
-            int[] delta, boolean[][] badRootAncestor) {
-        this.columns = columns;
-        this.rows = rows;
-        this.lastColumn = lastColumn;
-        this.lnzRow = lnzRow;
-        this.badRoot = badRoot;
-        this.delta = delta;
-        this.badRootAncestor = badRootAncestor;
-    }
 
     /** Analyses {@code matrix}; the empty matrix has neither an LNZ nor a bad root. */
     static BmsAnalysis of(BmsMatrix matrix) {
@@ -212,4 +206,6 @@ final class BmsAnalysis {
         List<Integer> values = columns.get(column);
         return row < values.size() ? values.get(row) : 0;
     }
+
+
 }

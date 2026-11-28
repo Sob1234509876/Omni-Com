@@ -1,5 +1,9 @@
 package io.github.sob1234509876.oc.googology.abstractordinal;
 
+import lombok.AccessLevel;
+import lombok.EqualsAndHashCode;
+import lombok.RequiredArgsConstructor;
+
 import java.util.Objects;
 
 /**
@@ -60,14 +64,16 @@ import java.util.Objects;
  * @see LadderOrdinal
  * @since 2.0a
  */
+// The constructor is a pure field assignment, so Lombok generates it. Equality is the wrapped value's
+// equality: the former hand-written equals asked the wrapped value's compareTo for zero, and
+// LadderOrdinal.equals is defined as exactly that comparison, so the Lombok field comparison is the same
+// predicate.
+@EqualsAndHashCode
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class OmegaSubscript implements Comparable<OmegaSubscript> {
 
     /** The one {@code omega_alpha} value (or its fixed-point image) that this subscript wraps. */
     private final LadderOrdinal value;
-
-    private OmegaSubscript(LadderOrdinal value) {
-        this.value = value;
-    }
 
     // ------------------------------------------------------------------ factories
 
@@ -183,19 +189,10 @@ public final class OmegaSubscript implements Comparable<OmegaSubscript> {
         return value.compareTo(other.value);
     }
 
-    @Override
-    public boolean equals(Object other) {
-        return other instanceof OmegaSubscript subscript && compareTo(subscript) == 0;
-    }
-
-    @Override
-    public int hashCode() {
-        return value.hashCode();
-    }
-
     /** The value's text; the enclosing {@code omega} value adds the braces. */
     @Override
     public String toString() {
         return value.toString();
     }
+
 }

@@ -1,5 +1,8 @@
 package io.github.sob1234509876.oc.googology;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinalNotation;
 
 import java.math.BigInteger;
@@ -40,6 +43,11 @@ import java.util.regex.Pattern;
  * @see NaturalFormat
  * @see NaturalNumber
  */
+// The constructor is a pure field assignment in declaration order, so Lombok generates it; the two
+// volatile memoisation fields are not final and stay out of the generated constructor. equals and
+// hashCode stay hand-written: they dispatch on Kind (exact, tower, saturation top) and compare a
+// different field set per kind, which a field-wise Lombok contract cannot express.
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Natural implements NaturalNumber {
 
     /**
@@ -175,15 +183,6 @@ public final class Natural implements NaturalNumber {
 
     /** Memoised {@link #comparisonRank()}; null until first use, and a pure function as well. */
     private volatile Ordinal comparisonRankCache;
-
-    private Natural(Kind kind, BigInteger value, Natural base, Natural finiteLevel, Ordinal level, Natural height) {
-        this.kind = kind;
-        this.value = value;
-        this.base = base;
-        this.finiteLevel = finiteLevel;
-        this.level = level;
-        this.height = height;
-    }
 
     // ------------------------------------------------------------------ factories
 
@@ -2436,4 +2435,6 @@ public final class Natural implements NaturalNumber {
         }
         return x;
     }
+
+
 }

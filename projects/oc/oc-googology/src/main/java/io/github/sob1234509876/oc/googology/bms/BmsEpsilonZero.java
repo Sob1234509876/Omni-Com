@@ -1,5 +1,8 @@
 package io.github.sob1234509876.oc.googology.bms;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.Ordinal;
 import io.github.sob1234509876.oc.googology.OrdinalNotation;
@@ -31,16 +34,16 @@ import java.util.Optional;
  * @see BmsOrdinalNotation#limit()
  * @since 2.0a
  */
+// The constructor is a pure field assignment, so Lombok generates it. The equals and hashCode stay
+// hand-written: equality ignores the only field on purpose (every ε₀ value is the same boundary) and
+// the hash is the designed 0xE0 constant, neither of which a field-wise Lombok contract expresses.
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class BmsEpsilonZero implements Ordinal {
 
     /** The matrix the reference identifies with ε₀; comparisons delegate to it. */
     private static final BmsOrdinal MATRIX = BmsOrdinal.of(new int[][]{{0}, {1, 1}});
 
     private final BmsOrdinalNotation notation;
-
-    BmsEpsilonZero(BmsOrdinalNotation notation) {
-        this.notation = notation;
-    }
 
     /** The matrix the boundary wraps, for the lexicographic comparison in the same package. */
     BmsOrdinal comparisonMatrix() {
@@ -157,4 +160,5 @@ public final class BmsEpsilonZero implements Ordinal {
     public String toString() {
         return "ε₀";
     }
+
 }

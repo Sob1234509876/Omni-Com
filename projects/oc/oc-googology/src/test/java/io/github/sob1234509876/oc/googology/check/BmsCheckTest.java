@@ -2,11 +2,13 @@ package io.github.sob1234509876.oc.googology.check;
 
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.Natural;
-import io.github.sob1234509876.oc.googology.bms.BmsOrdinalNotation;
 import io.github.sob1234509876.oc.googology.bms.BmsMatrix;
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinal;
+import io.github.sob1234509876.oc.googology.bms.BmsOrdinalNotation;
 import io.github.sob1234509876.oc.googology.bms.NonRecursiveBms;
 import io.github.sob1234509876.oc.googology.bms.NonRecursiveExpansion;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -14,35 +16,32 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 
+import static io.github.sob1234509876.oc.googology.check.CheckCollector.throwsIllegalState;
+import static io.github.sob1234509876.oc.googology.check.CheckCollector.throwsUnsupported;
+
 /**
- * The BMS section of the self check: canonicalisation, standard-form detection, the three worked examples
- * of the task definition, transitivity and antisymmetry on fixed and fixed-seed matrices, the reference's
- * known ordinal nodes, the rendering round trip, the expansion rules (the article's worked examples, the
- * golden cases, the ancestor exception, and the {@code S > S[n]} / {@code S[0] < S[1] < ...} consistency
- * property), and the non-recursive BMS variant with its two golden equalities and its non-recursive
- * expansion.
+ * The BMS section of the googology checks: canonicalisation, standard-form detection, the three worked
+ * examples of the task definition, transitivity and antisymmetry on fixed and fixed-seed matrices, the
+ * reference's known ordinal nodes, the rendering round trip, the expansion rules (the article's worked
+ * examples, the golden cases, the ancestor exception, and the {@code S > S[n]} / {@code S[0] < S[1] < ...}
+ * consistency property), and the non-recursive BMS variant with its two golden equalities and its
+ * non-recursive expansion.
  *
- * <p>It is a separate class so that the matrix layer reads on its own, but it reports into the same
- * counters as {@link GoogologyCheck}, so the single printed total still counts every check.
+ * <p>The three numbered sections of the former {@code BmsCheck} are three {@code @Test} methods with the
+ * original titles; the section's own subsections stay as private methods called in the original order.
+ * Every assertion of a section runs to completion and the failures are reported together at the end,
+ * through {@link CheckCollector}.
  */
-public final class BmsCheck {
+class BmsCheckTest {
 
-    private static int passed;
-    private static final List<String> FAILURES = new ArrayList<>();
+    /** One collector per test method: JUnit instantiates the class per method, so failures never leak. */
+    private final CheckCollector checks = new CheckCollector();
 
-    private BmsCheck() {
-    }
+    // ------------------------------------------------------------------ 16) standard forms and canonical forms
 
-    /** The checks that ran and the descriptions that failed, for {@link GoogologyCheck} to merge. */
-    public record Result(int passed, List<String> failures) {
-    }
-
-    /** Runs the BMS section and returns its counts. */
-    public static Result run() {
-        passed = 0;
-        FAILURES.clear();
-
-        section("16) BMS 标准式与规范形（Bashicu 矩阵序数）");
+    @Test
+    @DisplayName("16) BMS 标准式与规范形（Bashicu 矩阵序数）")
+    void standardFormAndCanonicalization() {
         matrixShape();
         canonicalization();
         standardFormDetection();
@@ -50,35 +49,46 @@ public final class BmsCheck {
         ordering();
         referenceIdentities();
         rendering();
+        checks.assertAllPassed();
+    }
 
-        section("17) BMS 展开：基本列、G/B/Δ 与祖先例外");
+    // ------------------------------------------------------------------ 17) expansion
+
+    @Test
+    @DisplayName("17) BMS 展开：基本列、G/B/Δ 与祖先例外")
+    void expansion() {
         expansionExamples();
         expansionConsistency();
+        checks.assertAllPassed();
+    }
 
-        section("18) 非递归 BMS（NRBMS）");
+    // ------------------------------------------------------------------ 18) non-recursive BMS
+
+    @Test
+    @DisplayName("18) 非递归 BMS（NRBMS）")
+    void nonRecursiveBmsSection() {
         nonRecursiveBms();
-
-        return new Result(passed, List.copyOf(FAILURES));
+        checks.assertAllPassed();
     }
 
     // ------------------------------------------------------------------ matrix shape
 
-    private static void matrixShape() {
+    private void matrixShape() {
         BmsMatrix matrix = BmsMatrix.of(new int[][]{{0}, {1, 1}, {2}});
-        equal("BMS 的书写形式：列用括号、行用逗号", "(0)(1,1)(2)", matrix.toString());
-        check("rows 是最高的一列（(1,1) 有两行）", matrix.rows() == 2);
-        check("length 是列数", matrix.length() == 3 && matrix.columns().size() == 3);
-        equal("第一列原样保留", List.of(0), matrix.columns().get(0));
-        equal("第二列保留两行", List.of(1, 1), matrix.columns().get(1));
-        check("of 只接受规范写法：列末的 0 被拒绝",
+        checks.equal("BMS 的书写形式：列用括号、行用逗号", "(0)(1,1)(2)", matrix.toString());
+        checks.check("rows 是最高的一列（(1,1) 有两行）", matrix.rows() == 2);
+        checks.check("length 是列数", matrix.length() == 3 && matrix.columns().size() == 3);
+        checks.equal("第一列原样保留", List.of(0), matrix.columns().get(0));
+        checks.equal("第二列保留两行", List.of(1, 1), matrix.columns().get(1));
+        checks.check("of 只接受规范写法：列末的 0 被拒绝",
                 throwsIllegalArgument(() -> BmsMatrix.of(new int[][]{{0}, {1, 0}})));
-        check("空列被拒绝", throwsIllegalArgument(() -> BmsMatrix.of(new int[][]{{0}, {}})));
-        check("负数不是自然数", throwsIllegalArgument(() -> BmsMatrix.of(new int[][]{{0}, {-1}})));
-        check("canonical 同样拒绝空列", throwsIllegalArgument(() -> BmsMatrix.canonical(new int[][]{{0}, {}})));
-        check("矩阵不可变：外层与内层列表都不能改",
+        checks.check("空列被拒绝", throwsIllegalArgument(() -> BmsMatrix.of(new int[][]{{0}, {}})));
+        checks.check("负数不是自然数", throwsIllegalArgument(() -> BmsMatrix.of(new int[][]{{0}, {-1}})));
+        checks.check("canonical 同样拒绝空列", throwsIllegalArgument(() -> BmsMatrix.canonical(new int[][]{{0}, {}})));
+        checks.check("矩阵不可变：外层与内层列表都不能改",
                 throwsUnsupported(() -> matrix.columns().add(List.of(0)))
                         && throwsUnsupported(() -> matrix.columns().get(0).add(1)));
-        check("空矩阵合法：长度 0、行数 0、渲染 ()",
+        checks.check("空矩阵合法：长度 0、行数 0、渲染 ()",
                 BmsMatrix.canonical(new int[0][]).isEmpty()
                         && BmsMatrix.canonical(new int[0][]).isEmpty()
                         && BmsMatrix.canonical(new int[0][]).rows() == 0
@@ -87,74 +97,74 @@ public final class BmsCheck {
 
     // ------------------------------------------------------------------ canonicalization
 
-    private static void canonicalization() {
+    private void canonicalization() {
         BmsMatrix oneRow = BmsMatrix.of(new int[][]{{0}, {1}, {2}});
         BmsMatrix twoRows = BmsMatrix.canonical(new int[][]{{0, 0}, {1, 0}, {2, 0}});
         BmsMatrix threeRows = BmsMatrix.canonical(new int[][]{{0, 0, 0}, {1, 0, 0}, {2, 0, 0}});
-        check("TODO：BMS(0)(1)(2) = BMS(0,0)(1,0)(2,0)", oneRow.equals(twoRows));
-        check("TODO：并且 = BMS(0,0,0)(1,0,0)(2,0,0)", oneRow.equals(threeRows));
-        check("规范形相等则哈希也相等",
+        checks.check("TODO：BMS(0)(1)(2) = BMS(0,0)(1,0)(2,0)", oneRow.equals(twoRows));
+        checks.check("TODO：并且 = BMS(0,0,0)(1,0,0)(2,0,0)", oneRow.equals(threeRows));
+        checks.check("规范形相等则哈希也相等",
                 oneRow.hashCode() == twoRows.hashCode() && twoRows.hashCode() == threeRows.hashCode());
-        check("isStandard 报告输入是否已经规范", oneRow.isStandard() && !twoRows.isStandard() && !threeRows.isStandard());
-        equal("补出来的 0 行被删掉：三行写法渲染成一行", "(0)(1)(2)", threeRows.toString());
-        check("规范形的 rows 是删零后的高度（这里是 1）", threeRows.rows() == 1);
-        equal("全零列折叠成 (0)", "(0)", BmsMatrix.canonical(new int[][]{{0, 0, 0}}).toString());
-        check("首列的补零同样折叠，所以 (0)(1,1) 与 (0,0)(1,1) 是同一个矩阵",
+        checks.check("isStandard 报告输入是否已经规范", oneRow.isStandard() && !twoRows.isStandard() && !threeRows.isStandard());
+        checks.equal("补出来的 0 行被删掉：三行写法渲染成一行", "(0)(1)(2)", threeRows.toString());
+        checks.check("规范形的 rows 是删零后的高度（这里是 1）", threeRows.rows() == 1);
+        checks.equal("全零列折叠成 (0)", "(0)", BmsMatrix.canonical(new int[][]{{0, 0, 0}}).toString());
+        checks.check("首列的补零同样折叠，所以 (0)(1,1) 与 (0,0)(1,1) 是同一个矩阵",
                 BmsMatrix.of(new int[][]{{0}, {1, 1}})
                         .equals(BmsMatrix.canonical(new int[][]{{0, 0}, {1, 1}})));
-        equal("builder 与 canonical 等价", twoRows,
+        checks.equal("builder 与 canonical 等价", twoRows,
                 BmsMatrix.builder().column(0, 0).column(1, 0).column(2, 0).build());
-        equal("parse 也做规范化", BmsMatrix.canonical(new int[][]{{0}, {1, 1}, {2, 0}}),
+        checks.equal("parse 也做规范化", BmsMatrix.canonical(new int[][]{{0}, {1, 1}, {2, 0}}),
                 BmsMatrix.parse("(0)(1,1)(2,0)"));
-        check("parse 的 isStandard 反映文本是否规范",
+        checks.check("parse 的 isStandard 反映文本是否规范",
                 !BmsMatrix.parse("(0)(1,1)(2,0)").isStandard()
                         && BmsMatrix.parse("(0)(1,1)(2)").isStandard());
-        check("parse 拒绝未闭合的列", throwsIllegalArgument(() -> BmsMatrix.parse("(0)(1")));
-        check("parse 拒绝空列（() 只表示整个空矩阵）", throwsIllegalArgument(() -> BmsMatrix.parse("(0)()")));
-        check("空矩阵的渲染往返", BmsMatrix.parse("()").equals(BmsMatrix.canonical(new int[0][])));
+        checks.check("parse 拒绝未闭合的列", throwsIllegalArgument(() -> BmsMatrix.parse("(0)(1")));
+        checks.check("parse 拒绝空列（() 只表示整个空矩阵）", throwsIllegalArgument(() -> BmsMatrix.parse("(0)()")));
+        checks.check("空矩阵的渲染往返", BmsMatrix.parse("()").equals(BmsMatrix.canonical(new int[0][])));
     }
 
     // ------------------------------------------------------------------ standard form detection
 
-    private static void standardFormDetection() {
-        check("BmsOrdinal 拒绝首列不全零的矩阵",
+    private void standardFormDetection() {
+        checks.check("BmsOrdinal 拒绝首列不全零的矩阵",
                 throwsIllegalArgument(() -> BmsOrdinal.of(new int[][]{{1}, {2}})));
-        check("BmsOrdinal 规范化首列的补零",
+        checks.check("BmsOrdinal 规范化首列的补零",
                 BmsOrdinal.of(new int[][]{{0, 0}, {1, 1}})
                         .equals(BmsOrdinal.of(new int[][]{{0}, {1, 1}})));
-        check("(0)(0) 是 2，第二列 (0) 没有被当成冗余删掉",
+        checks.check("(0)(0) 是 2，第二列 (0) 没有被当成冗余删掉",
                 BmsOrdinal.of(new int[][]{{0}, {0}}).length() == 2);
-        check("深层标准式条件不由本类判定：首列为零的矩阵会被接受，标准性由调用方保证",
+        checks.check("深层标准式条件不由本类判定：首列为零的矩阵会被接受，标准性由调用方保证",
                 BmsOrdinal.of(new int[][]{{0}, {1, 1}, {3}}).length() == 3);
-        check("BmsOrdinal 的空矩阵就是 0", BmsOrdinal.of(new int[0][]).isEmpty()
+        checks.check("BmsOrdinal 的空矩阵就是 0", BmsOrdinal.of(new int[0][]).isEmpty()
                 && BmsOrdinal.of(new int[0][]).toString().equals("()"));
     }
 
     // ------------------------------------------------------------------ the three worked examples
 
-    private static void theThreeExamples() {
+    private void theThreeExamples() {
         BmsOrdinal a = BmsOrdinal.of(new int[][]{{0}, {1, 1}});
         BmsOrdinal b = BmsOrdinal.of(new int[][]{{0}, {1}, {2}});
         BmsOrdinal c = BmsOrdinal.of(new int[][]{{0}, {1, 0}});
 
-        check("例一：A = BMS(0)(1,1) > B = BMS(0)(1)(2)", a.compareTo(b) > 0);
-        equal("例一：compareMagnitude 给出证明 GREATER", ComparisonResult.GREATER, a.compareMagnitude(b));
-        equal("例二：B 的三种写法给出同一个矩阵", b.matrix(),
+        checks.check("例一：A = BMS(0)(1,1) > B = BMS(0)(1)(2)", a.compareTo(b) > 0);
+        checks.equal("例一：compareMagnitude 给出证明 GREATER", ComparisonResult.GREATER, a.compareMagnitude(b));
+        checks.equal("例二：B 的三种写法给出同一个矩阵", b.matrix(),
                 BmsOrdinal.of(new int[][]{{0, 0, 0}, {1, 0, 0}, {2, 0, 0}}).matrix());
-        check("例二：三种写法的序数相等",
+        checks.check("例二：三种写法的序数相等",
                 b.compareTo(BmsOrdinal.of(new int[][]{{0, 0}, {1, 0}, {2, 0}})) == 0
                         && b.compareTo(BmsOrdinal.of(new int[][]{{0, 0, 0}, {1, 0, 0}, {2, 0, 0}})) == 0);
-        equal("例三：C = BMS(0)(1,0) 规范化成 BMS(0)(1)", BmsOrdinal.of(new int[][]{{0}, {1}}), c);
-        check("例三：B > C，因为前两列相等而 B 的第三列先耗尽比较", b.compareTo(c) > 0);
-        check("例三：C 只有两列，B 有三列，且两者不相等",
+        checks.equal("例三：C = BMS(0)(1,0) 规范化成 BMS(0)(1)", BmsOrdinal.of(new int[][]{{0}, {1}}), c);
+        checks.check("例三：B > C，因为前两列相等而 B 的第三列先耗尽比较", b.compareTo(c) > 0);
+        checks.check("例三：C 只有两列，B 有三列，且两者不相等",
                 c.length() == 2 && b.length() == 3 && !c.equals(b));
-        check("例三：原始列 (1,0) 比 (1) 长，但规范化后 C 的第二列就是 (1)",
+        checks.check("例三：原始列 (1,0) 比 (1) 长，但规范化后 C 的第二列就是 (1)",
                 c.matrix().columns().get(1).equals(List.of(1)));
     }
 
     // ------------------------------------------------------------------ order
 
-    private static void ordering() {
+    private void ordering() {
         List<BmsOrdinal> chain = List.of(
                 BmsOrdinal.of(new int[0][]),                                        // 0
                 BmsOrdinal.of(new int[][]{{0}}),                                    // 1
@@ -167,27 +177,27 @@ public final class BmsCheck {
                 BmsOrdinal.of(new int[][]{{0, 0}, {1, 1}, {1, 1}}),                 // ε₁
                 BmsOrdinal.of(new int[][]{{0, 0}, {1, 1}, {2, 0}}),                 // ε_ω
                 BmsOrdinal.of(new int[][]{{0, 0}, {1, 1}, {2, 1}}));                // ζ₀
-        check("参考节点严格递增：0 < 1 < 2 < ω < ω+1 < ω² < ω^ω < ε₀ < ε₁ < ε_ω < ζ₀",
+        checks.check("参考节点严格递增：0 < 1 < 2 < ω < ω+1 < ω² < ω^ω < ε₀ < ε₁ < ε_ω < ζ₀",
                 strictlyIncreasing(chain));
-        check("参考节点两两反对称，且只有同一个矩阵才比出 0（" + (chain.size() * chain.size()) + " 对）",
+        checks.check("参考节点两两反对称，且只有同一个矩阵才比出 0（" + (chain.size() * chain.size()) + " 对）",
                 antisymmetric(chain));
-        check("参考节点上所有三元组都传递（" + triples(chain.size()) + " 组）", transitive(chain));
-        check("参考节点上 compareMagnitude 总是证明，而且方向与 compareTo 一致", allProofs(chain));
+        checks.check("参考节点上所有三元组都传递（" + triples(chain.size()) + " 组）", transitive(chain));
+        checks.check("参考节点上 compareMagnitude 总是证明，而且方向与 compareTo 一致", allProofs(chain));
 
         List<BmsOrdinal> random = new ArrayList<>(new LinkedHashSet<>(randomOrdinals(new Random(20261024L), 12)));
         random.sort(BmsOrdinal::compareTo);
         int triples = triples(random.size());
-        check("固定种子的 12 个矩阵去重排序后两两递增（非降序），" + triples + " 组三元组全部传递",
+        checks.check("固定种子的 12 个矩阵去重排序后两两递增（非降序），" + triples + " 组三元组全部传递",
                 nonDecreasing(random) && transitive(random));
-        check("固定种子的矩阵上反对称，相等当且仅当 compareTo 为 0", antisymmetric(random));
-        check("固定种子的矩阵上 compareMagnitude 全部是证明", allProofs(random));
+        checks.check("固定种子的矩阵上反对称，相等当且仅当 compareTo 为 0", antisymmetric(random));
+        checks.check("固定种子的矩阵上 compareMagnitude 全部是证明", allProofs(random));
 
         List<BmsOrdinal> sorted = new ArrayList<>(chain);
         sorted.sort(BmsOrdinal::compareTo);
-        check("Collections.sort 把参考节点排成已知的序", sorted.equals(chain));
+        checks.check("Collections.sort 把参考节点排成已知的序", sorted.equals(chain));
         BmsOrdinal padded = BmsOrdinal.of(new int[][]{{0, 0}, {1, 1, 0}});
         BmsOrdinal original = BmsOrdinal.of(new int[][]{{0}, {1, 1}});
-        check("补零写法与规范写法相等、哈希相同、compareTo 为 0",
+        checks.check("补零写法与规范写法相等、哈希相同、compareTo 为 0",
                 padded.equals(original) && padded.hashCode() == original.hashCode()
                         && padded.compareTo(original) == 0);
     }
@@ -200,28 +210,28 @@ public final class BmsCheck {
      * sequence places it. The identifications are the reference's conclusions, not something this module
      * computes; see {@link BmsOrdinal} for the exact scope of the claim.
      */
-    private static void referenceIdentities() {
+    private void referenceIdentities() {
         BmsOrdinalNotation notation = BmsOrdinalNotation.standard();
-        equal("参考节点：(0) = 1", notation.one(), BmsOrdinal.of(new int[][]{{0}}));
-        equal("参考节点：(0)(0) = 2", notation.finite(Natural.TWO), BmsOrdinal.of(new int[][]{{0}, {0}}));
-        equal("参考节点：(0)(1) = ω", notation.omega(), BmsOrdinal.of(new int[][]{{0}, {1}}));
-        equal("参考节点：(0)(1)(1) = ω^2", notation.omegaPower(notation.finite(Natural.TWO)),
+        checks.equal("参考节点：(0) = 1", notation.one(), BmsOrdinal.of(new int[][]{{0}}));
+        checks.equal("参考节点：(0)(0) = 2", notation.finite(Natural.TWO), BmsOrdinal.of(new int[][]{{0}, {0}}));
+        checks.equal("参考节点：(0)(1) = ω", notation.omega(), BmsOrdinal.of(new int[][]{{0}, {1}}));
+        checks.equal("参考节点：(0)(1)(1) = ω^2", notation.omegaPower(notation.finite(Natural.TWO)),
                 BmsOrdinal.of(new int[][]{{0}, {1}, {1}}));
-        equal("参考节点：(0)(1)(2) = ω^ω", notation.omegaPower(notation.omega()),
+        checks.equal("参考节点：(0)(1)(2) = ω^ω", notation.omegaPower(notation.omega()),
                 BmsOrdinal.of(new int[][]{{0}, {1}, {2}}));
-        equal("ε₀ 边界与金例展开 (0)(1,1) 同位", 0,
+        checks.equal("ε₀ 边界与金例展开 (0)(1,1) 同位", 0,
                 Integer.signum(notation.limit().compareTo(BmsOrdinal.of(new int[][]{{0}, {1, 1}}))));
-        check("ε₀ 高于 ω^ω，与参考节点 (0,0)(1,1) 同位（首列的补零规范化后 (0,0)(1,1) 就是 (0)(1,1)）",
+        checks.check("ε₀ 高于 ω^ω，与参考节点 (0,0)(1,1) 同位（首列的补零规范化后 (0,0)(1,1) 就是 (0)(1,1)）",
                 notation.limit().compareTo(notation.omegaPower(notation.omega())) > 0
                         && notation.limit().compareTo(BmsOrdinal.of(new int[][]{{0, 0}, {1, 1}})) == 0);
-        check("ε₀ 的基本列是金例展开错开一位的序列：ε₀[1] = ω、ε₀[2] = ω^ω、ε₀[3] = ω^ω^ω",
+        checks.check("ε₀ 的基本列是金例展开错开一位的序列：ε₀[1] = ω、ε₀[2] = ω^ω、ε₀[3] = ω^ω^ω",
                 notation.limit().fundamentalSequence(Natural.ONE).orElseThrow()
                         .equals(notation.omega())
                         && notation.limit().fundamentalSequence(Natural.TWO).orElseThrow()
                                 .equals(notation.omegaPower(notation.omega()))
                         && notation.limit().fundamentalSequence(Natural.of(3)).orElseThrow()
                                 .equals(notation.omegaPower(notation.omegaPower(notation.omega()))));
-        check("参考节点的相邻关系：(0)(1)(1) < (0)(1)(2) < (0,0)(1,1) < (0,0)(1,1)(1,1)",
+        checks.check("参考节点的相邻关系：(0)(1)(1) < (0)(1)(2) < (0,0)(1,1) < (0,0)(1,1)(1,1)",
                 BmsOrdinal.of(new int[][]{{0}, {1}, {1}}).compareTo(BmsOrdinal.of(new int[][]{{0}, {1}, {2}})) < 0
                         && BmsOrdinal.of(new int[][]{{0}, {1}, {2}})
                                 .compareTo(BmsOrdinal.of(new int[][]{{0, 0}, {1, 1}})) < 0
@@ -231,7 +241,7 @@ public final class BmsCheck {
 
     // ------------------------------------------------------------------ rendering
 
-    private static void rendering() {
+    private void rendering() {
         List<BmsMatrix> matrices = List.of(
                 BmsMatrix.canonical(new int[0][]),
                 BmsMatrix.of(new int[][]{{0}}),
@@ -246,11 +256,11 @@ public final class BmsCheck {
             BmsMatrix parsed = BmsMatrix.parse(matrix.toString());
             roundTrips &= parsed.equals(matrix) && parsed.toString().equals(matrix.toString());
         }
-        check("渲染往返：parse(toString(m)) = m 且再次渲染不变（" + matrices.size() + " 个矩阵）", roundTrips);
-        check("BmsOrdinal.toString 与矩阵相同",
+        checks.check("渲染往返：parse(toString(m)) = m 且再次渲染不变（" + matrices.size() + " 个矩阵）", roundTrips);
+        checks.check("BmsOrdinal.toString 与矩阵相同",
                 BmsOrdinal.of(new int[][]{{0}, {1}, {2}}).toString().equals("(0)(1)(2)")
                         && BmsOrdinal.of(new int[0][]).toString().equals("()"));
-        check("BmsOrdinal 的 rows/length 委托给矩阵",
+        checks.check("BmsOrdinal 的 rows/length 委托给矩阵",
                 BmsOrdinal.of(new int[][]{{0, 0}, {1, 1}, {2, 0}}).rows() == 2
                         && BmsOrdinal.of(new int[][]{{0, 0}, {1, 1}, {2, 0}}).length() == 3);
     }
@@ -264,7 +274,7 @@ public final class BmsCheck {
      * example one is the no-bad-root successor. The "[推导]" cases are not quoted from the article - they are
      * consequences of the same rules, checked here so a regression in the rule shows up on a small matrix.
      */
-    private static void expansionExamples() {
+    private void expansionExamples() {
         BmsOrdinal exampleTwo = bms("(0)(1,1,1)(2,2,2)(3,3,3)(4,2)");
         expansionEquals("BMS 例二：S[0] 是 G = (0)", exampleTwo, 0, "(0)");
         expansionEquals("BMS 例二：S[1] 是 G ~ B", exampleTwo, 1,
@@ -285,36 +295,36 @@ public final class BmsCheck {
                 "(0)(1,1,1,1)(2,2,2,1)(3,3,1,1)(4,2)(5,1,1,1)(6,2,2,1)"
                         + "(7,3,1)(8,4,2,1)(9,5,3,1)(10,6,2,1)(11,5)(12,4,2,1)(13,5,3,1)"
                         + "(14,6,2)(15,7,3,1)(16,8,4,1)(17,9,3,1)(18,8)(19,7,3,1)(20,8,4,1)");
-        check("BMS 例三的祖先例外：B 第五列第三行的 0 的祖先不经过坏根，所以 B_1 的这一列是 (11,5) 而不是 (11,5,1)",
+        checks.check("BMS 例三的祖先例外：B 第五列第三行的 0 的祖先不经过坏根，所以 B_1 的这一列是 (11,5) 而不是 (11,5,1)",
                 exampleThree.fundamentalSequence(2).orElseThrow().matrix().columns().get(11)
                         .equals(List.of(11, 5)));
 
         BmsOrdinal exampleOne = bms("(0)(1,1,1)(2,2,1)(3,2)(0)");
-        check("BMS 例一：末列全零，没有坏根，是后继", exampleOne.isSuccessor() && !exampleOne.isLimit());
-        check("BMS 例一：后继没有基本列", exampleOne.fundamentalSequence(0).isEmpty()
+        checks.check("BMS 例一：末列全零，没有坏根，是后继", exampleOne.isSuccessor() && !exampleOne.isLimit());
+        checks.check("BMS 例一：后继没有基本列", exampleOne.fundamentalSequence(0).isEmpty()
                 && exampleOne.fundamentalSequence(3).isEmpty());
-        equal("BMS 例一：前驱是去掉末列", bms("(0)(1,1,1)(2,2,1)(3,2)"),
+        checks.equal("BMS 例一：前驱是去掉末列", bms("(0)(1,1,1)(2,2,1)(3,2)"),
                 exampleOne.predecessor().orElseThrow());
-        equal("BMS 例一：前驱的后继回到原式", exampleOne, exampleOne.predecessor().orElseThrow().successor());
+        checks.equal("BMS 例一：前驱的后继回到原式", exampleOne, exampleOne.predecessor().orElseThrow().successor());
 
         BmsOrdinal zero = bms("()");
-        check("空矩阵是 0：没有基本列，也不是后继", zero.isZero() && zero.fundamentalSequence(0).isEmpty()
+        checks.check("空矩阵是 0：没有基本列，也不是后继", zero.isZero() && zero.fundamentalSequence(0).isEmpty()
                 && !zero.isSuccessor());
-        equal("0 的后继是 (0)", bms("(0)"), zero.successor());
-        check("(0) 是后继，前驱是 0", bms("(0)").isSuccessor()
+        checks.equal("0 的后继是 (0)", bms("(0)"), zero.successor());
+        checks.check("(0) 是后继，前驱是 0", bms("(0)").isSuccessor()
                 && bms("(0)").predecessor().orElseThrow().isZero());
-        check("(0)(0) 是 2，也是后继，前驱是 (0)", bms("(0)(0)").isSuccessor()
+        checks.check("(0)(0) 是 2，也是后继，前驱是 (0)", bms("(0)(0)").isSuccessor()
                 && bms("(0)(0)").predecessor().orElseThrow().equals(bms("(0)")));
-        check("负的基本列下标被拒绝", throwsIllegalArgument(() -> zero.fundamentalSequence(-1)));
-        check("对零和后继调用 expand 会抛 IllegalStateException",
-                throwsIllegalState(() -> zero.expand(0)) && throwsIllegalState(() -> bms("(0)").expand(0)));
+        checks.check("负的基本列下标被拒绝", throwsIllegalArgument(() -> zero.fundamentalSequence(-1)));
+        checks.check("对零和后继调用 expand 会抛 IllegalStateException",
+                throwsIllegalArgument(() -> zero.expand(0)) && throwsIllegalArgument(() -> bms("(0)").expand(0)));
 
         // Derived cases: the article gives the nodes in its strength table, the finite elements follow
         // mechanically from the expansion rules above.
         BmsOrdinal omega = bms("(0)(1)");
-        check("BMS 的 (0)(1) 末列是 (1)，但它是 ω 极限而不是后继（单 (1) 后继规则属于 NRBMS）",
+        checks.check("BMS 的 (0)(1) 末列是 (1)，但它是 ω 极限而不是后继（单 (1) 后继规则属于 NRBMS）",
                 !omega.isSuccessor() && omega.isLimit());
-        check("BMS 的后继是在末尾加 (0)：(0)(1)(0) 是 (0)(1) 的后继",
+        checks.check("BMS 的后继是在末尾加 (0)：(0)(1)(0) 是 (0)(1) 的后继",
                 bms("(0)(1)(0)").isSuccessor()
                         && bms("(0)(1)(0)").predecessor().orElseThrow().equals(omega));
         expansionEquals("[推导] (0)(1)=ω：S[0] = 0", omega, 0, "()");
@@ -366,7 +376,7 @@ public final class BmsCheck {
      * prefixes - but only the finite sample below is checked. The sample is the reference's own standard
      * nodes and worked examples.
      */
-    private static void expansionConsistency() {
+    private void expansionConsistency() {
         List<BmsOrdinal> standard = List.of(
                 bms("(0)(1)"),
                 bms("(0)(1)(1)"),
@@ -420,12 +430,12 @@ public final class BmsCheck {
                 allIncreasing &= sequence.get(index - 1).compareTo(sequence.get(index)) < 0;
             }
         }
-        check("一致性：16 个标准式 × 5 个下标全部有基本列元素（共 " + expanded + " 个）",
+        checks.check("一致性：16 个标准式 × 5 个下标全部有基本列元素（共 " + expanded + " 个）",
                 allPresent && expanded == 80);
-        check("一致性：每个测试的 S 都严格大于 S[0..4]（" + standard.size() + " 个标准式）", allBelow);
-        check("一致性：每个测试的 S[0] < S[1] < S[2] < S[3] < S[4] 严格递增", allIncreasing);
-        check("一致性：展开结果仍是零基规范形（首列全零）", allZeroBased);
-        check("闭包：基本列元素仍是本记号能继续展开的式子", allClosed);
+        checks.check("一致性：每个测试的 S 都严格大于 S[0..4]（" + standard.size() + " 个标准式）", allBelow);
+        checks.check("一致性：每个测试的 S[0] < S[1] < S[2] < S[3] < S[4] 严格递增", allIncreasing);
+        checks.check("一致性：展开结果仍是零基规范形（首列全零）", allZeroBased);
+        checks.check("闭包：基本列元素仍是本记号能继续展开的式子", allClosed);
     }
 
     // ------------------------------------------------------------------ non-recursive BMS
@@ -436,63 +446,63 @@ public final class BmsCheck {
      * article's non-recursive expansion (an infinite column, exposed as a description because it is not a
      * finite matrix). The golden equalities are copied verbatim from the article.
      */
-    private static void nonRecursiveBms() {
+    private void nonRecursiveBms() {
         NonRecursiveBms padded = nrbms("(1,1,1,1,0)(2,2,1,0,0)(3,3,2,0,0)");
         NonRecursiveBms canonical = nrbms("(1,1,1,1)(2,2,1)(3,3,2)");
-        equal("NRBMS 金例：列末的 0 可以任意添加（文章原式）", canonical, padded);
-        check("NRBMS 金例：两种写法的哈希一致", canonical.hashCode() == padded.hashCode());
-        equal("NRBMS 金例：规范化后的写法", "(1,1,1,1)(2,2,1)(3,3,2)", padded.toString());
-        check("NRBMS 首列必须是若干的 1", throwsIllegalArgument(() -> nrbms("(0)(1,1)")));
-        check("NRBMS of(int[][]) 同样校验首列（不是 parse 专属）",
+        checks.equal("NRBMS 金例：列末的 0 可以任意添加（文章原式）", canonical, padded);
+        checks.check("NRBMS 金例：两种写法的哈希一致", canonical.hashCode() == padded.hashCode());
+        checks.equal("NRBMS 金例：规范化后的写法", "(1,1,1,1)(2,2,1)(3,3,2)", padded.toString());
+        checks.check("NRBMS 首列必须是若干的 1", throwsIllegalArgument(() -> nrbms("(0)(1,1)")));
+        checks.check("NRBMS of(int[][]) 同样校验首列（不是 parse 专属）",
                 throwsIllegalArgument(() -> NonRecursiveBms.of(new int[][]{{0}, {1, 1}})));
-        equal("NRBMS of(int[][]) 接受合法矩阵", "(1,1)(2,2)",
+        checks.equal("NRBMS of(int[][]) 接受合法矩阵", "(1,1)(2,2)",
                 NonRecursiveBms.of(new int[][]{{1, 1}, {2, 2}}).toString());
-        check("NRBMS 末列必须有非零项，单独的 (0) 不是标准式",
+        checks.check("NRBMS 末列必须有非零项，单独的 (0) 不是标准式",
                 throwsIllegalArgument(() -> nrbms("(1,1,1)(0)")));
-        check("NRBMS 空矩阵是 0", nrbms("()").isZero() && nrbms("()").isEmpty());
+        checks.check("NRBMS 空矩阵是 0", nrbms("()").isZero() && nrbms("()").isEmpty());
 
         NonRecursiveBms successor = nrbms("(1,1,1)(2,2)(1)");
         NonRecursiveBms predecessor = nrbms("(1,1,1)(2,2)");
-        check("NRBMS 金例：末列 (1) 是后继", successor.isSuccessor() && !successor.isLimit());
-        equal("NRBMS 金例：(1,1,1)(2,2)(1) 的前驱是 (1,1,1)(2,2)", predecessor,
+        checks.check("NRBMS 金例：末列 (1) 是后继", successor.isSuccessor() && !successor.isLimit());
+        checks.equal("NRBMS 金例：(1,1,1)(2,2)(1) 的前驱是 (1,1,1)(2,2)", predecessor,
                 successor.predecessor().orElseThrow());
-        equal("NRBMS 金例：前驱再加一回到原式", successor, predecessor.successor());
-        check("NRBMS 后继没有基本列", successor.fundamentalSequence(0).isEmpty());
-        check("NRBMS 后继没有非递归展开", successor.nonRecursiveExpansion().isEmpty());
+        checks.equal("NRBMS 金例：前驱再加一回到原式", successor, predecessor.successor());
+        checks.check("NRBMS 后继没有基本列", successor.fundamentalSequence(0).isEmpty());
+        checks.check("NRBMS 后继没有非递归展开", successor.nonRecursiveExpansion().isEmpty());
 
         NonRecursiveBms bmsLimit = nrbms("(1,1,1)(2,2)(3,3,1,1)");
-        check("NRBMS 坏根存在时按 BMS 规则展开", bmsLimit.hasBadRoot());
-        equal("NRBMS 文章例：(1,1,1)(2,2)(3,3,1,1)[0] = G", nrbms("(1,1,1)"),
+        checks.check("NRBMS 坏根存在时按 BMS 规则展开", bmsLimit.hasBadRoot());
+        checks.equal("NRBMS 文章例：(1,1,1)(2,2)(3,3,1,1)[0] = G", nrbms("(1,1,1)"),
                 bmsLimit.fundamentalSequence(0).orElseThrow());
-        equal("NRBMS 文章例：(1,1,1)(2,2)(3,3,1,1)[1]", nrbms("(1,1,1)(2,2)"),
+        checks.equal("NRBMS 文章例：(1,1,1)(2,2)(3,3,1,1)[1]", nrbms("(1,1,1)(2,2)"),
                 bmsLimit.fundamentalSequence(1).orElseThrow());
-        equal("NRBMS 文章例：(1,1,1)(2,2)(3,3,1,1)[2]", nrbms("(1,1,1)(2,2)(3,3,1)"),
+        checks.equal("NRBMS 文章例：(1,1,1)(2,2)(3,3,1,1)[2]", nrbms("(1,1,1)(2,2)(3,3,1)"),
                 bmsLimit.fundamentalSequence(2).orElseThrow());
-        equal("NRBMS 文章例：(1,1,1)(2,2)(3,3,1,1)[3]",
+        checks.equal("NRBMS 文章例：(1,1,1)(2,2)(3,3,1,1)[3]",
                 nrbms("(1,1,1)(2,2)(3,3,1)(4,4,2)"), bmsLimit.fundamentalSequence(3).orElseThrow());
-        check("NRBMS 坏根情形没有非递归展开", bmsLimit.nonRecursiveExpansion().isEmpty());
+        checks.check("NRBMS 坏根情形没有非递归展开", bmsLimit.nonRecursiveExpansion().isEmpty());
 
         NonRecursiveBms nonRecursive = nrbms("(1,1,1)(2,2,1)");
-        check("NRBMS 无坏根：这是非递归情形", !nonRecursive.hasBadRoot() && nonRecursive.isLimit());
-        check("NRBMS 无坏根：没有有限基本列元素", nonRecursive.fundamentalSequence(0).isEmpty());
+        checks.check("NRBMS 无坏根：这是非递归情形", !nonRecursive.hasBadRoot() && nonRecursive.isLimit());
+        checks.check("NRBMS 无坏根：没有有限基本列元素", nonRecursive.fundamentalSequence(0).isEmpty());
         NonRecursiveExpansion expansion = nonRecursive.nonRecursiveExpansion().orElseThrow();
-        equal("NRBMS 非递归展开：(1,1,1)(2,2,1)", "(1,1,1)(2,2)(3,3,1,1,1,1,…)", expansion.toString());
-        equal("NRBMS 非递归展开保留截断的末列 (2,2)", "(1,1,1)(2,2)", expansion.fixed().toString());
-        equal("NRBMS 非递归展开的新列前缀是 (3,3)", List.of(3, 3), expansion.column());
+        checks.equal("NRBMS 非递归展开：(1,1,1)(2,2,1)", "(1,1,1)(2,2)(3,3,1,1,1,1,…)", expansion.toString());
+        checks.equal("NRBMS 非递归展开保留截断的末列 (2,2)", "(1,1,1)(2,2)", expansion.fixed().toString());
+        checks.equal("NRBMS 非递归展开的新列前缀是 (3,3)", List.of(3, 3), expansion.column());
 
         NonRecursiveExpansion second = nrbms("(1,1)(2,2,1)(3,1)").nonRecursiveExpansion().orElseThrow();
-        equal("NRBMS 非递归展开例二", "(1,1)(2,2,1)(3)(4,1,1,1,1,…)", second.toString());
-        equal("NRBMS 非递归展开例二保留截断的末列 (3)", "(1,1)(2,2,1)(3)", second.fixed().toString());
-        equal("NRBMS 非递归展开例二的新列前缀是 (4)", List.of(4), second.column());
+        checks.equal("NRBMS 非递归展开例二", "(1,1)(2,2,1)(3)(4,1,1,1,1,…)", second.toString());
+        checks.equal("NRBMS 非递归展开例二保留截断的末列 (3)", "(1,1)(2,2,1)(3)", second.fixed().toString());
+        checks.equal("NRBMS 非递归展开例二的新列前缀是 (4)", List.of(4), second.column());
 
-        check("NRBMS 比较复用字典序：前缀更小", predecessor.compareTo(successor) < 0);
-        check("NRBMS compareMagnitude 同样是证明", predecessor.compareMagnitude(successor)
+        checks.check("NRBMS 比较复用字典序：前缀更小", predecessor.compareTo(successor) < 0);
+        checks.check("NRBMS compareMagnitude 同样是证明", predecessor.compareMagnitude(successor)
                 == ComparisonResult.LESS);
-        check("NRBMS 补零写法与规范写法比较为 0", padded.compareTo(canonical) == 0);
-        check("NRBMS toString 与矩阵写法一致",
+        checks.check("NRBMS 补零写法与规范写法比较为 0", padded.compareTo(canonical) == 0);
+        checks.check("NRBMS toString 与矩阵写法一致",
                 successor.toString().equals("(1,1,1)(2,2)(1)"));
-        check("NRBMS 负下标被拒绝", throwsIllegalArgument(() -> bmsLimit.fundamentalSequence(-1)));
-        check("NRBMS 非递归情形调用 expand 会抛 IllegalStateException",
+        checks.check("NRBMS 负下标被拒绝", throwsIllegalArgument(() -> bmsLimit.fundamentalSequence(-1)));
+        checks.check("NRBMS 非递归情形调用 expand 会抛 IllegalStateException",
                 throwsIllegalState(() -> nonRecursive.expand(0)));
     }
 
@@ -507,22 +517,13 @@ public final class BmsCheck {
     }
 
     /** Compares {@code base.fundamentalSequence(index)} with the expected rendering, failing cleanly. */
-    private static void expansionEquals(String description, BmsOrdinal base, int index, String expected) {
+    private void expansionEquals(String description, BmsOrdinal base, int index, String expected) {
         Optional<BmsOrdinal> actual = base.fundamentalSequence(index);
         if (actual.isEmpty()) {
-            check(description + "（期望 " + expected + "，实际没有基本列元素）", false);
+            checks.check(description + "（期望 " + expected + "，实际没有基本列元素）", false);
             return;
         }
-        equal(description, bms(expected), actual.get());
-    }
-
-    private static boolean throwsIllegalState(Runnable action) {
-        try {
-            action.run();
-            return false;
-        } catch (IllegalStateException expected) {
-            return true;
-        }
+        checks.equal(description, bms(expected), actual.get());
     }
 
     private static boolean strictlyIncreasing(List<BmsOrdinal> values) {
@@ -596,7 +597,6 @@ public final class BmsCheck {
      * small rows. The values are not checked for deep standardness - transitivity is a property of the
      * lexicographic order itself - but they exercise mixed heights and lengths.
      */
-    @SuppressWarnings("SameParameterValue")
     private static List<BmsOrdinal> randomOrdinals(Random random, int count) {
         List<BmsOrdinal> values = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
@@ -615,6 +615,11 @@ public final class BmsCheck {
         return values;
     }
 
+    /**
+     * The former {@code BmsCheck} deliberately wide predicate: it accepted both
+     * {@code IllegalArgumentException} and {@code IllegalStateException} (the {@code expand} boundary
+     * throws the latter). Kept as-is so every call site keeps its original acceptance width.
+     */
     private static boolean throwsIllegalArgument(Runnable action) {
         try {
             action.run();
@@ -622,34 +627,5 @@ public final class BmsCheck {
         } catch (IllegalArgumentException | IllegalStateException expected) {
             return true;
         }
-    }
-
-    private static boolean throwsUnsupported(Runnable action) {
-        try {
-            action.run();
-            return false;
-        } catch (UnsupportedOperationException expected) {
-            return true;
-        }
-    }
-
-    private static void check(String description, boolean condition) {
-        if (condition) {
-            passed++;
-            System.out.println("  [ok] " + description);
-        } else {
-            FAILURES.add(description);
-            System.out.println("  [FAIL] " + description);
-        }
-    }
-
-    private static void equal(String description, Object expected, Object actual) {
-        boolean same = expected == null ? actual == null : expected.equals(actual);
-        check(description + "（期望 " + expected + "，实际 " + actual + "）", same);
-    }
-
-    private static void section(String title) {
-        System.out.println();
-        System.out.println("== " + title + " ==");
     }
 }

@@ -1,5 +1,9 @@
 package io.github.sob1234509876.oc.googology.bms;
 
+import lombok.AccessLevel;
+import lombok.EqualsAndHashCode;
+import lombok.RequiredArgsConstructor;
+
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 
 import java.util.ArrayList;
@@ -56,13 +60,13 @@ import java.util.Optional;
  * @see BmsOrdinal
  * @see NonRecursiveExpansion
  */
+// The constructor is a pure field assignment, so Lombok generates it; equality is the plain per-field
+// comparison the former hand-written equals implemented.
+@EqualsAndHashCode
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
 
     private final BmsMatrix matrix;
-
-    private NonRecursiveBms(BmsMatrix matrix) {
-        this.matrix = matrix;
-    }
 
     /**
      * Reads a matrix in the article's notation, normalising the trailing zeros first. The first column must
@@ -264,16 +268,6 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
         return ComparisonResult.of(compareTo(other));
     }
 
-    @Override
-    public boolean equals(Object other) {
-        return other instanceof NonRecursiveBms value && matrix.equals(value.matrix);
-    }
-
-    @Override
-    public int hashCode() {
-        return matrix.hashCode();
-    }
-
     /** The matrix's rendering, for example {@code (1,1,1)(2,2)(1)}; {@code ()} for zero. */
     @Override
     public String toString() {
@@ -316,4 +310,5 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
         }
         return raw;
     }
+
 }

@@ -1,5 +1,9 @@
 package io.github.sob1234509876.oc.googology.bms;
 
+import lombok.AccessLevel;
+import lombok.EqualsAndHashCode;
+import lombok.RequiredArgsConstructor;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -43,18 +47,20 @@ import java.util.Objects;
  *
  * @see BmsOrdinal
  */
+// The constructor is a pure field assignment, so Lombok generates it. Equality and hashCode are defined
+// on the canonical form only: the standard flag records a fact about the construction, not about
+// equality, so it is excluded and only the columns take part (the class documentation's "two
+// constructors, two contracts" paragraph states this contract).
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public final class BmsMatrix {
 
     /** The empty matrix, {@code ()}, which BMS reads as the ordinal zero. */
     private static final BmsMatrix EMPTY = new BmsMatrix(List.of(), true);
 
+    @EqualsAndHashCode.Include
     private final List<List<Integer>> columns;
     private final boolean standard;
-
-    private BmsMatrix(List<List<Integer>> columns, boolean standard) {
-        this.columns = columns;
-        this.standard = standard;
-    }
 
     /**
      * A matrix whose columns are already written in the canonical short form: every column non-empty,
@@ -258,17 +264,6 @@ public final class BmsMatrix {
         return text.toString();
     }
 
-    /** Equality on the canonical form, so redundant trailing zeros do not distinguish two matrices. */
-    @Override
-    public boolean equals(Object other) {
-        return other instanceof BmsMatrix matrix && columns.equals(matrix.columns);
-    }
-
-    @Override
-    public int hashCode() {
-        return columns.hashCode();
-    }
-
     private static int[] toArray(List<Integer> column) {
         int[] values = new int[column.size()];
         for (int index = 0; index < values.length; index++) {
@@ -367,4 +362,5 @@ public final class BmsMatrix {
             return canonicalise(List.copyOf(columns));
         }
     }
+
 }

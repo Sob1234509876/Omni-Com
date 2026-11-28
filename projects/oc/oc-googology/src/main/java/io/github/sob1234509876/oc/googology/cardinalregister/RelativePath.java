@@ -1,5 +1,8 @@
 package io.github.sob1234509876.oc.googology.cardinalregister;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -38,6 +41,9 @@ import java.util.Objects;
  * @see CardinalRung#definition()
  * @since 2.0a
  */
+// The constructor is a pure field assignment, so Lombok generates it. The volatile repository-root cache
+// fields below are process-wide statics and keep their own thread-safety justification.
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RelativePath {
 
     /** The marker the register uses to find the repository root from any working directory. */
@@ -51,11 +57,6 @@ public final class RelativePath {
 
     private final Path path;
     private final String section;
-
-    private RelativePath(Path path, String section) {
-        this.path = path;
-        this.section = section;
-    }
 
     /**
      * A document reference.
@@ -163,4 +164,5 @@ public final class RelativePath {
         }
         return text;
     }
+
 }
