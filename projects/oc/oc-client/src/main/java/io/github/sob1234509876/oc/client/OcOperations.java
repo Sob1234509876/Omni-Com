@@ -1,0 +1,111 @@
+package io.github.sob1234509876.oc.client;
+
+import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
+import io.github.sob1234509876.oc.server.api.command.OcApiCommandType;
+import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
+import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.InitializingBean;
+
+import java.util.List;
+
+/**
+ * The full OC game-server REST surface, endpoint-for-endpoint from the oc-server 1.0a
+ * controllers. The public reads (world bootstrap, chunk views, chunk entities) need no token;
+ * the private surface (player, instructions, command) is authenticated with the OSA-issued
+ * JWT -- oc-server verifies the same token OSA signed, it never issues its own. Inject it via
+ * {@link #setJwt(String)} and every request carries it as {@code Authorization: Bearer ...}.
+ *
+ * <p>Error contract: any error status throws {@link io.github.sob1234509876.oc.client.exception.OcClientError}
+ * with the server's {@code description} header (falling back to the {@code /error} JSON's
+ * {@code error} field and finally the status phrase); transport failures use status 0. Success
+ * responses always carry the JSON body shown by the controllers.
+ */
+public interface OcOperations extends InitializingBean, DisposableBean {
+
+    // ------------------------------------------------------------------
+    // Public reads
+    // ------------------------------------------------------------------
+
+    /**
+     * The world bootstrap: the world document plus every dimension as its DTO. The natural
+     * first call of a game session -- everything else keys off the dimension ids it returns.
+     */
+    @NonNull
+    OcWorldBootstrap getWorld();
+
+    /**
+     * One chunk: tile palette and grid plus the live entities and buildings. {@code x}/{@code y}
+     * are chunk coordinates (tile/64), not tile coordinates.
+     */
+    @NonNull
+    OcChunkView getChunk(long dimensionId, long x, long y);
+
+    /** The mobile entities standing in one chunk (bullets excluded). */
+    @NonNull
+    List<@NonNull OcApiEntity> getEntities(long dimensionId, long x, long y);
+
+    // ------------------------------------------------------------------
+    // Private surface (JWT required server-side)
+    // ------------------------------------------------------------------
+
+    /**
+     * Submits one player command to {@code POST /private/command}. The payload slots align with
+     * the {@link OcApiCommand} fields and travel as nullable form fields; a command is valid
+     * only when exactly the slots its type requires are set (the engine validates the
+     * exactly-once semantics, violations answer with the shared error contract):
+     * <ul>
+     *     <li>{@code MOVE}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} -- move the entity to the position.</li>
+     *     <li>{@code BUILD}: {@code componentId} (builder) + {@code recipeName} (building type) + {@code dimensionId} + {@code x} + {@code y} -- construct the building type at the position.</li>
+     *     <li>{@code PRODUCE}: {@code componentId} (factory or turret) + {@code recipeName} + {@code amount} -- run the recipe {@code amount} times.</li>
+     *     <li>{@code ATTACK}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} -- attack-move the entity to the position.</li>
+     *     <li>{@code TRANSFER}: {@code sourceInventoryId} + {@code targetInventoryId} + {@code recipeName} + {@code amount} -- move items between the two inventories.</li>
+     *     <li>{@code LOAD}: {@code entityId} (carrier) + {@code sourceInventoryId} + {@code recipeName} + {@code amount} -- load items from the inventory into the carrier.</li>
+     *     <li>{@code UNLOAD}: {@code entityId} (carrier) + {@code targetInventoryId} + {@code recipeName} + {@code amount} -- unload items from the carrier into the inventory.</li>
+     *     <li>{@code PORTAL}: {@code entityId} + {@code componentId} (portal) -- teleport the entity through the portal.</li>
+     *     <li>{@code INSTRUCTION_SET}: {@code instructionName} + {@code instructionMode} + {@code sourceInventoryId} + {@code targetInventoryId} + {@code amount} + {@code itemTags} -- register a transfer instruction between the two inventories.</li>
+     *     <li>{@code INSTRUCTION_CANCEL}: {@code instructionName} -- cancel the named instruction.</li>
+     * </ul>
+     * {@code componentId} is the generic slot for the builder/factory/turret/carrier/portal
+     * component. {@code id}, {@code playerId} and {@code createTime} are stamped server-side
+     * and the saved command echoes back on success.
+     *
+     * @param type       the command vocabulary entry, decides which payload slots are required
+     * @param itemTags   the INSTRUCTION_SET item filter tags, each sent as its own repeated
+     *                   {@code itemTags} form field
+     * @return the archived command echo with the server-stamped id/playerId/createTime
+     */
+    @NonNull
+    OcApiCommand submitCommand(@NonNull OcApiCommandType type, @Nullable Long entityId, @Nullable Long componentId,
+            @Nullable Long sourceInventoryId, @Nullable Long targetInventoryId, @Nullable String recipeName,
+            @Nullable String amount, @Nullable Long dimensionId, @Nullable Double x, @Nullable Double y,
+            @Nullable String instructionName, @Nullable String instructionMode, @Nullable List<String> itemTags);
+
+    /**
+     * The authenticated player of the stored token. The first call stages the avatar spawn
+     * server-side, so the private surface is playable at once.
+     */
+    @NonNull
+    OcApiPlayer getPlayer();
+
+    /** Every standing instruction the player claimed with INSTRUCTION_SET (in-memory ownership). */
+    @NonNull
+    List<@NonNull OcApiInstruction> getInstructions();
+
+    // ------------------------------------------------------------------
+    // JWT state
+    // ------------------------------------------------------------------
+
+    /**
+     * Injects the OSA-issued JWT (oc-server verifies the same token OSA signed; it never issues
+     * its own). Pass {@code null} or an empty string to clear it.
+     */
+    void setJwt(@Nullable String jwt);
+
+    /** Drops the stored token. */
+    void clearJwt();
+
+}

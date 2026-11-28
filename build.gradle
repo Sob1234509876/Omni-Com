@@ -57,6 +57,7 @@ def requireWindows = {
 
 def osaWindowCommand = ['gradlew.bat', ':projects:osa:osa-server:bootRun', '--console=plain']
 def oscWindowCommand = ['gradlew.bat', ':projects:osc:osc-server:bootRun', '--console=plain']
+def ocWindowCommand = ['gradlew.bat', ':projects:oc:oc-server:bootRun', '--console=plain']
 
 tasks.register('runOsa') {
     group = 'application'
@@ -80,6 +81,20 @@ tasks.register('runOsaOsc') {
         openConsoleWindow('OSC-8081', rootDirectory, oscWindowCommand)
         waitUntilPortOpens(8081, 120)
         println 'OSC server is up on http://localhost:8081.'
+    }
+}
+
+tasks.register('runOc') {
+    group = 'application'
+    description = "Quick-start the OSA (:8080) and OC game (:8082) servers, each in its own console window; OC waits for OSA (needs MongoDB on :27017 and an FTP server for chunk tiles)."
+    doLast {
+        requireWindows()
+        openConsoleWindow('OSA-8080', rootDirectory, osaWindowCommand)
+        waitUntilPortOpens(8080, 90)
+        println 'OSA server is up on http://localhost:8080.'
+        openConsoleWindow('OC-8082', rootDirectory, ocWindowCommand)
+        waitUntilPortOpens(8082, 120)
+        println 'OC game server is up on http://localhost:8082.'
     }
 }
 

@@ -1,11 +1,17 @@
 package io.github.sob1234509876.oc.server.configuration;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcApiEntityDao;
+import io.github.sob1234509876.oc.server.api.instruction.OcApiInstructionDao;
 import io.github.sob1234509876.oc.server.api.world.OcApiWorld;
 import io.github.sob1234509876.oc.server.api.world.OcApiWorldDao;
 import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
+import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
 import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import io.github.sob1234509876.oc.server.service.OcServerDirtyTrackerService;
+import io.github.sob1234509876.oc.server.service.OcServerEngineService;
+import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
 import io.github.sob1234509876.oc.server.service.OcServerTickCollectorService;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -40,6 +46,29 @@ public class OcServerEngineConfiguration {
 
         log.info("Constructed the engine with seed {}", seed);
         return new OcEngine(seed);
+    }
+
+    /**
+     * Wired by hand instead of through an {@code @Import} because the service carries both a
+     * {@code @NoArgsConstructor} and a {@code @RequiredArgsConstructor} (the repo's bean style);
+     * Spring would pick the no-args one and leave every dependency null.
+     */
+    @Bean
+    @NonNull
+    public OcServerEngineService ocServerEngineService(@NonNull OcEngine engine,
+                                                       @NonNull OcApiWorldDao worldDao,
+                                                       @NonNull OcApiEntityDao entityDao,
+                                                       @NonNull OcApiBuildingDao buildingDao,
+                                                       @NonNull OcApiInstructionDao instructionDao,
+                                                       @NonNull OcServerFtpChunkDao chunkDao,
+                                                       @NonNull OcServerContentService contentService,
+                                                       @NonNull OcServerDirtyTrackerService dirtyTracker,
+                                                       @NonNull OcServerTickCollectorService tickCollector,
+                                                       @NonNull OcServerEventBusService eventBusService,
+                                                       @NonNull OcServerPropertyComponent ocServerPropertyComponent) {
+        return new OcServerEngineService(engine, worldDao, entityDao, buildingDao, instructionDao,
+                chunkDao, contentService, dirtyTracker, tickCollector, eventBusService,
+                ocServerPropertyComponent);
     }
 
 }

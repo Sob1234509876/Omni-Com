@@ -11,13 +11,19 @@ whole collection is licensed under the GNU General Public License v3.0; see
 | Path | What it is |
 |---|---|
 | `projects/oc/oc-googology` | Googology number library: `Natural` (exact up to 4096 bits, structural towers beyond), ordinals, Bashicu matrix system, the ordinal ladder, cardinal register, inaccessible hierarchy, and a private calculator REPL (`calc` task). |
-| `projects/oc/oc-engine-api` | The RTS engine contract: pure interfaces (`OcEngineApi*`), quantities typed as `NaturalNumber`. |
-| `projects/oc/oc-collection-library` | Observable collections foundation (`OccObservableList/Map/Set/Queue/Value`). |
+| `projects/oc/oc-collection-library` | Observable collections (`OccObservableList/Map/Set/Queue/Value`) with decorator implementations, subscription handles and unmodifiable views (factory `Occ`). |
+| `projects/oc/oc-engine-api` | The RTS engine contract: pure interfaces (`OcEngineApi*`), quantities typed as `NaturalNumber`, plus the `OcEngineApiInstruction` standing-policy layer. |
+| `projects/oc/oc-engine` | The engine implementation: deterministic single-threaded tick pipeline, the one-shot task family, the instruction system, and the algorithms ported from the pre-rewrite oc-rts-engine (A*, noise terrain, steering, combat, production). |
+| `projects/oc/oc-server-api` | The oc-server contract: player/world/entity/command/instruction DTOs and DAOs (`OcApi*` prefix). |
+| `projects/oc/oc-server` | The game server (2.x): Spring Boot on port 8082 hosting oc-engine — REST bootstrap/chunk/entities/command, WebSocket event bus with dimension interest, MongoDB persistence and FTP chunk-tile blobs, OSA JWT authentication (modeled on osc-server). |
 | `projects/osa/osa-api` | OSA contract: user/avatar DTOs and DAO interfaces (`OsaApi*` prefix). |
 | `projects/osa/osa-server` | Authorization and user database server: Spring Boot, JWT (Ed25519 + JWKS), MongoDB, mail-verified registration, avatar storage via OSFTP. |
+| `projects/osa/osa-client` | OSA client library: `OsaTemplate` over Spring `RestClient` (login/JWT, profile, avatars, search, JWKS). |
 | `projects/osc/osc-api` | OSC contract: chat request/resource/social DTOs and DAO interfaces (`OscApi*` prefix). |
 | `projects/osc/osc-server` | OSA-companion chat server (2.1a): Spring Boot WebSocket, rooms, files, social requests, OSA-aligned avatars. |
-| `projects/osftp/osftp-library` | Light-weight FTP client library (`FtpTemplate`), used by OSA to store user avatars. |
+| `projects/osc/osc-client` | OSC client library: `OscTemplate` (all REST endpoints) plus the `OscTemplateEventBus` WebSocket client with reconnect. |
+| `projects/oc/oc-client` | Game server client library: `OcTemplate` (bootstrap/chunk/entities/command/instructions) plus its event bus. |
+| `projects/osftp/osftp-library` | Light-weight FTP client library (`FtpTemplate`), used by OSA and oc-server to store avatars and chunk tiles. |
 | `web-client` | Vue 3 + Vite browser client: a plugin-registry shell with the `osa` and `osc` plugins (Pinia, vue-router hash mode, vue-i18n, design tokens in `tokens.css`). |
 
 Root package convention: `io.github.sob1234509876.<family>...`; every Java module is a
@@ -37,6 +43,7 @@ JPMS module on Java 17. Versioning is `N.Ma` (e.g. `2.1a`).
 gradlew runOsa            # osa-server only
 gradlew runOsaOsc         # osa-server + osc-server
 gradlew runOsaOscClient   # osa-server + osc-server + web-client (pnpm run dev)
+gradlew runOc             # osa-server + oc-server (the game stack; needs MongoDB + FTP)
 
 # Googology playground:
 gradlew :projects:oc:oc-googology:calc
@@ -65,4 +72,6 @@ to `localhost:8081`).
 2026 年 1 月创建 Omni Com（`oc`）后版本线进入 Alpha 2.x：先有引擎与 API 里程碑和 Googology
 库，2026 年 10–11 月完成无头 RTS 引擎、游戏服务器与浏览器客户端，随后进行 Alpha 2.1
 Rewrite——把 OSLNS 与 Clients 合并为单一 monorepo，并将浏览器客户端重写为带插件注册表的
-Vue 壳。完整里程碑见 [CHANGELOG.md](CHANGELOG.md)。
+Vue 壳。Alpha 2.2 期间把地基逐层立起：可观察集合实现、实现 oc-engine-api 的 oc-engine、
+承载引擎的 oc-server（MongoDB + FTP 区块存档、OSA JWT 鉴权）以及 osa/osc/oc 三个
+Template 模式客户端库。完整里程碑见 [CHANGELOG.md](CHANGELOG.md)。

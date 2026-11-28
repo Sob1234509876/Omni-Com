@@ -6,6 +6,39 @@ the project's own milestone names (Alpha 1.x for the original Omni Spring Librar
 Service era, Alpha 2.x for Omni Com). Commits carry short subjects; the details live in
 this file. English is the default language.
 
+## Alpha 2.2 Final (2026-11-29)
+
+### Added
+- New `projects/oc/oc-client` module: `OcTemplate` (the `FtpTemplate` shape) over
+  Spring `RestClient` covering the oc-server contract — `getWorld()` (bootstrap
+  record), `getChunk()` (palette + row-major `int[]` indices matching the FTP
+  codec), `getEntities()`, `submitCommand()` (single method with `@Nullable` slots
+  mirroring the server's 13 form fields, `INSTRUCTION_SET`/`INSTRUCTION_CANCEL`
+  included), `getPlayer()` (first call triggers avatar spawn on the server),
+  `getInstructions()` — plus `OcTemplateEventBus`, the WebSocket client with
+  per-event dispatch, idempotent subscriptions, dimension-interest subscribe frames
+  re-sent on reconnect, and a 3-second reconnect delay. 14 tests, all green.
+- Root quick-start task `runOc`: opens osa-server (:8080) and oc-server (:8082) in
+  their own console windows, OC waiting for OSA (it pulls the OSA JWKS at startup).
+
+### Changed
+- Root README module table extended to the fifteen-module layout; the Chinese
+  summary mentions the Alpha 2.2 stack build-out.
+
+### Fixed
+- oc-server wiring: `OcServerEngineService` was declared `@Service` but the module
+  has no component scanning, and with two Lombok constructors Spring picked the
+  no-args one leaving every dependency null. It is now created by a hand-written
+  `@Bean` method in `OcServerEngineConfiguration` (the osc-server convention),
+  with a comment explaining why an `@Import` would silently misbehave.
+
+### Verified end to end
+- With a local MongoDB and a throwaway FTP server (osftp defaults), `bootRun` of
+  osa-server then oc-server came up cleanly; `/public/world/bootstrap` returned the
+  persisted seed, `/public/chunk` served noise terrain (water/sand/grass/forest/
+  hill/rock palette), unauthenticated `POST /private/command` was rejected 403, and
+  the 30-second save cycle wrote `oc-chunk/0/0_0.bin` through osftp to disk.
+
 ## Alpha 2.2 Sync (2026-11-29)
 
 ### Added
