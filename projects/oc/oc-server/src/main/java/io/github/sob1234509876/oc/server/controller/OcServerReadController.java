@@ -1,0 +1,71 @@
+package io.github.sob1234509876.oc.server.controller;
+
+import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
+import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.service.OcServerChunkView;
+import io.github.sob1234509876.oc.server.service.OcServerReadService;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.lang.Nullable;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@Slf4j
+@Data
+@NoArgsConstructor
+@RequiredArgsConstructor
+@RestController
+public class OcServerReadController {
+
+    @NonNull
+    private OcServerReadService ocServerReadService;
+
+    @GetMapping("/public/world/bootstrap")
+    @NonNull
+    public ResponseEntity<Map<@NonNull String, @NonNull Object>> bootstrap() {
+        return ocServerReadService.bootstrap();
+    }
+
+    /**
+     * One chunk: tile palette and grid plus the live entities and buildings. {@code x}/{@code y}
+     * are chunk coordinates (tile/64), not tile coordinates.
+     */
+    @GetMapping("/public/chunk")
+    @NonNull
+    public ResponseEntity<OcServerChunkView> getChunk(@RequestParam("dimensionId") long dimensionId,
+                                                      @RequestParam("x") long x,
+                                                      @RequestParam("y") long y) {
+        return ocServerReadService.getChunk(dimensionId, x, y);
+    }
+
+    @GetMapping("/public/entities")
+    @NonNull
+    public ResponseEntity<List<@NonNull OcApiEntity>> getEntities(@RequestParam("dimensionId") long dimensionId,
+                                                                  @RequestParam("x") long x,
+                                                                  @RequestParam("y") long y) {
+        return ocServerReadService.getEntities(dimensionId, x, y);
+    }
+
+    @GetMapping("/private/player")
+    @NonNull
+    public ResponseEntity<OcApiPlayer> getPlayer(@AuthenticationPrincipal @NonNull OcApiPlayer me) {
+        return ocServerReadService.getPlayer(me);
+    }
+
+    @GetMapping("/private/instructions")
+    @NonNull
+    public ResponseEntity<List<@NonNull OcApiInstruction>> getInstructions(@AuthenticationPrincipal @NonNull OcApiPlayer me) {
+        return ocServerReadService.getInstructions(me);
+    }
+
+}

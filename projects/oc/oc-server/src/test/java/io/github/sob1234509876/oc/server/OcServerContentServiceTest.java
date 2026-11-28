@@ -1,0 +1,67 @@
+package io.github.sob1234509876.oc.server;
+
+import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiWeather;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.server.service.OcServerContentService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The default content set: exactly the promised registry entries, all deterministic, with the
+ * avatar entity carrying one inventory component and the warehouse carrying inventory + factory.
+ */
+class OcServerContentServiceTest {
+
+    @Test
+    @DisplayName("默认内容集按契约登记：2 标签、2 物品、1 配方、1 实体、1 建筑、1 建筑配方、1 天气")
+    void registersThePromisedContentSet() {
+        var engine = new OcEngine(42L);
+        engine.init();
+        var content = new OcServerContentService();
+        content.registerDefaultContent(engine);
+
+        var itemTags = engine.registryOf(OcEngineApiItemTag.class);
+        assertEquals(2, itemTags.size());
+        assertTrue(itemTags.containsKey("metal"));
+        assertTrue(itemTags.containsKey("raw"));
+
+        var items = engine.registryOf(OcEngineApiItem.class);
+        assertEquals(2, items.size());
+        assertTrue(items.containsKey("iron-ore"));
+        assertTrue(items.containsKey("iron-ingot"));
+
+        assertEquals(1, engine.registryOf(OcEngineApiRecipe.class).size());
+        assertTrue(engine.registryOf(OcEngineApiRecipe.class).containsKey("smelt-iron"));
+
+        var avatar = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class).get("avatar");
+        assertNotNull(avatar);
+        assertEquals(1, avatar.getInventories().size());
+        assertEquals(0L, avatar.getCreationTime());
+
+        var warehouse = (io.github.sob1234509876.oc.engine.gt.OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class).get("warehouse");
+        assertNotNull(warehouse);
+        assertEquals(1, warehouse.getInventories().size());
+        assertEquals(1, warehouse.getFactories().size());
+        assertEquals(2, warehouse.getWidth());
+
+        var buildRecipe = (OcEngineBuildRecipe) engine.registryOf(OcEngineApiBuildRecipe.class).get("build-warehouse");
+        assertNotNull(buildRecipe);
+        assertEquals("warehouse", buildRecipe.getOutput().getName());
+
+        assertTrue(engine.registryOf(OcEngineApiWeather.class).containsKey("rain"));
+        assertEquals(6, content.getTileTable().size());
+    }
+
+}

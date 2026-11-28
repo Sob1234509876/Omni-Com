@@ -1,0 +1,42 @@
+module oc.projects.oc.server {
+    requires spring.context;
+    requires spring.boot.autoconfigure;
+    requires spring.boot;
+    requires spring.security.config;
+    requires spring.security.web;
+    requires static lombok;
+    requires org.jetbrains.annotations;
+
+    requires spring.security.core;
+    requires spring.data.commons;
+    requires spring.data.mongodb;
+    requires org.mongodb.driver.sync.client;
+    requires spring.web;
+    requires spring.core;
+    requires spring.beans;
+    requires spring.webmvc;
+    requires spring.websocket;
+    requires transitive oc.projects.oc.server.api;
+    requires transitive oc.projects.oc.engine;
+    // The engine pulls the Natural value type and the Occ observables in non transitively, so the
+    // server (DirtyTracker holds OccSubscription handles, command translation mints Naturals)
+    // declares both itself.
+    requires oc.projects.oc.googology;
+    requires oc.projects.oc.collection.library;
+    requires osl.projects.osftp.library;
+    requires jjwt.api;
+    requires org.slf4j;
+    requires com.fasterxml.jackson.databind;
+    requires org.apache.tomcat.embed.core;
+
+    exports io.github.sob1234509876.oc.server;
+    exports io.github.sob1234509876.oc.server.annotation;
+    exports io.github.sob1234509876.oc.server.component;
+    exports io.github.sob1234509876.oc.server.configuration;
+    exports io.github.sob1234509876.oc.server.controller;
+    exports io.github.sob1234509876.oc.server.dao.ftp;
+    exports io.github.sob1234509876.oc.server.dao.mongo;
+    exports io.github.sob1234509876.oc.server.security;
+    exports io.github.sob1234509876.oc.server.security.filter;
+    exports io.github.sob1234509876.oc.server.service;
+}

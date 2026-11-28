@@ -1,0 +1,11 @@
+server:
+  port: 8082
+
+spring:
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/oc
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 500MB

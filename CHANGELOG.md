@@ -6,6 +6,42 @@ the project's own milestone names (Alpha 1.x for the original Omni Spring Librar
 Service era, Alpha 2.x for Omni Com). Commits carry short subjects; the details live in
 this file. English is the default language.
 
+## Alpha 2.2 Sync (2026-11-29)
+
+### Added
+- New `projects/oc/oc-server` module: a Spring Boot 3.5.6 game server (port 8082)
+  hosting oc-engine, layered after osc-server. JWT authentication via the OSA JWKS
+  endpoint (`Bearer` and `?token=` for the WebSocket handshake) with lazy
+  `OcApiPlayer` creation; WebSocket `/private/event-bus` frames
+  (`entity-update` per tick with per-session dimension interest, `chunk`,
+  `instruction-update`); REST `GET /public/world/bootstrap`,
+  `GET /public/chunk`, `GET /public/entities`, `POST /private/command` (13 form
+  fields, ownership-checked, translated to engine tasks/instructions),
+  `GET /private/player`, `GET /private/instructions` — all errors as status code +
+  `description` header.
+- Persistence per the approved data flow: MongoDB (`oc` database; hand-rolled
+  `MongoTemplate` DAOs for player/world/entity/building/command/instruction,
+  health/shield round-tripped as Natural-parseable strings) plus FTP chunk-tile
+  blobs through osftp-library (`oc-chunk/<dim>/<x>_<y>.bin`, versioned int-palette
+  codec with fast-fail). Tick and save run on one single-threaded scheduler
+  (100 ms tick, 30 s save) so saves never race the engine; REST threads only touch
+  the hand-off surface.
+- A deterministic default content set: two items and tags, one smelting recipe, the
+  per-player `avatar` entity with a bag inventory, a 2×2 warehouse building with
+  stock and assembler components, a build recipe, rain weather (six noise tiles ship
+  with the engine).
+- Entity dirty-tracking samples the tick boundary (bullets share the entity list
+  and filtered out — the library bridging cast would explode on them, verified via
+  javap) while buildings keep real Occ subscriptions; removed ids are deleted from
+  Mongo before the upserts of the same tick. Instructions persist and restore on
+  startup (unresolvable ones are skipped with a warning until re-issued).
+  Avatars auto-spawn on the first `/private/player` visit so ownership checks and
+  MOVE have something to act on.
+- 32 unit tests (codec round-trip, command translation, ownership, JWT filter,
+  dirty tracker, tick collector, instruction restore) — two real defects caught and
+  fixed in the process (`List.remove(Integer)` boxing trap; listener cast failure
+  from bullets).
+
 ## Alpha 2.2 Update (2026-11-28)
 
 The stack build-out: observable collection implementations, the engine that

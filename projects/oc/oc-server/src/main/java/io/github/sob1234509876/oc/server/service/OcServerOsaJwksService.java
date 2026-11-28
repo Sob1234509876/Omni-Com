@@ -1,0 +1,77 @@
+package io.github.sob1234509876.oc.server.service;
+
+import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
+import io.jsonwebtoken.security.Jwks;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
+
+import java.security.PublicKey;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Pulls the OSA JWKS document ({@code /.well-known/jwks.json}) and keeps the verifying public keys
+ * by kid. A miss on lookup triggers one refresh before failing, so OSA key rotations are picked up
+ * without a restart.
+ */
+@Slf4j
+@Data
+@NoArgsConstructor
+@RequiredArgsConstructor
+@Service
+public class OcServerOsaJwksService implements InitializingBean {
+
+    @NonNull
+    private OcServerPropertyComponent ocServerPropertyComponent;
+
+    @NonNull
+    private Map<@NonNull String, @NonNull PublicKey> verifyingKeys = new ConcurrentHashMap<>();
+
+    @Override
+    public void afterPropertiesSet() {
+        refresh();
+    }
+
+    public void refresh() {
+        var uri = ocServerPropertyComponent.getOsaBaseUri() + OcServerPropertyComponent.JWKS_PATH;
+        var json = new RestTemplate().getForObject(uri, String.class);
+
+        if (json == null)
+            throw new RuntimeException("Empty JWKS response from " + uri);
+
+        var keys = new HashMap<String, PublicKey>();
+
+        for (var jwk : Jwks.setParser().build()
+                .parse(json)
+                .getKeys()) {
+            if (jwk.getId() != null && jwk.toKey() instanceof PublicKey publicKey)
+                keys.put(jwk.getId(), publicKey);
+        }
+
+        verifyingKeys.clear();
+        verifyingKeys.putAll(keys);
+        log.info("Loaded {} OSA public key(s) from {}", keys.size(), uri);
+    }
+
+    @NonNull
+    public PublicKey getVerifyingKey(@NonNull String kid) {
+        var key = verifyingKeys.get(kid);
+
+        if (key == null) {
+            refresh();
+            key = verifyingKeys.get(kid);
+        }
+
+        if (key == null)
+            throw new RuntimeException("No OSA public key for kid " + kid);
+
+        return key;
+    }
+}
