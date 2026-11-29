@@ -1,0 +1,214 @@
+/**
+ * oc-server JSON 契约类型（逐字段对齐 oc-server-api 的 DTO 与 service 帧形状）。
+ * health/shield 按服务端契约走 natural-parseable 字符串（数量可能超 long）。
+ */
+
+/** GET /public/world/bootstrap 的 world 字段（OcApiWorld，id 为字符串 "default"） */
+export interface OcWorld {
+  id: string;
+  creationTime: number;
+  contentVersion: number;
+  seed: number;
+}
+
+/** bootstrap 的维度条目（OcApiDimension，id 是维度在扁平列表里的序号） */
+export interface OcDimension {
+  id: number;
+  name: string;
+  seed: number;
+}
+
+/** GET /public/world/bootstrap 响应 */
+export interface OcBootstrap {
+  world: OcWorld | null;
+  dimensions: OcDimension[];
+}
+
+/** GET /private/player（OcApiPlayer，首次调用触发服务端生成 avatar 实体） */
+export interface OcPlayer {
+  id: number;
+  joinTime: number;
+  currentDimensionId: number | null;
+}
+
+/** GET /public/chunk 的实体条目（OcApiEntity） */
+export interface OcEntity {
+  id: number;
+  typeName: string;
+  dimensionId: number;
+  x: number;
+  y: number;
+  rotation: number;
+  health: string;
+  shield: string;
+}
+
+/** GET /public/chunk 的建筑条目（OcApiBuilding，x/y 是瓦片整数坐标） */
+export interface OcBuilding {
+  id: number;
+  typeName: string;
+  dimensionId: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  health: string;
+  shield: string;
+}
+
+/** GET /public/chunk 响应（OcServerChunkView；x/y 是区块坐标，瓦片坐标 = 区块 × 64） */
+export interface OcChunkView {
+  dimensionId: number;
+  x: number;
+  y: number;
+  creationDate: number;
+  palette: string[];
+  /** 行主序瓦片网格，每个值是 palette 的下标，长度 4096 */
+  indices: number[];
+  entities: OcEntity[];
+  buildings: OcBuilding[];
+}
+
+/** GET /private/instructions 条目（OcApiInstruction，name 兼作存储 id） */
+export interface OcInstruction {
+  name: string;
+  mode: string;
+  sourceInventoryId: number;
+  targetInventoryId: number;
+  itemWhiteList: string[];
+  itemBlackList: string[];
+  amount: string;
+}
+
+/** POST /private/command 的 type 枚举（OcApiCommandType） */
+export type OcCommandType =
+  | "MOVE"
+  | "BUILD"
+  | "PRODUCE"
+  | "ATTACK"
+  | "TRANSFER"
+  | "LOAD"
+  | "UNLOAD"
+  | "PORTAL"
+  | "INSTRUCTION_SET"
+  | "INSTRUCTION_CANCEL";
+
+/** POST /private/command 成功回显（OcApiCommand，载荷槽位按 type 可空） */
+export interface OcCommand {
+  id: number;
+  playerId: number;
+  type: OcCommandType;
+  createTime: number;
+  entityId: number | null;
+  componentId: number | null;
+  sourceInventoryId: number | null;
+  targetInventoryId: number | null;
+  recipeName: string | null;
+  amount: string | null;
+  dimensionId: number | null;
+  x: number | null;
+  y: number | null;
+  instructionName: string | null;
+  instructionMode: string | null;
+  itemTags: string[] | null;
+}
+
+/**
+ * POST /private/command 表单载荷：键 = 服务端 13 个 @RequestParam 名（type 除外），
+ * 值 = 单值或多值（重复 itemTags=）。取调试向最简方案——字段直传原始字符串，
+ * 数值解析交给服务端（报错信息更明确）；空槽位直接省略，服务端按 type 校验 exactly-once。
+ */
+export type OcCommandPayload = Record<string, string | string[]>;
+
+/**
+ * entity-update 帧的单条变更行。实体行带 rotation 无 width/height；建筑行带
+ * width/height（瓦片整数）无 rotation（OcServerTickCollectorService 两种行共用数组）。
+ */
+export interface OcEntityChangeLine {
+  id: number;
+  typeName: string;
+  kind: "add" | "set" | "remove";
+  dimensionId: number;
+  x: number;
+  y: number;
+  rotation?: number;
+  width?: number;
+  height?: number;
+  health: string;
+  shield: string;
+}
+
+/** WS 变更行与 REST 实体/建筑统一后的本地实时对象视图（width 非空 = 建筑） */
+export interface OcLiveObject {
+  id: number;
+  typeName: string;
+  dimensionId: number;
+  x: number;
+  y: number;
+  rotation: number | null;
+  width: number | null;
+  height: number | null;
+  health: string;
+  shield: string;
+}
+
+/** 变更行 → 实时对象 */
+export function changeToLive(line: OcEntityChangeLine): OcLiveObject {
+  return {
+    id: line.id,
+    typeName: line.typeName,
+    dimensionId: line.dimensionId,
+    x: line.x,
+    y: line.y,
+    rotation: line.rotation ?? null,
+    width: line.width ?? null,
+    height: line.height ?? null,
+    health: line.health,
+    shield: line.shield,
+  };
+}
+
+/** REST 实体 → 实时对象 */
+export function entityToLive(entity: OcEntity): OcLiveObject {
+  return {
+    id: entity.id,
+    typeName: entity.typeName,
+    dimensionId: entity.dimensionId,
+    x: entity.x,
+    y: entity.y,
+    rotation: entity.rotation,
+    width: null,
+    height: null,
+    health: entity.health,
+    shield: entity.shield,
+  };
+}
+
+/** REST 建筑 → 实时对象 */
+export function buildingToLive(building: OcBuilding): OcLiveObject {
+  return {
+    id: building.id,
+    typeName: building.typeName,
+    dimensionId: building.dimensionId,
+    x: building.x,
+    y: building.y,
+    rotation: null,
+    width: building.width,
+    height: building.height,
+    health: building.health,
+    shield: building.shield,
+  };
+}
+
+/** 入站帧联合（按 event 字段区分；未知 event 由调用方忽略） */
+export type OcEventFrame =
+  | { event: "entity-update"; changes: OcEntityChangeLine[]; tick: number }
+  | { event: "chunk"; dimensionId: number; x: number; y: number }
+  | { event: "instruction-update"; name: string; state: string };
+
+/** 事件日志条目（调试用：WS 原始帧摘要） */
+export interface OcEventLogItem {
+  time: string;
+  event: string;
+  summary: string;
+}

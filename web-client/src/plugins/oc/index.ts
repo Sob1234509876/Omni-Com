@@ -1,0 +1,45 @@
+import type { ClientPlugin } from "../../registry/types";
+import { i18n } from "../../i18n";
+import { configureJwtAccessor } from "./api/client";
+import { ocMessages } from "./locales";
+import { useOcSessionStore } from "./stores/session";
+
+for (const [locale, messages] of Object.entries(ocMessages)) {
+  i18n.global.mergeLocaleMessage(locale, { oc: messages });
+}
+
+/**
+ * OC 调试插件（临时）：接入 oc-server（:8082，经 /oc-api 代理）。
+ * 身份复用 OSA 登录态（osa.jwt），正式测试插件待设计后再替换。
+ */
+const plugin: ClientPlugin = {
+  id: "oc",
+  name: "Omni Com",
+  home: "/oc/world",
+  routes: [
+    {
+      path: "/oc/world",
+      component: () => import("./pages/WorldPage.vue"),
+      meta: { requiresAuth: true },
+    },
+  ],
+  nav: [
+    {
+      labelKey: "oc.nav.world",
+      path: "/oc/world",
+      visible: () => useOcSessionStore().isLoggedIn,
+    },
+  ],
+  setup(router) {
+    // private 请求自动带 Bearer：请求时刻才读 store（pinia 届时已激活）
+    configureJwtAccessor(() => useOcSessionStore().jwt);
+    // 自带 requiresAuth 守卫（与 osa 的全局守卫同款语义，插件自身可独立成立）
+    router.beforeEach((to) => {
+      if (to.meta.requiresAuth === true && !useOcSessionStore().isLoggedIn) {
+        return "/osa/login";
+      }
+    });
+  },
+};
+
+export default plugin;

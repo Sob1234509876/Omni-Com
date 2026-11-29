@@ -9,6 +9,19 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Added
+- Temporary debug plugin `oc` in `web-client` (`src/plugins/oc/`, registered in
+  `src/registry/plugins.ts` with a removal note): a single `/oc/world` console
+  page against oc-server (:8082, new `/oc-api` Vite proxy with `ws: true`) —
+  world bootstrap view, "enter world" (avatar spawn + event-bus connect +
+  dimension-0 subscribe), 64x64 chunk canvas (palette-index tile colors,
+  entity/building overlays, click-to-select), live entity table fed by WS
+  `entity-update` add/set/remove, instruction panel (list + INSTRUCTION_SET form
+  + per-row INSTRUCTION_CANCEL), a 13-slot raw command console and a WS frame
+  log. Identity reuses the OSA JWT (`osa.jwt`), private REST calls auto-attach
+  `Authorization: Bearer`, WS uses `?token=`. UI kept deliberately minimal — the
+  official test plugin is yet to be designed.
+
 ### Changed
 - oc-googology nullability sweep over all 32 main classes: 654 `@NonNull` and 30
   `@Nullable` placements, annotated by what the code actually guarantees — genuinely

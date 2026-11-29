@@ -1,0 +1,130 @@
+/**
+ * OC 请求层：借 osc 的 request/requestJson 形状。固定走 /oc-api 同源前缀（Vite 代理
+ * 去前缀转 :8082，ws:true 覆盖 event-bus 升级请求），无独立 baseUrl 配置。
+ * 错误形状与 osa/osc 同款：业务错误 = 状态码 + description 响应头 + 空 body；
+ * 框架错误 = /error JSON（{timestamp,status,error,path}）。
+ * private 请求自动带 Authorization: Bearer（jwt 由插件 setup 注入的访问器惰性读取）。
+ */
+
+export class ApiError extends Error {
+  readonly status: number;
+  /** 服务端 description 文案；status 0 表示网络层失败（此时是浏览器原始错误消息） */
+  readonly description: string;
+
+  constructor(status: number, description: string) {
+    super(description);
+    this.name = "ApiError";
+    this.status = status;
+    this.description = description;
+  }
+}
+
+export type Query = Record<string, string | number>;
+
+let getJwt: () => string = () => "";
+
+/** 插件 setup 期注入 jwt 访问器；请求时刻才调用（pinia 届时已激活） */
+export function configureJwtAccessor(accessor: () => string): void {
+  getJwt = accessor;
+}
+
+/** HTTP 路径解析：/oc-api 前缀 + query 串 */
+export function resolveHttpPath(path: string, query?: Query): string {
+  const params = new URLSearchParams();
+  if (query !== undefined) {
+    for (const [key, value] of Object.entries(query)) {
+      params.set(key, String(value));
+    }
+  }
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  return `/oc-api${path}${suffix}`;
+}
+
+/** WS 地址：同源 /oc-api 前缀（http(s) → ws(s)），token 走 ?token= 供握手验签 */
+export function resolveWsUrl(path: string, query: Query): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    params.set(key, String(value));
+  }
+  const protocol = window.location.protocol === "https:" ? "wss://" : "ws://";
+  return `${protocol}${window.location.host}/oc-api${path}?${params.toString()}`;
+}
+
+export interface RequestOptions {
+  method?: "GET" | "POST";
+  query?: Query;
+  /** POST form 字段（含重复键多值，用于 itemTags=） */
+  body?: Record<string, string | string[]>;
+  /** 显式传 jwt 覆盖自动注入（一般不传，private 路径自动带 Bearer） */
+  jwt?: string;
+}
+
+function toFormData(record: Record<string, string | string[]>): FormData {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(record)) {
+    if (Array.isArray(value)) {
+      // 重复键多值（服务端 @RequestParam List<String> itemTags）
+      for (const item of value) {
+        form.append(key, item);
+      }
+    } else {
+      form.append(key, value);
+    }
+  }
+  return form;
+}
+
+/** description 头缺省时的兜底：Spring /error JSON 的 error 字段 */
+async function fallbackDescription(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body === "object" && body !== null) {
+      const error = (body as { error?: unknown }).error;
+      if (typeof error === "string" && error !== "") {
+        return error;
+      }
+    }
+  } catch {
+    /* body 不是 JSON（业务错误空 body / 403 空体），保持空串 */
+  }
+  return "";
+}
+
+export async function request(
+  path: string,
+  options: RequestOptions = {},
+): Promise<Response> {
+  const method = options.method ?? "GET";
+  const init: RequestInit = { method };
+  if (options.body !== undefined && method !== "GET") {
+    init.body = toFormData(options.body);
+  }
+  const jwt = options.jwt ?? getJwt();
+  if (jwt !== "") {
+    init.headers = { Authorization: `Bearer ${jwt}` };
+  }
+  let response: Response;
+  try {
+    response = await fetch(resolveHttpPath(path, options.query), init);
+  } catch (error) {
+    const reason =
+      error instanceof Error && error.message !== ""
+        ? error.message
+        : "fetch failed";
+    throw new ApiError(0, reason);
+  }
+  if (!response.ok) {
+    const description =
+      response.headers.get("description") ??
+      (await fallbackDescription(response));
+    throw new ApiError(response.status, description);
+  }
+  return response;
+}
+
+export async function requestJson<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  return (await request(path, options)).json() as Promise<T>;
+}
