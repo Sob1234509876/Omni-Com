@@ -30,6 +30,7 @@ import static io.github.sob1234509876.oc.googology.check.CheckCollector.throwsNu
  * with the original titles. Every assertion of a section runs to completion and the failures are reported
  * together at the end, through {@link CheckCollector}.
  */
+@SuppressWarnings({"ConstantValue", "EqualsWithItself", "DataFlowIssue"})
 class AbstractOrdinalCheckTest {
 
     /** One collector per test method: JUnit instantiates the class per method, so failures never leak. */
@@ -67,6 +68,7 @@ class AbstractOrdinalCheckTest {
         for (int index = 0; index < values.length; index++) {
             if (values[index].rank() != index) {
                 ranks = false;
+                break;
             }
         }
         checks.check("rank 从 0 起与枚举顺序严格同步（0.." + (values.length - 1) + "）", ranks);
@@ -85,6 +87,7 @@ class AbstractOrdinalCheckTest {
         for (AbstractOrdinal value : values) {
             if (!value.isAboveBms()) {
                 above = false;
+                break;
             }
         }
         checks.check("isAboveBms 对每个条目都为 true（都从 SHO 起）", above);
@@ -138,6 +141,7 @@ class AbstractOrdinalCheckTest {
                 if (Integer.signum(first.compareTo(second))
                         != Integer.signum(Integer.compare(first.rank(), second.rank()))) {
                     signOfRank = false;
+                    break;
                 }
             }
         }

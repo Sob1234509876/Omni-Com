@@ -8,14 +8,12 @@ import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuildingInstance;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
-import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
@@ -44,7 +42,6 @@ import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineUnloadTask;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommandType;
 import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
 import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
@@ -500,7 +497,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     entityOwners.put(apiId(instance.getId()), playerId);
                     log.info("Spawned the avatar {} for player {}", instance.getId(), playerId);
                 } catch (@NonNull RuntimeException e) {
-                    log.warn("Avatar spawn failed for player " + playerId, e);
+                    log.warn("Avatar spawn failed for player {}", playerId, e);
                 } finally {
                     avatarProvisioning.remove(playerId);
                 }
@@ -556,7 +553,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         if (!dimension.isLoadedChunk(chunkX, chunkY))
             return unloadedChunkView(dimension, dimensionId, chunkX, chunkY);
 
-        var chunk = (OcEngineChunk) dimension.loadChunk(chunkX, chunkY);
+        var chunk = dimension.loadChunk(chunkX, chunkY);
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, chunk.getCreationDate());
         view.setIndices(List.of(box(OcServerChunkCodec.indicesOf(chunk.getTiles(), contentService.getTileNames()))));
@@ -575,7 +572,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             return List.of();
         }
 
-        var chunk = (OcEngineChunk) dimension.loadChunk(chunkX, chunkY);
+        var chunk = dimension.loadChunk(chunkX, chunkY);
         return entitiesOf(dimensionId, chunk);
     }
 

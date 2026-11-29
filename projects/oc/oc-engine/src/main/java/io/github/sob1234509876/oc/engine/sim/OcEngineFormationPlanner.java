@@ -1,7 +1,6 @@
 package io.github.sob1234509876.oc.engine.sim;
 
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
-import lombok.Getter;
 import lombok.NonNull;
 
 import java.util.ArrayList;
@@ -23,29 +22,31 @@ import java.util.Objects;
  * to it, with the slot index and the entity id breaking ties. Nobody is sent to the far side of the
  * formation while a closer slot is still free.
  */
-@Getter
-public final class OcEngineFormationPlanner {
+public record OcEngineFormationPlanner(double spacingScale) {
 
-    /** Close packed slots are useless below this distance, because bodies would overlap at once. */
+    /**
+     * Close packed slots are useless below this distance, because bodies would overlap at once.
+     */
     public static final double MIN_SPACING = 0.6d;
 
-    /** Default factor between the widest body and the distance between two slots. */
+    /**
+     * Default factor between the widest body and the distance between two slots.
+     */
     public static final double DEFAULT_SPACING_SCALE = 1.25d;
 
-    /** Radius assumed for a group of units without a definition, so spacing never collapses to zero. */
+    /**
+     * Radius assumed for a group of units without a definition, so spacing never collapses to zero.
+     */
     private static final double FALLBACK_RADIUS = 0.3d;
-
-    private final double spacingScale;
 
     public OcEngineFormationPlanner() {
         this(DEFAULT_SPACING_SCALE);
     }
 
-    public OcEngineFormationPlanner(double spacingScale) {
+    public OcEngineFormationPlanner {
         if (!(spacingScale > 0d)) {
             throw new IllegalArgumentException("spacingScale must be positive, was " + spacingScale);
         }
-        this.spacingScale = spacingScale;
     }
 
     /**
@@ -63,10 +64,12 @@ public final class OcEngineFormationPlanner {
         return Math.max(MIN_SPACING, maxRadius * 2d * spacingScale);
     }
 
-    /** Arranges the units in the shape, facing {@code +X}, which is the right default for a list. */
+    /**
+     * Arranges the units in the shape, facing {@code +X}, which is the right default for a list.
+     */
     @NonNull
     public OcEngineFormationPlan plan(@NonNull Collection<OcEngineEntityInstance> units,
-            double anchorX, double anchorY, @NonNull OcEngineFormationShape shape, double spacing) {
+                                      double anchorX, double anchorY, @NonNull OcEngineFormationShape shape, double spacing) {
         return plan(units, anchorX, anchorY, 0d, shape, spacing);
     }
 
@@ -76,8 +79,8 @@ public final class OcEngineFormationPlanner {
      */
     @NonNull
     public OcEngineFormationPlan plan(@NonNull Collection<OcEngineEntityInstance> units,
-            double anchorX, double anchorY, double facingRadians, @NonNull OcEngineFormationShape shape,
-            double spacing) {
+                                      double anchorX, double anchorY, double facingRadians, @NonNull OcEngineFormationShape shape,
+                                      double spacing) {
         Objects.requireNonNull(shape, "shape");
         List<OcEngineEntityInstance> ordered = new ArrayList<>(units);
         double resolvedSpacing = spacing > 0d ? Math.max(spacing, MIN_SPACING)
@@ -143,7 +146,7 @@ public final class OcEngineFormationPlanner {
      */
     @NonNull
     private static List<double[]> slotOffsets(@NonNull OcEngineFormationShape shape, int count,
-            double spacing, double facingRadians) {
+                                              double spacing, double facingRadians) {
         List<double[]> canonical = new ArrayList<>(count);
         switch (shape) {
             case LINE -> {
@@ -182,7 +185,7 @@ public final class OcEngineFormationPlanner {
             }
             case COLUMN -> {
                 for (int i = 0; i < count; i++) {
-                    canonical.add(new double[]{(i / 2) * spacing, (i % 2 == 0 ? -1 : 1) * spacing / 2d});
+                    canonical.add(new double[]{(i >> 1) * spacing, (i % 2 == 0 ? -1 : 1) * spacing / 2d});
                 }
             }
             case NONE -> {

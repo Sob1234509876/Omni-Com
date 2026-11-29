@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology;
 
+import lombok.NonNull;
+
 import java.util.Objects;
 import java.util.Optional;
 
@@ -25,7 +27,7 @@ import java.util.Optional;
 public interface Ordinal extends Comparable<Ordinal> {
 
     /** The notation that produced this ordinal. */
-    OrdinalNotation notation();
+    @NonNull OrdinalNotation notation();
 
     boolean isZero();
 
@@ -33,7 +35,7 @@ public interface Ordinal extends Comparable<Ordinal> {
     boolean isLimit();
 
     /** {@code α + 1}. */
-    Ordinal successor();
+    @NonNull Ordinal successor();
 
     /** The {@code β} with {@code β + 1 = this}, or empty for zero and for limit ordinals. */
     Optional<Ordinal> predecessor();
@@ -46,7 +48,7 @@ public interface Ordinal extends Comparable<Ordinal> {
      * index, with {@code this} as its supremum. The index is a {@link Natural}, so even the index of a
      * fundamental sequence may be an astronomically large number.
      */
-    Optional<Ordinal> fundamentalSequence(Natural index);
+    Optional<Ordinal> fundamentalSequence(@NonNull Natural index);
 
     /**
      * Reduces this ordinal at the given index until it stops being a limit ordinal, taking at most
@@ -63,7 +65,7 @@ public interface Ordinal extends Comparable<Ordinal> {
      * is therefore explicit, and {@link Optional#empty()} means "still a limit after that many steps", not
      * "does not exist".
      */
-    default Optional<Ordinal> normaliseAt(Natural index, int budget) {
+    default Optional<Ordinal> normaliseAt(@NonNull Natural index, int budget) {
         Objects.requireNonNull(index, "index");
         if (!isLimit()) {
             return Optional.of(this);
@@ -86,13 +88,13 @@ public interface Ordinal extends Comparable<Ordinal> {
     Optional<Natural> finiteValue();
 
     /** Ordinal addition. {@code ω + 1} is the successor of {@code ω}; it is not commutative. */
-    Ordinal add(Ordinal other);
+    @NonNull Ordinal add(@NonNull Ordinal other);
 
     /** Multiplies by a finite coefficient: {@code (ω^β·c)·n = ω^β·(c·n)} on the last term only. */
-    Ordinal times(Natural factor);
+    @NonNull Ordinal times(@NonNull Natural factor);
 
     /** {@code ω^this}. */
-    Ordinal omegaPower();
+    @NonNull Ordinal omegaPower();
 
     /**
      * The display form of this ordinal: what a caller prints when the ordinal appears inside another
@@ -101,7 +103,7 @@ public interface Ordinal extends Comparable<Ordinal> {
      * than a readable name (the Bashicu matrix notation prints its matrices); the default simply returns
      * {@code toString()}.
      */
-    default String render() {
+    default @NonNull String render() {
         return toString();
     }
 
@@ -125,27 +127,27 @@ public interface Ordinal extends Comparable<Ordinal> {
     }
 
     /** Convenience for {@link #times(Natural)} with a small coefficient. */
-    default Ordinal times(long factor) {
+    default @NonNull Ordinal times(long factor) {
         return times(Natural.of(factor));
     }
 
     /** {@code this + n} for a small finite {@code n}. */
-    default Ordinal plus(long value) {
+    default @NonNull Ordinal plus(long value) {
         return add(notation().finite(Natural.of(value)));
     }
 
     /** {@code ω^this · coefficient}. */
-    default Ordinal omegaPowerTimes(Natural coefficient) {
+    default @NonNull Ordinal omegaPowerTimes(@NonNull Natural coefficient) {
         return omegaPower().times(coefficient);
     }
 
     /** The smaller of the two ordinals. */
-    default Ordinal min(Ordinal other) {
+    default @NonNull Ordinal min(@NonNull Ordinal other) {
         return compareTo(other) <= 0 ? this : other;
     }
 
     /** The larger of the two ordinals. */
-    default Ordinal max(Ordinal other) {
+    default @NonNull Ordinal max(@NonNull Ordinal other) {
         return compareTo(other) >= 0 ? this : other;
     }
 
@@ -153,7 +155,7 @@ public interface Ordinal extends Comparable<Ordinal> {
      * The finite value of this ordinal, or a failure when it is transfinite, for callers that already
      * know they hold a finite ordinal.
      */
-    default Natural finiteOrThrow() {
+    default @NonNull Natural finiteOrThrow() {
         return finiteValue().orElseThrow(() -> new IllegalStateException(this + " is not a finite ordinal"));
     }
 
@@ -161,7 +163,7 @@ public interface Ordinal extends Comparable<Ordinal> {
      * This ordinal as a natural number when it is finite, otherwise {@link Natural#BEYOND}: the level of a
      * transfinite arrow tower is beyond anything a finite level could name.
      */
-    default Natural asNaturalOrBeyond() {
+    default @NonNull Natural asNaturalOrBeyond() {
         return finiteValue().orElse(Natural.BEYOND);
     }
 }

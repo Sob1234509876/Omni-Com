@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology.abstractordinal;
 
+import lombok.NonNull;
+
 /**
  * The layer of the ordinal ladder that a {@link LadderOrdinal} belongs to.
  *
@@ -73,14 +75,14 @@ public enum LadderSegment {
      */
     PLACEHOLDER("named abstract layer (psi, SHO, LRPO, omega_1^CK, lim(NRBMS), X, omega_1, psi_I(I))");
 
-    private final String description;
+    private final @NonNull String description;
 
     LadderSegment(String description) {
         this.description = description;
     }
 
     /** The one-line description used by {@link LadderComparison#comparedWithin()}. */
-    public String description() {
+    public @NonNull String description() {
         return description;
     }
 }

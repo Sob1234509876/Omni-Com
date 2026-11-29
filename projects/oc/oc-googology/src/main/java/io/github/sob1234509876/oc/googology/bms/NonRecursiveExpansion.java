@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology.bms;
 
+import lombok.NonNull;
+
 import java.util.List;
 import java.util.Objects;
 
@@ -30,7 +32,7 @@ import java.util.Objects;
  * @param column the new column's finite rows before the infinite tail of ones, top row first; may be empty
  * @see NonRecursiveBms#nonRecursiveExpansion()
  */
-public record NonRecursiveExpansion(BmsMatrix fixed, List<Integer> column) {
+public record NonRecursiveExpansion(@NonNull BmsMatrix fixed, @NonNull List<Integer> column) {
 
     /** Validates and freezes the two components. */
     public NonRecursiveExpansion {
@@ -45,7 +47,7 @@ public record NonRecursiveExpansion(BmsMatrix fixed, List<Integer> column) {
      * all of them ones.
      */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         StringBuilder text = new StringBuilder(fixed.toString());
         text.append('(');
         for (int row = 0; row < column.size(); row++) {

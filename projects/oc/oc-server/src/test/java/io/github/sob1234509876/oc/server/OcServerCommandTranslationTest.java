@@ -1,12 +1,10 @@
 package io.github.sob1234509876.oc.server;
 
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
-import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrier;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
-import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
@@ -14,7 +12,6 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
-import io.github.sob1234509876.oc.engine.instruction.OcEngineLogisticInstruction;
 import io.github.sob1234509876.oc.engine.task.OcEngineAttackTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineBuildTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineLoadTask;
@@ -33,11 +30,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Command to engine task/instruction translation over a real engine with the default content set:
@@ -155,7 +148,7 @@ class OcServerCommandTranslationTest {
 
         var task = assertInstanceOf(OcEngineLoadTask.class, fx.engineService.submitCommand(command));
         assertEquals(1, task.getEntities().size());
-        assertFalse(task.getEntities().get(0).getId().equals(carrier.getId()));
+        assertNotEquals(task.getEntities().get(0).getId(), carrier.getId());
     }
 
     @Test
@@ -164,7 +157,7 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var carrier = spawnCarrier(fx, 2, 2);
         var cargo = fx.spawnAvatar(3, 3);
-        ((io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance) carrier.getCarriers().get(0))
+        carrier.getCarriers().get(0)
                 .getEntities().add(cargo);
 
         var command = fx.command(OcApiCommandType.UNLOAD);

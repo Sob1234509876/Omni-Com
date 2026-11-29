@@ -2,7 +2,6 @@ package io.github.sob1234509876.oc.server.security;
 
 import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
 import lombok.NonNull;
-import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -12,7 +11,6 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 
 import java.util.Map;
 
-@Slf4j
 public class OcServerUserHandshakeInterceptor implements HandshakeInterceptor {
 
     public static final String OC_USER_ATTRIBUTE = "ocUser";

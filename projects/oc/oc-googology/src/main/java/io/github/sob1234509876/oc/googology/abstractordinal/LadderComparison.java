@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.googology.abstractordinal;
 
 import io.github.sob1234509876.oc.googology.ComparisonResult;
+import lombok.NonNull;
 
 import java.util.Objects;
 
@@ -36,7 +37,8 @@ import java.util.Objects;
  * @see LadderOrdinal#compareWithin(LadderOrdinal)
  * @since 2.0a
  */
-public record LadderComparison(LadderSegment left, LadderSegment right, ComparisonResult result) {
+public record LadderComparison(@NonNull LadderSegment left, @NonNull LadderSegment right,
+        @NonNull ComparisonResult result) {
 
     /**
      * Validates the record and refuses a non-proof. The ladder register has no unknown pair and no lean:
@@ -77,12 +79,12 @@ public record LadderComparison(LadderSegment left, LadderSegment right, Comparis
     }
 
     /** The same comparison with the operands swapped: the segment pair is swapped and the result reversed. */
-    public LadderComparison reversed() {
+    public @NonNull LadderComparison reversed() {
         return new LadderComparison(right, left, result.reversed());
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return result + " within " + comparedWithin();
     }
 }

@@ -1,7 +1,9 @@
 package io.github.sob1234509876.oc.googology.cardinalregister;
 
 import lombok.AccessLevel;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,12 +52,15 @@ public final class RelativePath {
     private static final String ROOT_MARKER = "documents/Human/Ordinals.md";
 
     /** The repository root the first lookup found, {@code null} until then; read once per call. */
+    @Nullable
     private static volatile Path cachedRepositoryRoot;
 
     /** Whether the first lookup failed, so later calls throw the same answer without re-walking the tree. */
     private static volatile boolean repositoryRootMissing;
 
+    @NonNull
     private final Path path;
+    @NonNull
     private final String section;
 
     /**
@@ -70,7 +75,7 @@ public final class RelativePath {
      * @throws IllegalArgumentException if the path is absolute, contains {@code ..}, is blank, or the section
      *                                  is blank
      */
-    public static RelativePath of(String path, String section) {
+    public static @NonNull RelativePath of(@NonNull String path, @NonNull String section) {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(section, "section");
         Path relative = Path.of(path);
@@ -91,12 +96,12 @@ public final class RelativePath {
     }
 
     /** The document path, relative to the repository root. */
-    public Path path() {
+    public @NonNull Path path() {
         return path;
     }
 
     /** The heading of the section that defines the rung, without the leading {@code #} characters. */
-    public String section() {
+    public @NonNull String section() {
         return section;
     }
 
@@ -108,7 +113,7 @@ public final class RelativePath {
      * @return the absolute path of the document
      * @throws IllegalStateException if no ancestor of the current directory is the repository root
      */
-    public Path resolve() {
+    public @NonNull Path resolve() {
         Path root = repositoryRoot();
         Path resolved = root.resolve(path).normalize();
         if (!resolved.startsWith(root)) {
@@ -127,16 +132,16 @@ public final class RelativePath {
     }
 
     /** The reference as text, for a report: the path, a section sign and the section heading. */
-    public String display() {
-        return path.toString().replace('\\', '/') + " \u00a7 " + section;
+    public @NonNull String display() {
+        return path.toString().replace('\\', '/') + " § " + section;
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return display();
     }
 
-    private static Path repositoryRoot() {
+    private static @NonNull Path repositoryRoot() {
         Path cached = cachedRepositoryRoot;
         if (cached != null) {
             return cached;
@@ -158,7 +163,7 @@ public final class RelativePath {
                 + Path.of("").toAbsolutePath() + " contains " + ROOT_MARKER);
     }
 
-    private static String requireText(String text, String what) {
+    private static String requireText(@NonNull String text, String what) {
         if (text.isBlank()) {
             throw new IllegalArgumentException("the " + what + " must not be blank");
         }

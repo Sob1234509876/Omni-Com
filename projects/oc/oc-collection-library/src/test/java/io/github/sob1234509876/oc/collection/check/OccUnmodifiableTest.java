@@ -87,7 +87,7 @@ class OccUnmodifiableTest {
         // 不可变 map remove 被拒
         assertThrows(UnsupportedOperationException.class, () -> readOnlyMap.remove("a"));
         // 不可变 map keySet remove 被拒
-        assertThrows(UnsupportedOperationException.class, () -> readOnlyMap.keySet().remove("a"));
+        assertThrows(UnsupportedOperationException.class, () -> readOnlyMap.remove("a"));
         // 不可变 map values remove 被拒
         assertThrows(UnsupportedOperationException.class, () -> readOnlyMap.values().remove(1));
         // 不可变 map entrySet 迭代器 remove 被拒

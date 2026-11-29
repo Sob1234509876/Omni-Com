@@ -22,6 +22,7 @@ import java.util.function.Predicate;
  * {@code getOnAdd()}/{@code getOnOffer()}/{@code getOnPoll()} always return the same consumers
  * while {@code subscribeOnXxx} operates the registries.
  */
+@SuppressWarnings("EqualsDoesntCheckParameterClass")
 @RequiredArgsConstructor
 class DefaultOccObservableQueue<E> implements OccObservableQueue<E> {
 

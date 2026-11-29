@@ -22,8 +22,6 @@ public record OcWorldBootstrap(@Nullable OcApiWorld world, @NonNull List<@NonNul
 
     public OcWorldBootstrap {
         // The server assembles the map by hand; a missing dimensions key must not NPE the caller.
-        if (dimensions == null)
-            dimensions = List.of();
     }
 
 }

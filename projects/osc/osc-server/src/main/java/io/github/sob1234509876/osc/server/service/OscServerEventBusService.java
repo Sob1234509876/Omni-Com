@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+@SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter")
 @Slf4j
 @EqualsAndHashCode(callSuper = true)
 @Data
@@ -72,7 +73,7 @@ public class OscServerEventBusService extends TextWebSocketHandler {
                         session.sendMessage(new TextMessage(json));
                 }
             } catch (@NonNull IOException e) {
-                log.warn("Failed to push event to user " + userId, e);
+                log.warn("Failed to push event to user {}", userId, e);
             }
         }
     }

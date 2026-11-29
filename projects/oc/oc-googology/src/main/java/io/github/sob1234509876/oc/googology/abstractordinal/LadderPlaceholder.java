@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology.abstractordinal;
 
+import lombok.NonNull;
+
 import java.util.Optional;
 
 /**
@@ -139,8 +141,8 @@ public enum LadderPlaceholder {
                     + " double-struck I, the register with plain text");
 
     private final int tier;
-    private final String text;
-    private final String description;
+    private final @NonNull String text;
+    private final @NonNull String description;
 
     LadderPlaceholder(int tier, String text, String description) {
         this.tier = tier;
@@ -169,7 +171,7 @@ public enum LadderPlaceholder {
     }
 
     /** The short description: what the name is and which boundary or placeholder it represents. */
-    public String description() {
+    public @NonNull String description() {
         return description;
     }
 
@@ -186,16 +188,16 @@ public enum LadderPlaceholder {
      * rendering: {@code ψ}, {@code SHO}, {@code LRPO}, {@code ω₁^CK}, {@code lim(NRBMS)}, {@code X} and
      * {@code ψ_𝕀(𝕀)}.
      */
-    public String text() {
+    public @NonNull String text() {
         return text;
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return text();
     }
 
-    private static String requireText(String text, String what) {
+    private static String requireText(@NonNull String text, String what) {
         if (text == null) {
             throw new NullPointerException(what);
         }

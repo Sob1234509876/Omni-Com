@@ -8,10 +8,13 @@ import io.github.sob1234509876.oc.googology.TransfiniteHyperoperation;
 import io.github.sob1234509876.oc.googology.bms.BmsMatrix;
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinal;
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinalNotation;
+import lombok.AccessLevel;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -80,7 +83,7 @@ public final class CalcEngine {
             "ordexp matrix n（展开份数 0 到 64，超过 2048 列的项显示为不可物化）",
             "format plain|ascii|latex", "help");
 
-    private String format = "ascii";
+    private @NonNull String format = "ascii";
 
     /**
      * Executes one line and returns the output, empty for a blank line or a silent success. This is the
@@ -88,7 +91,7 @@ public final class CalcEngine {
      * back as an {@code 错误：...} line, and so does an unexpected runtime failure or a pathologically
      * deep expression. Only fatal {@link Error}s such as {@link OutOfMemoryError} can still escape.
      */
-    public String execute(String line) {
+    public @NonNull String execute(@Nullable String line) {
         if (line == null) {
             return "";
         }
@@ -98,10 +101,8 @@ public final class CalcEngine {
         }
         try {
             return dispatch(trimmed);
-        } catch (CalcError error) {
-            return "错误：" + error.getMessage();
-        } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException
-                | ArithmeticException error) {
+        } catch (CalcError | IllegalArgumentException | IllegalStateException | UnsupportedOperationException |
+                 ArithmeticException error) {
             return "错误：" + error.getMessage();
         } catch (RuntimeException error) {
             // Contract backstop: a bug such as a NullPointerException must not escape the never-throws
@@ -113,52 +114,38 @@ public final class CalcEngine {
     }
 
     /** The current output format, for the prompt-less scripted use. */
-    public String format() {
+    public @NonNull String format() {
         return format;
     }
 
-    private String dispatch(String line) {
+    private @NonNull String dispatch(@NonNull String line) {
         String head = firstWord(line);
         String rest = line.substring(head.length()).trim();
-        switch (head) {
-            case "help":
-                return help();
-            case "quit":
-            case "exit":
-                return "quit";
-            case "format":
-                return setFormat(rest);
-            case "cmp":
-                return compare(rest);
-            case "log":
-                return inverse(rest, 1);
-            case "slog":
-                return inverse(rest, 2);
-            case "root":
-                return root(rest);
-            case "hyperinv":
-                return hyperInverse(rest);
-            case "hyp":
-                return hyperoperation(rest);
-            case "rank":
-                return rank(rest);
-            case "ord":
-                return ordinal(rest);
-            case "ordcmp":
-                return ordinalCompare(rest);
-            case "ordseq":
-                return ordinalSequence(rest);
-            case "ordexp":
-                return ordinalExpansion(rest);
-            default:
+        return switch (head) {
+            case "help" -> help();
+            case "quit", "exit" -> "quit";
+            case "format" -> setFormat(rest);
+            case "cmp" -> compare(rest);
+            case "log" -> inverse(rest, 1);
+            case "slog" -> inverse(rest, 2);
+            case "root" -> root(rest);
+            case "hyperinv" -> hyperInverse(rest);
+            case "hyp" -> hyperoperation(rest);
+            case "rank" -> rank(rest);
+            case "ord" -> ordinal(rest);
+            case "ordcmp" -> ordinalCompare(rest);
+            case "ordseq" -> ordinalSequence(rest);
+            case "ordexp" -> ordinalExpansion(rest);
+            default -> {
                 if (looksLikeCommand(head)) {
                     throw new CalcError("命令 " + head + " 需要参数，用法见 help");
                 }
-                return formatNatural(evalNatural(line));
-        }
+                yield formatNatural(evalNatural(line));
+            }
+        };
     }
 
-    private static boolean looksLikeCommand(String head) {
+    private static boolean looksLikeCommand(@NonNull String head) {
         return switch (head) {
             case "cmp", "log", "slog", "root", "hyperinv", "hyp", "rank", "ord", "ordcmp", "ordseq", "ordexp",
                     "format" -> true;
@@ -166,7 +153,7 @@ public final class CalcEngine {
         };
     }
 
-    private static String firstWord(String line) {
+    private static @NonNull String firstWord(@NonNull String line) {
         int end = 0;
         while (end < line.length() && !Character.isWhitespace(line.charAt(end))) {
             end++;
@@ -174,7 +161,7 @@ public final class CalcEngine {
         return line.substring(0, end);
     }
 
-    private static String help() {
+    private static @NonNull String help() {
         StringBuilder text = new StringBuilder();
         text.append("调试用大数计算器。表达式：+ - * / mod，幂与箭头 ^ ^^ ↑ ↑↑ …（右结合），括号 ( … ) 覆盖优先级，1e100、beyond。命令：");
         for (String command : COMMANDS) {
@@ -184,7 +171,7 @@ public final class CalcEngine {
         return text.toString();
     }
 
-    private String setFormat(String rest) {
+    private @NonNull String setFormat(@NonNull String rest) {
         if (rest.equals("plain") || rest.equals("ascii") || rest.equals("latex")) {
             format = rest;
             return "输出格式已切换为 " + rest;
@@ -196,7 +183,7 @@ public final class CalcEngine {
     }
 
     /** Renders a natural result in the current format, with a describe line underneath. */
-    private String formatNatural(Natural value) {
+    private @NonNull String formatNatural(@NonNull Natural value) {
         String main;
         if (format.equals("plain")) {
             main = value.toString();
@@ -219,7 +206,7 @@ public final class CalcEngine {
      * @throws CalcError when any atom is not something {@link Natural#parse(String)} understands or the
      *         parentheses do not balance
      */
-    public Natural evalNatural(String text) {
+    public @NonNull Natural evalNatural(@NonNull String text) {
         List<String> tokens = tokenize(text);
         if (tokens.isEmpty()) {
             throw new CalcError("空表达式：" + text);
@@ -234,7 +221,7 @@ public final class CalcEngine {
         return value;
     }
 
-    private static List<String> tokenize(String text) {
+    private static @NonNull List<String> tokenize(@NonNull String text) {
         List<String> tokens = new ArrayList<>();
         Matcher matcher = OPERATOR.matcher(text);
         int start = 0;
@@ -248,39 +235,37 @@ public final class CalcEngine {
     }
 
     /** Adds an atom token unless it is blank; atoms are read with {@link Natural#parse(String)}. */
-    private static void addAtom(List<String> tokens, String raw) {
+    private static void addAtom(@NonNull List<String> tokens, @NonNull String raw) {
         String atom = raw.trim();
         if (!atom.isEmpty()) {
             tokens.add(atom);
         }
     }
 
-    /** The precedence climb over a finished token list. */
+    /** The precedence climb over a finished token list. The constructor is a pure field assignment, so Lombok generates it. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private static final class Parser {
 
+        @NonNull
         private final List<String> tokens;
         private int position;
-
-        private Parser(List<String> tokens) {
-            this.tokens = tokens;
-        }
 
         boolean done() {
             return position >= tokens.size();
         }
 
-        String peek() {
+        @NonNull String peek() {
             return done() ? "" : tokens.get(position);
         }
 
-        private String next() {
+        private @NonNull String next() {
             if (done()) {
                 throw new CalcError("表达式在运算符处结束");
             }
             return tokens.get(position++);
         }
 
-        Natural parseSum() {
+        @NonNull Natural parseSum() {
             Natural value = parseProduct();
             while (peek().equals("+") || peek().equals("-")) {
                 String operator = next();
@@ -290,7 +275,7 @@ public final class CalcEngine {
             return value;
         }
 
-        Natural parseProduct() {
+        @NonNull Natural parseProduct() {
             Natural value = parseArrows();
             while (peek().equals("*") || peek().equals("/") || peek().equalsIgnoreCase("mod")) {
                 String operator = next();
@@ -308,7 +293,7 @@ public final class CalcEngine {
             return value;
         }
 
-        Natural parseArrows() {
+        @NonNull Natural parseArrows() {
             Natural value = parseAtom();
             int arrows = arrowCount(peek());
             if (arrows > 0) {
@@ -319,7 +304,7 @@ public final class CalcEngine {
             return value;
         }
 
-        private Natural parseAtom() {
+        private @NonNull Natural parseAtom() {
             String token = next();
             if (token.equals("(")) {
                 Natural value = parseSum();
@@ -339,7 +324,7 @@ public final class CalcEngine {
             return parsed.get();
         }
 
-        private static int arrowCount(String token) {
+        private static int arrowCount(@NonNull String token) {
             if (token.isEmpty()) {
                 return 0;
             }
@@ -351,7 +336,7 @@ public final class CalcEngine {
         }
     }
 
-    private Natural evalOne(String text, String what) {
+    private @NonNull Natural evalOne(@NonNull String text, @NonNull String what) {
         if (text.isEmpty()) {
             throw new CalcError(what + " 缺少参数");
         }
@@ -359,7 +344,7 @@ public final class CalcEngine {
     }
 
     /** Splits the rest of a two-argument command at the first whitespace run outside parentheses. */
-    private static String[] twoArguments(String rest, String command) {
+    private static @NonNull String[] twoArguments(@NonNull String rest, @NonNull String command) {
         int split = splitIndex(rest);
         if (split < 0) {
             throw new CalcError(command + " 需要两个参数");
@@ -368,7 +353,7 @@ public final class CalcEngine {
     }
 
     /** The first whitespace at paren depth zero: a {@code ( ... )} group keeps its inner spaces. */
-    private static int splitIndex(String rest) {
+    private static int splitIndex(@NonNull String rest) {
         int depth = 0;
         for (int index = 0; index < rest.length(); index++) {
             char current = rest.charAt(index);
@@ -387,7 +372,7 @@ public final class CalcEngine {
      * Splits the rest of a command into argument tokens at depth-zero whitespace runs, so a parenthesized
      * expression stays one argument while the matrix writing {@code (0)(1)} still comes out as one token.
      */
-    private static List<String> depthTokens(String rest) {
+    private static @NonNull List<String> depthTokens(@NonNull String rest) {
         List<String> tokens = new ArrayList<>();
         StringBuilder token = new StringBuilder();
         int depth = 0;
@@ -415,35 +400,34 @@ public final class CalcEngine {
 
     // ------------------------------------------------------------------ comparison and inverses
 
-    private String compare(String rest) {
+    private @NonNull String compare(@NonNull String rest) {
         String[] parts = twoArguments(rest, "cmp");
         Natural left = evalOne(parts[0], "cmp");
         Natural right = evalOne(parts[1], "cmp");
         ComparisonResult proof = left.compareMagnitude(right);
         ComparisonResult lean = left.compareWithLean(right);
         int order = left.compareTo(right);
-        StringBuilder text = new StringBuilder();
-        text.append("全序：").append(relative(left, right, order));
-        text.append("\n四值证明：").append(proof);
-        text.append("\n带倾向：").append(lean);
-        text.append("\nlog10 ≈ ").append(logText(left)).append(" 与 ").append(logText(right));
-        return text.toString();
+        String text = "全序：" + relative(left, right, order) +
+                "\n四值证明：" + proof +
+                "\n带倾向：" + lean +
+                "\nlog10 ≈ " + logText(left) + " 与 " + logText(right);
+        return text;
     }
 
-    private static String relative(Natural left, Natural right, int order) {
+    private static @NonNull String relative(@NonNull Natural left, @NonNull Natural right, int order) {
         if (order == 0) {
             return left + " = " + right;
         }
         return order < 0 ? left + " < " + right : left + " > " + right;
     }
 
-    private static String logText(Natural value) {
+    private static @NonNull String logText(@NonNull Natural value) {
         double log = value.log10Approx();
         return log >= 1.0e300 ? "≥1e300" : String.valueOf(Math.round(log * 1000.0) / 1000.0);
     }
 
     /** The inverses {@code log} and {@code slog}: the base comes first, the value second. */
-    private String inverse(String rest, int arrows) {
+    private @NonNull String inverse(@NonNull String rest, int arrows) {
         String[] parts = twoArguments(rest, arrows == 1 ? "log" : "slog");
         Natural base = evalOne(parts[0], arrows == 1 ? "log" : "slog");
         Natural value = evalOne(parts[1], "值");
@@ -456,7 +440,7 @@ public final class CalcEngine {
         return formatNatural(result.get());
     }
 
-    private String root(String rest) {
+    private @NonNull String root(@NonNull String rest) {
         String[] parts = twoArguments(rest, "root");
         Natural degree = evalOne(parts[0], "root");
         Natural value = evalOne(parts[1], "值");
@@ -464,7 +448,7 @@ public final class CalcEngine {
                 value + " 的 " + degree + " 次方根在结构分辨率下不可知")));
     }
 
-    private String hyperInverse(String rest) {
+    private @NonNull String hyperInverse(@NonNull String rest) {
         List<String> arguments = depthTokens(rest);
         if (arguments.size() != 3) {
             throw new CalcError("hyperinv 需要三个参数：arrows base value");
@@ -486,7 +470,7 @@ public final class CalcEngine {
 
     // ------------------------------------------------------------------ transfinite levels
 
-    private String hyperoperation(String rest) {
+    private @NonNull String hyperoperation(@NonNull String rest) {
         List<String> arguments = depthTokens(rest);
         if (arguments.size() != 3) {
             throw new CalcError("hyp 需要三个参数：base level height（级别写 BMS 矩阵或数字）");
@@ -497,12 +481,12 @@ public final class CalcEngine {
         Natural value = TransfiniteHyperoperation.apply(base, level, height);
         String levelText = level.finiteValue().isPresent()
                 ? level.finiteValue().orElseThrow().toString()
-                : ((BmsOrdinal) level).render();
+                : level.render();
         return formatNatural(value) + "\n级别：" + levelText + "，归约后：" + reducedLevelText(value);
     }
 
     /** The hyperoperation level: a Bashicu matrix in text form, or a number for a finite level. */
-    private static Ordinal evalLevel(String token) {
+    private static @NonNull Ordinal evalLevel(@NonNull String token) {
         Optional<Natural> finite = Natural.parse(token);
         if (finite.isPresent()) {
             return BmsOrdinalNotation.standard().finite(finite.get());
@@ -514,7 +498,7 @@ public final class CalcEngine {
         }
     }
 
-    private static String reducedLevelText(Natural value) {
+    private static @NonNull String reducedLevelText(@NonNull Natural value) {
         Optional<Ordinal> reduced = value.reducedLevel();
         if (reduced.isEmpty()) {
             return value.finiteLevel().isPresent()
@@ -525,18 +509,17 @@ public final class CalcEngine {
         return level instanceof BmsOrdinal ordinal ? ordinal.render() : level.toString();
     }
 
-    private String rank(String rest) {
+    private @NonNull String rank(@NonNull String rest) {
         Natural value = evalOne(rest, "rank");
-        StringBuilder text = new StringBuilder();
-        text.append(formatNatural(value));
-        text.append("\nrank()：").append(value.rank().map(Ordinal::render).orElse("（精确值或 BEYOND 没有级别）"));
-        text.append("\n归约后级别：").append(reducedLevelText(value));
-        return text.toString();
+        String text = formatNatural(value) +
+                "\nrank()：" + value.rank().map(Ordinal::render).orElse("（精确值或 BEYOND 没有级别）") +
+                "\n归约后级别：" + reducedLevelText(value);
+        return text;
     }
 
     // ------------------------------------------------------------------ ordinals
 
-    private static BmsOrdinal evalOrdinal(String token) {
+    private static @NonNull BmsOrdinal evalOrdinal(@NonNull String token) {
         try {
             return BmsOrdinal.of(BmsMatrix.parse(token));
         } catch (IllegalArgumentException error) {
@@ -544,7 +527,7 @@ public final class CalcEngine {
         }
     }
 
-    private String ordinal(String rest) {
+    private @NonNull String ordinal(@NonNull String rest) {
         BmsOrdinal value = evalOrdinal(rest);
         return value.toString() + "（" + value.render() + "）"
                 + (value.finiteValue().isPresent() ? "，有限" : value.isLimit() ? "，极限" : "，后继");
@@ -556,7 +539,7 @@ public final class CalcEngine {
      * {@link BmsOrdinal#compareMagnitude(BmsOrdinal)} - for BMS this is always one of the three exact
      * proofs, never {@code UNKNOWN} and never a lean - with the verdict spelled out in words.
      */
-    private String ordinalCompare(String rest) {
+    private @NonNull String ordinalCompare(@NonNull String rest) {
         String[] parts = twoArguments(rest, "ordcmp");
         BmsOrdinal left = evalOrdinal(parts[0]);
         BmsOrdinal right = evalOrdinal(parts[1]);
@@ -573,7 +556,7 @@ public final class CalcEngine {
         return relation + "\n证明：" + verdict;
     }
 
-    private String ordinalSequence(String rest) {
+    private @NonNull String ordinalSequence(@NonNull String rest) {
         String matrix = rest;
         int count = 5;
         int split = splitIndex(rest);
@@ -617,7 +600,7 @@ public final class CalcEngine {
      * mathematical claim. The matrix stays a single whitespace-delimited token and the count a plain
      * integer, so the parenthesized-argument grammar never collides with the matrix writing.
      */
-    private String ordinalExpansion(String rest) {
+    private @NonNull String ordinalExpansion(@NonNull String rest) {
         int split = splitIndex(rest);
         if (split < 0) {
             throw new CalcError("ordexp 需要矩阵和展开份数两个参数");
@@ -658,7 +641,7 @@ public final class CalcEngine {
     }
 
     /** The chain label {@code G}, {@code G ~ B_0}, {@code G ~ B_0 ~ B_1}, ... for the expansion listing. */
-    private static String chainLabel(int index) {
+    private static @NonNull String chainLabel(int index) {
         if (index == 0) {
             return "G";
         }

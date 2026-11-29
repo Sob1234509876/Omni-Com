@@ -4,7 +4,6 @@ import io.github.sob1234509876.oc.engine.api.gt.logistic.OcEngineApiPipeInstance
 
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
-import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.NonNull;

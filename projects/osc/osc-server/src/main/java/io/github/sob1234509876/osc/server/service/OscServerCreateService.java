@@ -23,10 +23,9 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,7 +34,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -80,8 +78,7 @@ public class OscServerCreateService implements InitializingBean {
         ftpTemplate.makeDirectories(oscServerPropertyComponent.getFileFtpPathPrefix());
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoom> createRoom(@NonNull OscApiChatUser me, @NonNull String name, String info) {
+    public ResponseEntity<@Nullable OscApiRoom> createRoom(@NonNull OscApiChatUser me, @NonNull String name, String info) {
         if (name.isBlank())
             return ResponseEntity.badRequest()
                     .header("description", "Room name is required")
@@ -106,8 +103,7 @@ public class OscServerCreateService implements InitializingBean {
         return ResponseEntity.ok(room);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiMessage> uploadMessage(@NonNull OscApiChatUser me, Long userId, Long chatId, Long roomId, @NonNull String type, String content, Long fileId) {
+    public ResponseEntity<@Nullable OscApiMessage> uploadMessage(@NonNull OscApiChatUser me, Long userId, Long chatId, Long roomId, @NonNull String type, String content, Long fileId) {
         OscApiMessageType messageType;
         try {
             messageType = OscApiMessageType.valueOf(type);
@@ -143,8 +139,7 @@ public class OscServerCreateService implements InitializingBean {
         return uploadRoomMessage(me, roomId, messageType, content, fileId);
     }
 
-    @Nullable
-    private ResponseEntity<OscApiMessage> uploadChatMessage(@NonNull OscApiChatUser me, long userId, @NonNull OscApiMessageType messageType, String content, Long fileId) {
+    private ResponseEntity<@Nullable OscApiMessage> uploadChatMessage(@NonNull OscApiChatUser me, long userId, @NonNull OscApiMessageType messageType, String content, Long fileId) {
         if (userId == me.getId())
             return ResponseEntity.badRequest()
                     .header("description", "Cannot message yourself")
@@ -178,8 +173,7 @@ public class OscServerCreateService implements InitializingBean {
         return ResponseEntity.ok(message);
     }
 
-    @Nullable
-    private ResponseEntity<OscApiMessage> uploadExistingChatMessage(@NonNull OscApiChatUser me, long chatId, @NonNull OscApiMessageType messageType, String content, Long fileId) {
+    private ResponseEntity<@Nullable OscApiMessage> uploadExistingChatMessage(@NonNull OscApiChatUser me, long chatId, @NonNull OscApiMessageType messageType, String content, Long fileId) {
         var chatRes = chatDao.findById(chatId);
 
         if (chatRes.isEmpty())
@@ -208,8 +202,7 @@ public class OscServerCreateService implements InitializingBean {
         return ResponseEntity.ok(message);
     }
 
-    @Nullable
-    private ResponseEntity<OscApiMessage> uploadRoomMessage(@NonNull OscApiChatUser me, long roomId, @NonNull OscApiMessageType messageType, String content, Long fileId) {
+    private ResponseEntity<@Nullable OscApiMessage> uploadRoomMessage(@NonNull OscApiChatUser me, long roomId, @NonNull OscApiMessageType messageType, String content, Long fileId) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())
@@ -279,8 +272,7 @@ public class OscServerCreateService implements InitializingBean {
         return message;
     }
 
-    @Nullable
-    public ResponseEntity<OscApiFileResource> uploadFile(@NonNull OscApiChatUser me, @NonNull MultipartFile file) {
+    public ResponseEntity<@Nullable OscApiFileResource> uploadFile(@NonNull OscApiChatUser me, @NonNull MultipartFile file) {
         var id = System.currentTimeMillis();
         var name = file.getOriginalFilename() == null ? "unnamed" : file.getOriginalFilename();
         var contentType = file.getContentType() == null ? "application/octet-stream" : file.getContentType();
@@ -307,8 +299,7 @@ public class OscServerCreateService implements InitializingBean {
         return ResponseEntity.ok(record);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRequest> requestBeFriends(@NonNull OscApiChatUser me, long userId) {
+    public ResponseEntity<@Nullable OscApiRequest> requestBeFriends(@NonNull OscApiChatUser me, long userId) {
         if (userId == me.getId())
             return ResponseEntity.badRequest()
                     .header("description", "Cannot befriend yourself")
@@ -342,8 +333,7 @@ public class OscServerCreateService implements InitializingBean {
         return ResponseEntity.ok(request);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRequest> requestJoinRoom(@NonNull OscApiChatUser me, long roomId) {
+    public ResponseEntity<@Nullable OscApiRequest> requestJoinRoom(@NonNull OscApiChatUser me, long roomId) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())

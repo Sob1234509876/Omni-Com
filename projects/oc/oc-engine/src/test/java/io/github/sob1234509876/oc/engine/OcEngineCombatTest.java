@@ -1,8 +1,6 @@
 package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
-import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
-import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBulletInstance;
@@ -12,8 +10,7 @@ import io.github.sob1234509876.oc.googology.Natural;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Combat system: turret cooldown, bullet flight and hit application (shield first), anti bullet
@@ -132,6 +129,6 @@ class OcEngineCombatTest {
         engine.tick();
         assertEquals(0, OcEngineTestSupport.bulletCount(engine), "out of range: nothing fired");
         assertEquals(Natural.of(10L), far.getHealth());
-        assertTrue(far.getChunk() != null);
+        assertNotNull(far.getChunk());
     }
 }

@@ -30,7 +30,7 @@ public class OsaServerMailService {
         var sender = javaMailSender.getIfAvailable();
 
         if (sender == null) {
-            log.warn("Dev mode without SMTP: verification code for " + email + " is " + code);
+            log.warn("Dev mode without SMTP: verification code for {} is {}", email, code);
             return;
         }
 

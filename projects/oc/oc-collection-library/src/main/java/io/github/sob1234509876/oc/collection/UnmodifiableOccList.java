@@ -1,10 +1,6 @@
 package io.github.sob1234509876.oc.collection;
 
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.Iterator;
-import java.util.List;
-import java.util.ListIterator;
+import java.util.*;
 import java.util.function.UnaryOperator;
 
 /**
@@ -12,6 +8,7 @@ import java.util.function.UnaryOperator;
  * {@code subList()} result: reads pass through (the sublist stays live), all mutations are
  * rejected.
  */
+@SuppressWarnings("EqualsDoesntCheckParameterClass")
 class UnmodifiableOccList<E> implements List<E> {
 
     private final List<E> delegate;
@@ -62,7 +59,7 @@ class UnmodifiableOccList<E> implements List<E> {
 
     @Override
     public boolean containsAll(Collection<?> c) {
-        return delegate.containsAll(c);
+        return new HashSet<>(delegate).containsAll(c);
     }
 
     @Override

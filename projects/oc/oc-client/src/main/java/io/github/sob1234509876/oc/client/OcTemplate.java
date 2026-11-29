@@ -261,7 +261,7 @@ public class OcTemplate implements OcOperations {
 
         try {
             return spec.retrieve()
-                    .onStatus(status -> status.isError(), (request, response) -> { throw errorOf(response); })
+                    .onStatus(HttpStatusCode::isError, (request, response) -> { throw errorOf(response); })
                     .body(responseType);
         } catch (@NonNull ResourceAccessException e) {
             // Transport failure (connection refused, timeouts) -- the request layer maps these to

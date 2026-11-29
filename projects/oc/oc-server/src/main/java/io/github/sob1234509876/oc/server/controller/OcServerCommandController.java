@@ -8,9 +8,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -18,7 +17,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -35,8 +33,7 @@ public class OcServerCommandController {
      * command echoes back on success; failures answer with the shared description header contract.
      */
     @PostMapping("/private/command")
-    @Nullable
-    public ResponseEntity<OcApiCommand> command(@AuthenticationPrincipal @NonNull OcApiPlayer me,
+    public ResponseEntity<@Nullable OcApiCommand> command(@AuthenticationPrincipal @NonNull OcApiPlayer me,
                                                 @RequestParam("type") @NonNull OcApiCommandType type,
                                                 @RequestParam(value = "entityId", required = false) Long entityId,
                                                 @RequestParam(value = "componentId", required = false) Long componentId,

@@ -3,6 +3,8 @@ package io.github.sob1234509876.oc.googology.abstractordinal;
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinal;
 import io.github.sob1234509876.oc.googology.bms.NonRecursiveBms;
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -273,11 +275,19 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
             new LadderOrdinal(LadderPlaceholder.TNRBMS_FIXPOINT);
     private static final LadderOrdinal PSI_I_I = new LadderOrdinal(LadderPlaceholder.PSI_I_I);
 
+    // The five constructors are the Kind dispatch: each one assigns its active field and leaves the other
+    // fields null, so they stay hand-written and the inactive fields are @Nullable.
+    @NonNull
     private final Kind kind;
+    @Nullable
     private final BmsOrdinal bms;
+    @Nullable
     private final NonRecursiveBms nrbms;
+    @Nullable
     private final LadderArgument argument;
+    @Nullable
     private final OmegaSubscript omegaSubscript;
+    @Nullable
     private final LadderPlaceholder placeholder;
 
     private LadderOrdinal(BmsOrdinal bms) {
@@ -333,7 +343,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      *
      * @throws NullPointerException if {@code bms} is {@code null}
      */
-    public static LadderOrdinal ofBms(BmsOrdinal bms) {
+    public static @NonNull LadderOrdinal ofBms(@NonNull BmsOrdinal bms) {
         Objects.requireNonNull(bms, "bms");
         return new LadderOrdinal(bms);
     }
@@ -344,7 +354,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws IllegalArgumentException if the matrix is not a zero-based BMS form
      * @throws NullPointerException     if {@code columns} is {@code null}
      */
-    public static LadderOrdinal ofBms(int[][] columns) {
+    public static @NonNull LadderOrdinal ofBms(@NonNull int[][] columns) {
         return ofBms(BmsOrdinal.of(columns));
     }
 
@@ -356,7 +366,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws IllegalArgumentException if {@code nrbms} is the empty matrix
      * @throws NullPointerException     if {@code nrbms} is {@code null}
      */
-    public static LadderOrdinal ofNrbms(NonRecursiveBms nrbms) {
+    public static @NonNull LadderOrdinal ofNrbms(@NonNull NonRecursiveBms nrbms) {
         Objects.requireNonNull(nrbms, "nrbms");
         if (nrbms.isEmpty()) {
             throw new IllegalArgumentException("the empty NRBMS expression is zero, which belongs to"
@@ -371,7 +381,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws IllegalArgumentException if the matrix is not an NRBMS form or is the empty matrix
      * @throws NullPointerException     if {@code columns} is {@code null}
      */
-    public static LadderOrdinal ofNrbms(int[][] columns) {
+    public static @NonNull LadderOrdinal ofNrbms(@NonNull int[][] columns) {
         return ofNrbms(NonRecursiveBms.of(columns));
     }
 
@@ -381,7 +391,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      *
      * @throws NullPointerException if {@code placeholder} is {@code null}
      */
-    public static LadderOrdinal of(LadderPlaceholder placeholder) {
+    public static @NonNull LadderOrdinal of(@NonNull LadderPlaceholder placeholder) {
         Objects.requireNonNull(placeholder, "placeholder");
         return switch (placeholder) {
             case PSI -> PSI;
@@ -402,7 +412,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      *
      * @throws NullPointerException if {@code argument} is {@code null}
      */
-    public static LadderOrdinal ofArgument(LadderArgument argument) {
+    public static @NonNull LadderOrdinal ofArgument(@NonNull LadderArgument argument) {
         Objects.requireNonNull(argument, "argument");
         if (argument.isBms()) {
             return ofBms(argument.bms().orElseThrow());
@@ -424,12 +434,12 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
     }
 
     /** {@code 0}, written {@code BMS()}: the empty matrix. */
-    public static LadderOrdinal zero() {
+    public static @NonNull LadderOrdinal zero() {
         return ZERO;
     }
 
     /** {@code omega}, written {@code BMS(0)(1)}; the first argument the ladder steps accept. */
-    public static LadderOrdinal omega() {
+    public static @NonNull LadderOrdinal omega() {
         return OMEGA;
     }
 
@@ -439,46 +449,46 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * layer, so the matrix-derived steps are the identity on it: {@code f(omega_1) = g(omega_1) =
      * omega_1}. The {@code omega_alpha} enumeration grows, so {@code h(omega_1) > omega_1}.
      */
-    public static LadderOrdinal omegaOne() {
+    public static @NonNull LadderOrdinal omegaOne() {
         return OMEGA_ONE;
     }
 
     /** The BMS limit {@code SHO}, the lower boundary of segment 2 and the same stage as {@link AbstractOrdinal#SHO}. */
-    public static LadderOrdinal sho() {
+    public static @NonNull LadderOrdinal sho() {
         return SHO;
     }
 
     /** The upper boundary of segment 2, {@code LRPO}; the owner defines it as {@code f(X)}. */
-    public static LadderOrdinal lrpo() {
+    public static @NonNull LadderOrdinal lrpo() {
         return LRPO;
     }
 
     /** The Church-Kleene ordinal placeholder {@code omega_1^CK}, the floor of the non-recursive layer. */
-    public static LadderOrdinal omegaOneCk() {
+    public static @NonNull LadderOrdinal omegaOneCk() {
         return OMEGA_ONE_CK;
     }
 
     /**
      * The NRBMS limit {@code lim(NRBMS) = TNRBMS(0)(1^omega)}, the notation switch of segment 3.
      */
-    public static LadderOrdinal limNrbms() {
+    public static @NonNull LadderOrdinal limNrbms() {
         return LIM_NRBMS;
     }
 
     /** The least fixed point {@code X = min{alpha | alpha = TNRBMS(0)(1^alpha)}}, the top of segment 3. */
-    public static LadderOrdinal tnrbmsFixpoint() {
+    public static @NonNull LadderOrdinal tnrbmsFixpoint() {
         return TNRBMS_FIXPOINT;
     }
 
     /**
      * The least fixed point {@code psi_I(I) = min{alpha | alpha = omega_alpha}}, the top of segment 4.
      */
-    public static LadderOrdinal psiII() {
+    public static @NonNull LadderOrdinal psiII() {
         return PSI_I_I;
     }
 
     /** The OCF name {@code psi}; a name below segment 1, not an evaluation of an OCF. */
-    public static LadderOrdinal psi() {
+    public static @NonNull LadderOrdinal psi() {
         return PSI;
     }
 
@@ -531,7 +541,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws NullPointerException     if {@code alpha} is {@code null}
      * @throws IllegalArgumentException if {@code alpha} is a BMS argument below {@code omega}
      */
-    public static LadderOrdinal f(LadderArgument alpha) {
+    public static @NonNull LadderOrdinal f(@NonNull LadderArgument alpha) {
         Objects.requireNonNull(alpha, "alpha");
         if (!alpha.isFunctionArgument()) {
             throw new IllegalArgumentException("f is materialised on argument-side ordinals at or above omega"
@@ -562,7 +572,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws NullPointerException     if {@code alpha} is {@code null}
      * @throws IllegalArgumentException if {@code alpha} is a BMS argument below {@code omega}
      */
-    public static boolean isFixedPointOfTbms(LadderArgument alpha) {
+    public static boolean isFixedPointOfTbms(@NonNull LadderArgument alpha) {
         Objects.requireNonNull(alpha, "alpha");
         if (!alpha.isFunctionArgument()) {
             throw new IllegalArgumentException("the fixed-point test is materialised on the same domain as f"
@@ -581,7 +591,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws NullPointerException     if {@code alpha} is {@code null}
      * @throws IllegalArgumentException if {@code alpha} is a BMS argument below {@code omega}
      */
-    public static boolean isFixedPointOfTnrbms(LadderArgument alpha) {
+    public static boolean isFixedPointOfTnrbms(@NonNull LadderArgument alpha) {
         Objects.requireNonNull(alpha, "alpha");
         if (!alpha.isFunctionArgument()) {
             throw new IllegalArgumentException("the TNRBMS fixed-point test is materialised on the same"
@@ -602,7 +612,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws NullPointerException     if {@code alpha} is {@code null}
      * @throws IllegalArgumentException if {@code alpha} is not an {@code omega_alpha} argument
      */
-    public static boolean isFixedPointOfOmegaAlpha(LadderArgument alpha) {
+    public static boolean isFixedPointOfOmegaAlpha(@NonNull LadderArgument alpha) {
         Objects.requireNonNull(alpha, "alpha");
         if (!alpha.isOmegaAlphaArgument()) {
             throw new IllegalArgumentException("the omega_alpha fixed-point test is materialised on the"
@@ -625,7 +635,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws NullPointerException     if {@code alpha} is {@code null}
      * @throws IllegalArgumentException if {@code alpha} is not an {@code omega_alpha} argument
      */
-    public static boolean isOmegaFixedPoint(LadderArgument alpha) {
+    public static boolean isOmegaFixedPoint(@NonNull LadderArgument alpha) {
         return isFixedPointOfOmegaAlpha(alpha);
     }
 
@@ -645,7 +655,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws NullPointerException     if {@code alpha} is {@code null}
      * @throws IllegalArgumentException if {@code alpha} is a BMS argument below {@code omega}
      */
-    public static LadderOrdinal tnrbms(LadderArgument alpha) {
+    public static @NonNull LadderOrdinal tnrbms(@NonNull LadderArgument alpha) {
         Objects.requireNonNull(alpha, "alpha");
         if (!alpha.isFunctionArgument()) {
             throw new IllegalArgumentException("TNRBMS is materialised on the same argument-side domain as f"
@@ -703,7 +713,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * @throws NullPointerException     if {@code alpha} is {@code null}
      * @throws IllegalArgumentException if {@code alpha} is not an {@code omega_alpha} argument
      */
-    public static LadderOrdinal omegaAlpha(LadderArgument alpha) {
+    public static @NonNull LadderOrdinal omegaAlpha(@NonNull LadderArgument alpha) {
         Objects.requireNonNull(alpha, "alpha");
         if (!alpha.isOmegaAlphaArgument()) {
             throw new IllegalArgumentException("omega_alpha is materialised on the same argument-side domain"
@@ -745,7 +755,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      *         {@code psi_I(I)} when the subscript is already the enumeration's fixed point
      * @throws NullPointerException if {@code subscript} is {@code null}
      */
-    public static LadderOrdinal omegaAlpha(OmegaSubscript subscript) {
+    public static @NonNull LadderOrdinal omegaAlpha(@NonNull OmegaSubscript subscript) {
         Objects.requireNonNull(subscript, "subscript");
         LadderOrdinal value = subscript.value();
         if (value.equals(PSI_I_I)) {
@@ -762,7 +772,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * The segment this value belongs to. A TBMS fixed point is not a segment-two value: it sits at its
      * argument's layer, so its segment is the segment of the embedded argument.
      */
-    public LadderSegment segment() {
+    public @NonNull LadderSegment segment() {
         return switch (kind) {
             case BMS -> LadderSegment.SEGMENT_ONE;
             case FUNCTION -> LadderSegment.SEGMENT_TWO;
@@ -895,7 +905,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      *
      * @throws IllegalStateException if this is a named value, which has a name rather than a notation
      */
-    public String notationName() {
+    public @NonNull String notationName() {
         return switch (kind) {
             case BMS -> "BMS";
             case FUNCTION -> "TBMS";
@@ -918,7 +928,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * {@link #equals(Object)}.
      */
     @Override
-    public int compareTo(LadderOrdinal other) {
+    public int compareTo(@NonNull LadderOrdinal other) {
         Objects.requireNonNull(other, "other");
         if (kind == Kind.FIXPOINT || other.kind == Kind.FIXPOINT) {
             // A TTBMS fixed point is the argument itself in the order: delegate to the argument's value.
@@ -950,7 +960,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * {@link LadderOrdinal}s, which is how {@code omega_{omega_X} > omega_X} is expressed without a second
      * order: the iterated subscript is compared at the same place as the value it wraps.
      */
-    private LadderOrdinal omegaAlphaKey() {
+    private @NonNull LadderOrdinal omegaAlphaKey() {
         return argument != null ? ofArgument(argument) : omegaSubscript.value();
     }
 
@@ -959,7 +969,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * ladder register has no declared-unknown pair and no lean: the total order is the declared order
      * documented on the class.
      */
-    public ComparisonResult compareMagnitude(LadderOrdinal other) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull LadderOrdinal other) {
         return ComparisonResult.of(compareTo(other));
     }
 
@@ -969,7 +979,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      *
      * @throws NullPointerException if {@code other} is {@code null}
      */
-    public LadderComparison compareWithin(LadderOrdinal other) {
+    public @NonNull LadderComparison compareWithin(@NonNull LadderOrdinal other) {
         Objects.requireNonNull(other, "other");
         return new LadderComparison(segment(), other.segment(), ComparisonResult.of(compareTo(other)));
     }
@@ -993,7 +1003,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * value, and the name for a placeholder. It is display text, not a parseable form. A step value is not
      * an argument; this method is for display only.
      */
-    public String toArgumentString() {
+    public @NonNull String toArgumentString() {
         return switch (kind) {
             case BMS -> bms.toString();
             case FUNCTION, FIXPOINT, TNRBMS, OMEGA_ALPHA -> toString();
@@ -1008,7 +1018,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * {@code omega_X}, {@code omega_{(0)(1)(2)}}, {@code omega_{omega_X}} and
      * {@code omega_{omega_{omega_X}}} cannot be confused with the notation around them.
      */
-    private String omegaSubscriptText() {
+    private @NonNull String omegaSubscriptText() {
         if (omegaSubscript != null) {
             return "{" + omegaSubscript.value() + "}";
         }
@@ -1025,7 +1035,7 @@ public final class LadderOrdinal implements Comparable<LadderOrdinal> {
      * segment 3, {@code omega_alpha} for segment 4, and the name for the placeholders.
      */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return switch (kind) {
             case BMS -> bms.isZero() ? "0" : notationName() + bms;
             case FUNCTION, FIXPOINT, TNRBMS ->

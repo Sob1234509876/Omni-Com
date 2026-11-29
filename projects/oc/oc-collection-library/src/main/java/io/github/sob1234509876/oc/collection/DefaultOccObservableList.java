@@ -3,14 +3,7 @@ package io.github.sob1234509876.oc.collection;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.Iterator;
-import java.util.List;
-import java.util.ListIterator;
-import java.util.NoSuchElementException;
-import java.util.Objects;
+import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -27,6 +20,7 @@ import java.util.function.UnaryOperator;
  * {@code getOnAdd()}/{@code getOnSet()}/{@code getOnRemove()} always return the same consumers
  * while {@code subscribeOnXxx} operates the registries.
  */
+@SuppressWarnings("EqualsDoesntCheckParameterClass")
 @RequiredArgsConstructor
 class DefaultOccObservableList<E> implements OccObservableList<E> {
 
@@ -85,6 +79,7 @@ class DefaultOccObservableList<E> implements OccObservableList<E> {
         return backing.toArray(a);
     }
 
+    @SuppressWarnings("ConstantValue")
     @Override
     public boolean add(E element) {
         boolean added = backing.add(element);
@@ -95,7 +90,6 @@ class DefaultOccObservableList<E> implements OccObservableList<E> {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public boolean remove(Object o) {
         // The remove event carries the index, so the victim is located first; per the List
         // contract remove(Object) removes the first equal element, which indexOf finds.
@@ -110,7 +104,7 @@ class DefaultOccObservableList<E> implements OccObservableList<E> {
 
     @Override
     public boolean containsAll(Collection<?> c) {
-        return backing.containsAll(c);
+        return new HashSet<>(backing).containsAll(c);
     }
 
     @Override
@@ -373,6 +367,7 @@ class DefaultOccObservableList<E> implements OccObservableList<E> {
 
     }
 
+    @SuppressWarnings("EqualsDoesntCheckParameterClass")
     private final class ObservableSubList implements List<E> {
 
         private int offset;

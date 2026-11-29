@@ -9,7 +9,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,7 +17,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -38,7 +36,6 @@ public class OsaServerUpdateService {
     private PasswordEncoder passwordEncoder;
 
     @SuppressWarnings("ConstantValue")
-    @NonNull
     public ResponseEntity<Void> updateProfile(@NonNull UserDetails user, boolean changeSensitiveField, @NonNull OsaApiStringUserSecurePair nUser) {
         var tmp = new OsaApiUser(user);
         var body = nUser.getBody();
@@ -90,7 +87,6 @@ public class OsaServerUpdateService {
     }
 
     // Copied from OsaServerCreateService, added some tweaks
-    @NonNull
     public ResponseEntity<Void> updateAvatar(@NonNull UserDetails user, @NonNull MultipartFile avatar) throws IOException {
         var tmp = new OsaApiUser(user);
 

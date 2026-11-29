@@ -15,6 +15,7 @@ import java.util.function.Predicate;
  * events), every mutation throws {@link UnsupportedOperationException} — including through the
  * {@code keySet()}/{@code values()}/{@code entrySet()} views and {@code Entry.setValue}.
  */
+@SuppressWarnings("EqualsDoesntCheckParameterClass")
 class UnmodifiableOccObservableMap<K, V> implements OccObservableMap<K, V> {
 
     private final OccObservableMap<K, V> delegate;
@@ -163,6 +164,7 @@ class UnmodifiableOccObservableMap<K, V> implements OccObservableMap<K, V> {
         return delegate.subscribeOnRemove(listener);
     }
 
+    @SuppressWarnings("EqualsDoesntCheckParameterClass")
     private final class UnmodifiableEntry implements Entry<K, V> {
 
         private final Entry<K, V> delegate;

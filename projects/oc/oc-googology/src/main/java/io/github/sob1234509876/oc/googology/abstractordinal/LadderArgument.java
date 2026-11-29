@@ -2,6 +2,8 @@ package io.github.sob1234509876.oc.googology.abstractordinal;
 
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinal;
 import io.github.sob1234509876.oc.googology.bms.NonRecursiveBms;
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -135,7 +137,9 @@ public final class LadderArgument implements Comparable<LadderArgument> {
                         + " the omega_alpha step; also an uncountable ordinal, so f and g are the identity"
                         + " on it and omegaAlpha(psi_I(I)) = psi_I(I)");
 
+        @NonNull
         private final String text;
+        @NonNull
         private final String description;
 
         Boundary(String text, String description) {
@@ -144,12 +148,12 @@ public final class LadderArgument implements Comparable<LadderArgument> {
         }
 
         /** The text used for this boundary in a subscript, for example {@code omega_1^CK}. */
-        public String text() {
+        public @NonNull String text() {
             return text;
         }
 
         /** What the boundary is and which ladder segment it closes. */
-        public String description() {
+        public @NonNull String description() {
             return description;
         }
 
@@ -174,9 +178,15 @@ public final class LadderArgument implements Comparable<LadderArgument> {
     private static final LadderArgument OMEGA_ARGUMENT = new LadderArgument(OMEGA);
     private static final LadderArgument ONE_ARGUMENT = new LadderArgument(ONE);
 
+    // The three constructors are the Kind dispatch: each one assigns its active field and leaves the two
+    // inactive fields null, so they stay hand-written and the inactive fields are @Nullable.
+    @NonNull
     private final Kind kind;
+    @Nullable
     private final BmsOrdinal bms;
+    @Nullable
     private final NonRecursiveBms nrbms;
+    @Nullable
     private final Boundary boundary;
 
     private LadderArgument(BmsOrdinal bms) {
@@ -441,7 +451,7 @@ public final class LadderArgument implements Comparable<LadderArgument> {
         };
     }
 
-    private static int tier(Boundary boundary) {
+    private static int tier(@NonNull Boundary boundary) {
         return switch (boundary) {
             case SHO -> 1;
             case OMEGA_ONE_CK -> 2;
@@ -459,7 +469,7 @@ public final class LadderArgument implements Comparable<LadderArgument> {
      * equivalent to {@link #equals(Object)}, and the order is total, transitive and antisymmetric.
      */
     @Override
-    public int compareTo(LadderArgument other) {
+    public int compareTo(@NonNull LadderArgument other) {
         Objects.requireNonNull(other, "other");
         int byTier = Integer.compare(tier(), other.tier());
         if (byTier != 0) {
@@ -495,7 +505,7 @@ public final class LadderArgument implements Comparable<LadderArgument> {
      * The rendering used inside {@code 1^...}: the matrix text for a BMS or NRBMS argument and the boundary
      * text for a boundary. It is display text, not a parseable form.
      */
-    public String toArgumentString() {
+    public @NonNull String toArgumentString() {
         return switch (kind) {
             case BMS -> bms.toString();
             case NRBMS -> nrbms.toString();
@@ -504,7 +514,7 @@ public final class LadderArgument implements Comparable<LadderArgument> {
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return toArgumentString();
     }
 }

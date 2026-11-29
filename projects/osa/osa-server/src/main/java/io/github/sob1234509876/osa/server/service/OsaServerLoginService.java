@@ -7,8 +7,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Service;
 
@@ -27,8 +27,7 @@ public class OsaServerLoginService {
     private OsaServerPropertyComponent osaServerPropertyComponent;
 
     @SuppressWarnings("ConstantValue")
-    @Nullable
-    public ResponseEntity<String> login(@NonNull OsaApiUser user) {
+    public ResponseEntity<@Nullable String> login(@NonNull OsaApiUser user) {
 
         if (user.getPassword() == null)
             return ResponseEntity.badRequest()

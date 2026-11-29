@@ -10,14 +10,12 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBulletInstance;
-import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
 import io.github.sob1234509876.oc.googology.Natural;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;

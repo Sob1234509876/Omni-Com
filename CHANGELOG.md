@@ -4,7 +4,43 @@ All notable changes to the Omni Com monorepo are documented here. The format loo
 follows [Keep a Changelog](https://keepachangelog.com/), but the version headings follow
 the project's own milestone names (Alpha 1.x for the original Omni Spring Library N
 Service era, Alpha 2.x for Omni Com). Commits carry short subjects; the details live in
-this file. English is the default language.
+this file. English is the default language. Commit markers: **Update** opens a new
+version, **Sync** is a mid-version progress snapshot, **Final** closes a version.
+
+## [Unreleased]
+
+### Changed
+- oc-googology nullability sweep over all 32 main classes: 654 `@NonNull` and 30
+  `@Nullable` placements, annotated by what the code actually guarantees — genuinely
+  nullable spots only (the kind-dispatch inactive fields of LadderOrdinal/
+  LadderArgument/InaccessibleCardinal/IndexLevel, Natural's volatile comparison
+  caches, `Natural.parse(String)`, `CalcEngine.execute(String)` and three more
+  parameters that really receive null). Primitives, `Optional` returns, enum
+  constants and locals stay unannotated.
+- oc-googology constructor sweep completed: the last pure-assignment constructor
+  (`CalcEngine.Parser`) converted to `@RequiredArgsConstructor(PRIVATE)`; every
+  remaining hand-written constructor (kind dispatch, enum, deriving tools) now
+  carries a comment stating why. The module gained the JetBrains annotations `api`
+  dependency plus `requires org.jetbrains.annotations`.
+- Six pre-existing illegal Unicode escapes in oc-googology javadoc (`\uparrow`)
+  fixed — they blocked every clean rebuild.
+- ResponseEntity annotation positions fixed repo-wide: 101 method-level annotations
+  across 24 controller/service files (oc-server, osa-server, osc-server) moved into
+  the body type argument — `ResponseEntity<@Nullable T>` where a `.build()` error
+  path exists, `ResponseEntity<@NonNull T>` where every path carries a body,
+  `ResponseEntity<Void>` left bare; 18 files switched from Spring's `Nullable` to
+  JetBrains `Nullable` per `CODE STYLE.md` §4.
+- `CODE STYLE.md` updated: §4 gains the "annotations state facts, not hopes"
+  discipline and the `ResponseEntity` body pattern; §6 codifies the
+  `@RequiredArgsConstructor` sweep for pure field-assignment constructors and
+  honest nullability on value types.
+- `OcEngineTransferTask.isDone()` restored through Lombok (the field-level
+  `@Getter(NONE)` suppressor retired alongside the hand-written accessor pair) so
+  the instruction system compiles again after the Lombok retune.
+
+### Fixed
+- Repo housekeeping riding along: Gradle wrapper 8.13 → 8.14.8 and stale
+  version-catalog entries (okhttp/cglib/math3/jocl/jsoup) removed.
 
 ## Alpha 2.2 Final (2026-11-29)
 

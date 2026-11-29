@@ -3,16 +3,13 @@ package io.github.sob1234509876.osa.server.configuration;
 import com.mongodb.client.MongoClient;
 import io.github.sob1234509876.osa.server.dao.mongo.OsaServerMongoUserDao;
 import io.github.sob1234509876.osa.server.dao.mongo.OsaServerVerificationCodeDao;
-import io.github.sob1234509876.osa.server.entity.OsaServerVerificationCode;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @Configuration

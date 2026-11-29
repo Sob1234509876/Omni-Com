@@ -4,6 +4,8 @@ import io.github.sob1234509876.oc.googology.bms.BmsOrdinalNotation;
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.Ordinal;
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,12 +80,21 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
     /** The self-nesting limit description {@code I(1 @ (1 @ (1 @ ...)))}. */
     private static final int LIMIT = 3;
 
+    // The four constructors are the form dispatch: each one assigns its active fields and leaves the
+    // others null (the COEFFICIENT form additionally derives its entry through IndexLevel.entry), so they
+    // stay hand-written and the per-form inactive fields are @Nullable.
     private final int form;
+    @Nullable
     private final Ordinal alpha;
+    @Nullable
     private final List<Ordinal> prefix;
+    @Nullable
     private final IndexLevel level;
+    @Nullable
     private final Ordinal ordinalBeta;
+    @Nullable
     private final Ordinal alphaOrder;
+    @Nullable
     private final Ordinal coefficientBeta;
     private final int nestingDepth;
 
@@ -143,7 +154,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * @return the immutable value {@code I_alpha}
      * @throws NullPointerException if {@code alpha} is {@code null}
      */
-    public static InaccessibleCardinal inaccessible(Ordinal alpha) {
+    public static @NonNull InaccessibleCardinal inaccessible(@NonNull Ordinal alpha) {
         return new InaccessibleCardinal(Objects.requireNonNull(alpha, "alpha"));
     }
 
@@ -152,7 +163,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      *
      * @throws IllegalArgumentException if {@code alpha} is negative
      */
-    public static InaccessibleCardinal inaccessible(long alpha) {
+    public static @NonNull InaccessibleCardinal inaccessible(long alpha) {
         return inaccessible(finite(alpha));
     }
 
@@ -168,13 +179,13 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      *
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static InaccessibleCardinal veblen(Ordinal alpha, Ordinal beta) {
+    public static @NonNull InaccessibleCardinal veblen(@NonNull Ordinal alpha, @NonNull Ordinal beta) {
         Objects.requireNonNull(alpha, "alpha");
         return veblen(List.of(alpha), beta);
     }
 
     /** {@code I(alpha, beta)} for finite ordinals, using the module's default Bashicu matrix notation. */
-    public static InaccessibleCardinal veblen(long alpha, long beta) {
+    public static @NonNull InaccessibleCardinal veblen(long alpha, long beta) {
         return veblen(finite(alpha), finite(beta));
     }
 
@@ -196,7 +207,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * @throws NullPointerException     if {@code prefix}, a prefix coordinate or {@code beta} is {@code null}
      * @throws IllegalArgumentException if {@code prefix} contains a {@code null} coordinate
      */
-    public static InaccessibleCardinal veblen(List<Ordinal> prefix, Ordinal beta) {
+    public static @NonNull InaccessibleCardinal veblen(@NonNull List<Ordinal> prefix, @NonNull Ordinal beta) {
         Objects.requireNonNull(prefix, "prefix");
         List<Ordinal> copy = new ArrayList<>(prefix.size());
         for (Ordinal coordinate : prefix) {
@@ -206,7 +217,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
     }
 
     /** {@code I(alpha_1, ..., alpha_n, beta)} with a finite trailing index. */
-    public static InaccessibleCardinal veblen(List<Ordinal> prefix, long beta) {
+    public static @NonNull InaccessibleCardinal veblen(@NonNull List<Ordinal> prefix, long beta) {
         return veblen(prefix, finite(beta));
     }
 
@@ -235,12 +246,12 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * @throws IllegalArgumentException if {@code level} or {@code coefficientOrBeta} is negative, or
      *                                  {@code alphaOrder} is not positive
      */
-    public static InaccessibleCardinal coefficient(long level, long alphaOrder, long coefficientOrBeta) {
+    public static @NonNull InaccessibleCardinal coefficient(long level, long alphaOrder, long coefficientOrBeta) {
         return coefficient(IndexLevel.ordinal(finite(level)), finite(alphaOrder), finite(coefficientOrBeta));
     }
 
     /** The least ordinal-coefficient cardinal {@code I(a @ b)}; equivalent to a trailing index of zero. */
-    public static InaccessibleCardinal coefficient(long level, long alphaOrder) {
+    public static @NonNull InaccessibleCardinal coefficient(long level, long alphaOrder) {
         return coefficient(level, alphaOrder, 0L);
     }
 
@@ -252,12 +263,13 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if {@code alphaOrder} is zero
      */
-    public static InaccessibleCardinal coefficient(Ordinal level, Ordinal alphaOrder, Ordinal beta) {
+    public static @NonNull InaccessibleCardinal coefficient(@NonNull Ordinal level, @NonNull Ordinal alphaOrder,
+            @NonNull Ordinal beta) {
         return coefficient(IndexLevel.ordinal(level), alphaOrder, beta);
     }
 
     /** The least ordinal-coefficient cardinal with ordinal coefficient and level. */
-    public static InaccessibleCardinal coefficient(Ordinal level, Ordinal alphaOrder) {
+    public static @NonNull InaccessibleCardinal coefficient(@NonNull Ordinal level, @NonNull Ordinal alphaOrder) {
         return coefficient(level, alphaOrder, zeroOrdinal());
     }
 
@@ -273,7 +285,8 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if {@code alphaOrder} is zero
      */
-    public static InaccessibleCardinal coefficient(IndexLevel level, Ordinal alphaOrder, Ordinal beta) {
+    public static @NonNull InaccessibleCardinal coefficient(@NonNull IndexLevel level,
+            @NonNull Ordinal alphaOrder, @NonNull Ordinal beta) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(alphaOrder, "alphaOrder");
         Objects.requireNonNull(beta, "beta");
@@ -284,7 +297,8 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
     }
 
     /** The least ordinal-coefficient cardinal for an arbitrary level term. */
-    public static InaccessibleCardinal coefficient(IndexLevel level, Ordinal alphaOrder) {
+    public static @NonNull InaccessibleCardinal coefficient(@NonNull IndexLevel level,
+            @NonNull Ordinal alphaOrder) {
         return coefficient(level, alphaOrder, zeroOrdinal());
     }
 
@@ -294,12 +308,12 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      *
      * @throws IllegalArgumentException if {@code alphaOrder} is not positive or {@code beta} is negative
      */
-    public static InaccessibleCardinal coefficient(IndexLevel level, long alphaOrder, long beta) {
+    public static @NonNull InaccessibleCardinal coefficient(@NonNull IndexLevel level, long alphaOrder, long beta) {
         return coefficient(level, finite(alphaOrder), finite(beta));
     }
 
     /** The least ordinal-coefficient cardinal for an arbitrary level term and finite coefficient. */
-    public static InaccessibleCardinal coefficient(IndexLevel level, long alphaOrder) {
+    public static @NonNull InaccessibleCardinal coefficient(@NonNull IndexLevel level, long alphaOrder) {
         return coefficient(level, finite(alphaOrder), zeroOrdinal());
     }
 
@@ -313,7 +327,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      *
      * <p>It compares above every finite value of this type and equal to every other limit description.
      */
-    public static InaccessibleCardinal selfNesting() {
+    public static @NonNull InaccessibleCardinal selfNesting() {
         return selfNesting(3);
     }
 
@@ -325,7 +339,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * @param nestingDepth the number of explicit links before the ellipsis; at least {@code 1}
      * @throws IllegalArgumentException if {@code nestingDepth} is less than {@code 1}
      */
-    public static InaccessibleCardinal selfNesting(int nestingDepth) {
+    public static @NonNull InaccessibleCardinal selfNesting(int nestingDepth) {
         if (nestingDepth < 1) {
             throw new IllegalArgumentException("the self-nesting description needs at least one visible"
                     + " link, but got " + nestingDepth);
@@ -416,7 +430,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * @throws NullPointerException if {@code other} is {@code null}
      */
     @Override
-    public int compareTo(InaccessibleCardinal other) {
+    public int compareTo(@NonNull InaccessibleCardinal other) {
         Objects.requireNonNull(other, "other");
         int byLevel = canonicalLevel().compareTo(other.canonicalLevel());
         if (byLevel != 0) {
@@ -439,7 +453,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      *
      * @throws NullPointerException if {@code other} is {@code null}
      */
-    public ComparisonResult compareMagnitude(InaccessibleCardinal other) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull InaccessibleCardinal other) {
         return ComparisonResult.of(compareTo(other));
     }
 
@@ -454,7 +468,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * @return always {@link ComparisonResult#UNKNOWN}
      * @throws NullPointerException if {@code ordinal} is {@code null}
      */
-    public ComparisonResult compareWithOrdinal(Ordinal ordinal) {
+    public @NonNull ComparisonResult compareWithOrdinal(@NonNull Ordinal ordinal) {
         Objects.requireNonNull(ordinal, "ordinal");
         return ComparisonResult.UNKNOWN;
     }
@@ -468,7 +482,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * {@code I(1 @ (1 @ (1 @ ...)))} for the self-nesting limit description.
      */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return switch (form) {
             case UNARY -> "I_" + subscript(alpha.render());
             case VEBLEN -> renderVeblen();
@@ -479,7 +493,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
         };
     }
 
-    private String renderVeblen() {
+    private @NonNull String renderVeblen() {
         if (prefix.isEmpty()) {
             return "I_" + subscript(ordinalBeta.render());
         }
@@ -493,19 +507,15 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
         return text.append(", ").append(ordinalBeta.render()).append(')').toString();
     }
 
-    private String renderSelfNesting() {
+    private @NonNull String renderSelfNesting() {
         StringBuilder text = new StringBuilder("I(");
-        for (int link = 0; link < nestingDepth - 1; link++) {
-            text.append("1 @ (");
-        }
+        text.append("1 @ (".repeat(Math.max(0, nestingDepth - 1)));
         text.append("1 @ ...");
-        for (int link = 0; link < nestingDepth - 1; link++) {
-            text.append(')');
-        }
+        text.append(")".repeat(Math.max(0, nestingDepth - 1)));
         return text.append(')').toString();
     }
 
-    private static String subscript(String text) {
+    private static @NonNull String subscript(@NonNull String text) {
         for (int index = 0; index < text.length(); index++) {
             char character = text.charAt(index);
             if (Character.isWhitespace(character) || "+^*()·,{}".indexOf(character) >= 0) {
@@ -523,7 +533,7 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
      * {@code I(0, beta) = I_beta}; this is the only collapse in the order, and it is an identity the
      * document states, not a guess.
      */
-    private IndexLevel canonicalLevel() {
+    private @NonNull IndexLevel canonicalLevel() {
         return switch (form) {
             case UNARY -> IndexLevel.ordinal(zeroOrdinal());
             case VEBLEN -> {
@@ -560,17 +570,17 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
     }
 
     /** The trailing {@code beta} of the unary and multi-variable forms. */
-    private Ordinal ladderBeta() {
+    private @NonNull Ordinal ladderBeta() {
         return form == UNARY ? alpha : ordinalBeta;
     }
 
     // ------------------------------------------------------------------ helpers
 
-    private static Ordinal zeroOrdinal() {
+    private static @NonNull Ordinal zeroOrdinal() {
         return BmsOrdinalNotation.standard().finite(Natural.ZERO);
     }
 
-    private static Ordinal finite(long value) {
+    private static @NonNull Ordinal finite(long value) {
         if (value < 0) {
             throw new IllegalArgumentException("an ordinal index must be non-negative, but got " + value);
         }

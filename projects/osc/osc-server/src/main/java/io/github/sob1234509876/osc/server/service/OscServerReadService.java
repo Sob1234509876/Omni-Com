@@ -23,12 +23,12 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -76,8 +76,7 @@ public class OscServerReadService {
     @NonNull
     private OscServerPropertyComponent oscServerPropertyComponent;
 
-    @Nullable
-    public ResponseEntity<OscApiChatUser> getChatUser(long id) {
+    public ResponseEntity<@Nullable OscApiChatUser> getChatUser(long id) {
         var res = chatUserDao.findById(id);
 
         if (res.isEmpty())
@@ -88,8 +87,7 @@ public class OscServerReadService {
         return ResponseEntity.ok(res.get());
     }
 
-    @Nullable
-    public ResponseEntity<OscApiChat> getChat(long id) {
+    public ResponseEntity<@Nullable OscApiChat> getChat(long id) {
         var res = chatDao.findById(id);
 
         if (res.isEmpty())
@@ -100,8 +98,7 @@ public class OscServerReadService {
         return ResponseEntity.ok(res.get());
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoom> getRoom(long id) {
+    public ResponseEntity<@Nullable OscApiRoom> getRoom(long id) {
         var res = roomDao.findById(id);
 
         if (res.isEmpty())
@@ -112,8 +109,7 @@ public class OscServerReadService {
         return ResponseEntity.ok(res.get());
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> getRoomUser(long roomId, long userId) {
+    public ResponseEntity<@Nullable OscApiRoomUser> getRoomUser(long roomId, long userId) {
         var res = roomUserDao.findByRoomIdAndUserId(roomId, userId);
 
         if (res.isEmpty())
@@ -124,8 +120,7 @@ public class OscServerReadService {
         return ResponseEntity.ok(res.get());
     }
 
-    @Nullable
-    public ResponseEntity<List<@NonNull OscApiRoomUser>> getRoomUsers(long roomId) {
+    public ResponseEntity<@Nullable List<@NonNull OscApiRoomUser>> getRoomUsers(long roomId) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())
@@ -136,8 +131,7 @@ public class OscServerReadService {
         return ResponseEntity.ok(roomUserDao.findByRoomId(roomId));
     }
 
-    @Nullable
-    public ResponseEntity<List<@NonNull OscApiChatUser>> searchChatUsers(@NonNull String username) {
+    public ResponseEntity<@Nullable List<@NonNull OscApiChatUser>> searchChatUsers(@NonNull String username) {
         var uri = UriComponentsBuilder.fromUriString(oscServerPropertyComponent.getOsaBaseUri() + OscServerPropertyComponent.USER_SEARCH_PATH)
                 .queryParam("username", username)
                 .build()
@@ -168,15 +162,13 @@ public class OscServerReadService {
         return ResponseEntity.ok(res);
     }
 
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull OscApiRoom>> searchRooms(@NonNull String name) {
         var res = roomDao.findByNameContaining(name, PageRequest.of(0, SEARCH_RESULT_LIMIT));
 
         return ResponseEntity.ok(res);
     }
 
-    @Nullable
-    public ResponseEntity<List<OscApiMessage>> getMessages(Long chatId, Long roomId, Long before, Long limit) {
+    public ResponseEntity<@Nullable List<OscApiMessage>> getMessages(Long chatId, Long roomId, Long before, Long limit) {
         var targets = (chatId == null ? 0 : 1) + (roomId == null ? 0 : 1);
 
         if (targets != 1)
@@ -218,8 +210,7 @@ public class OscServerReadService {
         return ResponseEntity.ok(res);
     }
 
-    @Nullable
-    public ResponseEntity<Resource> getResourceFile(long id) {
+    public ResponseEntity<@Nullable Resource> getResourceFile(long id) {
         var res = fileResourceDao.findById(id);
 
         if (res.isEmpty())
@@ -235,8 +226,7 @@ public class OscServerReadService {
                 .body(new ByteArrayResource(data));
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRequest> getRequest(@NonNull OscApiChatUser me, long requestId) {
+    public ResponseEntity<@Nullable OscApiRequest> getRequest(@NonNull OscApiChatUser me, long requestId) {
         var res = requestDao.findById(requestId);
 
         if (res.isEmpty())
@@ -254,7 +244,6 @@ public class OscServerReadService {
         return ResponseEntity.ok(request);
     }
 
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull Long>> getRequests(@NonNull OscApiChatUser me) {
         var roomIds = new LinkedList<Long>();
 
@@ -269,7 +258,6 @@ public class OscServerReadService {
         return ResponseEntity.ok(res);
     }
 
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull Long>> getFriends(@NonNull OscApiChatUser me) {
         var res = new LinkedList<Long>();
 
@@ -279,7 +267,6 @@ public class OscServerReadService {
         return ResponseEntity.ok(res);
     }
 
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull Long>> getChats(@NonNull OscApiChatUser me) {
         var res = new LinkedList<Long>();
 
@@ -289,7 +276,6 @@ public class OscServerReadService {
         return ResponseEntity.ok(res);
     }
 
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull Long>> getRooms(@NonNull OscApiChatUser me) {
         var res = new LinkedList<Long>();
 

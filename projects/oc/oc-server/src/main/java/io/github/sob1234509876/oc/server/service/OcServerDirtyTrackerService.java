@@ -168,11 +168,11 @@ public class OcServerDirtyTrackerService {
 
         var buildingList = chunk.getBuildings();
         chunkTrackers.subscriptions.add(buildingList.subscribeOnAdd((index, element) -> {
-            chunkTrackers.buildingMirror.add(index.intValue(), element);
+            chunkTrackers.buildingMirror.add(index, element);
             trackCollectionElement(dimensionId, OcServerTickCollectorService.KIND_ADD, element);
         }));
         chunkTrackers.subscriptions.add(buildingList.subscribeOnSet((index, element) -> {
-            chunkTrackers.buildingMirror.set(index.intValue(), element);
+            chunkTrackers.buildingMirror.set(index, element);
             trackCollectionElement(dimensionId, OcServerTickCollectorService.KIND_SET, element);
         }));
         chunkTrackers.subscriptions.add(buildingList.subscribeOnRemove(index -> {
@@ -222,7 +222,7 @@ public class OcServerDirtyTrackerService {
         if (dirty.isEmpty())
             return Map.of();
 
-        var out = new HashMap<String, Object>(dirty);
+        var out = new HashMap<>(dirty);
         dirty.clear();
         return out;
     }
@@ -233,7 +233,7 @@ public class OcServerDirtyTrackerService {
         if (removals.isEmpty())
             return Set.of();
 
-        var out = new HashSet<String>(removals);
+        var out = new HashSet<>(removals);
         removals.clear();
         return out;
     }
@@ -270,36 +270,27 @@ public class OcServerDirtyTrackerService {
         OcApiBuilding building(@NonNull OcEngineBuildingInstance instance, long dimensionId);
     }
 
-    /** Identity of one tracked chunk: dimension object identity plus chunk coordinates. */
-    private static class ChunkKey {
+    /**
+     * Identity of one tracked chunk: dimension object identity plus chunk coordinates.
+     */
+        private record ChunkKey(@NonNull OcEngineDimension dimension, long x, long y) {
 
-        @NonNull
-        private final OcEngineDimension dimension;
+        /**
+         * Dimension identity on purpose: two equal-valued dimensions are still different worlds.
+         */
+            @Override
+            public boolean equals(Object other) {
+                if (!(other instanceof ChunkKey key))
+                    return false;
 
-        private final long x;
+                return dimension == key.dimension && x == key.x && y == key.y;
+            }
 
-        private final long y;
-
-        ChunkKey(@NonNull OcEngineDimension dimension, long x, long y) {
-            this.dimension = dimension;
-            this.x = x;
-            this.y = y;
+            @Override
+            public int hashCode() {
+                return System.identityHashCode(dimension) * 31 + (int) (x * 31 + y);
+            }
         }
-
-        /** Dimension identity on purpose: two equal-valued dimensions are still different worlds. */
-        @Override
-        public boolean equals(Object other) {
-            if (!(other instanceof ChunkKey key))
-                return false;
-
-            return dimension == key.dimension && x == key.x && y == key.y;
-        }
-
-        @Override
-        public int hashCode() {
-            return System.identityHashCode(dimension) * 31 + (int) (x * 31 + y);
-        }
-    }
 
     /** Per chunk: the building subscription handles and the removal mirror. */
     private static class ChunkTrackers {

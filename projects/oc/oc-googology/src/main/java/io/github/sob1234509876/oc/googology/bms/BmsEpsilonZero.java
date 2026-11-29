@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.googology.bms;
 
 import lombok.AccessLevel;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import io.github.sob1234509876.oc.googology.Natural;
@@ -43,15 +44,16 @@ public final class BmsEpsilonZero implements Ordinal {
     /** The matrix the reference identifies with ε₀; comparisons delegate to it. */
     private static final BmsOrdinal MATRIX = BmsOrdinal.of(new int[][]{{0}, {1, 1}});
 
+    @NonNull
     private final BmsOrdinalNotation notation;
 
     /** The matrix the boundary wraps, for the lexicographic comparison in the same package. */
-    BmsOrdinal comparisonMatrix() {
+    @NonNull BmsOrdinal comparisonMatrix() {
         return MATRIX;
     }
 
     @Override
-    public OrdinalNotation notation() {
+    public @NonNull OrdinalNotation notation() {
         return notation;
     }
 
@@ -69,7 +71,7 @@ public final class BmsEpsilonZero implements Ordinal {
      * @throws UnsupportedOperationException always, because {@code ε₀ + 1} is beyond this notation
      */
     @Override
-    public Ordinal successor() {
+    public @NonNull Ordinal successor() {
         throw new UnsupportedOperationException(
                 "ε₀ is the limit of the " + BmsOrdinalNotation.NAME + " notation, so ε₀ + 1 cannot be named here");
     }
@@ -97,7 +99,7 @@ public final class BmsEpsilonZero implements Ordinal {
 
     /** {@code ε₀ + α} is {@code ε₀} for every {@code α} below {@code ε₀}. */
     @Override
-    public Ordinal add(Ordinal other) {
+    public @NonNull Ordinal add(@NonNull Ordinal other) {
         Objects.requireNonNull(other, "other");
         if (other instanceof BmsEpsilonZero) {
             throw new UnsupportedOperationException("ε₀ + ε₀ is beyond the " + BmsOrdinalNotation.NAME
@@ -112,7 +114,7 @@ public final class BmsEpsilonZero implements Ordinal {
      * @throws UnsupportedOperationException for a factor above one, which would need {@code ε₀·2}
      */
     @Override
-    public Ordinal times(Natural factor) {
+    public @NonNull Ordinal times(@NonNull Natural factor) {
         Objects.requireNonNull(factor, "factor");
         if (factor.isZero()) {
             return notation.zero();
@@ -126,7 +128,7 @@ public final class BmsEpsilonZero implements Ordinal {
 
     /** {@code ω^ε₀ = ε₀}. */
     @Override
-    public Ordinal omegaPower() {
+    public @NonNull Ordinal omegaPower() {
         return this;
     }
 
@@ -135,7 +137,7 @@ public final class BmsEpsilonZero implements Ordinal {
      * matrix built by hand, and ordered by notation name against ordinals of a foreign notation.
      */
     @Override
-    public int compareTo(Ordinal other) {
+    public int compareTo(@NonNull Ordinal other) {
         Objects.requireNonNull(other, "other");
         if (other instanceof BmsEpsilonZero) {
             return 0;
@@ -157,7 +159,7 @@ public final class BmsEpsilonZero implements Ordinal {
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return "ε₀";
     }
 

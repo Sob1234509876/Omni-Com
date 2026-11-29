@@ -2,6 +2,8 @@ package io.github.sob1234509876.oc.googology.bms;
 
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import java.util.ArrayList;
@@ -59,7 +61,19 @@ public final class BmsMatrix {
     private static final BmsMatrix EMPTY = new BmsMatrix(List.of(), true);
 
     @EqualsAndHashCode.Include
+    @NonNull
     private final List<List<Integer>> columns;
+    /**
+     * -- GETTER --
+     *  Whether the input this matrix was built from was already in the canonical short form. It is a fact
+     * about the construction, not about equality: concatenating a zero row and dropping it again leaves an
+     * "unstandard" matrix that is equal to the standard one.
+     * <p>This flag tracks only the trailing-zero convention. It does not claim the deeper BMS standard-form
+     * conditions (the reference's first-column, column-shape and row-increment rules); see
+     *
+     * for what the order assumes.
+     */
+    @Getter
     private final boolean standard;
 
     /**
@@ -71,7 +85,7 @@ public final class BmsMatrix {
      *         in a zero without being {@code (0)}; use {@link #canonical(int[][])} to normalise such input
      * @throws NullPointerException if {@code columns} or one of its rows is {@code null}
      */
-    public static BmsMatrix of(int[][] columns) {
+    public static @NonNull BmsMatrix of(@NonNull int[][] columns) {
         Objects.requireNonNull(columns, "columns");
         List<List<Integer>> raw = copy(columns);
         for (List<Integer> column : raw) {
@@ -94,7 +108,7 @@ public final class BmsMatrix {
      * @throws IllegalArgumentException if a column is empty or an entry is negative
      * @throws NullPointerException if {@code columns} or one of its rows is {@code null}
      */
-    public static BmsMatrix canonical(int[][] columns) {
+    public static @NonNull BmsMatrix canonical(@NonNull int[][] columns) {
         Objects.requireNonNull(columns, "columns");
         return canonicalise(copy(columns));
     }
@@ -108,7 +122,7 @@ public final class BmsMatrix {
      * @throws IllegalArgumentException if the text is not a sequence of parenthesised columns
      * @throws NullPointerException if {@code text} is {@code null}
      */
-    public static BmsMatrix parse(String text) {
+    public static @NonNull BmsMatrix parse(@NonNull String text) {
         Objects.requireNonNull(text, "text");
         String source = text.trim();
         if (source.isEmpty() || source.equals("()")) {
@@ -159,7 +173,7 @@ public final class BmsMatrix {
     }
 
     /** A builder for matrices; {@link Builder#build()} normalises like {@link #canonical(int[][])}. */
-    public static Builder builder() {
+    public static @NonNull Builder builder() {
         return new Builder();
     }
 
@@ -172,7 +186,7 @@ public final class BmsMatrix {
      * @throws IllegalArgumentException if the column is empty or contains a negative entry
      * @throws NullPointerException if {@code column} is {@code null}
      */
-    public BmsMatrix appendColumn(int... column) {
+    public @NonNull BmsMatrix appendColumn(@NonNull int... column) {
         Objects.requireNonNull(column, "column");
         if (column.length == 0) {
             throw new IllegalArgumentException("every column needs at least one row");
@@ -190,7 +204,7 @@ public final class BmsMatrix {
      * returned unchanged, so this is the predecessor step of the successor {@code (0)} of BMS (and, for
      * non-recursive BMS, of the successor {@code (1)}).
      */
-    public BmsMatrix removeLastColumn() {
+    public @NonNull BmsMatrix removeLastColumn() {
         if (columns.isEmpty()) {
             return this;
         }
@@ -202,23 +216,10 @@ public final class BmsMatrix {
     }
 
     /**
-     * Whether the input this matrix was built from was already in the canonical short form. It is a fact
-     * about the construction, not about equality: concatenating a zero row and dropping it again leaves an
-     * "unstandard" matrix that is equal to the standard one.
-     *
-     * <p>This flag tracks only the trailing-zero convention. It does not claim the deeper BMS standard-form
-     * conditions (the reference's first-column, column-shape and row-increment rules); see
-     * {@link BmsOrdinal#compareTo(BmsOrdinal)} for what the order assumes.
-     */
-    public boolean isStandard() {
-        return standard;
-    }
-
-    /**
      * The columns of the canonical form, each an unmodifiable list of rows, top row first. The outer list
      * is unmodifiable as well, so a matrix really is immutable.
      */
-    public List<List<Integer>> columns() {
+    public @NonNull List<List<Integer>> columns() {
         return columns;
     }
 
@@ -246,7 +247,7 @@ public final class BmsMatrix {
      * are printed in canonical form, so a trailing zero never appears.
      */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         if (columns.isEmpty()) {
             return "()";
         }
@@ -264,7 +265,7 @@ public final class BmsMatrix {
         return text.toString();
     }
 
-    private static int[] toArray(List<Integer> column) {
+    private static @NonNull int[] toArray(@NonNull List<Integer> column) {
         int[] values = new int[column.size()];
         for (int index = 0; index < values.length; index++) {
             values[index] = column.get(index);
@@ -272,7 +273,7 @@ public final class BmsMatrix {
         return values;
     }
 
-    private static List<List<Integer>> copy(int[][] columns) {
+    private static @NonNull List<List<Integer>> copy(@NonNull int[][] columns) {
         List<List<Integer>> raw = new ArrayList<>(columns.length);
         for (int index = 0; index < columns.length; index++) {
             int[] column = columns[index];
@@ -295,7 +296,7 @@ public final class BmsMatrix {
         return raw;
     }
 
-    private static BmsMatrix canonicalise(List<List<Integer>> raw) {
+    private static @NonNull BmsMatrix canonicalise(@NonNull List<List<Integer>> raw) {
         List<List<Integer>> trimmed = new ArrayList<>(raw.size());
         boolean same = true;
         for (List<Integer> column : raw) {
@@ -307,7 +308,7 @@ public final class BmsMatrix {
     }
 
     /** Drops trailing zeros but always keeps one entry, so an all-zero column becomes {@code (0)}. */
-    private static List<Integer> trim(List<Integer> column) {
+    private static @NonNull List<Integer> trim(@NonNull List<Integer> column) {
         int end = column.size();
         while (end > 1 && column.get(end - 1) == 0) {
             end--;
@@ -332,7 +333,7 @@ public final class BmsMatrix {
         }
 
         /** Adds one column, top row first. */
-        public Builder column(int... values) {
+        public @NonNull Builder column(@NonNull int... values) {
             Objects.requireNonNull(values, "values");
             if (values.length == 0) {
                 throw new IllegalArgumentException("every column needs at least one row");
@@ -349,7 +350,7 @@ public final class BmsMatrix {
         }
 
         /** Adds every column of {@code more}, in order. */
-        public Builder columns(int[][] more) {
+        public @NonNull Builder columns(@NonNull int[][] more) {
             Objects.requireNonNull(more, "more");
             for (int[] column : more) {
                 column(column);
@@ -358,7 +359,7 @@ public final class BmsMatrix {
         }
 
         /** The canonical matrix of the columns added so far. */
-        public BmsMatrix build() {
+        public @NonNull BmsMatrix build() {
             return canonicalise(List.copyOf(columns));
         }
     }

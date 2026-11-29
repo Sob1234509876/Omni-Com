@@ -1,12 +1,10 @@
 package io.github.sob1234509876.oc.engine;
 
-import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
 import io.github.sob1234509876.oc.engine.api.gt.EntityType;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrier;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
-import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityTag;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
@@ -54,7 +52,7 @@ public class OcEngineTestSupport {
     public OcEngineDimension secondDimension(@NonNull OcEngine engine) {
         OcEngineDimension moon = new OcEngineDimension("moon", "The second dimension of a test.",
                 0L, weather(), new OcEngineNoiseChunkGenerator(7L));
-        ((OcEngineMap) engine.getMaps().iterator().next()).getDimensions().add(moon);
+        engine.getMaps().iterator().next().getDimensions().add(moon);
         return moon;
     }
 

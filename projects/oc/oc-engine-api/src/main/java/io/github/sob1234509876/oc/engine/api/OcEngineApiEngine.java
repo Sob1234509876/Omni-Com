@@ -39,12 +39,11 @@ public interface OcEngineApiEngine extends OcEngineApiTypeAncestor {
      * @return the instruction registry
      * @throws IllegalStateException if no instruction registry has been registered yet
      */
-    @SuppressWarnings("unchecked")
     @NonNull
     default OcEngineApiRegistry<OcEngineApiInstruction> getInstructions() {
         return getRegistries().getByClass(OcEngineApiInstruction.class)
             // unchecked cast is safe: entries keyed by OcEngineApiInstruction.class are instruction registries by contract
-            .map(registry -> (OcEngineApiRegistry<OcEngineApiInstruction>) registry)
+            .map(registry -> registry)
             .orElseThrow(() -> new IllegalStateException("No instruction registry registered"));
     }
 

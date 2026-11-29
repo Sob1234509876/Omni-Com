@@ -6,12 +6,10 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -24,7 +22,6 @@ public class OsaServerWellKnownService {
     @NonNull
     private OsaServerPropertyComponent osaServerPropertyComponent;
 
-    @NonNull
     public ResponseEntity<@NonNull String> jwks() {
         var publicJwk = Jwks.builder()
                 .key(osaServerPropertyComponent.getJwtVerifyingKey())

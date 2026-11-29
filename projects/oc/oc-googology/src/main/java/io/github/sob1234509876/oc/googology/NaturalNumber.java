@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology;
 
+import lombok.NonNull;
+
 import java.math.BigInteger;
 import java.util.Optional;
 
@@ -62,7 +64,7 @@ public interface NaturalNumber extends Comparable<Natural> {
     Optional<BigInteger> exactValue();
 
     /** The exact value; fails when this number is not exact. */
-    BigInteger toBigInteger();
+    @NonNull BigInteger toBigInteger();
 
     /** The value as a long, saturated to {@link Long#MAX_VALUE} when it does not fit. */
     long toLongSaturated();
@@ -121,7 +123,7 @@ public interface NaturalNumber extends Comparable<Natural> {
     Optional<BigInteger> decimalDigits();
 
     /** The share of {@code whole} this value represents, in {@code [0, 1]}, for health bars and the like. */
-    float fractionOf(Natural whole);
+    float fractionOf(@NonNull Natural whole);
 
     // ------------------------------------------------------------------ comparison
 
@@ -130,69 +132,69 @@ public interface NaturalNumber extends Comparable<Natural> {
      * with each transfinite level reduced at the value's own height first.
      */
     @Override
-    int compareTo(Natural other);
+    int compareTo(@NonNull Natural other);
 
     /**
      * Comparison by magnitude that allows the answer {@link ComparisonResult#UNKNOWN} when no available
      * rule proves the order.
      */
-    ComparisonResult compareMagnitude(Natural other);
+    @NonNull ComparisonResult compareMagnitude(@NonNull Natural other);
 
     /**
      * {@link #compareMagnitude(Natural, int)} with an explicit reduction budget: how many fundamental
      * sequence steps the two values may spend being reduced before the rules are tried.
      */
-    ComparisonResult compareMagnitude(Natural other, int budget);
+    @NonNull ComparisonResult compareMagnitude(@NonNull Natural other, int budget);
 
     /**
      * The comparison with a documented lean instead of {@link ComparisonResult#UNKNOWN}: when no proof is
      * available, the sign of {@link #compareTo(Natural)} is reported as {@link ComparisonResult#PROBABLE_LESS}
      * or {@link ComparisonResult#PROBABLE_GREATER}.
      */
-    ComparisonResult compareWithLean(Natural other);
+    @NonNull ComparisonResult compareWithLean(@NonNull Natural other);
 
     /** The smaller of the two values. */
-    Natural min(Natural other);
+    @NonNull Natural min(@NonNull Natural other);
 
     /** The larger of the two values. */
-    Natural max(Natural other);
+    @NonNull Natural max(@NonNull Natural other);
 
     // ------------------------------------------------------------------ arithmetic
 
     /** This plus the other value; adding a negligible amount to a tower leaves the tower unchanged. */
-    Natural add(Natural other);
+    @NonNull Natural add(@NonNull Natural other);
 
     /** Convenience for {@link #add(Natural)} with a small literal. */
-    Natural add(long other);
+    @NonNull Natural add(long other);
 
     /** This minus the other value; fails when the result would be negative. */
-    Natural subtract(Natural other);
+    @NonNull Natural subtract(@NonNull Natural other);
 
     /** This minus the other value, clamped at zero; the approximate branch keeps the larger operand. */
-    Natural subtractClamped(Natural other);
+    @NonNull Natural subtractClamped(@NonNull Natural other);
 
     /** Convenience for {@link #subtractClamped(Natural)} with a small literal. */
-    Natural subtractClamped(long other);
+    @NonNull Natural subtractClamped(long other);
 
     /** This times the other value; at tower resolution the factors collapse onto the larger one. */
-    Natural multiply(Natural other);
+    @NonNull Natural multiply(@NonNull Natural other);
 
     /** Convenience for {@link #multiply(Natural)} with a small literal. */
-    Natural multiply(long other);
+    @NonNull Natural multiply(long other);
 
     /**
      * Divides this value by the other, rounding down. Division by zero is rejected.
      *
      * @throws IllegalArgumentException when the divisor is zero
      */
-    Natural divide(Natural other);
+    @NonNull Natural divide(@NonNull Natural other);
 
     /**
      * The remainder of the division by the other value, when the division determines one.
      *
      * @throws IllegalArgumentException when the divisor is zero
      */
-    Optional<Natural> remainder(Natural other);
+    Optional<Natural> remainder(@NonNull Natural other);
 
     // ------------------------------------------------------------------ inverses
 
@@ -201,7 +203,7 @@ public interface NaturalNumber extends Comparable<Natural> {
      *
      * @throws IllegalArgumentException when this value is zero or the base is zero or one
      */
-    Optional<Natural> log(Natural base);
+    Optional<Natural> log(@NonNull Natural base);
 
     /**
      * The super-logarithm to the base {@code base}: the largest height {@code h} with
@@ -209,7 +211,7 @@ public interface NaturalNumber extends Comparable<Natural> {
      *
      * @throws IllegalArgumentException when this value is zero or the base is zero or one
      */
-    Optional<Natural> superLog(Natural base);
+    Optional<Natural> superLog(@NonNull Natural base);
 
     /**
      * The inverse of the hyperoperation with respect to its height: the largest {@code h} with
@@ -218,14 +220,14 @@ public interface NaturalNumber extends Comparable<Natural> {
      * @throws IllegalArgumentException when the arrow count is below one, this value is zero, or the base
      *     is zero or one
      */
-    Optional<Natural> hyperInverse(Natural base, int arrows);
+    Optional<Natural> hyperInverse(@NonNull Natural base, int arrows);
 
     /**
      * The floor of the {@code degree}-th root of this value.
      *
      * @throws IllegalArgumentException when the degree is zero
      */
-    Optional<Natural> root(Natural degree);
+    Optional<Natural> root(@NonNull Natural degree);
 
     // ------------------------------------------------------------------ formatting
 
@@ -235,18 +237,18 @@ public interface NaturalNumber extends Comparable<Natural> {
      * prints itself.
      */
     @Override
-    String toString();
+    @NonNull String toString();
 
     /**
      * The {@link #toString()} form restricted to ASCII: up arrows become carets ({@code 10^^10}, a form
      * {@link Natural#parse(String)} reads back), the ordinal multiplication dot becomes a star, and the
      * ordinal omega becomes {@code w}.
      */
-    String toAsciiString();
+    @NonNull String toAsciiString();
 
     /** The value as LaTeX source for math rendering. */
-    String toLaTeX();
+    @NonNull String toLaTeX();
 
     /** A sentence describing the value, its representation and, when possible, its decimal size. */
-    String describe();
+    @NonNull String describe();
 }

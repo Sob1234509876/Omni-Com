@@ -132,21 +132,10 @@ public final class OcEnginePathFinder {
                 if (maxX > 1d) {
                     return true;
                 }
-                if (maxX == maxY) {
-                    // Equal crossings are handled as a single diagonal step, which visits both tiles.
-                    x += stepX;
-                    y += stepY;
-                    maxX += incrementX;
-                    maxY += incrementY;
-                    if (!map.passable(x, y)) {
-                        return false;
-                    }
-                } else {
-                    x += stepX;
-                    maxX += incrementX;
-                    if (!map.passable(x, y)) {
-                        return false;
-                    }
+                x += stepX;
+                maxX += incrementX;
+                if (!map.passable(x, y)) {
+                    return false;
                 }
             } else {
                 if (maxY > 1d) {

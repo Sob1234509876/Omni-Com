@@ -9,8 +9,8 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -37,8 +37,7 @@ public class OcServerCommandService {
     @NonNull
     private OcApiCommandDao commandDao;
 
-    @Nullable
-    public ResponseEntity<OcApiCommand> submit(@NonNull OcApiPlayer me, @NonNull OcApiCommandType type,
+    public ResponseEntity<@Nullable OcApiCommand> submit(@NonNull OcApiPlayer me, @NonNull OcApiCommandType type,
             Long entityId, Long componentId, Long sourceInventoryId, Long targetInventoryId,
             String recipeName, String amount, Long dimensionId, Double x, Double y,
             String instructionName, String instructionMode, List<String> itemTags) {

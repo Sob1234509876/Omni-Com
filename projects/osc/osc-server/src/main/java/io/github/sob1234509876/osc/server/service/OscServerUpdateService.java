@@ -16,16 +16,14 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -52,7 +50,6 @@ public class OscServerUpdateService {
     @NonNull
     private OscServerEventBusService oscServerEventBusService;
 
-    @NonNull
     public ResponseEntity<@NonNull OscApiChatUser> updateChatUser(@NonNull OscApiChatUser me, String bio) {
         if (bio != null)
             me.setBio(bio);
@@ -62,8 +59,7 @@ public class OscServerUpdateService {
         return ResponseEntity.ok(res);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoom> updateRoom(@NonNull OscApiChatUser me, long roomId, String name, String info) {
+    public ResponseEntity<@Nullable OscApiRoom> updateRoom(@NonNull OscApiChatUser me, long roomId, String name, String info) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())
@@ -103,8 +99,7 @@ public class OscServerUpdateService {
         return ResponseEntity.ok(room);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> updateRoomUser(@NonNull OscApiChatUser me, long roomId, long userId, String title, Boolean admin) {
+    public ResponseEntity<@Nullable OscApiRoomUser> updateRoomUser(@NonNull OscApiChatUser me, long roomId, long userId, String title, Boolean admin) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())
@@ -153,8 +148,7 @@ public class OscServerUpdateService {
         return ResponseEntity.ok(target);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> checkIn(@NonNull OscApiChatUser me, long roomId) {
+    public ResponseEntity<@Nullable OscApiRoomUser> checkIn(@NonNull OscApiChatUser me, long roomId) {
         var roomUserRes = roomUserDao.findByRoomIdAndUserId(roomId, me.getId());
 
         if (roomUserRes.isEmpty())
@@ -180,8 +174,7 @@ public class OscServerUpdateService {
         return ResponseEntity.ok(roomUser);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> mute(@NonNull OscApiChatUser me, long roomId, long userId, Long minutes) {
+    public ResponseEntity<@Nullable OscApiRoomUser> mute(@NonNull OscApiChatUser me, long roomId, long userId, Long minutes) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())
@@ -237,8 +230,7 @@ public class OscServerUpdateService {
         return ResponseEntity.ok(target);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> giveNickname(@NonNull OscApiChatUser me, long roomId, long userId, @NonNull String title) {
+    public ResponseEntity<@Nullable OscApiRoomUser> giveNickname(@NonNull OscApiChatUser me, long roomId, long userId, @NonNull String title) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())
@@ -277,8 +269,7 @@ public class OscServerUpdateService {
         return ResponseEntity.ok(target);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRequest> acceptRequest(@NonNull OscApiChatUser me, long requestId) {
+    public ResponseEntity<@Nullable OscApiRequest> acceptRequest(@NonNull OscApiChatUser me, long requestId) {
         var requestRes = requestDao.findById(requestId);
 
         if (requestRes.isEmpty())
@@ -357,8 +348,7 @@ public class OscServerUpdateService {
         return ResponseEntity.ok(request);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRequest> rejectRequest(@NonNull OscApiChatUser me, long requestId) {
+    public ResponseEntity<@Nullable OscApiRequest> rejectRequest(@NonNull OscApiChatUser me, long requestId) {
         var requestRes = requestDao.findById(requestId);
 
         if (requestRes.isEmpty())

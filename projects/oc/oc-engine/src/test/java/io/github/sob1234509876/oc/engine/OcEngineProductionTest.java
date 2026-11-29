@@ -5,7 +5,6 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
-import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
@@ -174,13 +173,13 @@ class OcEngineProductionTest {
         assertFalse(order.isStarted(), "no inputs consumed while materials are missing");
         assertEquals(0, dimension.loadChunk(0L, 0L).getBuildings().size());
 
-        OcEngineInventoryAccess.put((OcEngineInventoryInstance) builder.getInventories().get(0),
+        OcEngineInventoryAccess.put(builder.getInventories().get(0),
                 plank, Natural.of(5L));
         for (int i = 0; i < 11; i++) {
             engine.tick();
         }
         assertEquals(1, dimension.loadChunk(0L, 0L).getBuildings().size());
         assertEquals(12L,
-                ((OcEngineBuildingInstance) dimension.loadChunk(0L, 0L).getBuildings().get(0)).getX());
+                dimension.loadChunk(0L, 0L).getBuildings().get(0).getX());
     }
 }

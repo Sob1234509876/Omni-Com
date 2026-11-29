@@ -217,7 +217,8 @@ public class OcTemplateEventBus {
     void dispatch(@NonNull String frame) {
         Map<@NonNull String, @NonNull Object> payload;
         try {
-            payload = objectMapper.readValue(frame, new TypeReference<Map<String, Object>>() {});
+            payload = objectMapper.readValue(frame, new TypeReference<>() {
+            });
         } catch (@NonNull IOException e) {
             log.warn("Ignored malformed event bus frame", e);
             return;
@@ -238,7 +239,7 @@ public class OcTemplateEventBus {
                 listener.accept(payload);
             } catch (@NonNull Throwable t) {
                 // One failing listener must not starve the others of the same frame.
-                log.warn("Event bus listener for '" + name + "' failed", t);
+                log.warn("Event bus listener for '{}' failed", name, t);
             }
         }
     }

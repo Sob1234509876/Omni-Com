@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.googology.bms;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.Ordinal;
 import io.github.sob1234509876.oc.googology.OrdinalNotation;
+import lombok.NonNull;
 
 import java.util.List;
 import java.util.Objects;
@@ -88,9 +89,13 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
 
     private static final BmsOrdinalNotation STANDARD = new BmsOrdinalNotation();
 
+    @NonNull
     private final BmsOrdinal zero;
+    @NonNull
     private final BmsOrdinal one;
+    @NonNull
     private final BmsOrdinal omega;
+    @NonNull
     private final BmsEpsilonZero limit;
 
     private BmsOrdinalNotation() {
@@ -101,22 +106,22 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
     }
 
     /** The shared instance of this notation. */
-    public static BmsOrdinalNotation standard() {
+    public static @NonNull BmsOrdinalNotation standard() {
         return STANDARD;
     }
 
     @Override
-    public String name() {
+    public @NonNull String name() {
         return NAME;
     }
 
     @Override
-    public Ordinal zero() {
+    public @NonNull Ordinal zero() {
         return zero;
     }
 
     @Override
-    public Ordinal one() {
+    public @NonNull Ordinal one() {
         return one;
     }
 
@@ -128,7 +133,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
      * @throws NullPointerException if {@code value} is {@code null}
      */
     @Override
-    public Ordinal finite(Natural value) {
+    public @NonNull Ordinal finite(@NonNull Natural value) {
         Objects.requireNonNull(value, "value");
         if (!value.isExact()) {
             return new BmsLargeFinite(this, value);
@@ -141,7 +146,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
     }
 
     /** The finite ordinal {@code n} as {@code n} zero columns, for a checked small {@code n}. */
-    private BmsOrdinal finiteOrdinal(int columns) {
+    private @NonNull BmsOrdinal finiteOrdinal(int columns) {
         int[][] raw = new int[columns][];
         for (int index = 0; index < columns; index++) {
             raw[index] = new int[]{0};
@@ -150,7 +155,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
     }
 
     @Override
-    public Ordinal omega() {
+    public @NonNull Ordinal omega() {
         return omega;
     }
 
@@ -165,7 +170,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
      *         module cannot derive, or when the result would not fit the column bound
      */
     @Override
-    public Ordinal omegaPower(Ordinal exponent) {
+    public @NonNull Ordinal omegaPower(@NonNull Ordinal exponent) {
         Objects.requireNonNull(exponent, "exponent");
         if (exponent instanceof BmsEpsilonZero) {
             return limit;
@@ -197,7 +202,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
     }
 
     /** {@code ω^n} as {@code (0)} followed by {@code n} columns of {@code (1)}. */
-    private BmsOrdinal finitePower(int exponent) {
+    private @NonNull BmsOrdinal finitePower(int exponent) {
         if (exponent == 0) {
             return one;
         }
@@ -214,7 +219,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
      * The towers are the matrices the golden ε₀ sequence names: {@code (0)(1)} is {@code ω},
      * {@code (0)(1)(2)} is {@code ω^ω}, {@code (0)(1)(2)(3)} is {@code ω^ω^ω}.
      */
-    private static int towerHeight(BmsOrdinal matrix) {
+    private static int towerHeight(@NonNull BmsOrdinal matrix) {
         List<List<Integer>> columns = matrix.matrix().columns();
         for (int column = 0; column < columns.size(); column++) {
             List<Integer> values = columns.get(column);
@@ -231,7 +236,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
      *
      * @throws IllegalArgumentException when the height is negative or above {@link #MAX_FINITE_COLUMNS}
      */
-    public Ordinal omegaTower(int height) {
+    public @NonNull Ordinal omegaTower(int height) {
         if (height < 0 || height > MAX_FINITE_COLUMNS) {
             throw new IllegalArgumentException("a tower height must be between 0 and " + MAX_FINITE_COLUMNS
                     + ", was " + height);
@@ -240,7 +245,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
     }
 
     /** The tower of the given height: {@code height} columns after the leading zero column. */
-    private BmsOrdinal tower(int height) {
+    private @NonNull BmsOrdinal tower(int height) {
         if (height == 0) {
             return one;
         }
@@ -257,7 +262,7 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
      * as {@code ω + ω² = ω²}.
      */
     @Override
-    public Ordinal sum(List<Ordinal> terms) {
+    public @NonNull Ordinal sum(@NonNull List<Ordinal> terms) {
         Objects.requireNonNull(terms, "terms");
         Ordinal result = zero;
         for (Ordinal term : terms) {
@@ -268,23 +273,23 @@ public final class BmsOrdinalNotation implements OrdinalNotation {
 
     /** Whether the ordinal is a {@link BmsOrdinal}; {@link #limit()} itself is not. */
     @Override
-    public boolean contains(Ordinal ordinal) {
+    public boolean contains(@NonNull Ordinal ordinal) {
         return ordinal instanceof BmsOrdinal;
     }
 
     /** {@code ε₀}, the boundary the golden ε₀ expansions climb towards, as a {@link BmsEpsilonZero}. */
     @Override
-    public Ordinal limit() {
+    public @NonNull Ordinal limit() {
         return limit;
     }
 
     /** {@code ε₀}, spelled out for readability at call sites. */
-    public Ordinal epsilonZero() {
+    public @NonNull Ordinal epsilonZero() {
         return limit;
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return NAME;
     }
 }

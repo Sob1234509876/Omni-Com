@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology;
 
+import lombok.NonNull;
+
 import java.math.BigInteger;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,7 +19,7 @@ public final class NaturalFormat {
     }
 
     /** Exact decimal digits, or the arrow form when the value is not stored exactly. */
-    public static String decimal(Natural value) {
+    public static @NonNull String decimal(@NonNull Natural value) {
         Objects.requireNonNull(value, "value");
         return value.isExact() ? value.toBigInteger().toString() : arrow(value);
     }
@@ -26,7 +28,7 @@ public final class NaturalFormat {
      * Magnitude in scientific notation: {@code 1234} for a small exact value, {@code ~1.23e1233} for a
      * large one, {@code 10^1234} for a power of ten, {@code 10↑↑10} for a power tower.
      */
-    public static String scientific(Natural value) {
+    public static @NonNull String scientific(@NonNull Natural value) {
         Objects.requireNonNull(value, "value");
         if (value.isBeyond()) {
             return "beyond";
@@ -52,7 +54,7 @@ public final class NaturalFormat {
      * digits; a very long run of arrows is also written in hyperoperation form, since a wall of arrows
      * helps nobody.
      */
-    public static String arrow(Natural value) {
+    public static @NonNull String arrow(@NonNull Natural value) {
         Objects.requireNonNull(value, "value");
         return value.toString();
     }
@@ -63,17 +65,17 @@ public final class NaturalFormat {
      * {@link Natural#parse(String)}; the hyperoperation form of a transfinite level has no parseable ASCII
      * spelling, so there the {@code w} is the one lossy mapping. See {@link Natural#toAsciiString()}.
      */
-    public static String ascii(Natural value) {
+    public static @NonNull String ascii(@NonNull Natural value) {
         Objects.requireNonNull(value, "value");
         return value.toAsciiString();
     }
 
     /**
      * The value as LaTeX source for math rendering: {@code 10^{1233}},
-     * {@code 10\u005cuparrow\u005cuparrow10}, {@code 10\{\omega\}10}, {@code \text{BEYOND}}. See
+     * {@code 10\\uparrow\\uparrow10}, {@code 10\{\omega\}10}, {@code \text{BEYOND}}. See
      * {@link Natural#toLaTeX()}.
      */
-    public static String latex(Natural value) {
+    public static @NonNull String latex(@NonNull Natural value) {
         Objects.requireNonNull(value, "value");
         return value.toLaTeX();
     }
@@ -82,7 +84,7 @@ public final class NaturalFormat {
      * A one line description: the value, the representation behind it and, when it can be computed, how
      * many decimal digits it has.
      */
-    public static String describe(Natural value) {
+    public static @NonNull String describe(@NonNull Natural value) {
         Objects.requireNonNull(value, "value");
         if (value.isBeyond()) {
             return "BEYOND (larger than any value this notation can name)";
@@ -112,7 +114,7 @@ public final class NaturalFormat {
      * finite level in the range the {@link HyperOperation} enum names. A transfinite level has no classic
      * hyperoperation, so the result is empty and callers should look at {@link Natural#level()} instead.
      */
-    public static Optional<HyperOperation> operationOf(Natural value) {
+    public static Optional<HyperOperation> operationOf(@NonNull Natural value) {
         Objects.requireNonNull(value, "value");
         if (!value.isStructural()) {
             return Optional.empty();

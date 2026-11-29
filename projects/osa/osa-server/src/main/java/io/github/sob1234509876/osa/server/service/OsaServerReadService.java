@@ -7,19 +7,17 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -37,8 +35,7 @@ public class OsaServerReadService {
     @NonNull
     private OsaServerUtilityService osaServerUtilityService;
 
-    @Nullable
-    public ResponseEntity<OsaApiUser> getProfile(long id) {
+    public ResponseEntity<@Nullable OsaApiUser> getProfile(long id) {
         var res = userDao.findById(id);
 
         if (res.isEmpty())
@@ -54,8 +51,7 @@ public class OsaServerReadService {
         return ResponseEntity.ok(tmp);
     }
 
-    @Nullable
-    public ResponseEntity<Resource> getAvatar(long id) {
+    public ResponseEntity<@Nullable Resource> getAvatar(long id) {
         if (!avatarDao.existsById(id))
             return ResponseEntity.notFound()
                     .build();
@@ -75,7 +71,6 @@ public class OsaServerReadService {
                 .body(img);
     }
 
-    @NonNull
     public ResponseEntity<@NonNull OsaApiUser> whoami(@NonNull UserDetails user) {
         var tmp = new OsaApiUser(user);
 
@@ -84,7 +79,6 @@ public class OsaServerReadService {
         return ResponseEntity.ok(tmp);
     }
 
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull OsaApiUser>> searchByUsername(@NonNull String username) {
         var res = userDao.findByUsernameContaining(username, PageRequest.of(0, SEARCH_RESULT_LIMIT));
 

@@ -3,7 +3,6 @@ package io.github.sob1234509876.osa.server.component;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -18,7 +17,6 @@ import java.util.Base64;
 import java.util.LinkedList;
 import java.util.List;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @ConfigurationProperties(prefix = "osa.server")

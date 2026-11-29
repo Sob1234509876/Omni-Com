@@ -9,7 +9,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Repository;
 
@@ -17,7 +16,6 @@ import java.util.Collections;
 import java.util.LinkedList;
 import java.util.Optional;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor

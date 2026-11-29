@@ -47,6 +47,7 @@ import static io.github.sob1234509876.oc.googology.check.CheckCollector.throwsNu
  * a section runs to completion and the failures are reported together at the end, through
  * {@link CheckCollector}.
  */
+@SuppressWarnings({"ConstantValue", "EqualsBetweenInconvertibleTypes", "DataFlowIssue"})
 class InaccessibleCheckTest {
 
     /** One collector per test method: JUnit instantiates the class per method, so failures never leak. */
@@ -177,10 +178,10 @@ class InaccessibleCheckTest {
                         InaccessibleCardinal.inaccessible(one)));
 
         checks.check("null 与非法下标被拒绝",
-                throwsNullPointer(() -> InaccessibleCardinal.inaccessible((Ordinal) null))
+                throwsNullPointer(() -> InaccessibleCardinal.inaccessible(null))
                         && throwsIllegalArgument(() -> InaccessibleCardinal.inaccessible(-1))
                         && throwsNullPointer(() -> InaccessibleCardinal.veblen((Ordinal) null, zero))
-                        && throwsNullPointer(() -> InaccessibleCardinal.veblen(zero, (Ordinal) null))
+                        && throwsNullPointer(() -> InaccessibleCardinal.veblen(zero, null))
                         && throwsNullPointer(() -> InaccessibleCardinal.veblen((List<Ordinal>) null, zero)));
     }
 
@@ -403,7 +404,7 @@ class InaccessibleCheckTest {
                 throwsIllegalArgument(() -> InaccessibleCardinal.coefficient(0, 0, 0))
                         && throwsIllegalArgument(() -> InaccessibleCardinal.coefficient(-1, 1, 0))
                         && throwsIllegalArgument(() -> InaccessibleCardinal.coefficient(0, 1, -1))
-                        && throwsNullPointer(() -> InaccessibleCardinal.coefficient((IndexLevel) null, 1, 0))
+                        && throwsNullPointer(() -> InaccessibleCardinal.coefficient(null, 1, 0))
                         && throwsIllegalArgument(() -> InaccessibleCardinal.coefficient(one, zero, zero))
                         && equalsValue(InaccessibleCardinal.coefficient(one, one, zero),
                                 InaccessibleCardinal.coefficient(1, 1, 0))
@@ -450,6 +451,7 @@ class InaccessibleCheckTest {
         for (InaccessibleCardinal value : finite) {
             if (limit.compareTo(value) <= 0 || value.compareTo(limit) >= 0) {
                 above = false;
+                break;
             }
         }
         checks.check("自嵌套极限高于样本中的每一个有限项（" + finite.size() + " 个）", above);
@@ -523,6 +525,7 @@ class InaccessibleCheckTest {
         for (int index = 1; index < sample.size(); index++) {
             if (sample.get(index - 1).compareTo(sample.get(index)) >= 0) {
                 adjacent = false;
+                break;
             }
         }
         checks.check("样本按声明顺序严格递增（10 对相邻项）", adjacent);
@@ -635,6 +638,7 @@ class InaccessibleCheckTest {
             for (Field field : clazz.getDeclaredFields()) {
                 if (field.getType() == InaccessibleCardinal.class && !field.getName().equals("serialVersionUID")) {
                     noCardinalFields = false;
+                    break;
                 }
             }
         }
@@ -646,6 +650,7 @@ class InaccessibleCheckTest {
                 if (Modifier.isPublic(constructor.getModifiers())
                         || Modifier.isProtected(constructor.getModifiers())) {
                     nonPublicConstructors = false;
+                    break;
                 }
             }
         }

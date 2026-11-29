@@ -18,6 +18,7 @@ import java.util.function.Predicate;
  * dispatcher instance, so {@code getOnAdd()}/{@code getOnRemove()} always return the same
  * consumers while {@code subscribeOnXxx} operates the registries.
  */
+@SuppressWarnings("EqualsDoesntCheckParameterClass")
 @RequiredArgsConstructor
 class DefaultOccObservableSet<E> implements OccObservableSet<E> {
 

@@ -1,5 +1,8 @@
 package io.github.sob1234509876.oc.googology;
 
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Objects;
 import java.util.Optional;
 
@@ -60,7 +63,7 @@ public final class TransfiniteHyperoperation {
      *
      * @see #apply(Natural, Ordinal, Natural, int)
      */
-    public static Natural apply(Natural base, Ordinal level, Natural height) {
+    public static @NonNull Natural apply(@NonNull Natural base, @NonNull Ordinal level, @NonNull Natural height) {
         return apply(base, level, height, DEFAULT_REDUCTION_BUDGET);
     }
 
@@ -72,7 +75,8 @@ public final class TransfiniteHyperoperation {
      * budget reduces further, and when the budget is generous enough for the level at hand the result is a
      * plain finite hyperoperation (often evaluated exactly).
      */
-    public static Natural apply(Natural base, Ordinal level, Natural height, int reductionBudget) {
+    public static @NonNull Natural apply(@NonNull Natural base, @NonNull Ordinal level, @NonNull Natural height,
+            int reductionBudget) {
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(height, "height");
@@ -86,11 +90,12 @@ public final class TransfiniteHyperoperation {
     }
 
     /** The classic finite hyperoperation, for symmetry with {@link #apply(Natural, Ordinal, Natural)}. */
-    public static Natural applyFinite(Natural base, int rank, Natural height) {
+    public static @NonNull Natural applyFinite(@NonNull Natural base, int rank, @NonNull Natural height) {
         return HyperOperation.ofRank(rank).apply(base, height);
     }
 
-    private static Natural reduce(Natural base, Ordinal level, Natural height, int budget) {
+    private static @NonNull Natural reduce(@NonNull Natural base, @NonNull Ordinal level, @NonNull Natural height,
+            int budget) {
         return reduce(base, null, level, height, budget);
     }
 
@@ -99,7 +104,8 @@ public final class TransfiniteHyperoperation {
      *     without walking a limit; a walk that runs out of budget reports this level, so that the same call
      *     always yields the same value no matter how far it got
      */
-    private static Natural reduce(Natural base, Ordinal chainEntry, Ordinal level, Natural height, int budget) {
+    private static @NonNull Natural reduce(@NonNull Natural base, @Nullable Ordinal chainEntry,
+            @NonNull Ordinal level, @NonNull Natural height, int budget) {
         if (level.isFinite()) {
             return Natural.tower(base, level, height);
         }

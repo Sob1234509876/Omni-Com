@@ -28,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * until such a frame arrives the session receives every dimension, so plain clients and tests stay
  * simple. Frames without dimension routing (instruction updates) are broadcast to every session.
  */
+@SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter")
 @Slf4j
 @EqualsAndHashCode(callSuper = true)
 @Data
@@ -74,7 +75,7 @@ public class OcServerEventBusService extends TextWebSocketHandler {
         try {
             frame = objectMapper.readValue(message.getPayload(), Map.class);
         } catch (@NonNull Exception e) {
-            log.warn("Ignored malformed event bus frame from session " + session.getId(), e);
+            log.warn("Ignored malformed event bus frame from session {}", session.getId(), e);
             return;
         }
 
@@ -118,7 +119,7 @@ public class OcServerEventBusService extends TextWebSocketHandler {
                         session.sendMessage(new TextMessage(json));
                 }
             } catch (@NonNull IOException e) {
-                log.warn("Failed to push event to user " + userId, e);
+                log.warn("Failed to push event to user {}", userId, e);
             }
         }
     }

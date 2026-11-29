@@ -12,14 +12,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -41,8 +39,7 @@ public class OscServerDeleteService {
     @NonNull
     private OscServerEventBusService oscServerEventBusService;
 
-    @Nullable
-    public ResponseEntity<OscApiChat> deleteChat(@NonNull OscApiChatUser me, long chatId) {
+    public ResponseEntity<@Nullable OscApiChat> deleteChat(@NonNull OscApiChatUser me, long chatId) {
         var chatRes = chatDao.findById(chatId);
 
         if (chatRes.isEmpty())
@@ -71,8 +68,7 @@ public class OscServerDeleteService {
         return ResponseEntity.ok(chat);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoom> deleteRoom(@NonNull OscApiChatUser me, long roomId) {
+    public ResponseEntity<@Nullable OscApiRoom> deleteRoom(@NonNull OscApiChatUser me, long roomId) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())
@@ -102,8 +98,7 @@ public class OscServerDeleteService {
         return ResponseEntity.ok(room);
     }
 
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> removeUser(@NonNull OscApiChatUser me, long roomId, long userId) {
+    public ResponseEntity<@Nullable OscApiRoomUser> removeUser(@NonNull OscApiChatUser me, long roomId, long userId) {
         var roomRes = roomDao.findById(roomId);
 
         if (roomRes.isEmpty())

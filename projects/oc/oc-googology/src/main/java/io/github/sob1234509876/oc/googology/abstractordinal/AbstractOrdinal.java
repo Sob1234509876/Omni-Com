@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.googology.abstractordinal;
 
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinal;
+import lombok.NonNull;
 
 import java.util.List;
 import java.util.Objects;
@@ -134,7 +135,7 @@ public enum AbstractOrdinal implements Comparable<AbstractOrdinal> {
             + " not established; the rank follows the current usage.");
 
     private final int rank;
-    private final String description;
+    private final @NonNull String description;
 
     AbstractOrdinal(int rank, String description) {
         this.rank = rank;
@@ -172,7 +173,7 @@ public enum AbstractOrdinal implements Comparable<AbstractOrdinal> {
     }
 
     /** The short description of this name: the abbreviation, the notation and the one-line meaning. */
-    public String description() {
+    public @NonNull String description() {
         return description;
     }
 
@@ -200,7 +201,7 @@ public enum AbstractOrdinal implements Comparable<AbstractOrdinal> {
      *
      * @throws NullPointerException if {@code bms} is {@code null}
      */
-    public ComparisonResult compareWithBms(BmsOrdinal bms) {
+    public @NonNull ComparisonResult compareWithBms(@NonNull BmsOrdinal bms) {
         Objects.requireNonNull(bms, "bms");
         return ComparisonResult.GREATER;
     }
@@ -217,7 +218,7 @@ public enum AbstractOrdinal implements Comparable<AbstractOrdinal> {
      *
      * @throws NullPointerException if {@code other} is {@code null}
      */
-    public ComparisonResult compareMagnitude(AbstractOrdinal other) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull AbstractOrdinal other) {
         Objects.requireNonNull(other, "other");
         if (isDeclaredUnknownWith(other)) {
             return ComparisonResult.UNKNOWN;
@@ -241,7 +242,7 @@ public enum AbstractOrdinal implements Comparable<AbstractOrdinal> {
      * only {@link #SHO} against {@link #MHO}, because the name MHO has been used for both stages. The list
      * is immutable and in rank order within each pair.
      */
-    public static List<UnknownPair> declaredUnknownPairs() {
+    public static @NonNull List<UnknownPair> declaredUnknownPairs() {
         return DECLARED_UNKNOWN_PAIRS;
     }
 
@@ -250,7 +251,8 @@ public enum AbstractOrdinal implements Comparable<AbstractOrdinal> {
      * {@link #involves(AbstractOrdinal, AbstractOrdinal)} accepts either order, and the two fields are
      * stored in declared-rank order.
      */
-    public record UnknownPair(AbstractOrdinal first, AbstractOrdinal second, String reason) {
+    public record UnknownPair(@NonNull AbstractOrdinal first, @NonNull AbstractOrdinal second,
+            @NonNull String reason) {
 
         public UnknownPair {
             Objects.requireNonNull(first, "first");
@@ -268,14 +270,14 @@ public enum AbstractOrdinal implements Comparable<AbstractOrdinal> {
         }
 
         /** Whether the two arguments are this pair, in either order. */
-        public boolean involves(AbstractOrdinal left, AbstractOrdinal right) {
+        public boolean involves(@NonNull AbstractOrdinal left, @NonNull AbstractOrdinal right) {
             Objects.requireNonNull(left, "left");
             Objects.requireNonNull(right, "right");
             return (first == left && second == right) || (first == right && second == left);
         }
     }
 
-    private static String requireText(String text, String what) {
+    private static String requireText(@NonNull String text, String what) {
         Objects.requireNonNull(text, what);
         if (text.isBlank()) {
             throw new IllegalArgumentException("the " + what + " must not be blank");

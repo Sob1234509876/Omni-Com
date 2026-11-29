@@ -1,10 +1,6 @@
 package io.github.sob1234509876.oc.collection;
 
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.Iterator;
-import java.util.List;
-import java.util.ListIterator;
+import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -15,6 +11,7 @@ import java.util.function.UnaryOperator;
  * to the delegate (so the view always mirrors the source and its subscriptions receive source
  * events), every mutation throws {@link UnsupportedOperationException}.
  */
+@SuppressWarnings("EqualsDoesntCheckParameterClass")
 class UnmodifiableOccObservableList<E> implements OccObservableList<E> {
 
     private final OccObservableList<E> delegate;
@@ -65,7 +62,7 @@ class UnmodifiableOccObservableList<E> implements OccObservableList<E> {
 
     @Override
     public boolean containsAll(Collection<?> c) {
-        return delegate.containsAll(c);
+        return new HashSet<>(delegate).containsAll(c);
     }
 
     @Override

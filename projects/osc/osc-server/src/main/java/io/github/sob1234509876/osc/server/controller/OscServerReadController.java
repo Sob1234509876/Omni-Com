@@ -11,10 +11,9 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -33,50 +31,42 @@ public class OscServerReadController {
     private OscServerReadService oscServerReadService;
 
     @GetMapping("/public/chat-user")
-    @Nullable
-    public ResponseEntity<OscApiChatUser> getChatUser(@RequestParam("id") long id) {
+    public ResponseEntity<@Nullable OscApiChatUser> getChatUser(@RequestParam("id") long id) {
         return oscServerReadService.getChatUser(id);
     }
 
     @GetMapping("/public/chat")
-    @Nullable
-    public ResponseEntity<OscApiChat> getChat(@RequestParam("id") long id) {
+    public ResponseEntity<@Nullable OscApiChat> getChat(@RequestParam("id") long id) {
         return oscServerReadService.getChat(id);
     }
 
     @GetMapping("/public/room")
-    @Nullable
-    public ResponseEntity<OscApiRoom> getRoom(@RequestParam("id") long id) {
+    public ResponseEntity<@Nullable OscApiRoom> getRoom(@RequestParam("id") long id) {
         return oscServerReadService.getRoom(id);
     }
 
     @GetMapping("/public/room-user")
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> getRoomUser(@RequestParam("roomId") long roomId, @RequestParam("userId") long userId) {
+    public ResponseEntity<@Nullable OscApiRoomUser> getRoomUser(@RequestParam("roomId") long roomId, @RequestParam("userId") long userId) {
         return oscServerReadService.getRoomUser(roomId, userId);
     }
 
     @GetMapping("/public/room-users")
-    @Nullable
-    public ResponseEntity<List<@NonNull OscApiRoomUser>> getRoomUsers(@RequestParam("roomId") long roomId) {
+    public ResponseEntity<@Nullable List<@NonNull OscApiRoomUser>> getRoomUsers(@RequestParam("roomId") long roomId) {
         return oscServerReadService.getRoomUsers(roomId);
     }
 
     @GetMapping("/public/search/chat-user")
-    @Nullable
-    public ResponseEntity<List<@NonNull OscApiChatUser>> searchChatUsers(@RequestParam("username") @NonNull String username) {
+    public ResponseEntity<@Nullable List<@NonNull OscApiChatUser>> searchChatUsers(@RequestParam("username") @NonNull String username) {
         return oscServerReadService.searchChatUsers(username);
     }
 
     @GetMapping("/public/search/room")
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull OscApiRoom>> searchRooms(@RequestParam("name") @NonNull String name) {
         return oscServerReadService.searchRooms(name);
     }
 
     @GetMapping("/public/message")
-    @Nullable
-    public ResponseEntity<List<OscApiMessage>> getMessages(@RequestParam(value = "chatId", required = false) Long chatId,
+    public ResponseEntity<@Nullable List<OscApiMessage>> getMessages(@RequestParam(value = "chatId", required = false) Long chatId,
                                                            @RequestParam(value = "roomId", required = false) Long roomId,
                                                            @RequestParam(value = "before", required = false) Long before,
                                                            @RequestParam(value = "limit", required = false) Long limit) {
@@ -84,38 +74,32 @@ public class OscServerReadController {
     }
 
     @GetMapping("/public/resource/file")
-    @Nullable
-    public ResponseEntity<Resource> getResourceFile(@RequestParam("id") long id) {
+    public ResponseEntity<@Nullable Resource> getResourceFile(@RequestParam("id") long id) {
         return oscServerReadService.getResourceFile(id);
     }
 
     @GetMapping("/private/request")
-    @Nullable
-    public ResponseEntity<OscApiRequest> getRequest(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRequest> getRequest(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                     @RequestParam("requestId") long requestId) {
         return oscServerReadService.getRequest(me, requestId);
     }
 
     @GetMapping("/private/request/requests")
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull Long>> getRequests(@AuthenticationPrincipal @NonNull OscApiChatUser me) {
         return oscServerReadService.getRequests(me);
     }
 
     @GetMapping("/private/friends")
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull Long>> getFriends(@AuthenticationPrincipal @NonNull OscApiChatUser me) {
         return oscServerReadService.getFriends(me);
     }
 
     @GetMapping("/private/chats")
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull Long>> getChats(@AuthenticationPrincipal @NonNull OscApiChatUser me) {
         return oscServerReadService.getChats(me);
     }
 
     @GetMapping("/private/rooms")
-    @NonNull
     public ResponseEntity<@NonNull List<@NonNull Long>> getRooms(@AuthenticationPrincipal @NonNull OscApiChatUser me) {
         return oscServerReadService.getRooms(me);
     }

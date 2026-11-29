@@ -1,12 +1,12 @@
 package io.github.sob1234509876.oc.googology.bms;
 
 import lombok.AccessLevel;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.Ordinal;
-import io.github.sob1234509876.oc.googology.OrdinalNotation;
 
 import java.util.List;
 import java.util.Objects;
@@ -91,6 +91,7 @@ import java.util.Optional;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BmsOrdinal implements Ordinal {
 
+    @NonNull
     private final BmsMatrix matrix;
 
     /**
@@ -102,7 +103,7 @@ public final class BmsOrdinal implements Ordinal {
      *         not all zeros
      * @throws NullPointerException if {@code columns} or one of its rows is {@code null}
      */
-    public static BmsOrdinal of(int[][] columns) {
+    public static @NonNull BmsOrdinal of(@NonNull int[][] columns) {
         return of(BmsMatrix.canonical(columns));
     }
 
@@ -113,14 +114,14 @@ public final class BmsOrdinal implements Ordinal {
      * @throws IllegalArgumentException if the first column is not all zeros
      * @throws NullPointerException if {@code matrix} is {@code null}
      */
-    public static BmsOrdinal of(BmsMatrix matrix) {
+    public static @NonNull BmsOrdinal of(@NonNull BmsMatrix matrix) {
         Objects.requireNonNull(matrix, "matrix");
         requireZeroBase(matrix);
         return new BmsOrdinal(matrix);
     }
 
     /** The canonical matrix behind this ordinal. */
-    public BmsMatrix matrix() {
+    public @NonNull BmsMatrix matrix() {
         return matrix;
     }
 
@@ -173,7 +174,7 @@ public final class BmsOrdinal implements Ordinal {
      * The successor {@code S ~ (0)}: appending the zero column is the reference's successor step. The
      * result is again a zero-based canonical matrix.
      */
-    public BmsOrdinal successor() {
+    public @NonNull BmsOrdinal successor() {
         return of(matrix.appendColumn(0));
     }
 
@@ -185,7 +186,7 @@ public final class BmsOrdinal implements Ordinal {
         if (!isSuccessor()) {
             return Optional.empty();
         }
-        return Optional.<Ordinal>of(of(matrix.removeLastColumn()));
+        return Optional.of(of(matrix.removeLastColumn()));
     }
 
     /**
@@ -253,7 +254,7 @@ public final class BmsOrdinal implements Ordinal {
      * @throws IllegalArgumentException if {@code index} is negative, or if the matrix is not a standard
      *         form
      */
-    public BmsOrdinal expand(int index) {
+    public @NonNull BmsOrdinal expand(int index) {
         return fundamentalSequence(index).orElseThrow(() -> new IllegalStateException(
                 this + " has no fundamental sequence: it is zero or a successor"));
     }
@@ -262,7 +263,7 @@ public final class BmsOrdinal implements Ordinal {
 
     /** The Bashicu matrix notation, the factory these values come from. */
     @Override
-    public BmsOrdinalNotation notation() {
+    public @NonNull BmsOrdinalNotation notation() {
         return BmsOrdinalNotation.standard();
     }
 
@@ -341,7 +342,7 @@ public final class BmsOrdinal implements Ordinal {
      *         materialisation bound, whose sum would need that value written as columns
      */
     @Override
-    public Ordinal add(Ordinal other) {
+    public @NonNull Ordinal add(@NonNull Ordinal other) {
         Objects.requireNonNull(other, "other");
         if (other instanceof BmsEpsilonZero) {
             return other;
@@ -374,7 +375,7 @@ public final class BmsOrdinal implements Ordinal {
      *         exceed the column bound, so the copies cannot be materialised
      */
     @Override
-    public Ordinal times(Natural factor) {
+    public @NonNull Ordinal times(@NonNull Natural factor) {
         Objects.requireNonNull(factor, "factor");
         if (factor.isZero()) {
             return notation().zero();
@@ -405,7 +406,7 @@ public final class BmsOrdinal implements Ordinal {
      * pure-tower exponents, refused with a precise message for a general matrix.
      */
     @Override
-    public Ordinal omegaPower() {
+    public @NonNull Ordinal omegaPower() {
         return notation().omegaPower(this);
     }
 
@@ -419,7 +420,7 @@ public final class BmsOrdinal implements Ordinal {
      * general matrix and must not pretend it does.
      */
     @Override
-    public String render() {
+    public @NonNull String render() {
         Optional<Natural> finite = finiteValue();
         if (finite.isPresent()) {
             return finite.get().toString();
@@ -437,7 +438,7 @@ public final class BmsOrdinal implements Ordinal {
     }
 
     /** The tower writing {@code (0)(1)...(k)} as {@code ω^ω^...^ω}, or null for any other shape. */
-    private String renderTower(List<List<Integer>> columns) {
+    private @NonNull String renderTower(@NonNull List<List<Integer>> columns) {
         for (int column = 0; column < columns.size(); column++) {
             if (!columns.get(column).equals(List.of(column))) {
                 return null;
@@ -452,7 +453,7 @@ public final class BmsOrdinal implements Ordinal {
      * (one block is {@code ω^c}, so {@code k} blocks are {@code ω^c·k}), plus a tail of {@code m} zero
      * columns ({@code + m}), or null for any other shape.
      */
-    private String renderBlocks(List<List<Integer>> columns) {
+    private @NonNull String renderBlocks(@NonNull List<List<Integer>> columns) {
         int size = columns.size();
         int end = size;
         while (end > 0 && columns.get(end - 1).equals(List.of(0))) {
@@ -504,7 +505,7 @@ public final class BmsOrdinal implements Ordinal {
      * {@code Ordinal} interface documents.
      */
     @Override
-    public int compareTo(Ordinal other) {
+    public int compareTo(@NonNull Ordinal other) {
         Objects.requireNonNull(other, "other");
         if (other instanceof BmsOrdinal ordinal) {
             return BmsOrder.compare(matrix, ordinal.matrix);
@@ -525,7 +526,7 @@ public final class BmsOrdinal implements Ordinal {
      * {@link ComparisonResult#EQUAL} or {@link ComparisonResult#GREATER} - and never
      * {@link ComparisonResult#UNKNOWN} or a probable lean.
      */
-    public ComparisonResult compareMagnitude(BmsOrdinal other) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull BmsOrdinal other) {
         return ComparisonResult.of(compareTo(other));
     }
 
@@ -541,11 +542,11 @@ public final class BmsOrdinal implements Ordinal {
 
     /** The matrix's rendering, for example {@code (0)(1,1)(2)}; {@code ()} for zero. */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return matrix.toString();
     }
 
-    private static void requireZeroBase(BmsMatrix matrix) {
+    private static void requireZeroBase(@NonNull BmsMatrix matrix) {
         if (matrix.columns().isEmpty()) {
             return;
         }
@@ -559,7 +560,7 @@ public final class BmsOrdinal implements Ordinal {
     }
 
     /** The two matrices written one after the other, canonicalised; the ordinal sum under the lex order. */
-    private static BmsMatrix concat(BmsMatrix left, BmsMatrix right) {
+    private static @NonNull BmsMatrix concat(@NonNull BmsMatrix left, @NonNull BmsMatrix right) {
         int[][] raw = new int[left.length() + right.length()][];
         int index = 0;
         for (List<Integer> column : left.columns()) {
@@ -576,7 +577,7 @@ public final class BmsOrdinal implements Ordinal {
      * absorbs in an addition. A finite matrix strips to the empty matrix, which is exactly the reading
      * {@code n + λ = λ}.
      */
-    private static BmsMatrix withoutFiniteTail(BmsMatrix matrix) {
+    private static @NonNull BmsMatrix withoutFiniteTail(@NonNull BmsMatrix matrix) {
         List<List<Integer>> columns = matrix.columns();
         int end = columns.size();
         while (end > 0) {

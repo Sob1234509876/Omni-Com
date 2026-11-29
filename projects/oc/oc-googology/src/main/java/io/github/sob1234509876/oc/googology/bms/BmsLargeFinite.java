@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.googology.bms;
 
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import io.github.sob1234509876.oc.googology.Natural;
@@ -39,17 +40,19 @@ import java.util.Optional;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class BmsLargeFinite implements Ordinal {
 
+    @NonNull
     private final BmsOrdinalNotation notation;
     @EqualsAndHashCode.Include
+    @NonNull
     private final Natural value;
 
     /** The finite value this ordinal represents, which is also its {@link #finiteValue()}. */
-    Natural value() {
+    @NonNull Natural value() {
         return value;
     }
 
     @Override
-    public OrdinalNotation notation() {
+    public @NonNull OrdinalNotation notation() {
         return notation;
     }
 
@@ -64,7 +67,7 @@ final class BmsLargeFinite implements Ordinal {
     }
 
     @Override
-    public Ordinal successor() {
+    public @NonNull Ordinal successor() {
         return notation.finite(value.add(Natural.ONE));
     }
 
@@ -96,7 +99,7 @@ final class BmsLargeFinite implements Ordinal {
      *         writable in this notation
      */
     @Override
-    public Ordinal add(Ordinal other) {
+    public @NonNull Ordinal add(@NonNull Ordinal other) {
         Objects.requireNonNull(other, "other");
         if (other instanceof BmsLargeFinite finite) {
             return notation.finite(value.add(finite.value));
@@ -123,7 +126,7 @@ final class BmsLargeFinite implements Ordinal {
      *         multiplication can absorb into a finite value
      */
     @Override
-    public Ordinal times(Natural factor) {
+    public @NonNull Ordinal times(@NonNull Natural factor) {
         Objects.requireNonNull(factor, "factor");
         if (factor.isZero()) {
             return notation.zero();
@@ -136,14 +139,14 @@ final class BmsLargeFinite implements Ordinal {
      *         {@code (1)} and this value is above the materialisation bound by construction
      */
     @Override
-    public Ordinal omegaPower() {
+    public @NonNull Ordinal omegaPower() {
         throw new UnsupportedOperationException("ω^" + value + " needs the exponent written as columns, "
                 + "which this notation does not materialise above " + BmsOrdinalNotation.MAX_FINITE_COLUMNS);
     }
 
     /** Above every materialised finite matrix, below every transfinite matrix and the ε₀ boundary. */
     @Override
-    public int compareTo(Ordinal other) {
+    public int compareTo(@NonNull Ordinal other) {
         Objects.requireNonNull(other, "other");
         if (other instanceof BmsLargeFinite finite) {
             return value.compareTo(finite.value);
@@ -162,7 +165,7 @@ final class BmsLargeFinite implements Ordinal {
     }
 
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return value.toString();
     }
 

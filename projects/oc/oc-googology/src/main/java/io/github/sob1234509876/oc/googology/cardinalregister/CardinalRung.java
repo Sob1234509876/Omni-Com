@@ -3,6 +3,8 @@ package io.github.sob1234509876.oc.googology.cardinalregister;
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.abstractordinal.LadderOrdinal;
 import io.github.sob1234509876.oc.googology.inaccessible.InaccessibleCardinal;
+import lombok.Getter;
+import lombok.NonNull;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -307,10 +309,22 @@ public enum CardinalRung {
             true);
 
     private final int rank;
-    private final String title;
-    private final String notation;
-    private final String gloss;
-    private final RelativePath definition;
+    private final @NonNull String title;
+    private final @NonNull String notation;
+    private final @NonNull String gloss;
+    private final @NonNull RelativePath definition;
+    /**
+     * -- GETTER --
+     *  Whether the linked document does <strong>not</strong> flag this definition for verification.
+     * <p>
+     * 's final section flags exactly three entries: Icarus, Ord-Berkeley and limit
+     * club Berkeley. Those three answer
+     * ; every other rung answers
+     * . The flag records
+     * the document's own status, not a proof: even a verified rung is a definition quoted from prose, and the
+     * register never computes with it.
+     */
+    @Getter
     private final boolean verified;
 
     CardinalRung(int rank, String title, String notation, String gloss, RelativePath definition,
@@ -343,35 +357,23 @@ public enum CardinalRung {
     }
 
     /** The name of the rung as it appears in {@code Ordinals.md}, for example {@code "alpha-Mahlo"}. */
-    public String title() {
+    public @NonNull String title() {
         return title;
     }
 
     /** The notation of the rung as {@code Ordinals.md} writes it, for example {@code "M(alpha, beta)"}. */
-    public String notation() {
+    public @NonNull String notation() {
         return notation;
     }
 
     /** The one-line gloss of the rung: what it means, in the register's own words where the document does. */
-    public String gloss() {
+    public @NonNull String gloss() {
         return gloss;
     }
 
     /** The document section that defines this rung; the self check resolves it and matches its heading. */
-    public RelativePath definition() {
+    public @NonNull RelativePath definition() {
         return definition;
-    }
-
-    /**
-     * Whether the linked document does <strong>not</strong> flag this definition for verification.
-     *
-     * <p>{@code Big Cardinals.md}'s final section flags exactly three entries: Icarus, Ord-Berkeley and limit
-     * club Berkeley. Those three answer {@code false}; every other rung answers {@code true}. The flag records
-     * the document's own status, not a proof: even a verified rung is a definition quoted from prose, and the
-     * register never computes with it.
-     */
-    public boolean isVerified() {
-        return verified;
     }
 
     /**
@@ -413,7 +415,7 @@ public enum CardinalRung {
      * @return a proof in the direction of the declared rank
      * @throws NullPointerException if {@code other} is {@code null}
      */
-    public ComparisonResult compareMagnitude(CardinalRung other) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull CardinalRung other) {
         Objects.requireNonNull(other, "other");
         return ComparisonResult.of(compareTo(other));
     }
@@ -436,7 +438,7 @@ public enum CardinalRung {
      * @return always {@link ComparisonResult#GREATER}
      * @throws NullPointerException if {@code ladder} is {@code null}
      */
-    public ComparisonResult compareWithLadder(LadderOrdinal ladder) {
+    public @NonNull ComparisonResult compareWithLadder(@NonNull LadderOrdinal ladder) {
         Objects.requireNonNull(ladder, "ladder");
         return ComparisonResult.GREATER;
     }
@@ -488,7 +490,7 @@ public enum CardinalRung {
      * @return {@code true} only for {@code (REINHARDT, BERKELEY)}
      * @throws NullPointerException if {@code other} is {@code null}
      */
-    public boolean isConceptuallyLargerThan(CardinalRung other) {
+    public boolean isConceptuallyLargerThan(@NonNull CardinalRung other) {
         Objects.requireNonNull(other, "other");
         return this == REINHARDT && other == BERKELEY;
     }
@@ -502,7 +504,7 @@ public enum CardinalRung {
         return true;
     }
 
-    private static String requireText(String text, String what) {
+    private static String requireText(@NonNull String text, String what) {
         Objects.requireNonNull(text, what);
         if (text.isBlank()) {
             throw new IllegalArgumentException("the " + what + " must not be blank");

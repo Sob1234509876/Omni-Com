@@ -5,7 +5,6 @@ import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.NaturalFormat;
 import io.github.sob1234509876.oc.googology.Ordinal;
 import io.github.sob1234509876.oc.googology.TransfiniteHyperoperation;
-import io.github.sob1234509876.oc.googology.bms.BmsOrdinal;
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinalNotation;
 
 import java.io.PrintStream;
@@ -180,18 +179,13 @@ public final class RandomAudit {
 
     private Ordinal randomLevel(Random rnd) {
         BmsOrdinalNotation notation = BmsOrdinalNotation.standard();
-        switch (rnd.nextInt(5)) {
-            case 0:
-                return notation.omega();
-            case 1:
-                return notation.omegaPower(notation.omega());
-            case 2:
-                return notation.omegaTower(2);
-            case 3:
-                return notation.omegaPower(notation.finite(Natural.of(3 + rnd.nextInt(20))));
-            default:
-                return notation.epsilonZero();
-        }
+        return switch (rnd.nextInt(5)) {
+            case 0 -> notation.omega();
+            case 1 -> notation.omegaPower(notation.omega());
+            case 2 -> notation.omegaTower(2);
+            case 3 -> notation.omegaPower(notation.finite(Natural.of(3 + rnd.nextInt(20))));
+            default -> notation.epsilonZero();
+        };
     }
 
     /** parse(toString()) round trip: strict for exact values, honest about normalisation otherwise. */

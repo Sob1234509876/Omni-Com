@@ -7,13 +7,11 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -29,7 +27,6 @@ public class OsaServerDeleteService {
     @NonNull
     private PasswordEncoder passwordEncoder;
 
-    @NonNull
     public ResponseEntity<Void> deleteProfile(@NonNull UserDetails user, @NonNull String password) {
         var tmp = new OsaApiUser(user);
 
@@ -44,7 +41,6 @@ public class OsaServerDeleteService {
         return ResponseEntity.ok(null);
     }
 
-    @NonNull
     public ResponseEntity<Void> deleteAvatar(@NonNull UserDetails user) {
         var tmp = new OsaApiUser(user);
 

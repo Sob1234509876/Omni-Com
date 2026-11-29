@@ -51,6 +51,7 @@ import static io.github.sob1234509876.oc.googology.check.CheckCollector.throwsNu
  * section runs to completion and the failures are reported together at the end, through
  * {@link CheckCollector}.
  */
+@SuppressWarnings({"ConstantValue", "ExpressionComparedToItself"})
 class LadderCheckTest {
 
     /** One collector per test method: JUnit instantiates the class per method, so failures never leak. */
@@ -187,7 +188,7 @@ class LadderCheckTest {
                         && throwsIllegalState(() -> LadderOrdinal.tnrbmsFixpoint().notationName()));
         checks.check("工厂拒绝 null",
                 throwsNullPointer(() -> LadderOrdinal.ofBms((BmsOrdinal) null))
-                        && throwsNullPointer(() -> LadderOrdinal.of((LadderPlaceholder) null))
+                        && throwsNullPointer(() -> LadderOrdinal.of(null))
                         && throwsNullPointer(() -> LadderOrdinal.ofNrbms((NonRecursiveBms) null))
                         && throwsNullPointer(() -> LadderOrdinal.ofArgument(null)));
         checks.assertAllPassed();
@@ -218,6 +219,7 @@ class LadderCheckTest {
         for (int index = 1; index < values.size(); index++) {
             if (values.get(index - 1).compareTo(values.get(index)) >= 0) {
                 increasing = false;
+                break;
             }
         }
         checks.check("f 在 " + arguments.size() + " 个实参的样本上严格递增（固定点处用相等，不下降）", increasing);
@@ -398,6 +400,7 @@ class LadderCheckTest {
         for (int index = 1; index < sample.size(); index++) {
             if (sample.get(index - 1).compareTo(sample.get(index)) >= 0) {
                 increasing = false;
+                break;
             }
         }
         checks.check("段一与段二样本严格递增：ψ < 0 < 1 < ω < ω^ω < ε₀ < SHO < f(ω^ω) < f(ε₀)"
@@ -638,6 +641,7 @@ class LadderCheckTest {
         for (int index = 1; index < values.size(); index++) {
             if (values.get(index - 1).compareTo(values.get(index)) >= 0) {
                 increasing = false;
+                break;
             }
         }
         checks.check("TNRBMS 步在 " + arguments.size() + " 个实参的样本上严格递增", increasing);
@@ -786,8 +790,6 @@ class LadderCheckTest {
         checks.check("[BOUNDARY] 回归：旧矛盾的前提 f(ω_1^CK) < ω_1^CK 已无法陈述，"
                         + "边界值现在是 f(ω_1^CK) = ω_1^CK（TTBMS 不动点）",
                 fOmegaOne.compareTo(omegaOneCk) == 0
-                        && !(fOmegaOne.compareTo(omegaOneCk) < 0)
-                        && fOmegaOne.compareTo(omegaOneCk) >= 0
                         && LadderOrdinal.isFixedPointOfTbms(LadderArgument.omegaOneCk()));
         checks.check("[BOUNDARY] f(ω_1^CK) 是 TTBMS 固定点，与实参同层且不在 LRPO 之下；SHO 仍严格低于它",
                 fOmegaOne.isTbmsFixedPoint()
@@ -994,6 +996,7 @@ class LadderCheckTest {
         for (int index = 1; index < sample.size(); index++) {
             if (sample.get(index - 1).compareTo(sample.get(index)) >= 0) {
                 increasing = false;
+                break;
             }
         }
         checks.check("四段样本严格递增：ψ < 0 < 1 < ω < ω^ω < ε₀ < SHO < f(ω^ω) < f(ε₀) < f(SHO)"
@@ -1217,6 +1220,7 @@ class LadderCheckTest {
         for (int index = 1; index < values.size(); index++) {
             if (values.get(index - 1).compareTo(values.get(index)) >= 0) {
                 increasing = false;
+                break;
             }
         }
         checks.check("ω_α 步在 " + arguments.size() + " 个下标的样本上严格递增", increasing);
@@ -1250,6 +1254,7 @@ class LadderCheckTest {
         for (int index = 0; index < values.size() - 1; index++) {
             if (values.get(index).compareTo(x) <= 0 || values.get(index).compareTo(psiII) >= 0) {
                 between = false;
+                break;
             }
         }
         checks.check("每个 ω_α 值（含 h(ω)）都严格高于 X 且低于 ψ_𝕀(𝕀)", between);

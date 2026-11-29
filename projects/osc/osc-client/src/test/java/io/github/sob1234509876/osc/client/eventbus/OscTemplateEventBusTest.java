@@ -4,7 +4,6 @@ import io.github.sob1234509876.osc.client.component.OscLibraryPropertyComponent;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -16,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * package-visible {@code dispatch}, connection drops through {@code onConnectionClosed}, and
  * the transport itself is stubbed by an {@code openConnection} override.
  */
+@SuppressWarnings("BusyWait")
 class OscTemplateEventBusTest {
 
     @Test

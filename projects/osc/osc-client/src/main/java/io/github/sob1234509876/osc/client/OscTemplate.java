@@ -22,10 +22,7 @@ import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.core.io.ByteArrayResource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
+import org.springframework.http.*;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -427,7 +424,7 @@ public class OscTemplate implements OscOperations {
 
         try {
             return spec.retrieve()
-                    .onStatus(status -> status.isError(), (request, response) -> { throw errorOf(response); })
+                    .onStatus(HttpStatusCode::isError, (request, response) -> { throw errorOf(response); })
                     .body(responseType);
         } catch (@NonNull ResourceAccessException e) {
             // Transport failure (connection refused, timeouts) -- the web-client maps these to

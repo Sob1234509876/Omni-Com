@@ -33,5 +33,6 @@ module osl.projects.osa.server {
     exports io.github.sob1234509876.osa.server;
     exports io.github.sob1234509876.osa.server.dao.ftp;
     exports io.github.sob1234509876.osa.server.dao.mongo;
+    exports io.github.sob1234509876.osa.server.entity;
     exports io.github.sob1234509876.osa.server.security.filter;
 }

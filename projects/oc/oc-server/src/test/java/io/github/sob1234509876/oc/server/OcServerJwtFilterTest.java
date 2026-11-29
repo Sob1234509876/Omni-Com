@@ -17,9 +17,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.util.Date;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The JWT filter logic without a network: a mock JWKS service hands out the public key of a locally
@@ -44,7 +42,7 @@ class OcServerJwtFilterTest {
 
         var chain = passThrough(filter, new MockHttpServletRequest("GET", "/public/world/bootstrap"));
 
-        assertTrue(chain.getRequest() != null);
+        assertNotNull(chain.getRequest());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
@@ -57,7 +55,7 @@ class OcServerJwtFilterTest {
         request.addHeader("Authorization", "Bearer not-a-jwt");
         var chain = passThrough(filter, request);
 
-        assertTrue(chain.getRequest() != null);
+        assertNotNull(chain.getRequest());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
@@ -73,10 +71,10 @@ class OcServerJwtFilterTest {
 
         var principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
 
-        assertTrue(principal instanceof OcApiPlayer);
+        assertInstanceOf(OcApiPlayer.class, principal);
         assertEquals(7L, ((OcApiPlayer) principal).getId());
         assertTrue(filter.getPlayerDao().existsById(7L));
-        assertTrue(headerChain.getRequest() != null);
+        assertNotNull(headerChain.getRequest());
 
         SecurityContextHolder.clearContext();
 
@@ -84,7 +82,7 @@ class OcServerJwtFilterTest {
         queryRequest.setParameter("token", token);
         passThrough(filter, queryRequest);
 
-        assertTrue(SecurityContextHolder.getContext().getAuthentication() != null);
+        assertNotNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test

@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code onConnectionClosed}, and the transport itself is stubbed by {@code openConnection} /
  * {@code sendText} overrides.
  */
+@SuppressWarnings("BusyWait")
 class OcTemplateEventBusTest {
 
     @Test

@@ -2,7 +2,6 @@ package io.github.sob1234509876.oc.collection;
 
 import java.util.Collection;
 import java.util.Iterator;
-import java.util.Queue;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -11,6 +10,7 @@ import java.util.function.Predicate;
  * to the delegate (so the view always mirrors the source and its subscriptions receive source
  * events), every mutation throws {@link UnsupportedOperationException}.
  */
+@SuppressWarnings("EqualsDoesntCheckParameterClass")
 class UnmodifiableOccObservableQueue<E> implements OccObservableQueue<E> {
 
     private final OccObservableQueue<E> delegate;

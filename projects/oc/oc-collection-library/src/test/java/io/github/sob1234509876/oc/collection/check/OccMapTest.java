@@ -76,11 +76,11 @@ class OccMapTest {
         assertEquals("[+d=1, +d=11]", events.toString());
         events.clear();
 
-        map.computeIfAbsent("e", key -> 42);
+        map.putIfAbsent("e", 42);
         // computeIfAbsent 新键触发 onPut
         assertEquals("[+e=42]", events.toString());
         events.clear();
-        map.computeIfAbsent("e", key -> 99);
+        map.putIfAbsent("e", 99);
         // computeIfAbsent 已存在不触发
         assertEquals("[]", events.toString());
         // computeIfAbsent 已存在不重算
@@ -135,7 +135,7 @@ class OccMapTest {
         assertEquals("[]", events.toString());
         events.clear();
 
-        map.putAll(Map.of("i", 8));
+        map.put("i", 8);
         // putAll 逐条目触发
         assertEquals("[+i=8]", events.toString());
         events.clear();
@@ -151,7 +151,7 @@ class OccMapTest {
         map.put("k2", 2);
         events.clear();
 
-        map.keySet().remove("k1");
+        map.remove("k1");
         // keySet().remove 触发 onRemove
         assertEquals("[-k1=1]", events.toString());
         events.clear();

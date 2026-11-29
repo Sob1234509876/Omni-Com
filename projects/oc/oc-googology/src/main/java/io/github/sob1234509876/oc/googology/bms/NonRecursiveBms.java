@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.googology.bms;
 
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import io.github.sob1234509876.oc.googology.ComparisonResult;
@@ -66,6 +67,7 @@ import java.util.Optional;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
 
+    @NonNull
     private final BmsMatrix matrix;
 
     /**
@@ -77,7 +79,7 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
      *         zeros
      * @throws NullPointerException if {@code columns} or one of its rows is {@code null}
      */
-    public static NonRecursiveBms of(int[][] columns) {
+    public static @NonNull NonRecursiveBms of(@NonNull int[][] columns) {
         return of(BmsMatrix.canonical(columns));
     }
 
@@ -90,7 +92,7 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
      *         zeros
      * @throws NullPointerException if {@code matrix} is {@code null}
      */
-    public static NonRecursiveBms of(BmsMatrix matrix) {
+    public static @NonNull NonRecursiveBms of(@NonNull BmsMatrix matrix) {
         Objects.requireNonNull(matrix, "matrix");
         BmsMatrix canonical = BmsMatrix.canonical(columnsToArray(matrix));
         requireNonRecursiveForm(canonical);
@@ -105,12 +107,12 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
      *         form
      * @throws NullPointerException if {@code text} is {@code null}
      */
-    public static NonRecursiveBms parse(String text) {
+    public static @NonNull NonRecursiveBms parse(@NonNull String text) {
         return of(BmsMatrix.parse(text));
     }
 
     /** The canonical matrix behind this expression. */
-    public BmsMatrix matrix() {
+    public @NonNull BmsMatrix matrix() {
         return matrix;
     }
 
@@ -152,7 +154,7 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
      * The successor {@code S ~ (1)}: the article's successor step. The result is again a non-recursive BMS
      * form (its first column is unchanged and its last column is the single {@code (1)}).
      */
-    public NonRecursiveBms successor() {
+    public @NonNull NonRecursiveBms successor() {
         return of(matrix.appendColumn(1));
     }
 
@@ -209,7 +211,7 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
      *         non-recursive case with no finite fundamental sequence element
      * @throws IllegalArgumentException if {@code index} is negative
      */
-    public NonRecursiveBms expand(int index) {
+    public @NonNull NonRecursiveBms expand(int index) {
         return fundamentalSequence(index).orElseThrow(() -> new IllegalStateException(
                 this + " has no finite fundamental sequence element"));
     }
@@ -255,7 +257,7 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
      * {@link BmsOrdinal#compareTo(BmsOrdinal)}.
      */
     @Override
-    public int compareTo(NonRecursiveBms other) {
+    public int compareTo(@NonNull NonRecursiveBms other) {
         Objects.requireNonNull(other, "other");
         return BmsOrder.compare(matrix, other.matrix);
     }
@@ -264,17 +266,17 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
      * The comparison reported through the module's comparison API; always one of the three proofs
      * {@link ComparisonResult#LESS}, {@link ComparisonResult#EQUAL} or {@link ComparisonResult#GREATER}.
      */
-    public ComparisonResult compareMagnitude(NonRecursiveBms other) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull NonRecursiveBms other) {
         return ComparisonResult.of(compareTo(other));
     }
 
     /** The matrix's rendering, for example {@code (1,1,1)(2,2)(1)}; {@code ()} for zero. */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return matrix.toString();
     }
 
-    private static void requireNonRecursiveForm(BmsMatrix matrix) {
+    private static void requireNonRecursiveForm(@NonNull BmsMatrix matrix) {
         if (matrix.isEmpty()) {
             return;
         }
@@ -299,7 +301,7 @@ public final class NonRecursiveBms implements Comparable<NonRecursiveBms> {
         }
     }
 
-    private static int[][] columnsToArray(BmsMatrix matrix) {
+    private static @NonNull int[][] columnsToArray(@NonNull BmsMatrix matrix) {
         int[][] raw = new int[matrix.length()][];
         for (int column = 0; column < raw.length; column++) {
             List<Integer> values = matrix.columns().get(column);

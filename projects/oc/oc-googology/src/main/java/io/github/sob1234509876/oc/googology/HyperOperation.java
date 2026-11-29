@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology;
 
+import lombok.NonNull;
+
 import java.util.Objects;
 import java.util.Optional;
 
@@ -32,9 +34,9 @@ public enum HyperOperation {
     private static final Natural ONE = Natural.ONE;
 
     private final int rank;
-    private final String label;
-    private final String chineseLabel;
-    private final String notation;
+    private final @NonNull String label;
+    private final @NonNull String chineseLabel;
+    private final @NonNull String notation;
 
     HyperOperation(int rank, String label, String chineseLabel, String notation) {
         this.rank = rank;
@@ -54,21 +56,21 @@ public enum HyperOperation {
     }
 
     /** English name, for example {@code tetration}. */
-    public String label() {
+    public @NonNull String label() {
         return label;
     }
 
     /** Chinese name, for example {@code 四级运算（幂塔）}. */
-    public String chineseLabel() {
+    public @NonNull String chineseLabel() {
         return chineseLabel;
     }
 
     /** How the operation is usually written, for example {@code a↑↑b}. */
-    public String notation() {
+    public @NonNull String notation() {
         return notation;
     }
 
-    public static HyperOperation ofRank(int rank) {
+    public static @NonNull HyperOperation ofRank(int rank) {
         return find(rank).orElseThrow(() -> new IllegalArgumentException(
                 "no hyperoperation with rank " + rank + "; announced ranks are 0 to " + OCTATION.rank));
     }
@@ -90,18 +92,14 @@ public enum HyperOperation {
      * <p>Results that fit the exact range are computed exactly; everything else keeps the structural
      * form, so no call here can spend unbounded time or memory.
      */
-    public Natural apply(Natural a, Natural b) {
+    public @NonNull Natural apply(@NonNull Natural a, @NonNull Natural b) {
         Objects.requireNonNull(a, "a");
         Objects.requireNonNull(b, "b");
-        switch (this) {
-            case SUCCESSION:
-                return a.add(ONE);
-            case ADDITION:
-                return a.add(b);
-            case MULTIPLICATION:
-                return a.multiply(b);
-            default:
-                return Natural.arrow(a, arrows(), b);
-        }
+        return switch (this) {
+            case SUCCESSION -> a.add(ONE);
+            case ADDITION -> a.add(b);
+            case MULTIPLICATION -> a.multiply(b);
+            default -> Natural.arrow(a, arrows(), b);
+        };
     }
 }

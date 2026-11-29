@@ -121,9 +121,7 @@ const activeMessagesKey = computed(() => {
 const isRoomAdmin = computed(() => {
   const view = rightView.value;
   if (view === null || view.kind !== "room") return false;
-  return (
-    myRoomUser.value?.roomId === view.id && myRoomUser.value.admin === true
-  );
+  return (myRoomUser.value?.roomId === view.id && myRoomUser.value.admin);
 });
 
 const mutedUntil = computed(() => {

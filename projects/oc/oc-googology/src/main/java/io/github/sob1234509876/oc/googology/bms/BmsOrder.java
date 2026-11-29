@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology.bms;
 
+import lombok.NonNull;
+
 import java.util.List;
 
 /**
@@ -19,7 +21,7 @@ final class BmsOrder {
     }
 
     /** The lexicographic order on two canonical matrices. */
-    static int compare(BmsMatrix left, BmsMatrix right) {
+    static int compare(@NonNull BmsMatrix left, @NonNull BmsMatrix right) {
         List<List<Integer>> leftColumns = left.columns();
         List<List<Integer>> rightColumns = right.columns();
         int shared = Math.min(leftColumns.size(), rightColumns.size());
@@ -33,7 +35,7 @@ final class BmsOrder {
     }
 
     /** The lexicographic order on two columns: rows top to bottom, a prefix is smaller. */
-    static int compareColumns(List<Integer> left, List<Integer> right) {
+    static int compareColumns(@NonNull List<Integer> left, @NonNull List<Integer> right) {
         int shared = Math.min(left.size(), right.size());
         for (int row = 0; row < shared; row++) {
             int comparison = Integer.compare(left.get(row), right.get(row));

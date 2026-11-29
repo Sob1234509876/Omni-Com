@@ -4,6 +4,8 @@ import io.github.sob1234509876.oc.googology.bms.BmsOrdinalNotation;
 import io.github.sob1234509876.oc.googology.ComparisonResult;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.Ordinal;
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,10 +66,15 @@ public final class IndexLevel implements Comparable<IndexLevel> {
     /** The default number of explicit {@code 1 @ (...)} links shown before the ellipsis. */
     private static final int DEFAULT_NESTING_LINKS = 3;
 
+    // The three constructors are the layer dispatch: each one assigns its active fields and leaves the
+    // others null, so they stay hand-written and the inactive fields are @Nullable.
     private final int layer;
+    @Nullable
     private final List<Ordinal> prefix;
     private final boolean tupleSyntax;
+    @Nullable
     private final Ordinal coefficient;
+    @Nullable
     private final IndexLevel level;
     private final int nestingLinks;
 
@@ -107,7 +114,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
      *
      * @throws NullPointerException if {@code beta} is {@code null}
      */
-    public static IndexLevel ordinal(Ordinal beta) {
+    public static @NonNull IndexLevel ordinal(@NonNull Ordinal beta) {
         return new IndexLevel(List.of(Objects.requireNonNull(beta, "beta")), false);
     }
 
@@ -119,7 +126,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
      * @throws NullPointerException     if {@code coordinates} or a coordinate is {@code null}
      * @throws IllegalArgumentException if {@code coordinates} is empty
      */
-    public static IndexLevel tuple(List<Ordinal> coordinates) {
+    public static @NonNull IndexLevel tuple(@NonNull List<Ordinal> coordinates) {
         Objects.requireNonNull(coordinates, "coordinates");
         if (coordinates.isEmpty()) {
             throw new IllegalArgumentException("a tuple level needs at least one coordinate");
@@ -142,7 +149,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
      * @throws NullPointerException     if {@code level} is {@code null}
      * @throws IllegalArgumentException if {@code coefficient} is not positive
      */
-    public static IndexLevel entry(long coefficient, IndexLevel level) {
+    public static @NonNull IndexLevel entry(long coefficient, @NonNull IndexLevel level) {
         requirePositive(coefficient, "coefficient");
         return entry(finite(coefficient), level);
     }
@@ -154,7 +161,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if {@code coefficient} is zero
      */
-    public static IndexLevel entry(Ordinal coefficient, IndexLevel level) {
+    public static @NonNull IndexLevel entry(@NonNull Ordinal coefficient, @NonNull IndexLevel level) {
         Objects.requireNonNull(coefficient, "coefficient");
         Objects.requireNonNull(level, "level");
         if (coefficient.isZero()) {
@@ -164,12 +171,12 @@ public final class IndexLevel implements Comparable<IndexLevel> {
     }
 
     /** The self-nesting limit level, rendered with the document's three visible links. */
-    public static IndexLevel limit() {
+    public static @NonNull IndexLevel limit() {
         return new IndexLevel(DEFAULT_NESTING_LINKS);
     }
 
     /** The self-nesting limit level rendered with a chosen number of explicit links before the ellipsis. */
-    static IndexLevel limit(int nestingLinks) {
+    static @NonNull IndexLevel limit(int nestingLinks) {
         if (nestingLinks < 1) {
             throw new IllegalArgumentException("a self-nesting limit needs at least one visible link,"
                     + " but got " + nestingLinks);
@@ -239,7 +246,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
      * @throws NullPointerException if {@code other} is {@code null}
      */
     @Override
-    public int compareTo(IndexLevel other) {
+    public int compareTo(@NonNull IndexLevel other) {
         Objects.requireNonNull(other, "other");
         if (layer == PLAIN && other.layer == PLAIN) {
             return comparePrefixes(prefix, other.prefix);
@@ -264,11 +271,11 @@ public final class IndexLevel implements Comparable<IndexLevel> {
      *
      * @throws NullPointerException if {@code other} is {@code null}
      */
-    public ComparisonResult compareMagnitude(IndexLevel other) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull IndexLevel other) {
         return ComparisonResult.of(compareTo(other));
     }
 
-    private static int comparePrefixes(List<Ordinal> left, List<Ordinal> right) {
+    private static int comparePrefixes(@NonNull List<Ordinal> left, @NonNull List<Ordinal> right) {
         int shared = Math.min(left.size(), right.size());
         for (int index = 0; index < shared; index++) {
             int byCoordinate = left.get(index).compareTo(right.get(index));
@@ -287,7 +294,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
      * limit as {@code 1 @ (1 @ (1 @ ...))}.
      */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return switch (layer) {
             case PLAIN -> tupleSyntax ? renderTuple(prefix) : prefix.get(0).render();
             case ENTRY -> coefficient.render() + " @ " + renderEntryLevel(level);
@@ -296,7 +303,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
         };
     }
 
-    private static String renderTuple(List<Ordinal> coordinates) {
+    private static @NonNull String renderTuple(@NonNull List<Ordinal> coordinates) {
         StringBuilder text = new StringBuilder("(");
         for (int index = 0; index < coordinates.size(); index++) {
             if (index > 0) {
@@ -307,7 +314,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
         return text.append(')').toString();
     }
 
-    private static String renderEntryLevel(IndexLevel level) {
+    private static @NonNull String renderEntryLevel(@NonNull IndexLevel level) {
         if (level.isOrdinal()) {
             return level.toString();
         }
@@ -317,15 +324,11 @@ public final class IndexLevel implements Comparable<IndexLevel> {
         return "(" + level + ")";
     }
 
-    private static String renderLimit(int nestingLinks) {
+    private static @NonNull String renderLimit(int nestingLinks) {
         StringBuilder text = new StringBuilder();
-        for (int link = 0; link < nestingLinks - 1; link++) {
-            text.append("1 @ (");
-        }
+        text.append("1 @ (".repeat(Math.max(0, nestingLinks - 1)));
         text.append("1 @ ...");
-        for (int link = 0; link < nestingLinks - 1; link++) {
-            text.append(')');
-        }
+        text.append(")".repeat(Math.max(0, nestingLinks - 1)));
         return text.toString();
     }
 
@@ -342,15 +345,15 @@ public final class IndexLevel implements Comparable<IndexLevel> {
         if (this == other) {
             return true;
         }
-        if (!(other instanceof IndexLevel level)) {
+        if (!(other instanceof IndexLevel indexLevel)) {
             return false;
         }
-        if (layer != level.layer) {
+        if (layer != indexLevel.layer) {
             return false;
         }
         return switch (layer) {
-            case PLAIN -> prefix.equals(level.prefix);
-            case ENTRY -> coefficient.equals(level.coefficient) && this.level.equals(level.level);
+            case PLAIN -> prefix.equals(indexLevel.prefix);
+            case ENTRY -> coefficient.equals(indexLevel.coefficient) && this.level.equals(indexLevel.level);
             case LIMIT -> true;
             default -> false;
         };
@@ -372,7 +375,7 @@ public final class IndexLevel implements Comparable<IndexLevel> {
         }
     }
 
-    private static Ordinal finite(long value) {
+    private static @NonNull Ordinal finite(long value) {
         return BmsOrdinalNotation.standard().finite(Natural.of(value));
     }
 }

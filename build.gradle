@@ -38,7 +38,7 @@ def waitUntilPortOpens = { int port, int timeoutSeconds ->
             try {
                 new Socket(loopback, port).close()
                 return
-            } catch (IOException familyNotListening) {
+            } catch (IOException ignored) {
                 // fall through to the other family or retry after the sleep below
             }
         }

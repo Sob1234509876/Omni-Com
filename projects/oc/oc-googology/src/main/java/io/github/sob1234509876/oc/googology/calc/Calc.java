@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology.calc;
 
+import lombok.NonNull;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -65,7 +67,7 @@ public final class Calc {
      * Executes one line, prints the output and returns it, so the caller can spot {@code quit} without
      * executing the line twice; a blanket catch keeps the loop alive on anything unexpected.
      */
-    private static String print(CalcEngine engine, String line) {
+    private static @NonNull String print(@NonNull CalcEngine engine, @NonNull String line) {
         String output;
         try {
             output = engine.execute(line);

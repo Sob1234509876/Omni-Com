@@ -59,7 +59,7 @@ class OcServerDirtyTrackerTest {
         fx.dirtyTracker.drainDirty();
         fx.tickCollector.drainEntityChanges(128);
 
-        var chunk = (OcEngineChunk) fx.engine.dimensions().get(0).loadChunk(0, 0);
+        var chunk = fx.engine.dimensions().get(0).loadChunk(0, 0);
         var bulletType = new OcEngineBullet("shell", "test bullet", 0L);
         var bullet = new OcEngineBulletInstance("i9001", bulletType);
         bullet.setX(2.5);
@@ -86,7 +86,7 @@ class OcServerDirtyTrackerTest {
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
 
-        var chunk = (OcEngineChunk) fx.engine.dimensions().get(0).loadChunk(0, 0);
+        var chunk = fx.engine.dimensions().get(0).loadChunk(0, 0);
         chunk.getEntities().remove(avatar);
         fx.dirtyTracker.afterTick(fx.engine);
 
@@ -108,8 +108,8 @@ class OcServerDirtyTrackerTest {
         fx.dirtyTracker.drainDirty();
         fx.tickCollector.drainEntityChanges(128);
 
-        var from = (OcEngineChunk) fx.engine.dimensions().get(0).loadChunk(0, 0);
-        var to = (OcEngineChunk) fx.engine.dimensions().get(0).loadChunk(1, 0);
+        var from = fx.engine.dimensions().get(0).loadChunk(0, 0);
+        var to = fx.engine.dimensions().get(0).loadChunk(1, 0);
         from.getEntities().remove(avatar);
         avatar.setChunk(to);
         to.getEntities().add(avatar);

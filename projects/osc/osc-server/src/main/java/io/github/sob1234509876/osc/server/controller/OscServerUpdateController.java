@@ -9,15 +9,13 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -28,15 +26,13 @@ public class OscServerUpdateController {
     private OscServerUpdateService oscServerUpdateService;
 
     @PostMapping("/private/update-chat-user")
-    @NonNull
     public ResponseEntity<@NonNull OscApiChatUser> updateChatUser(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                                   @RequestParam(value = "bio", required = false) String bio) {
         return oscServerUpdateService.updateChatUser(me, bio);
     }
 
     @PostMapping("/private/room/update-room")
-    @Nullable
-    public ResponseEntity<OscApiRoom> updateRoom(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRoom> updateRoom(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                  @RequestParam("roomId") long roomId,
                                                  @RequestParam(value = "name", required = false) String name,
                                                  @RequestParam(value = "info", required = false) String info) {
@@ -44,8 +40,7 @@ public class OscServerUpdateController {
     }
 
     @PostMapping("/private/room/update-user")
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> updateRoomUser(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRoomUser> updateRoomUser(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                          @RequestParam("roomId") long roomId,
                                                          @RequestParam("userId") long userId,
                                                          @RequestParam(value = "title", required = false) String title,
@@ -54,15 +49,13 @@ public class OscServerUpdateController {
     }
 
     @PostMapping("/private/room/check-in")
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> checkIn(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRoomUser> checkIn(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                   @RequestParam("roomId") long roomId) {
         return oscServerUpdateService.checkIn(me, roomId);
     }
 
     @PostMapping("/private/room/mute")
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> mute(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRoomUser> mute(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                @RequestParam("roomId") long roomId,
                                                @RequestParam("userId") long userId,
                                                @RequestParam("minutes") Long minutes) {
@@ -70,8 +63,7 @@ public class OscServerUpdateController {
     }
 
     @PostMapping("/private/room/give-nickname")
-    @Nullable
-    public ResponseEntity<OscApiRoomUser> giveNickname(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRoomUser> giveNickname(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                        @RequestParam("roomId") long roomId,
                                                        @RequestParam("userId") long userId,
                                                        @RequestParam("title") @NonNull String title) {
@@ -79,15 +71,13 @@ public class OscServerUpdateController {
     }
 
     @PostMapping("/private/request/accept-request")
-    @Nullable
-    public ResponseEntity<OscApiRequest> acceptRequest(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRequest> acceptRequest(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                        @RequestParam("requestId") long requestId) {
         return oscServerUpdateService.acceptRequest(me, requestId);
     }
 
     @PostMapping("/private/request/reject-request")
-    @Nullable
-    public ResponseEntity<OscApiRequest> rejectRequest(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRequest> rejectRequest(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                        @RequestParam("requestId") long requestId) {
         return oscServerUpdateService.rejectRequest(me, requestId);
     }

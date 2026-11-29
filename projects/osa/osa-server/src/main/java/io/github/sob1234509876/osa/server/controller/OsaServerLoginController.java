@@ -6,8 +6,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -20,9 +20,8 @@ public class OsaServerLoginController {
     @NonNull
     private OsaServerLoginService osaServerLoginService;
 
-    @Nullable
     @PostMapping("/anonymous/login")
-    public ResponseEntity<String> login(@NonNull OsaApiUser user) {
+    public ResponseEntity<@Nullable String> login(@NonNull OsaApiUser user) {
         return osaServerLoginService.login(user);
     }
 

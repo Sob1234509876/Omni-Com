@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.googology.bms;
 
 import lombok.AccessLevel;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import java.util.ArrayList;
@@ -39,16 +40,19 @@ import java.util.List;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class BmsAnalysis {
 
+    @NonNull
     private final List<List<Integer>> columns;
     private final int rows;
     private final int lastColumn;
     private final int lnzRow;
     private final int badRoot;
+    @NonNull
     private final int[] delta;
+    @NonNull
     private final boolean[][] badRootAncestor;
 
     /** Analyses {@code matrix}; the empty matrix has neither an LNZ nor a bad root. */
-    static BmsAnalysis of(BmsMatrix matrix) {
+    static @NonNull BmsAnalysis of(@NonNull BmsMatrix matrix) {
         List<List<Integer>> columns = matrix.columns();
         int rows = matrix.rows();
         int width = columns.size();
@@ -114,12 +118,12 @@ final class BmsAnalysis {
     }
 
     /** The ascension offset vector, by row; all zeros when there is no bad root. */
-    int[] delta() {
+    @NonNull int[] delta() {
         return delta.clone();
     }
 
     /** The last column with its columns before it, i.e. the predecessor of a successor matrix. */
-    BmsMatrix withoutLastColumn() {
+    @NonNull BmsMatrix withoutLastColumn() {
         int[][] result = new int[Math.max(lastColumn, 0)][];
         for (int column = 0; column < lastColumn; column++) {
             result[column] = columnArray(column);
@@ -134,7 +138,7 @@ final class BmsAnalysis {
      * part {@code G} alone - the reading of the reference's own {@code sup{G, G B^(0), G B^(0) B^(1), ...}}
      * (the prose's {@code S[n] = G ~ B ~ B_1 ~ ... ~ B_{n-1}} is the same formula with {@code B = B_0}).
      */
-    BmsMatrix expand(int index) {
+    @NonNull BmsMatrix expand(int index) {
         if (index < 0) {
             throw new IllegalArgumentException("the fundamental sequence index must not be negative, but it is "
                     + index);
@@ -164,7 +168,7 @@ final class BmsAnalysis {
         return BmsMatrix.canonical(result.toArray(new int[0][]));
     }
 
-    private int[] columnArray(int column) {
+    private @NonNull int[] columnArray(int column) {
         int[] values = new int[rows];
         for (int row = 0; row < rows; row++) {
             values[row] = value(columns, column, row);

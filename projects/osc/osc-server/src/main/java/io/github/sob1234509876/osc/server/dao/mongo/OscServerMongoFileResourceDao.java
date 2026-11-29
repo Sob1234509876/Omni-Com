@@ -6,7 +6,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -16,7 +15,6 @@ import java.util.Collections;
 import java.util.LinkedList;
 import java.util.Optional;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor

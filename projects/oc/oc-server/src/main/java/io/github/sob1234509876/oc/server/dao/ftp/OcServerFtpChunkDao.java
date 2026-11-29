@@ -7,7 +7,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 
 import java.util.Optional;
@@ -19,7 +18,6 @@ import java.util.Optional;
  * {@code chunkFtpPathPrefix + "/" + dimensionId + "/" + x + "_" + y + ".bin"}; the byte format is
  * documented on {@link io.github.sob1234509876.oc.server.service.OcServerChunkCodec}.
  */
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor

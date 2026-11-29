@@ -26,6 +26,7 @@ import java.util.function.Predicate;
  * {@code getOnPut()}/{@code getOnRemove()} always return the same consumers while
  * {@code subscribeOnXxx} operates the registries.
  */
+@SuppressWarnings("EqualsDoesntCheckParameterClass")
 @RequiredArgsConstructor
 class DefaultOccObservableMap<K, V> implements OccObservableMap<K, V> {
 
@@ -452,6 +453,7 @@ class DefaultOccObservableMap<K, V> implements OccObservableMap<K, V> {
 
     }
 
+    @SuppressWarnings("EqualsDoesntCheckParameterClass")
     private final class ObservableKeySet implements Set<K> {
 
         @Override
@@ -648,6 +650,7 @@ class DefaultOccObservableMap<K, V> implements OccObservableMap<K, V> {
 
     }
 
+    @SuppressWarnings("EqualsDoesntCheckParameterClass")
     private final class ObservableEntrySet implements Set<Entry<K, V>> {
 
         @Override

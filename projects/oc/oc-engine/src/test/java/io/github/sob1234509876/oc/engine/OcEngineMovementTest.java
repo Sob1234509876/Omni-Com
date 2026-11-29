@@ -1,15 +1,12 @@
 package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Movement system end to end: move task submission, route following, arrival snapping, rotation
@@ -110,7 +107,7 @@ class OcEngineMovementTest {
         }
         // Arrival is only asserted when the goal tile is reachable; the rover may legitimately end
         // up still moving across a lake, so the invariant here is a sane live state.
-        assertTrue(entity.getChunk() != null);
+        assertNotNull(entity.getChunk());
         assertTrue(entity.getRotation() >= 0d && entity.getRotation() < 1d);
         assertEquals(1, OcEngineChunkAccess.entitiesIn(entity.getChunk()).size());
     }

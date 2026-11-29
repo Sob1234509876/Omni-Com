@@ -10,16 +10,14 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.lang.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -30,16 +28,14 @@ public class OscServerCreateController {
     private OscServerCreateService oscServerCreateService;
 
     @PostMapping("/private/room/create-room")
-    @Nullable
-    public ResponseEntity<OscApiRoom> createRoom(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRoom> createRoom(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                  @RequestParam("name") @NonNull String name,
                                                  @RequestParam(value = "info", required = false) String info) {
         return oscServerCreateService.createRoom(me, name, info);
     }
 
     @PostMapping("/private/upload-message")
-    @Nullable
-    public ResponseEntity<OscApiMessage> uploadMessage(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiMessage> uploadMessage(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                        @RequestParam(value = "userId", required = false) Long userId,
                                                        @RequestParam(value = "chatId", required = false) Long chatId,
                                                        @RequestParam(value = "roomId", required = false) Long roomId,
@@ -50,22 +46,19 @@ public class OscServerCreateController {
     }
 
     @PostMapping("/private/upload-file")
-    @Nullable
-    public ResponseEntity<OscApiFileResource> uploadFile(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiFileResource> uploadFile(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                          @RequestParam("file") @NonNull MultipartFile file) {
         return oscServerCreateService.uploadFile(me, file);
     }
 
     @PostMapping("/private/request/operation/request-be-friends")
-    @Nullable
-    public ResponseEntity<OscApiRequest> requestBeFriends(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRequest> requestBeFriends(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                           @RequestParam("userId") long userId) {
         return oscServerCreateService.requestBeFriends(me, userId);
     }
 
     @PostMapping("/private/request/operation/request-join-room")
-    @Nullable
-    public ResponseEntity<OscApiRequest> requestJoinRoom(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRequest> requestJoinRoom(@AuthenticationPrincipal @NonNull OscApiChatUser me,
                                                          @RequestParam("roomId") long roomId) {
         return oscServerCreateService.requestJoinRoom(me, roomId);
     }

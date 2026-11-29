@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.engine.sim;
 
 import lombok.NonNull;
+import lombok.Setter;
 
 /**
  * Small splitmix64 generator used for terrain generation, scatter placement and cosmetic variety.
@@ -9,10 +10,15 @@ import lombok.NonNull;
  * same unit behaviour. {@link java.util.Random} is deliberately not used because its algorithm is
  * not part of the platform specification.
  */
+@Setter
 public final class OcEngineDeterministicRandom {
 
     private static final long GOLDEN_GAMMA = 0x9E3779B97F4A7C15L;
 
+    /**
+     * -- SETTER --
+     * Restores a previously saved state.
+     */
     private long state;
 
     public OcEngineDeterministicRandom(long seed) {
@@ -77,11 +83,6 @@ public final class OcEngineDeterministicRandom {
     /** Current internal state, for saving a replay. */
     public long state() {
         return state;
-    }
-
-    /** Restores a previously saved state. */
-    public void setState(long state) {
-        this.state = state;
     }
 
     /** Independent generator derived from this one, for naming sub systems. */

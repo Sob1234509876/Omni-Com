@@ -120,7 +120,7 @@ class OcEngineAlgorithmsTest {
         Optional<List<long[]>> detour = walledFinder.findPath(0, 0, 6, 0);
         assertTrue(detour.isPresent());
         List<long[]> tiles = detour.get();
-        assertEquals(new long[]{6L, 0L}[0], tiles.get(tiles.size() - 1)[0]);
+        assertEquals(6L, tiles.get(tiles.size() - 1)[0]);
         assertEquals(0L, tiles.get(tiles.size() - 1)[1]);
         for (long[] tile : tiles) {
             assertTrue(walled.passable((int) tile[0], (int) tile[1]), "route stays walkable");
@@ -182,25 +182,25 @@ class OcEngineAlgorithmsTest {
         distant.setY(10d);
         OcEngineFormationPlan line = planner.plan(List.of(distant, close), 0d, 0d,
                 OcEngineFormationShape.LINE, 1d);
-        assertEquals(2, line.getOffsets().size());
-        assertEquals(2, line.getUnits().size());
-        assertEquals(0, line.getSlotOfUnit().get(close.getId()),
+        assertEquals(2, line.offsets().size());
+        assertEquals(2, line.units().size());
+        assertEquals(0, line.slotOfUnit().get(close.getId()),
                 "the closest unit takes slot 0 at the anchor");
-        assertEquals(1, line.getSlotOfUnit().get(distant.getId()));
+        assertEquals(1, line.slotOfUnit().get(distant.getId()));
 
         OcEngineFormationPlan none = planner.plan(List.of(close, distant), 1d, 1d,
                 OcEngineFormationShape.NONE, 1d);
-        assertEquals(-1d, none.getOffsets().get(0)[0], 1e-9,
+        assertEquals(-1d, none.offsets().get(0)[0], 1e-9,
                 "NONE keeps the unit's current offset");
-        assertEquals(9d, none.getOffsets().get(1)[1], 1e-9,
+        assertEquals(9d, none.offsets().get(1)[1], 1e-9,
                 "NONE keeps the unit's current offset relative to the anchor");
 
         OcEngineFormationPlan wedge = planner.plan(List.of(close, distant), 0d, 0d,
                 OcEngineFormationShape.WEDGE, 1d);
-        assertEquals(2, wedge.getOffsets().size());
+        assertEquals(2, wedge.offsets().size());
         assertEquals(0.75d, planner.defaultSpacing(List.of(close)), 1e-9,
                 "the widest body (0.3) times two times the scale beats the floor");
-        assertEquals(OcEngineFormationPlanner.DEFAULT_SPACING_SCALE, planner.getSpacingScale());
+        assertEquals(OcEngineFormationPlanner.DEFAULT_SPACING_SCALE, planner.spacingScale());
     }
 
     @Test

@@ -31,7 +31,7 @@ class OccContractTest {
         list.addAll(List.of("a", "b"));
         List<String> plain = List.of("a", "b");
         // List equals 委托
-        assertTrue(list.equals(plain));
+        assertEquals(list, plain);
         // List hashCode 委托
         assertEquals(plain.hashCode(), list.hashCode());
         // List toString 委托
@@ -41,7 +41,7 @@ class OccContractTest {
         set.addAll(List.of("a", "b"));
         Set<String> plainSet = new LinkedHashSet<>(List.of("a", "b"));
         // Set equals 委托
-        assertTrue(set.equals(plainSet));
+        assertEquals(set, plainSet);
         // Set hashCode 委托
         assertEquals(plainSet.hashCode(), set.hashCode());
 
@@ -49,7 +49,7 @@ class OccContractTest {
         map.put("a", 1);
         Map<String, Integer> plainMap = Map.of("a", 1);
         // Map equals 委托
-        assertTrue(map.equals(plainMap));
+        assertEquals(map, plainMap);
         // Map hashCode 委托
         assertEquals(plainMap.hashCode(), map.hashCode());
     }
@@ -73,7 +73,7 @@ class OccContractTest {
         // over 包装外部列表继续生效
         assertEquals("[x, y]", list.toString());
         // over 与外部视图等值
-        assertTrue(list.equals(List.of("x", "y")));
+        assertEquals(list, List.of("x", "y"));
     }
 
 }

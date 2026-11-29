@@ -11,12 +11,10 @@ import io.github.sob1234509876.oc.server.service.OcServerReadService;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @Configuration

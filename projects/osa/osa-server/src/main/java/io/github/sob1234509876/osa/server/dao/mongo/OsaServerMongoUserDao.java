@@ -6,7 +6,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -19,7 +18,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-@Slf4j
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor

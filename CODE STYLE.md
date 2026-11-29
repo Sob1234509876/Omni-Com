@@ -67,6 +67,11 @@ existing code.
 
 ## 4. Nullability
 
+- Annotations state facts, not hopes. Mark `@NonNull` only where the code genuinely
+  guarantees it (constructor validation, class invariants); mark JetBrains `@Nullable`
+  only where a null actually occurs (inactive kind-dispatch fields, absent bodies).
+  Primitives, `Optional` returns, enum constants and local variables take no
+  annotation — annotating them is noise and gets rejected in review.
 - The required side is Lombok `@NonNull` — fields, parameters, return types, even catch
   parameters (`catch (@NonNull IOException e)`), and inside generics:
   `ResponseEntity<@NonNull List<@NonNull OsaApiUser>>`.
@@ -75,6 +80,11 @@ existing code.
   `requires static` broke Lombok). Spring's `org.springframework.lang.Nullable` remains
   only where you override a Spring signature that is itself Spring-`Nullable`; do not
   introduce it on new code.
+- The `ResponseEntity` body pattern: a returned `ResponseEntity` itself is never null —
+  the annotation goes on the **body type argument**. `ResponseEntity<@NonNull T>` when
+  every path is `ok(dto)`; `ResponseEntity<@Nullable T>` when a `notFound().build()`
+  style path exists; `ResponseEntity<Void>` needs no annotation (`Void` already says
+  the body is absent). Never write `@Nullable ResponseEntity<...>`.
 - api modules expose `org.jetbrains:annotations` as an `api` dependency so the
   annotations travel to consumers; servers use `compileOnly`.
 - `Optional` belongs to API/DAO return types (Spring Data `findById`). Service code
@@ -111,6 +121,16 @@ existing code.
   named `of(...)` (LadderArgument, LadderOrdinal, BmsMatrix, BmsOrdinal). Verb-named
   factories (`inaccessible()`, `veblen()`) exist in the inaccessible package but are
   not the template.
+- Constructors that do nothing but assign fields (including the null checks Lombok
+  generates for `@NonNull` fields) are `@RequiredArgsConstructor` with the original
+  access level (`PRIVATE`/`PACKAGE`) — every pure-assignment constructor in the oc
+  libraries has been swept this way; do not hand-write a new one. Constructors that
+  dispatch on a kind, null out inactive fields, or derive values stay hand-written.
+- Nullability is honest on value types: fields that are null in inactive kinds are
+  genuinely `@Nullable` (LadderOrdinal, LadderArgument, InaccessibleCardinal,
+  IndexLevel), and their accessors say so; everything guaranteed by the constructors
+  is `@NonNull` — which is exactly what makes the Lombok-generated null checks real
+  validation instead of decoration.
 - Accessors are bare nouns (`matrix()`, `value()`, `rank()`, `notation()`), **not**
   `getXxx()`. This is published API — oc-engine-api compiles against it. Do not rename
   accessors to please Lombok; if you use `@Getter`, pair it with

@@ -27,10 +27,10 @@ class OcEngineRenderTest {
         OcEngineTextRenderInstruction instruction =
                 new OcEngineTextRenderInstruction("entity", "i7", 1.5d, 2.5d);
         assertEquals("entity:i7:1.5:2.5", instruction.toString());
-        assertEquals("entity", instruction.getKind());
-        assertEquals("i7", instruction.getId());
-        assertEquals(1.5d, instruction.getX());
-        assertEquals(2.5d, instruction.getY());
+        assertEquals("entity", instruction.kind());
+        assertEquals("i7", instruction.id());
+        assertEquals(1.5d, instruction.x());
+        assertEquals(2.5d, instruction.y());
     }
 
     @Test

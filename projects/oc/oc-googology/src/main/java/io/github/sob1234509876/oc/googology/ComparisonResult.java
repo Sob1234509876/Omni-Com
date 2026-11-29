@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.googology;
 
+import lombok.NonNull;
+
 /**
  * The outcome of comparing two {@link Natural} values, separating what is <em>proved</em> from what is merely
  * <em>leaned</em> towards.
@@ -90,7 +92,7 @@ public enum ComparisonResult {
     }
 
     /** Maps an {@code int} comparison to a proof outcome, which is what exact comparisons produce. */
-    public static ComparisonResult of(int comparison) {
+    public static @NonNull ComparisonResult of(int comparison) {
         if (comparison < 0) {
             return LESS;
         }
@@ -102,7 +104,7 @@ public enum ComparisonResult {
      * documented total order rather than by a proof. Equality stays a proof, because the total order only
      * reports zero for forms that the exact reductions turned into the same value.
      */
-    public static ComparisonResult leanOf(int comparison) {
+    public static @NonNull ComparisonResult leanOf(int comparison) {
         if (comparison < 0) {
             return PROBABLE_LESS;
         }
@@ -110,7 +112,7 @@ public enum ComparisonResult {
     }
 
     /** The opposite outcome; {@link #UNKNOWN} maps to itself and a lean stays a lean. */
-    public ComparisonResult reversed() {
+    public @NonNull ComparisonResult reversed() {
         return switch (this) {
             case LESS -> GREATER;
             case GREATER -> LESS;

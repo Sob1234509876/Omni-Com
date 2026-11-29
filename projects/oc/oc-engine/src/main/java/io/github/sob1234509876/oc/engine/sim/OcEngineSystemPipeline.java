@@ -40,8 +40,8 @@ public final class OcEngineSystemPipeline {
 
     /** Runs every system once, in phase order. */
     public void tick(@NonNull OcEngine engine) {
-        for (int i = 0; i < systems.size(); i++) {
-            systems.get(i).tick(engine);
+        for (OcEngineSimulationSystem system : systems) {
+            system.tick(engine);
         }
     }
 

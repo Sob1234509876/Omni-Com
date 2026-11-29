@@ -5,7 +5,6 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
-import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.task.OcEngineLoadTask;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
@@ -39,7 +38,7 @@ class OcEngineLogisticPortalTest {
                 OcEngineTestSupport.entity("sender"), dimension, 4L, 4L);
         OcEngineEntityInstance to = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("receiver"), dimension, 6L, 6L);
-        OcEngineInventoryAccess.put((OcEngineInventoryInstance) from.getInventories().get(0), ore,
+        OcEngineInventoryAccess.put(from.getInventories().get(0), ore,
                 Natural.of(10L));
         OcEngineTransferTask task = new OcEngineTransferTask("test", 0L,
                 (OcEngineInventoryInstance) from.getInventories().get(0),
@@ -51,11 +50,11 @@ class OcEngineLogisticPortalTest {
         engine.tick();
         assertTrue(task.isDone(), "the logistic phase executed the task this tick");
         assertEquals(Natural.of(4L), OcEngineInventoryAccess.amountOf(
-                (OcEngineInventoryInstance) from.getInventories().get(0), "ore"));
+                from.getInventories().get(0), "ore"));
         assertEquals(Natural.of(6L), OcEngineInventoryAccess.amountOf(
-                (OcEngineInventoryInstance) to.getInventories().get(0), "ore"));
+                to.getInventories().get(0), "ore"));
         assertEquals(Natural.of(6L),
-                ((OcEngineInventoryInstance) to.getInventories().get(0)).getUsedSpace());
+                to.getInventories().get(0).getUsedSpace());
     }
 
     @Test
@@ -69,7 +68,7 @@ class OcEngineLogisticPortalTest {
         OcEngineEntityInstance to = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("small-receiver"), dimension, 6L, 6L);
         ((OcEngineInventoryInstance) to.getInventories().get(0)).getType().setSize(Natural.of(3L));
-        OcEngineInventoryAccess.put((OcEngineInventoryInstance) from.getInventories().get(0), ore,
+        OcEngineInventoryAccess.put(from.getInventories().get(0), ore,
                 Natural.of(9L));
         OcEngineTransferTask task = new OcEngineTransferTask("test", 0L,
                 (OcEngineInventoryInstance) from.getInventories().get(0),
@@ -79,10 +78,10 @@ class OcEngineLogisticPortalTest {
 
         engine.tick();
         assertEquals(Natural.of(6L), OcEngineInventoryAccess.amountOf(
-                (OcEngineInventoryInstance) from.getInventories().get(0), "ore"),
+                        from.getInventories().get(0), "ore"),
                 "only the 3 items the target could store left the source");
         assertEquals(Natural.of(3L), OcEngineInventoryAccess.amountOf(
-                (OcEngineInventoryInstance) to.getInventories().get(0), "ore"));
+                to.getInventories().get(0), "ore"));
         assertTrue(task.isDone(), "the attempt still completes the task");
     }
 

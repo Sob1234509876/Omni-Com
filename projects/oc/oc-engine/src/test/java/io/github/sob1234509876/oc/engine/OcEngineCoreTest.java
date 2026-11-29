@@ -80,12 +80,7 @@ class OcEngineCoreTest {
     void foreignTasksRunDirectly() {
         OcEngine engine = OcEngineTestSupport.engine(4L);
         AtomicBoolean ran = new AtomicBoolean(false);
-        OcEngineApiTask foreign = new OcEngineApiTask() {
-            @Override
-            public void run() {
-                ran.set(true);
-            }
-        };
+        OcEngineApiTask foreign = () -> ran.set(true);
         engine.submit(foreign);
         assertFalse(ran.get(), "handoff tasks wait for the tick");
         engine.tick();

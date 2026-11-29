@@ -1,7 +1,9 @@
 package io.github.sob1234509876.oc.googology;
 
 import lombok.AccessLevel;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 
 import io.github.sob1234509876.oc.googology.bms.BmsOrdinalNotation;
 
@@ -165,13 +167,21 @@ public final class Natural implements NaturalNumber {
         BEYOND
     }
 
+    // The generated constructor assigns the fields in declaration order; which ones are active depends
+    // on the Kind, so the inactive per-kind fields are genuinely null after construction and @Nullable.
+    @NonNull
     private final Kind kind;
+    @Nullable
     private final BigInteger value;
+    @Nullable
     private final Natural base;
     /** Arrow count of a tower whose level is finite; may itself be an astronomically large number. */
+    @Nullable
     private final Natural finiteLevel;
     /** Level of a tower whose level is a transfinite ordinal, taken from an {@link OrdinalNotation}. */
+    @Nullable
     private final Ordinal level;
+    @Nullable
     private final Natural height;
 
     /**
@@ -179,15 +189,17 @@ public final class Natural implements NaturalNumber {
      * cannot change any answer, only the cost: this is what makes repeated comparisons (a sort, a hot loop)
      * amortise the comparison budget.
      */
+    @Nullable
     private volatile Natural comparisonValue;
 
     /** Memoised {@link #comparisonRank()}; null until first use, and a pure function as well. */
+    @Nullable
     private volatile Ordinal comparisonRankCache;
 
     // ------------------------------------------------------------------ factories
 
     /** The natural number with the given value. */
-    public static Natural of(long value) {
+    public static @NonNull Natural of(long value) {
         if (value < 0L) {
             throw new IllegalArgumentException("a natural number must not be negative, was " + value);
         }
@@ -195,7 +207,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** The natural number with the given value; falls back to the structural form when it is huge. */
-    public static Natural of(BigInteger value) {
+    public static @NonNull Natural of(@NonNull BigInteger value) {
         Objects.requireNonNull(value, "value");
         if (value.signum() < 0) {
             throw new IllegalArgumentException("a natural number must not be negative, was " + value);
@@ -204,17 +216,17 @@ public final class Natural implements NaturalNumber {
     }
 
     /** The given value, unchanged; the overload exists so callers can pass either an int or a Natural. */
-    public static Natural of(Natural value) {
+    public static @NonNull Natural of(@NonNull Natural value) {
         return Objects.requireNonNull(value, "value");
     }
 
     /** {@code base} raised to {@code exponent}, e.g. {@code power(TEN, of(100))} for {@code 10^100}. */
-    public static Natural power(Natural base, Natural exponent) {
+    public static @NonNull Natural power(@NonNull Natural base, @NonNull Natural exponent) {
         return arrow(base, 1, exponent);
     }
 
     /** {@code base} tetrated to {@code height}, i.e. {@code base ↑↑ height}, a power tower of that many bases. */
-    public static Natural tetration(Natural base, Natural height) {
+    public static @NonNull Natural tetration(@NonNull Natural base, @NonNull Natural height) {
         return arrow(base, 2, height);
     }
 
@@ -228,7 +240,7 @@ public final class Natural implements NaturalNumber {
      *
      * @throws IllegalArgumentException when the arrow count is not positive
      */
-    public static Natural arrow(Natural base, int arrows, Natural height) {
+    public static @NonNull Natural arrow(@NonNull Natural base, int arrows, @NonNull Natural height) {
         if (arrows < 1) {
             throw new IllegalArgumentException("at least one arrow is required, was " + arrows);
         }
@@ -254,7 +266,7 @@ public final class Natural implements NaturalNumber {
      *
      * @throws IllegalArgumentException when the level is a finite ordinal below {@code 1}
      */
-    public static Natural tower(Natural base, Ordinal level, Natural height) {
+    public static @NonNull Natural tower(@NonNull Natural base, @NonNull Ordinal level, @NonNull Natural height) {
         Objects.requireNonNull(level, "level");
         Optional<Natural> finite = level.finiteValue();
         if (finite.isPresent()) {
@@ -281,7 +293,7 @@ public final class Natural implements NaturalNumber {
      * folded away and no fundamental sequence walking. Package visible so that
      * {@link TransfiniteHyperoperation} can build its intermediate results.
      */
-    static Natural towerAtTransfiniteLevel(Natural base, Ordinal level, Natural height) {
+    static @NonNull Natural towerAtTransfiniteLevel(@NonNull Natural base, @NonNull Ordinal level, @NonNull Natural height) {
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(height, "height");
         if (base.isBeyond() || height.isBeyond()) {
@@ -310,7 +322,8 @@ public final class Natural implements NaturalNumber {
      * The common implementation of both arrow counts and finite levels: nothing is evaluated unless the
      * arrow count is small enough for the bounded evaluator.
      */
-    private static Natural towerWithArrowCount(Natural base, Natural arrowCount, Natural height, boolean evaluable) {
+    private static @NonNull Natural towerWithArrowCount(@NonNull Natural base, @NonNull Natural arrowCount,
+            @NonNull Natural height, boolean evaluable) {
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(arrowCount, "arrowCount");
         Objects.requireNonNull(height, "height");
@@ -366,7 +379,7 @@ public final class Natural implements NaturalNumber {
      * for a change of base at all (tetration base conversion needs fractional heights), so those towers keep
      * their own base and rely on the comparison's base ten logarithms instead.
      */
-    private static Optional<Natural> powerInBaseTen(Natural base, Natural height) {
+    private static Optional<Natural> powerInBaseTen(@NonNull Natural base, @NonNull Natural height) {
         if (base.equals(TEN) || !base.isExact() || !height.isExact()) {
             return Optional.empty();
         }
@@ -387,7 +400,7 @@ public final class Natural implements NaturalNumber {
      *
      * @return the parsed number, or empty when the text is not understood
      */
-    public static Optional<Natural> parse(String text) {
+    public static Optional<Natural> parse(@Nullable String text) {
         if (text == null) {
             return Optional.empty();
         }
@@ -451,11 +464,11 @@ public final class Natural implements NaturalNumber {
         }
     }
 
-    private static int indexOfArrow(String text) {
+    private static int indexOfArrow(@NonNull String text) {
         return text.indexOf('↑');
     }
 
-    private static boolean isDigits(String text) {
+    private static boolean isDigits(@NonNull String text) {
         if (text.isEmpty()) {
             return false;
         }
@@ -498,7 +511,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** The exact value; fails when this number is not exact. */
-    public BigInteger toBigInteger() {
+    public @NonNull BigInteger toBigInteger() {
         if (kind != Kind.EXACT) {
             throw new IllegalStateException(this + " is not stored exactly; use exactValue() or describe()");
         }
@@ -590,7 +603,7 @@ public final class Natural implements NaturalNumber {
      * <p>The result is cached: it is a pure function of the value, so memoising it cannot change any
      * answer, and sorting a collection of towers pays for it once per value instead of once per comparison.
      */
-    private Ordinal comparisonRank() {
+    private @NonNull Ordinal comparisonRank() {
         Ordinal cached = comparisonRankCache;
         if (cached != null) {
             return cached;
@@ -613,7 +626,7 @@ public final class Natural implements NaturalNumber {
      *
      * <p>Like {@link #comparisonRank()} this is cached, because it is a pure function of the value.
      */
-    private Natural reduceForComparison() {
+    private @NonNull Natural reduceForComparison() {
         Natural cached = comparisonValue;
         if (cached != null) {
             return cached;
@@ -623,7 +636,7 @@ public final class Natural implements NaturalNumber {
         return reduced;
     }
 
-    private Natural computeComparisonValue() {
+    private @NonNull Natural computeComparisonValue() {
         if (kind != Kind.TOWER || level == null) {
             return this;
         }
@@ -666,7 +679,7 @@ public final class Natural implements NaturalNumber {
      *
      * @see #compareTo(Natural)
      */
-    public ComparisonResult compareMagnitude(Natural other) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull Natural other) {
         return compareMagnitude(other, COMPARISON_REDUCTION_BUDGET);
     }
 
@@ -674,7 +687,7 @@ public final class Natural implements NaturalNumber {
      * {@link #compareMagnitude(Natural)} with an explicit reduction budget: how many fundamental sequence
      * steps the two values may spend being reduced before the rules above are tried.
      */
-    public ComparisonResult compareMagnitude(Natural other, int budget) {
+    public @NonNull ComparisonResult compareMagnitude(@NonNull Natural other, int budget) {
         return compareMagnitude(other, budget, COMPARISON_DESCENT_DEPTH);
     }
 
@@ -689,7 +702,7 @@ public final class Natural implements NaturalNumber {
      * {@link #compareTo(Natural)} is a total order by construction. A pair whose keys are equal still reports
      * {@link ComparisonResult#EQUAL}, because equal keys come from exact reductions of the same value.
      */
-    public ComparisonResult compareWithLean(Natural other) {
+    public @NonNull ComparisonResult compareWithLean(@NonNull Natural other) {
         ComparisonResult proof = compareMagnitude(other);
         return proof.isProof() ? proof : ComparisonResult.leanOf(compareTo(other));
     }
@@ -698,7 +711,7 @@ public final class Natural implements NaturalNumber {
      * The comparison itself, with both budgets: {@code budget} for the fundamental sequence reduction and
      * {@code depth} for the logarithmic descent below.
      */
-    private ComparisonResult compareMagnitude(Natural other, int budget, int depth) {
+    private @NonNull ComparisonResult compareMagnitude(@NonNull Natural other, int budget, int depth) {
         Objects.requireNonNull(other, "other");
         Natural left = reduceWithBudget(budget);
         Natural right = other.reduceWithBudget(budget);
@@ -749,7 +762,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** The reduced form with an explicit budget; only the default budget is memoised. */
-    private Natural reduceWithBudget(int budget) {
+    private @NonNull Natural reduceWithBudget(int budget) {
         if (budget == COMPARISON_REDUCTION_BUDGET) {
             return reduceForComparison();
         }
@@ -772,7 +785,7 @@ public final class Natural implements NaturalNumber {
      * mattering; values whose logarithms are too close, or clamped at the top of the double range, stay
      * undetermined.
      */
-    private static ComparisonResult compareByLogDistance(Natural left, Natural right) {
+    private static @NonNull ComparisonResult compareByLogDistance(@NonNull Natural left, @NonNull Natural right) {
         double leftLog = left.log10Approx();
         double rightLog = right.log10Approx();
         if (Double.isNaN(leftLog) || Double.isNaN(rightLog)) {
@@ -827,7 +840,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** {@code log2} of an exact value, which is small enough for a double. */
-    private static double log2OfExact(BigInteger value) {
+    private static double log2OfExact(@NonNull BigInteger value) {
         return value.signum() <= 0 ? 0d : log2Of(value.doubleValue());
     }
 
@@ -843,7 +856,7 @@ public final class Natural implements NaturalNumber {
      * every tower estimate, which is what once reported {@code log_10((10↑↑3)^10)} as
      * {@code 3·10^11·log10(2)} instead of the exact {@code 10^11}.
      */
-    private static double exactLog10Estimate(BigInteger value) {
+    private static double exactLog10Estimate(@NonNull BigInteger value) {
         int bits = value.bitLength();
         if (bits <= 53) {
             return Math.log10(value.doubleValue());
@@ -873,7 +886,8 @@ public final class Natural implements NaturalNumber {
      * cases {@code 10{ω·2}10}, {@code 10{ω²}10} and {@code 10{ω^ω}10} as well. A limit level that the walk
      * cannot bring to a successor ({@code ω^ω^ω}, {@code ε₀}) has no such bound and stays undetermined.
      */
-    private static ComparisonResult compareTransfiniteFloor(Natural left, Natural right, int budget, int depth) {
+    private static @NonNull ComparisonResult compareTransfiniteFloor(@NonNull Natural left,
+            @NonNull Natural right, int budget, int depth) {
         if (depth <= 0) {
             return ComparisonResult.UNKNOWN;
         }
@@ -884,8 +898,8 @@ public final class Natural implements NaturalNumber {
         return transfiniteFloorBeats(right, left, budget, depth).reversed();
     }
 
-    private static ComparisonResult transfiniteFloorBeats(Natural transfinite, Natural other, int budget,
-            int depth) {
+    private static @NonNull ComparisonResult transfiniteFloorBeats(@NonNull Natural transfinite,
+            @NonNull Natural other, int budget, int depth) {
         if (transfinite.kind != Kind.TOWER || transfinite.level == null || transfinite.level.isFinite()
                 || !transfinite.level.isSuccessor()) {
             return ComparisonResult.UNKNOWN;
@@ -921,8 +935,8 @@ public final class Natural implements NaturalNumber {
      *       decided even though its excess height cannot cover the level difference directly.</li>
      * </ul>
      */
-    private static ComparisonResult compareSameBaseFiniteLevels(Natural left, Natural right, int budget,
-            int depth) {
+    private static @NonNull ComparisonResult compareSameBaseFiniteLevels(@NonNull Natural left,
+            @NonNull Natural right, int budget, int depth) {
         int leftArrows = left.finiteArrowCount();
         int rightArrows = right.finiteArrowCount();
         if (leftArrows < 0 || rightArrows < 0 || !left.base.equals(right.base)) {
@@ -964,7 +978,8 @@ public final class Natural implements NaturalNumber {
      * fallback is reached. Finite levels only: a transfinite level has no cheap square bound, and the
      * level rules handle those pairs.
      */
-    private static ComparisonResult compareBaseAnchored(Natural left, Natural right, int budget, int depth) {
+    private static @NonNull ComparisonResult compareBaseAnchored(@NonNull Natural left, @NonNull Natural right,
+            int budget, int depth) {
         if (depth <= 0) {
             return ComparisonResult.UNKNOWN;
         }
@@ -976,7 +991,8 @@ public final class Natural implements NaturalNumber {
     }
 
     /** One direction of {@link #compareBaseAnchored}: the tower wins when the opponent fits under its base. */
-    private static ComparisonResult baseAnchoredBeats(Natural tower, Natural other, int budget, int depth) {
+    private static @NonNull ComparisonResult baseAnchoredBeats(@NonNull Natural tower, @NonNull Natural other,
+            int budget, int depth) {
         if (tower.kind != Kind.TOWER || tower.finiteLevel == null
                 || tower.height.compareTo(TWO) < 0) {
             return ComparisonResult.UNKNOWN;
@@ -1062,7 +1078,7 @@ public final class Natural implements NaturalNumber {
      * single-arrow logarithm, division and root rules, whose floors and roundings are only as good as
      * this estimate - which is why the estimate must be accurate and not merely a bound.
      */
-    private static double exactLog10(Natural value) {
+    private static double exactLog10(@NonNull Natural value) {
         return value.log10Approx();
     }
 
@@ -1094,7 +1110,7 @@ public final class Natural implements NaturalNumber {
      * A zero or {@link #BEYOND} whole, and a value at or above its whole, yields {@code 1f}: when the
      * capacity is unbounded or the value already fills it, a full bar is the safe rendering.
      */
-    public float fractionOf(Natural whole) {
+    public float fractionOf(@NonNull Natural whole) {
         Objects.requireNonNull(whole, "whole");
         if (whole.isZero() || whole.isBeyond() || this.isBeyond()) {
             return 1f;
@@ -1126,7 +1142,7 @@ public final class Natural implements NaturalNumber {
     // ------------------------------------------------------------------ arithmetic
 
     /** This plus the other value; adding a negligible amount to a tower leaves the tower unchanged. */
-    public Natural add(Natural other) {
+    public @NonNull Natural add(@NonNull Natural other) {
         Objects.requireNonNull(other, "other");
         if (kind == Kind.BEYOND || other.kind == Kind.BEYOND) {
             return BEYOND;
@@ -1139,11 +1155,11 @@ public final class Natural implements NaturalNumber {
     }
 
     /** Convenience for {@link #add(Natural)} with a small literal. */
-    public Natural add(long other) {
+    public @NonNull Natural add(long other) {
         return add(of(other));
     }
 
-    public Natural subtract(Natural other) {
+    public @NonNull Natural subtract(@NonNull Natural other) {
         Objects.requireNonNull(other, "other");
         if (compareTo(other) < 0) {
             throw new IllegalArgumentException("natural numbers cannot go negative: " + this + " - " + other);
@@ -1152,7 +1168,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** This minus the other value, clamped at zero; the approximate branch keeps the larger operand. */
-    public Natural subtractClamped(Natural other) {
+    public @NonNull Natural subtractClamped(@NonNull Natural other) {
         Objects.requireNonNull(other, "other");
         if (kind == Kind.BEYOND) {
             return BEYOND;
@@ -1171,12 +1187,12 @@ public final class Natural implements NaturalNumber {
     }
 
     /** Convenience for {@link #subtractClamped(Natural)} with a small literal. */
-    public Natural subtractClamped(long other) {
+    public @NonNull Natural subtractClamped(long other) {
         return subtractClamped(of(other));
     }
 
     /** This times the other value; at tower resolution the factors collapse onto the larger one. */
-    public Natural multiply(Natural other) {
+    public @NonNull Natural multiply(@NonNull Natural other) {
         Objects.requireNonNull(other, "other");
         if (kind == Kind.BEYOND || other.kind == Kind.BEYOND) {
             return BEYOND;
@@ -1197,7 +1213,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** Convenience for {@link #multiply(Natural)} with a small literal. */
-    public Natural multiply(long other) {
+    public @NonNull Natural multiply(long other) {
         return multiply(of(other));
     }
 
@@ -1228,7 +1244,7 @@ public final class Natural implements NaturalNumber {
      *
      * @throws IllegalArgumentException when the divisor is zero
      */
-    public Natural divide(Natural other) {
+    public @NonNull Natural divide(@NonNull Natural other) {
         Objects.requireNonNull(other, "other");
         if (other.isZero()) {
             throw new IllegalArgumentException("division by zero: " + this + " / " + other);
@@ -1287,7 +1303,7 @@ public final class Natural implements NaturalNumber {
      * when either magnitude is out of double reach, which means the divisor vanishes into the dividend
      * and the caller keeps the dividend.
      */
-    private Optional<Natural> quotientByMagnitude(Natural divisor) {
+    private Optional<Natural> quotientByMagnitude(@NonNull Natural divisor) {
         double divisorLog10;
         if (divisor.kind == Kind.EXACT) {
             divisorLog10 = exactLog10(divisor);
@@ -1326,7 +1342,7 @@ public final class Natural implements NaturalNumber {
      *
      * @throws IllegalArgumentException when the divisor is zero
      */
-    public Optional<Natural> remainder(Natural other) {
+    public Optional<Natural> remainder(@NonNull Natural other) {
         Objects.requireNonNull(other, "other");
         if (other.isZero()) {
             throw new IllegalArgumentException("division by zero: " + this + " mod " + other);
@@ -1391,7 +1407,7 @@ public final class Natural implements NaturalNumber {
      * @throws IllegalArgumentException when this value is zero (the logarithm of zero is undefined) or the
      *     base is zero or one
      */
-    public Optional<Natural> log(Natural base) {
+    public Optional<Natural> log(@NonNull Natural base) {
         Objects.requireNonNull(base, "base");
         if (isZero()) {
             throw new IllegalArgumentException("the logarithm of zero is undefined");
@@ -1431,7 +1447,7 @@ public final class Natural implements NaturalNumber {
      *
      * @throws IllegalArgumentException when this value is zero or the base is zero or one
      */
-    public Optional<Natural> superLog(Natural base) {
+    public Optional<Natural> superLog(@NonNull Natural base) {
         Objects.requireNonNull(base, "base");
         if (isZero()) {
             throw new IllegalArgumentException("the super-logarithm of zero is undefined");
@@ -1470,7 +1486,7 @@ public final class Natural implements NaturalNumber {
      * @throws IllegalArgumentException when the arrow count is below one, this value is zero, or the base
      *     is zero or one
      */
-    public Optional<Natural> hyperInverse(Natural base, int arrows) {
+    public Optional<Natural> hyperInverse(@NonNull Natural base, int arrows) {
         if (arrows < 1) {
             throw new IllegalArgumentException("at least one arrow is required, was " + arrows);
         }
@@ -1510,7 +1526,8 @@ public final class Natural implements NaturalNumber {
      * by the cross-base tower sandwich where it can reach ({@link #crossBaseHyperInverse}) and honest
      * emptiness where it cannot.
      */
-    private static Optional<Natural> hyperInverseDescent(Natural value, Natural base, int arrows, int budget) {
+    private static Optional<Natural> hyperInverseDescent(@NonNull Natural value, @NonNull Natural base,
+            int arrows, int budget) {
         if (value.isExact()) {
             if (!base.isExact()) {
                 return Optional.of(ZERO);   // base ↑^arrows 1 = base already exceeds every exact value
@@ -1572,7 +1589,8 @@ public final class Natural implements NaturalNumber {
      * exact range so the constant is not computable, a seed the exact arithmetic cannot certify, or a
      * budget that runs out.
      */
-    private static Optional<Natural> crossBaseHyperInverse(Natural value, Natural base, int budget) {
+    private static Optional<Natural> crossBaseHyperInverse(@NonNull Natural value, @NonNull Natural base,
+            int budget) {
         if (!base.isExact() || value.level != null || value.finiteLevel == null || !value.base.isExact()) {
             return Optional.empty();
         }
@@ -1618,8 +1636,8 @@ public final class Natural implements NaturalNumber {
      * exact height decides by exact arithmetic: the candidate {@code b↑↑↑j} is built and compared, and a
      * candidate that left the exact range exceeds every exact target, which is a proof and not a guess.
      */
-    private static Optional<Boolean> pentationFits(Natural b, Natural c, long d, int j, Natural height,
-            int budget) {
+    private static Optional<Boolean> pentationFits(@NonNull Natural b, @NonNull Natural c, long d, int j,
+            @NonNull Natural height, int budget) {
         if (j == 0) {
             return Optional.of(Boolean.TRUE);   // b↑↑↑0 = 1 <= height + d: height >= 2 and d >= 0
         }
@@ -1695,7 +1713,7 @@ public final class Natural implements NaturalNumber {
      * the exact range only below roughly 460, whose logarithms never reach {@code b↑↑5}, and the exact
      * seeds decide - which is why the checks below compare exact values or demand a comparison proof.
      */
-    private static OptionalLong pairSandwichOffset(Natural b, Natural c) {
+    private static OptionalLong pairSandwichOffset(@NonNull Natural b, @NonNull Natural c) {
         if (!b.isExact() || !c.isExact() || b.compareTo(TWO) < 0 || b.compareTo(c) >= 0) {
             return OptionalLong.empty();
         }
@@ -1731,7 +1749,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** Whether the exact seed clears the tower - a proof from the comparison channels, never a lean. */
-    private static boolean seedAtMostTower(BigInteger seed, Natural tower) {
+    private static boolean seedAtMostTower(@NonNull BigInteger seed, @NonNull Natural tower) {
         Natural wrapped = canonicalExact(seed);
         if (wrapped.isExact() && tower.isExact()) {
             return wrapped.value.compareTo(tower.value) <= 0;
@@ -1762,7 +1780,7 @@ public final class Natural implements NaturalNumber {
      *
      * @throws IllegalArgumentException when the degree is zero
      */
-    public Optional<Natural> root(Natural degree) {
+    public Optional<Natural> root(@NonNull Natural degree) {
         Objects.requireNonNull(degree, "degree");
         if (degree.isZero()) {
             throw new IllegalArgumentException("the zeroth root is undefined");
@@ -1814,11 +1832,11 @@ public final class Natural implements NaturalNumber {
         return Optional.of(this);   // two arrows and up: the root of the tower is the tower
     }
 
-    public Natural min(Natural other) {
+    public @NonNull Natural min(@NonNull Natural other) {
         return compareTo(other) <= 0 ? this : other;
     }
 
-    public Natural max(Natural other) {
+    public @NonNull Natural max(@NonNull Natural other) {
         return compareTo(other) >= 0 ? this : other;
     }
 
@@ -1847,7 +1865,7 @@ public final class Natural implements NaturalNumber {
      * functions of the value alone), so {@code Collections.sort} is well-defined.
      */
     @Override
-    public int compareTo(Natural other) {
+    public int compareTo(@NonNull Natural other) {
         Objects.requireNonNull(other, "other");
         if (kind == Kind.BEYOND || other.kind == Kind.BEYOND) {
             return kind == other.kind ? 0 : (kind == Kind.BEYOND ? 1 : -1);
@@ -1868,7 +1886,7 @@ public final class Natural implements NaturalNumber {
      * the base anchor proves false. What survives unproven keeps the documented level-base-height order,
      * which stays a deterministic total order by construction.
      */
-    private static int compareReduced(Natural left, Natural right) {
+    private static int compareReduced(@NonNull Natural left, @NonNull Natural right) {
         if (left.kind == Kind.EXACT && right.kind == Kind.EXACT) {
             return left.value.compareTo(right.value);
         }
@@ -1928,7 +1946,7 @@ public final class Natural implements NaturalNumber {
      * {@link NaturalFormat#scientific(Natural)} is the variant that shortens a single arrow to a caret.
      */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         switch (kind) {
             case EXACT:
                 return value.toString();
@@ -1947,7 +1965,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** {@code base{level}height}, the hyperoperation form the level index is written in. */
-    private String hyperoperationForm(String levelText) {
+    private @NonNull String hyperoperationForm(@NonNull String levelText) {
         return base + "{" + levelText + "}" + height;
     }
 
@@ -1958,21 +1976,21 @@ public final class Natural implements NaturalNumber {
      * level has no ASCII spelling and is not parseable anyway. Exact digits and {@code BEYOND} are
      * unchanged, and every finite-level tower round-trips through {@link #parse(String)}.
      */
-    public String toAsciiString() {
+    public @NonNull String toAsciiString() {
         return toString().replace('↑', '^').replace('ω', 'w').replace('·', '*');
     }
 
     /**
      * The value as LaTeX source for math rendering. A single arrow becomes a superscript
-     * ({@code 10^{1233}}), a short run of arrows prints as repeated {@code \u005cuparrow} commands
-     * ({@code 10\u005cuparrow\u005cuparrow10}), a run too long to read prints as
-     * {@code 10\u005cuparrow^{k}10}, and a transfinite level prints in escaped braces with the ordinal's
+     * ({@code 10^{1233}}), a short run of arrows prints as repeated {@code \\uparrow} commands
+     * ({@code 10\\uparrow\\uparrow10}), a run too long to read prints as
+     * {@code 10\\uparrow^{k}10}, and a transfinite level prints in escaped braces with the ordinal's
      * own symbols mapped to their LaTeX names ({@code 10\{\omega\}10}). The ordinal part rides along in
      * its own notation, so an exotic plugged-in notation keeps whatever symbols it defines; only the
      * common Cantor normal form symbols (omega, the multiplication dot, up arrows) are mapped. Exact
      * values print as decimal digits, and {@link #BEYOND} prints as {@code \text{BEYOND}}.
      */
-    public String toLaTeX() {
+    public @NonNull String toLaTeX() {
         switch (kind) {
             case EXACT:
                 return value.toString();
@@ -1997,12 +2015,12 @@ public final class Natural implements NaturalNumber {
     }
 
     /** {@code base\{level\}height}, the hyperoperation form with the braces escaped for LaTeX. */
-    private String hyperoperationFormLatex(String levelText) {
+    private @NonNull String hyperoperationFormLatex(@NonNull String levelText) {
         return base + "\\{" + levelText + "\\}" + height;
     }
 
     /** Maps the ordinal notation's own symbols to their LaTeX names; other symbols ride along. */
-    private static String latexSymbols(String levelText) {
+    private static @NonNull String latexSymbols(@NonNull String levelText) {
         return levelText.replace("ω", "\\omega").replace("·", "\\cdot").replace("↑", "\\uparrow");
     }
 
@@ -2011,12 +2029,12 @@ public final class Natural implements NaturalNumber {
      * implementation lives in {@link NaturalFormat#describe(Natural)} so the two entry points can never
      * drift apart; see there for the exact wording.
      */
-    public String describe() {
+    public @NonNull String describe() {
         return NaturalFormat.describe(this);
     }
 
     /** Renders a run of up arrows, e.g. {@code ↑↑↑} for three. */
-    public static String arrows(int count) {
+    public static @NonNull String arrows(int count) {
         if (count < 1) {
             throw new IllegalArgumentException("at least one arrow is required, was " + count);
         }
@@ -2026,7 +2044,7 @@ public final class Natural implements NaturalNumber {
     // ------------------------------------------------------------------ internals
 
     /** Stores the value exactly, or replaces it with its structural approximation when it is huge. */
-    private static Natural canonicalExact(BigInteger value) {
+    private static @NonNull Natural canonicalExact(@NonNull BigInteger value) {
         if (value.signum() < 0) {
             throw new IllegalArgumentException("a natural number must not be negative, was " + value);
         }
@@ -2040,13 +2058,13 @@ public final class Natural implements NaturalNumber {
      * Approximate upper bound of a huge exact value: {@code 10^digits}, i.e. the value rounded up to one
      * significant digit. The digit count comes from the bit length, which is exact enough for a bound.
      */
-    private static Natural approximate(BigInteger value) {
+    private static @NonNull Natural approximate(@NonNull BigInteger value) {
         long bits = value.bitLength();
         long digits = (long) (bits * LOG10_OF_TWO) + 1L;
         return new Natural(Kind.TOWER, null, TEN, Natural.ONE, null, canonicalExact(BigInteger.valueOf(digits)));
     }
 
-    private static Natural multiplyExactOrTower(Natural left, Natural right) {
+    private static @NonNull Natural multiplyExactOrTower(@NonNull Natural left, @NonNull Natural right) {
         BigInteger product = left.value.multiply(right.value);
         return canonicalExact(product);
     }
@@ -2056,7 +2074,7 @@ public final class Natural implements NaturalNumber {
      * range and the height is small enough to iterate; otherwise reports that the value has to stay
      * structural.
      */
-    private static Optional<BigInteger> evaluateExactly(Natural base, int arrows, Natural height) {
+    private static Optional<BigInteger> evaluateExactly(@NonNull Natural base, int arrows, @NonNull Natural height) {
         if (!base.isExact() || !height.isExact()) {
             return Optional.empty();
         }
@@ -2101,7 +2119,7 @@ public final class Natural implements NaturalNumber {
      * {@code c ↑^a h} over an exact base, answered by the arrow count: the height at one arrow, one
      * peeled level at two arrows, and the value itself from three arrows up.
      */
-    private Optional<Natural> logStructural(Natural base) {
+    private Optional<Natural> logStructural(@NonNull Natural base) {
         Natural current = this;
         while (current.kind == Kind.TOWER && current.level != null) {
             Natural reduced = TransfiniteHyperoperation.apply(current.base, current.level, current.height,
@@ -2171,7 +2189,7 @@ public final class Natural implements NaturalNumber {
      * writes down - the caller falls through to the guarded double floor instead of pretending the
      * conversion was exact.
      */
-    private static Optional<Natural> exactLogOfValue(Natural value, Natural base) {
+    private static Optional<Natural> exactLogOfValue(@NonNull Natural value, @NonNull Natural base) {
         if (value.isBeyond() || !base.isExact()) {
             return Optional.empty();
         }
@@ -2251,7 +2269,7 @@ public final class Natural implements NaturalNumber {
      * arrows and up over a foreign base - is honest emptiness rather than a rounded conversion presented
      * as exact. The {@code extra} counter rides along exactly where the rules above certify it.
      */
-    private Optional<Natural> superLogStructural(Natural base) {
+    private Optional<Natural> superLogStructural(@NonNull Natural base) {
         Natural extra = ZERO;   // the "1 +"s accumulated from slog_b(c^h) = 1 + slog_b(h·log_b c)
         Natural current = this;
         Natural chainBase = null;       // the uniform foreign base of the one-arrow peels, once one appears
@@ -2333,8 +2351,8 @@ public final class Natural implements NaturalNumber {
      * when every foreign peel was a power of that same {@code c} - the whole value is then the single
      * tetration tower {@code c↑↑(h + extra)} and the rule applies to it directly.
      */
-    private static Optional<Natural> crossBaseSuperLog(Natural tower, Natural base, Natural extra,
-            Natural chainBase, boolean chainProvable) {
+    private static Optional<Natural> crossBaseSuperLog(@NonNull Natural tower, @NonNull Natural base,
+            @NonNull Natural extra, @Nullable Natural chainBase, boolean chainProvable) {
         if (!chainProvable || (chainBase != null && !chainBase.equals(tower.base))
                 || !tower.base.isExact() || base.compareTo(tower.base) >= 0) {
             return Optional.empty();
@@ -2347,7 +2365,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** The largest {@code h} with {@code base ↑^arrows h <= this}, for an exact value and exact base. */
-    private Optional<Natural> exactHyperInverse(Natural base, int arrows) {
+    private Optional<Natural> exactHyperInverse(@NonNull Natural base, int arrows) {
         Natural height = ZERO;
         while (true) {
             Natural next = arrow(base, arrows, height.add(ONE));
@@ -2363,7 +2381,7 @@ public final class Natural implements NaturalNumber {
      * guarded by bit lengths: a power is materialised only when it stays within a small multiple of the
      * exact limit, and the bit-length bounds decide the rest, so nothing here can allocate unboundedly.
      */
-    private static long exactFloorLog(BigInteger value, BigInteger base) {
+    private static long exactFloorLog(@NonNull BigInteger value, @NonNull BigInteger base) {
         if (value.equals(BigInteger.ONE)) {
             return 0L;
         }
@@ -2381,7 +2399,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** Whether {@code base^exponent <= bound}, decided from bit lengths where materialising is unsafe. */
-    private static boolean powerAtMost(BigInteger base, int exponent, BigInteger bound) {
+    private static boolean powerAtMost(@NonNull BigInteger base, int exponent, @NonNull BigInteger bound) {
         if (exponent == 0) {
             return true;
         }
@@ -2395,7 +2413,7 @@ public final class Natural implements NaturalNumber {
     }
 
     /** The super-logarithm of an exact value: how often the exact floor logarithm drops it below the base. */
-    private static long exactSuperLog(BigInteger value, BigInteger base) {
+    private static long exactSuperLog(@NonNull BigInteger value, @NonNull BigInteger base) {
         long height = 0;
         BigInteger current = value;
         while (current.compareTo(base) >= 0) {
@@ -2411,7 +2429,7 @@ public final class Natural implements NaturalNumber {
      * the end materialise their powers, and every power involved stays within a small multiple of the
      * exact limit.
      */
-    private static BigInteger exactRoot(BigInteger value, BigInteger degree) {
+    private static @NonNull BigInteger exactRoot(@NonNull BigInteger value, @NonNull BigInteger degree) {
         if (degree.bitLength() > 13) {
             return BigInteger.ONE;   // degree >= 8192: 2^degree already exceeds the exact range
         }

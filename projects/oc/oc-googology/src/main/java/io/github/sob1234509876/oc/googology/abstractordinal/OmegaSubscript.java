@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.googology.abstractordinal;
 
 import lombok.AccessLevel;
 import lombok.EqualsAndHashCode;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Objects;
@@ -73,6 +74,7 @@ import java.util.Objects;
 public final class OmegaSubscript implements Comparable<OmegaSubscript> {
 
     /** The one {@code omega_alpha} value (or its fixed-point image) that this subscript wraps. */
+    @NonNull
     private final LadderOrdinal value;
 
     // ------------------------------------------------------------------ factories
@@ -93,7 +95,7 @@ public final class OmegaSubscript implements Comparable<OmegaSubscript> {
      * @throws IllegalArgumentException if {@code value} is not an {@code omega_alpha} value and not
      *                                  {@code psi_I(I)}
      */
-    public static OmegaSubscript of(LadderOrdinal value) {
+    public static @NonNull OmegaSubscript of(@NonNull LadderOrdinal value) {
         Objects.requireNonNull(value, "value");
         if (!isOmegaValue(value)) {
             throw new IllegalArgumentException("an omega_alpha subscript may wrap exactly one omega_alpha"
@@ -113,7 +115,7 @@ public final class OmegaSubscript implements Comparable<OmegaSubscript> {
      * @return whether the value may be used as an {@code omega} subscript
      * @throws NullPointerException if {@code value} is {@code null}
      */
-    public static boolean isOmegaValue(LadderOrdinal value) {
+    public static boolean isOmegaValue(@NonNull LadderOrdinal value) {
         Objects.requireNonNull(value, "value");
         return value.isOmegaAlpha() || value.equals(LadderOrdinal.psiII());
     }
@@ -121,7 +123,7 @@ public final class OmegaSubscript implements Comparable<OmegaSubscript> {
     // ------------------------------------------------------------------ inspection
 
     /** The wrapped {@code omega_alpha} value (or {@code psi_I(I)}). */
-    public LadderOrdinal value() {
+    public @NonNull LadderOrdinal value() {
         return value;
     }
 
@@ -184,14 +186,14 @@ public final class OmegaSubscript implements Comparable<OmegaSubscript> {
      * @throws NullPointerException if {@code other} is {@code null}
      */
     @Override
-    public int compareTo(OmegaSubscript other) {
+    public int compareTo(@NonNull OmegaSubscript other) {
         Objects.requireNonNull(other, "other");
         return value.compareTo(other.value);
     }
 
     /** The value's text; the enclosing {@code omega} value adds the braces. */
     @Override
-    public String toString() {
+    public @NonNull String toString() {
         return value.toString();
     }
 

@@ -48,6 +48,7 @@ import static io.github.sob1234509876.oc.googology.check.CheckCollector.throwsNu
  * working tree, but it needs no network and no third-party library. Every assertion of a section runs to
  * completion and the failures are reported together at the end, through {@link CheckCollector}.
  */
+@SuppressWarnings({"ConstantValue", "EqualsBetweenInconvertibleTypes", "EqualsWithItself", "ExpressionComparedToItself", "DataFlowIssue"})
 class CardinalRegisterCheckTest {
 
     /** One collector per test method: JUnit instantiates the class per method, so failures never leak. */
@@ -116,6 +117,7 @@ class CardinalRegisterCheckTest {
         for (int index = 0; index < values.length; index++) {
             if (values[index].rank() != index) {
                 ranks = false;
+                break;
             }
         }
         checks.check("rank() 从 0 起与枚举顺序严格同步（0.." + (values.length - 1) + "）", ranks);
@@ -142,6 +144,7 @@ class CardinalRegisterCheckTest {
             String path = value.definition().path().toString().replace('\\', '/');
             if (!path.startsWith("documents/Human/Cardinals/")) {
                 delegated = false;
+                break;
             }
         }
         checks.check("19 条定义都委托到 documents/Human/Cardinals/ 之内（本库不另造基数定义）", delegated);
@@ -308,6 +311,7 @@ class CardinalRegisterCheckTest {
         for (int index = 1; index < values.length; index++) {
             if (values[index - 1].compareTo(values[index]) >= 0) {
                 adjacent = false;
+                break;
             }
         }
         checks.check("相邻梯级严格递增（18 对），rank 顺序就是排序结果", adjacent);
@@ -359,6 +363,7 @@ class CardinalRegisterCheckTest {
         for (CardinalRung rung : CardinalRung.values()) {
             if (!rung.isAboveLadder()) {
                 predicates = false;
+                break;
             }
         }
         checks.check("isAboveLadder() 对每个梯级都为 true（compareWithLadder 的谓词形式）", predicates);
@@ -471,6 +476,7 @@ class CardinalRegisterCheckTest {
                         || left.equals(right) != equal
                         || (equal && left.hashCode() != right.hashCode())) {
                     equality = false;
+                    break;
                 }
             }
         }

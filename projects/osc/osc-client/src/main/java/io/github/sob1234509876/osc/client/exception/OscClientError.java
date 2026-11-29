@@ -1,5 +1,6 @@
 package io.github.sob1234509876.osc.client.exception;
 
+import lombok.Getter;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -13,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public class OscClientError extends RuntimeException {
 
+    @Getter
     private final int status;
 
     @Nullable
@@ -22,10 +24,6 @@ public class OscClientError extends RuntimeException {
         super(description != null && !description.isEmpty() ? description : "OSC request failed with status " + status);
         this.status = status;
         this.description = description;
-    }
-
-    public int getStatus() {
-        return status;
     }
 
     /**

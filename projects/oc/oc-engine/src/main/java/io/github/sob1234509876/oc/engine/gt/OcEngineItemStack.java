@@ -1,8 +1,6 @@
 package io.github.sob1234509876.oc.engine.gt;
 
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemStack;
-
-import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.NonNull;

@@ -1,5 +1,8 @@
 package io.github.sob1234509876.oc.googology;
 
+import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.Objects;
 
@@ -35,27 +38,27 @@ import java.util.Objects;
 public interface OrdinalNotation {
 
     /** Stable name of this notation, used in rendering and to order ordinals of different notations. */
-    String name();
+    @NonNull String name();
 
     /** The ordinal {@code 0}. */
-    Ordinal zero();
+    @NonNull Ordinal zero();
 
     /** The ordinal {@code 1}, the successor of zero. */
-    default Ordinal one() {
+    default @NonNull Ordinal one() {
         return finite(Natural.ONE);
     }
 
     /** The finite ordinal {@code value}. */
-    Ordinal finite(Natural value);
+    @NonNull Ordinal finite(@NonNull Natural value);
 
     /** The first infinite ordinal {@code ω}. */
-    Ordinal omega();
+    @NonNull Ordinal omega();
 
     /**
      * {@code ω^exponent}. Implementations should keep their canonical form: an exponent equal to the
      * notation's own {@link #limit()} has to fold back into that limit, because {@code ω^ε₀ = ε₀}.
      */
-    Ordinal omegaPower(Ordinal exponent);
+    @NonNull Ordinal omegaPower(@NonNull Ordinal exponent);
 
     /**
      * The ordinal sum of the given terms, canonicalised by the notation: zero terms are dropped, equal
@@ -63,41 +66,41 @@ public interface OrdinalNotation {
      * is read from the largest term to the smallest, so {@code sum(List.of(omega(), one()))} is
      * {@code ω + 1}.
      */
-    Ordinal sum(List<Ordinal> terms);
+    @NonNull Ordinal sum(@NonNull List<Ordinal> terms);
 
     /** Whether the ordinal can be written in this notation. */
-    boolean contains(Ordinal ordinal);
+    boolean contains(@NonNull Ordinal ordinal);
 
     /**
      * The least ordinal this notation cannot name, i.e. its ceiling. The ordinal returned is itself a
      * valid {@link Ordinal} with a fundamental sequence, but {@link #contains(Ordinal)} reports
      * {@code false} for it.
      */
-    Ordinal limit();
+    @NonNull Ordinal limit();
 
     /** Convenience for {@link #finite(Natural)} with a small literal. */
-    default Ordinal of(long value) {
+    default @NonNull Ordinal of(long value) {
         return finite(Natural.of(value));
     }
 
     /** {@code ω^exponent · coefficient}, the shape of one normal form term. */
-    default Ordinal term(Ordinal exponent, Natural coefficient) {
+    default @NonNull Ordinal term(@NonNull Ordinal exponent, @NonNull Natural coefficient) {
         Objects.requireNonNull(coefficient, "coefficient");
         return omegaPower(exponent).times(coefficient);
     }
 
     /** The sum of two ordinals, in this notation's canonical form. */
-    default Ordinal sum(Ordinal first, Ordinal second) {
+    default @NonNull Ordinal sum(@NonNull Ordinal first, @NonNull Ordinal second) {
         return sum(List.of(first, second));
     }
 
     /** The sum of three ordinals, in this notation's canonical form. */
-    default Ordinal sum(Ordinal first, Ordinal second, Ordinal third) {
+    default @NonNull Ordinal sum(@NonNull Ordinal first, @NonNull Ordinal second, @NonNull Ordinal third) {
         return sum(List.of(first, second, third));
     }
 
     /** Whether this notation and the other are the same notation. */
-    default boolean sameAs(OrdinalNotation other) {
+    default boolean sameAs(@Nullable OrdinalNotation other) {
         return other != null && name().equals(other.name());
     }
 }
