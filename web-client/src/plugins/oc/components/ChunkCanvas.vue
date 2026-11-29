@@ -4,8 +4,11 @@ import { useI18n } from "vue-i18n";
 import type { OcChunkView, OcLiveObject } from "../api/types";
 
 /**
- * 区块画布：64×64 瓦片按 palette 索引填色，实体画小方块、建筑画占地框，选中描边。
- * 瓦片颜色是游戏内容数据（非主题色），用一张简单映射表；选中/描边等 UI 色读 --oc-* 变量。
+ * 区块画布：渲染优先走服务端下发的 renders 单色指令（每区块 4096 条、一瓦一条，
+ * 颜色直接采用 instruction.color，世界坐标 x/y → 画布像素沿用实体/建筑同款换算）；
+ * renders 缺失或长度异常（≠4096）时回退 palette+indices + 本地颜色表（旧服务端兜底）。
+ * 实体画小方块、建筑画占地框，选中描边。瓦片颜色是游戏内容数据（非主题色），
+ * 兜底颜色表保留作 palette 回退；选中/描边等 UI 色读 --oc-* 变量。
  */
 const props = defineProps<{
   chunk: OcChunkView | null;
@@ -23,15 +26,25 @@ const { t } = useI18n();
 const CHUNK_TILES = 64;
 const TILE_PX = 8;
 const CANVAS_PX = CHUNK_TILES * TILE_PX;
+/** renders 主路径的钉死长度：一瓦一条，共 4096 条 */
+const RENDER_COUNT = CHUNK_TILES * CHUNK_TILES;
 
-/** palette 名 → 瓦片填充色（内容数据，对应六种地形：深蓝/沙黄/绿/深绿/灰/深灰） */
+/**
+ * renders 主路径有效性：非空数组且长度恰好 4096。
+ * 缺失（旧服务端尚未带该字段）或长度异常时一律回退 palette+indices 兜底。
+ */
+function rendersValid(chunk: OcChunkView): boolean {
+  return Array.isArray(chunk.renders) && chunk.renders.length === RENDER_COUNT;
+}
+
+/** palette 名 → 瓦片填充色（仅兜底路径用；值对齐服务端 OcEngineNoiseChunkGenerator 的 *_COLOR 常量） */
 const TILE_COLORS: Record<string, string> = {
-  water: "#1b3a6b",
-  sand: "#d2b26a",
-  grass: "#4a9e4a",
-  forest: "#2e7031",
-  hill: "#8a8a8a",
-  rock: "#4d4d4d",
+  water: "#3b6ea5",
+  sand: "#d8c690",
+  grass: "#5a9e4b",
+  forest: "#2e7d32",
+  hill: "#8a8f98",
+  rock: "#6b6f76",
 };
 const UNKNOWN_TILE_COLOR = "#333333";
 
@@ -50,7 +63,7 @@ function tileColor(name: string | undefined): string {
   return TILE_COLORS[name] ?? UNKNOWN_TILE_COLOR;
 }
 
-/** palette 名 → 图例条目（保序去重） */
+/** palette 名 → 图例条目（保序去重；图例固定按 palette 展示，renders 主路径下色块为兜底表近似色） */
 function legendEntries(palette: string[]): Array<{ name: string; color: string }> {
   const seen = new Set<string>();
   const out: Array<{ name: string; color: string }> = [];
@@ -73,19 +86,31 @@ function draw(): void {
   const chunk = props.chunk;
   if (chunk === null) return;
 
-  // 瓦片网格：indices 行主序，index = ty * 64 + tx；未知下标落兜底色
-  for (let ty = 0; ty < CHUNK_TILES; ty++) {
-    for (let tx = 0; tx < CHUNK_TILES; tx++) {
-      const index = ty * CHUNK_TILES + tx;
-      const paletteName = chunk.palette[chunk.indices[index] ?? -1];
-      ctx.fillStyle = tileColor(paletteName);
-      ctx.fillRect(tx * TILE_PX, ty * TILE_PX, TILE_PX, TILE_PX);
-    }
-  }
-
-  // 原点：本区块左上角的瓦片坐标
+  // 原点：本区块左上角的瓦片坐标（世界坐标 → 画布像素统一换算）
   const originX = chunk.x * CHUNK_TILES;
   const originY = chunk.y * CHUNK_TILES;
+
+  if (rendersValid(chunk)) {
+    // 主路径：服务端 renders 单色指令，指令 x/y 即瓦片世界坐标（double，无需换算），
+    // 颜色直接作 fillStyle；越界矩形由画布自动裁剪，无副作用
+    for (const instruction of chunk.renders) {
+      const px = (instruction.x - originX) * TILE_PX;
+      const py = (instruction.y - originY) * TILE_PX;
+      ctx.fillStyle = instruction.color;
+      ctx.fillRect(px, py, TILE_PX, TILE_PX);
+    }
+  } else {
+    // 兜底路径（renders 缺失或长度异常时的旧契约回退，保留勿删）：
+    // indices 行主序，index = ty * 64 + tx，经本地颜色表映射填色；未知下标落兜底色
+    for (let ty = 0; ty < CHUNK_TILES; ty++) {
+      for (let tx = 0; tx < CHUNK_TILES; tx++) {
+        const index = ty * CHUNK_TILES + tx;
+        const paletteName = chunk.palette[chunk.indices[index] ?? -1];
+        ctx.fillStyle = tileColor(paletteName);
+        ctx.fillRect(tx * TILE_PX, ty * TILE_PX, TILE_PX, TILE_PX);
+      }
+    }
+  }
   const entityColor = cssVar("--oc-text", "#e0e0e0");
   const buildingColor = cssVar("--oc-warn-text", "#ffefb8");
   const selectColor = cssVar("--oc-accent", "#6060ff");

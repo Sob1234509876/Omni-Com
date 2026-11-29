@@ -10,6 +10,7 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecip
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,17 @@ class OcServerContentServiceTest {
 
         assertTrue(engine.registryOf(OcEngineApiWeather.class).containsKey("rain"));
         assertEquals(6, content.getTileTable().size());
+
+        // The codec tile table must pin the generator's render colors exactly: a drift would make
+        // an FTP-restored chunk render in different colors than the noise preview that wrote it.
+        assertEquals(OcEngineNoiseChunkGenerator.WATER_COLOR, content.getTileTable().get(0).getColor());
+        assertEquals(OcEngineNoiseChunkGenerator.SAND_COLOR, content.getTileTable().get(1).getColor());
+        assertEquals(OcEngineNoiseChunkGenerator.GRASS_COLOR, content.getTileTable().get(2).getColor());
+        assertEquals(OcEngineNoiseChunkGenerator.FOREST_COLOR, content.getTileTable().get(3).getColor());
+        assertEquals(OcEngineNoiseChunkGenerator.HILL_COLOR, content.getTileTable().get(4).getColor());
+        assertEquals(OcEngineNoiseChunkGenerator.ROCK_COLOR, content.getTileTable().get(5).getColor());
+        assertTrue(content.getTileTable().stream().allMatch(tile -> tile.getTexture().isEmpty()),
+                "tiles carry no texture by default; the flat color goes through the render");
     }
 
 }

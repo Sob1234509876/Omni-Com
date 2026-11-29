@@ -3,7 +3,6 @@ package io.github.sob1234509876.oc.engine.sim;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
-import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import lombok.Getter;
 import lombok.NonNull;
 
@@ -54,18 +53,37 @@ public final class OcEngineNoiseChunkGenerator {
 
     private final long seed;
 
-    private final OcEngineTile water = new OcEngineTile("water", "Deep water; impassable terrain.", 0L,
-            OcEngineTextures.WATER);
-    private final OcEngineTile sand = new OcEngineTile("sand", "Beach strip along the water line.", 0L,
-            OcEngineTextures.SAND);
-    private final OcEngineTile grass = new OcEngineTile("grass", "Open buildable grass land.", 0L,
-            OcEngineTextures.GRASS);
-    private final OcEngineTile forest = new OcEngineTile("forest", "Moist open land with trees.", 0L,
-            OcEngineTextures.FOREST);
-    private final OcEngineTile hill = new OcEngineTile("hill", "Raised walkable ground.", 0L,
-            OcEngineTextures.HILL);
-    private final OcEngineTile rock = new OcEngineTile("rock", "Impassable rock high ground.", 0L,
-            OcEngineTextures.ROCK);
+    /**
+     * The fixed render colors of the noise palette, {@code "#RRGGBB"} for the single color render
+     * pipeline. Public because the server's codec tile table must pin the exact same set — a drift
+     * would make an FTP-restored chunk render in different colors than the noise preview that
+     * produced it.
+     */
+    @NonNull
+    public static final String WATER_COLOR = "#3b6ea5";
+    @NonNull
+    public static final String SAND_COLOR = "#d8c690";
+    @NonNull
+    public static final String GRASS_COLOR = "#5a9e4b";
+    @NonNull
+    public static final String FOREST_COLOR = "#2e7d32";
+    @NonNull
+    public static final String HILL_COLOR = "#8a8f98";
+    @NonNull
+    public static final String ROCK_COLOR = "#6b6f76";
+
+    private final OcEngineTile water = new OcEngineTile("water", "Deep water; impassable terrain.",
+            0L, WATER_COLOR);
+    private final OcEngineTile sand = new OcEngineTile("sand", "Beach strip along the water line.",
+            0L, SAND_COLOR);
+    private final OcEngineTile grass = new OcEngineTile("grass", "Open buildable grass land.",
+            0L, GRASS_COLOR);
+    private final OcEngineTile forest = new OcEngineTile("forest", "Moist open land with trees.",
+            0L, FOREST_COLOR);
+    private final OcEngineTile hill = new OcEngineTile("hill", "Raised walkable ground.",
+            0L, HILL_COLOR);
+    private final OcEngineTile rock = new OcEngineTile("rock", "Impassable rock high ground.",
+            0L, ROCK_COLOR);
 
     public OcEngineNoiseChunkGenerator(long seed) {
         this.seed = seed;

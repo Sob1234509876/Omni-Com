@@ -63,7 +63,7 @@ class OcEngineMovementTest {
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         // Far from the origin pin the noise decides passability, so the test stamps both chunks
         // walkable to keep the route deterministic.
-        OcEngineTile grass = new OcEngineTile("grass", "test grass", 0L, OcEngineTextures.GRASS);
+        OcEngineTile grass = new OcEngineTile("grass", "test grass", 0L, "#5a9e4b");
         for (long cx : new long[]{0L, 1L}) {
             OcEngineChunk stamped = dimension.loadChunk(cx, 0L);
             for (int ty = 0; ty < OcEngineChunk.DEFAULT_HEIGHT; ty++) {

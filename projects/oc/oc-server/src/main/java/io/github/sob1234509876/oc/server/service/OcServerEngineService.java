@@ -16,6 +16,7 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecip
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
+import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
@@ -557,6 +558,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, chunk.getCreationDate());
         view.setIndices(List.of(box(OcServerChunkCodec.indicesOf(chunk.getTiles(), contentService.getTileNames()))));
+        view.setRenders(rendersOf(chunkX, chunkY, chunk.getTiles()));
         view.setEntities(entitiesOf(dimensionId, chunk));
         view.setBuildings(buildingsOf(dimensionId, chunk));
         return view;
@@ -607,7 +609,35 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
         view.setIndices(List.of(box(indices)));
+        // The archive only stores indices, so the renders rebuild through the tile table; the tiles
+        // carry the same fixed colors the generator pinned, which keeps both paths byte identical.
+        view.setRenders(rendersOf(chunkX, chunkY,
+                OcServerChunkCodec.tilesOf(indices, contentService.getTileTable())
+                        .toArray(new OcEngineApiTile[0])));
         return view;
+    }
+
+    /**
+     * One single color render instruction per tile, row major, exactly the order the codec indices
+     * are in; each instruction embeds the tile's top left world corner ({@code chunk * 64 + tile}
+     * widened to double) and the tile's flat color. The cast is the tile render contract: tiles
+     * emit single color instructions, anything else is a broken render and fails loudly here.
+     */
+    @NonNull
+    private List<@NonNull OcEngineApiSingleColorRenderInstruction> rendersOf(long chunkX, long chunkY,
+            @NonNull OcEngineApiTile[] tiles) {
+        var out = new ArrayList<@NonNull OcEngineApiSingleColorRenderInstruction>(tiles.length);
+
+        for (int index = 0; index < tiles.length; index++) {
+            int tileX = index % OcEngineApiChunk.DEFAULT_WIDTH;
+            int tileY = index / OcEngineApiChunk.DEFAULT_WIDTH;
+            double worldX = (double) (chunkX * OcEngineApiChunk.DEFAULT_WIDTH + tileX);
+            double worldY = (double) (chunkY * OcEngineApiChunk.DEFAULT_HEIGHT + tileY);
+            out.add((OcEngineApiSingleColorRenderInstruction) tiles[index].getRender()
+                    .getInstruction(worldX, worldY, null));
+        }
+
+        return out;
     }
 
     @NonNull
@@ -618,6 +648,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         view.setY(chunkY);
         view.setCreationDate(creationDate);
         view.setPalette(contentService.getTileNames());
+        view.setRenders(List.of());
         view.setEntities(List.of());
         view.setBuildings(List.of());
         return view;

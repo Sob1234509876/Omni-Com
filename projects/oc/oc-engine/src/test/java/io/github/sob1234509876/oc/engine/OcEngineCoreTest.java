@@ -8,6 +8,7 @@ import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiEmptyTask;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
+import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -112,10 +114,15 @@ class OcEngineCoreTest {
         assertEquals(2L, first.getX());
         assertEquals(3L, first.getY());
 
-        OcEngineTile tile = new OcEngineTile("road", "test road", 0L,
-                OcEngineTextures.DEFAULT_TEXTURE);
+        OcEngineTile tile = new OcEngineTile("road", "test road", 0L, "#7a5230");
         first.setTile(5, 7, tile);
         assertSame(tile, first.getTile(5, 7));
+        assertTrue(tile.getTexture().isEmpty(), "tiles carry no texture by default");
+        var instruction = assertInstanceOf(OcEngineApiSingleColorRenderInstruction.class,
+                tile.getRender().getInstruction(0d, 0d, null));
+        assertEquals(OcEngineApiSingleColorRenderInstruction.TYPE, instruction.getType());
+        assertEquals("#7a5230", instruction.getColor());
+        assertSame(tile.getRender(), tile.getRender(), "the per color render is shared");
         assertThrows(IndexOutOfBoundsException.class, () -> first.getTile(64, 0));
         assertThrows(IndexOutOfBoundsException.class, () -> first.setTile(-1, 0, tile));
     }

@@ -10,6 +10,27 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The render pipeline the API always intended: `OcEngineApiTile` gains
+  `getRender()` and its `getTexture()` becomes `Optional<URL>` (empty by default —
+  tile color now lives in the render, not a placeholder URL). New
+  `OcEngineApiSingleColorRenderInstruction` in the render package: an immutable
+  `{"type":"single-color","x":...,"y":...,"color":"#RRGGBB"}` bean, factory-validated
+  hex, Jackson-serializable straight to the client (the API module itself stays
+  Jackson-free).
+- oc-engine: `OcEngineTile` carries its color and `OcEngineTileRender` (shared
+  per-color singletons) emits one instruction per tile world coordinate; the six
+  noise tiles pin deterministic colors (`*_COLOR` constants on the generator —
+  water `#3b6ea5`, sand `#d8c690`, grass `#5a9e4b`, forest `#2e7d32`, hill
+  `#8a8f98`, rock `#6b6f76`); the six retired tile placeholder URLs are removed
+  from `OcEngineTextures`.
+- oc-server: `OcServerChunkView` gains `renders` — 4096 instructions per chunk
+  (loaded and unloaded paths both fill them); palette/indices and the FTP binary
+  codec stay untouched for compatibility.
+- web-client oc plugin: `ChunkCanvas` renders tiles from `renders` first (direct
+  `instruction.color`, no local table) and keeps palette+indices as the fallback
+  path — whose table is now aligned with the server's constants. Server/engine
+  tests re-run: oc-engine 56, oc-server 34 (two new chunk-view contract tests
+  asserting the Jackson output shape), full repo green.
 - Temporary debug plugin `oc` in `web-client` (`src/plugins/oc/`, registered in
   `src/registry/plugins.ts` with a removal note): a single `/oc/world` console
   page against oc-server (:8082, new `/oc-api` Vite proxy with `ws: true`) —

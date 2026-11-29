@@ -1,12 +1,16 @@
 package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
+import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRender;
+import io.github.sob1234509876.oc.engine.render.OcEngineTileRender;
 
 import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 
 import java.net.URL;
+import java.util.Optional;
 
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.OcEngineApiTile}: one terrain kind
@@ -26,7 +30,24 @@ public class OcEngineTile implements OcEngineApiTile {
 
     private final long creationTime;
 
+    /**
+     * The tile's texture URL; empty by default. The flat color path is the {@link #color} emitted
+     * through {@link #getRender()}; content assigns a real texture asset only when a tile outgrows
+     * the single color pipeline.
+     */
     @NonNull
-    private URL texture;
+    private Optional<@Nullable URL> texture = Optional.empty();
+
+    /** The flat fill color of the tile, a {@code "#RRGGBB"} string (the render pipeline's input). */
+    @NonNull
+    private String color;
+
+    @Override
+    @NonNull
+    public OcEngineApiRender getRender() {
+        // Computed, not stored: the per color shared render always follows the current color, so a
+        // recolored tile renders with its new color without any re-registration.
+        return OcEngineTileRender.of(color);
+    }
 
 }

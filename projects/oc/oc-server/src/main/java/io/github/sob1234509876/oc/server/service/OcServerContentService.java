@@ -4,6 +4,7 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
 import io.github.sob1234509876.oc.engine.OcEngineWeather;
+import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItem;
@@ -45,15 +46,25 @@ public class OcServerContentService {
     public static final String AVATAR_ENTITY_NAME = "avatar";
     public static final String WAREHOUSE_BUILDING_NAME = "warehouse";
 
-    /** The fixed tile index table of the chunk codec: the six noise tiles in generator field order. */
+    /**
+     * The fixed tile index table of the chunk codec: the six noise tiles in generator field order,
+     * with the generator's fixed render colors so an FTP-restored chunk renders exactly like the
+     * noise preview that produced it.
+     */
     @NonNull
     private final List<@NonNull OcEngineTile> tileTable = List.of(
-            new OcEngineTile("water", "Deep water; impassable terrain.", 0L, OcEngineTextures.WATER),
-            new OcEngineTile("sand", "Beach strip along the water line.", 0L, OcEngineTextures.SAND),
-            new OcEngineTile("grass", "Open buildable grass land.", 0L, OcEngineTextures.GRASS),
-            new OcEngineTile("forest", "Moist open land with trees.", 0L, OcEngineTextures.FOREST),
-            new OcEngineTile("hill", "Raised walkable ground.", 0L, OcEngineTextures.HILL),
-            new OcEngineTile("rock", "Impassable rock high ground.", 0L, OcEngineTextures.ROCK));
+            new OcEngineTile("water", "Deep water; impassable terrain.", 0L,
+                    OcEngineNoiseChunkGenerator.WATER_COLOR),
+            new OcEngineTile("sand", "Beach strip along the water line.", 0L,
+                    OcEngineNoiseChunkGenerator.SAND_COLOR),
+            new OcEngineTile("grass", "Open buildable grass land.", 0L,
+                    OcEngineNoiseChunkGenerator.GRASS_COLOR),
+            new OcEngineTile("forest", "Moist open land with trees.", 0L,
+                    OcEngineNoiseChunkGenerator.FOREST_COLOR),
+            new OcEngineTile("hill", "Raised walkable ground.", 0L,
+                    OcEngineNoiseChunkGenerator.HILL_COLOR),
+            new OcEngineTile("rock", "Impassable rock high ground.", 0L,
+                    OcEngineNoiseChunkGenerator.ROCK_COLOR));
 
     /** The tile table as plain names, in codec index order; this is the client-facing palette. */
     @NonNull
