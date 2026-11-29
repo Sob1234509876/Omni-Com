@@ -13,11 +13,11 @@ import java.util.List;
  * The {@code GET /public/chunk} payload. {@code palette} is the server tile table (the six noise
  * tile names in codec index order); {@code indices} is the row major tile grid, one palette position
  * per tile — the same JSON form the FTP binary format encodes, so the client and the archive agree.
- * {@code renders} is the render pipeline's input: one single color instruction per tile, row major,
- * each embedding the tile's world corner coordinates and the tile's flat color — the client
- * dispatches on {@code type} and paints; {@code palette}+{@code indices} stay untouched for the FTP
- * codec and older clients. Entities and buildings are the live instances standing in the chunk
- * (bullets excluded).
+ * {@code renders} is the render pipeline's input: one single color instruction per palette entry,
+ * one to one with {@code palette} — each describes a tile type's look ({@code type}+{@code color},
+ * no coordinates) and the client instantiates it per cell from the indices; {@code palette}+
+ * {@code indices} stay untouched for the FTP codec and older clients. Entities and buildings are
+ * the live instances standing in the chunk (bullets excluded).
  */
 @Data
 @NoArgsConstructor
@@ -37,7 +37,12 @@ public class OcServerChunkView {
     @NonNull
     private List<@NonNull Integer> indices = List.of();
 
-    /** One single color render instruction per tile, row major, same order as {@link #indices}. */
+    /**
+     * One single color render instruction per palette entry, one to one with {@link #palette}
+     * (index {@code i} describes the type {@code palette[i]} names): the instruction is type level
+     * — {@code type}+{@code color}, no coordinates — and the client places it per cell from
+     * {@link #indices}.
+     */
     @NonNull
     private List<@NonNull OcEngineApiSingleColorRenderInstruction> renders = List.of();
 

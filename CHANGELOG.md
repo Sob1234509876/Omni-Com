@@ -14,17 +14,18 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   `getRender()` and its `getTexture()` becomes `Optional<URL>` (empty by default —
   tile color now lives in the render, not a placeholder URL). New
   `OcEngineApiSingleColorRenderInstruction` in the render package: an immutable
-  `{"type":"single-color","x":...,"y":...,"color":"#RRGGBB"}` bean, factory-validated
+  `{"type":"single-color","color":"#RRGGBB"}` bean, factory-validated
   hex, Jackson-serializable straight to the client (the API module itself stays
   Jackson-free).
 - oc-engine: `OcEngineTile` carries its color and `OcEngineTileRender` (shared
-  per-color singletons) emits one instruction per tile world coordinate; the six
+  per-color singletons) emits the tile type's instruction; the six
   noise tiles pin deterministic colors (`*_COLOR` constants on the generator —
   water `#3b6ea5`, sand `#d8c690`, grass `#5a9e4b`, forest `#2e7d32`, hill
   `#8a8f98`, rock `#6b6f76`); the six retired tile placeholder URLs are removed
   from `OcEngineTextures`.
-- oc-server: `OcServerChunkView` gains `renders` — 4096 instructions per chunk
-  (loaded and unloaded paths both fill them); palette/indices and the FTP binary
+- oc-server: `OcServerChunkView` gains `renders` — one instruction per tile
+  table entry, one to one with `palette` (loaded and unloaded paths both fill
+  them); palette/indices and the FTP binary
   codec stay untouched for compatibility.
 - web-client oc plugin: `ChunkCanvas` renders tiles from `renders` first (direct
   `instruction.color`, no local table) and keeps palette+indices as the fallback
@@ -44,6 +45,18 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   official test plugin is yet to be designed.
 
 ### Changed
+- oc render instructions redesigned to the type level contract (v2): a tile is a
+  class, and all tiles of a class render identically, so
+  `OcEngineApiSingleColorRenderInstruction` drops its `x`/`y` fields — the pinned
+  JSON shape is now `{"type":"single-color","color":"#RRGGBB"}`, `renders[i]`
+  maps one to one onto `palette[i]` (6 instructions per chunk instead of 4096)
+  and the client instantiates the look per cell from the placement `indices`.
+  The generic `OcEngineApiRender.getInstruction(x,y,payload)` signature stays for
+  future per-instance renders; `OcEngineTileRender` ignores the coordinates,
+  `OcServerEngineService.rendersOf` walks the tile table instead of the tile
+  grid, and the loaded and unloaded chunk view paths emit the same 6-entry list.
+  The web client's `renders` main path (4096-length check) now falls back to
+  palette+indices until it adopts the v2 shape.
 - oc-googology nullability sweep over all 32 main classes: 654 `@NonNull` and 30
   `@Nullable` placements, annotated by what the code actually guarantees — genuinely
   nullable spots only (the kind-dispatch inactive fields of LadderOrdinal/

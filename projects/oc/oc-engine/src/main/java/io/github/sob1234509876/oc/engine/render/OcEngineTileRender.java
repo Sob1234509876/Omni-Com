@@ -12,9 +12,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * The tile render: emits one {@link OcEngineApiSingleColorRenderInstruction} per world tile, with
- * the requested world coordinates embedded exactly as they come in (tile top left corner, not an
- * instance center). Tiles are types without instances, so the payload is always irrelevant.
+ * The tile render: emits the {@link OcEngineApiSingleColorRenderInstruction} of its tile type. Tile
+ * rendering is type level — the instruction describes the look of the type and carries no
+ * coordinates (the client places it per cell from the tile placement indices); the coordinate and
+ * payload parameters of the generic render contract are ignored.
  *
  * <p>Shared strategy: one instance per {@code "#RRGGBB"} color ({@code of}), so the six noise tiles
  * and any content tile stay on exactly one render object each. The color is bound at {@code of}
@@ -43,11 +44,16 @@ public final class OcEngineTileRender implements OcEngineApiRender {
         return SHARES.computeIfAbsent(color, OcEngineTileRender::new);
     }
 
+    /**
+     * The type level instruction: the coordinates and payload are ignored (tiles are types, not
+     * instances — the placement grid positions them on the client), so every call returns the same
+     * single color instruction for this render's color.
+     */
     @Override
     @NonNull
     public OcEngineApiSingleColorRenderInstruction getInstruction(double x, double y,
             @Nullable Object payload) {
-        return OcEngineApiSingleColorRenderInstruction.of(x, y, color);
+        return OcEngineApiSingleColorRenderInstruction.of(color);
     }
 
 }

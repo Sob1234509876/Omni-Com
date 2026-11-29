@@ -57,14 +57,12 @@ export interface OcBuilding {
 }
 
 /**
- * GET /public/chunk 渲染指令条目（SingleColorRenderInstruction，服务端逐瓦片下发）。
- * type 恒为 "single-color"；x/y 是该瓦片的世界坐标（chunkX*64+tx，double），前端无需换算；
- * color 为 "#RRGGBB"，直接作为画布 fillStyle（前端不再查本地瓦片颜色表）。
+ * GET /public/chunk 渲染指令条目（SingleColorRenderInstruction，服务端按 palette 类型下发）。
+ * type 恒为 "single-color"；renders 与 palette 一一对应，第 i 条描述 palette[i] 类型瓦片；
+ * color 为 "#RRGGBB"，每格颜色 = renders[indices[cell]].color，直接作为画布 fillStyle。
  */
 export interface SingleColorRenderInstruction {
   type: "single-color";
-  x: number;
-  y: number;
   color: string;
 }
 
@@ -75,9 +73,9 @@ export interface OcChunkView {
   y: number;
   creationDate: number;
   palette: string[];
-  /** 行主序瓦片网格，每个值是 palette 的下标，长度 4096（renders 兜底路径用） */
+  /** 行主序瓦片网格，每个值是 palette 的下标，长度 4096（主路径与兜底路径共用） */
   indices: number[];
-  /** 渲染指令（每区块 4096 条、一瓦一条）；缺失或长度异常时前端回退 palette+indices */
+  /** 渲染指令（与 palette 一一对应的每类型一条，长度 == palette 长度）；缺失或长度不符时前端回退 palette+indices */
   renders: SingleColorRenderInstruction[];
   entities: OcEntity[];
   buildings: OcBuilding[];

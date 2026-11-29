@@ -558,7 +558,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, chunk.getCreationDate());
         view.setIndices(List.of(box(OcServerChunkCodec.indicesOf(chunk.getTiles(), contentService.getTileNames()))));
-        view.setRenders(rendersOf(chunkX, chunkY, chunk.getTiles()));
+        view.setRenders(rendersOf(contentService.getTileTable()));
         view.setEntities(entitiesOf(dimensionId, chunk));
         view.setBuildings(buildingsOf(dimensionId, chunk));
         return view;
@@ -609,32 +609,28 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
         view.setIndices(List.of(box(indices)));
-        // The archive only stores indices, so the renders rebuild through the tile table; the tiles
-        // carry the same fixed colors the generator pinned, which keeps both paths byte identical.
-        view.setRenders(rendersOf(chunkX, chunkY,
-                OcServerChunkCodec.tilesOf(indices, contentService.getTileTable())
-                        .toArray(new OcEngineApiTile[0])));
+        // The archive only stores indices, so the renders rebuild straight from the tile table; the
+        // table pins the same fixed colors the generator uses, which keeps both paths identical.
+        view.setRenders(rendersOf(contentService.getTileTable()));
         return view;
     }
 
     /**
-     * One single color render instruction per tile, row major, exactly the order the codec indices
-     * are in; each instruction embeds the tile's top left world corner ({@code chunk * 64 + tile}
-     * widened to double) and the tile's flat color. The cast is the tile render contract: tiles
-     * emit single color instructions, anything else is a broken render and fails loudly here.
+     * One single color render instruction per tile table entry, index aligned with the palette: the
+     * instruction describes the tile type's look, the position rides the codec indices grid, and
+     * the client instantiates per cell from the palette position. The render call passes
+     * {@code 0, 0} because tile rendering is type level and ignores the coordinates. The cast is
+     * the tile render contract: tiles emit single color instructions, anything else is a broken
+     * render and fails loudly here.
      */
     @NonNull
-    private List<@NonNull OcEngineApiSingleColorRenderInstruction> rendersOf(long chunkX, long chunkY,
-            @NonNull OcEngineApiTile[] tiles) {
-        var out = new ArrayList<@NonNull OcEngineApiSingleColorRenderInstruction>(tiles.length);
+    private List<@NonNull OcEngineApiSingleColorRenderInstruction> rendersOf(
+            @NonNull List<@NonNull ? extends @NonNull OcEngineApiTile> tiles) {
+        var out = new ArrayList<@NonNull OcEngineApiSingleColorRenderInstruction>(tiles.size());
 
-        for (int index = 0; index < tiles.length; index++) {
-            int tileX = index % OcEngineApiChunk.DEFAULT_WIDTH;
-            int tileY = index / OcEngineApiChunk.DEFAULT_WIDTH;
-            double worldX = (double) (chunkX * OcEngineApiChunk.DEFAULT_WIDTH + tileX);
-            double worldY = (double) (chunkY * OcEngineApiChunk.DEFAULT_HEIGHT + tileY);
-            out.add((OcEngineApiSingleColorRenderInstruction) tiles[index].getRender()
-                    .getInstruction(worldX, worldY, null));
+        for (var tile : tiles) {
+            out.add((OcEngineApiSingleColorRenderInstruction) tile.getRender()
+                    .getInstruction(0d, 0d, null));
         }
 
         return out;

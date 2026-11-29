@@ -17,7 +17,11 @@ public interface OcEngineApiTile extends OcEngineApiTypeAncestor {
     @NonNull
     Optional<@Nullable URL> getTexture();
 
-    /** The render that turns one world tile into a render instruction for the client pipeline. */
+    /**
+     * The render that turns one world tile into a render instruction for the client pipeline. Tile
+     * rendering is type level: the returned instruction carries no coordinates and is identical for
+     * every tile of the type — the client places it per cell from the tile placement (indices).
+     */
     @NonNull
     OcEngineApiRender getRender();
 
