@@ -202,19 +202,17 @@ class OcEngineAlgorithmsTest {
     }
 
     @Test
-    @DisplayName("管线骨架：系统按 phase 排序，describe 输出阶段表")
-    void pipelineKeepsPhaseOrder() {
+    @DisplayName("管线骨架：显式列表序即执行序，describe 输出系统名表")
+    void pipelineRunsInExplicitListOrder() {
         OcEngine engine = OcEngineTestSupport.engine(3L);
         List<OcEngineSimulationSystem> systems = engine.getPipeline().getSystems();
-        assertEquals(9, systems.size(), "one system per phase 100..900");
-        int previous = 0;
-        for (OcEngineSimulationSystem system : systems) {
-            assertTrue(system.order() > previous, "phases ascend");
-            previous = system.order();
+        List<String> expectedNames = List.of("chunk-loading", "tasks", "movement", "combat",
+                "order-progress", "logistic", "portal", "regeneration", "instructions");
+        assertEquals(expectedNames.size(), systems.size(), "one system per assembled slot");
+        for (int i = 0; i < expectedNames.size(); i++) {
+            assertEquals(expectedNames.get(i), systems.get(i).name(),
+                    "the list order is the execution order");
         }
-        assertEquals(100, systems.get(0).order());
-        assertEquals(900, systems.get(systems.size() - 1).order());
-        assertEquals(9, engine.getPipeline().describe().size());
-        assertTrue(engine.getPipeline().describe().get(0).startsWith("100:"));
+        assertEquals(expectedNames, engine.getPipeline().describe());
     }
 }

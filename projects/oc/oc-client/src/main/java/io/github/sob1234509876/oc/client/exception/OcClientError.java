@@ -21,6 +21,7 @@ public class OcClientError extends RuntimeException {
     @Nullable
     private final String description;
 
+    // Hand-written: derives the message and calls super(...) — Lombok cannot generate that.
     public OcClientError(int status, @Nullable String description) {
         super(description != null && !description.isEmpty() ? description : "OC request failed with status " + status);
         this.status = status;

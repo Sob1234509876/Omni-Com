@@ -15,15 +15,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Phase 600: executes the movement-of-goods transfer tasks (the internal mechanism the standing
- * instruction system issues its replenishments with; entity cargo and location pickups are order
+ * After order progress: executes the movement-of-goods transfer tasks (the internal mechanism
+ * the standing instruction system issues its replenishments with; entity cargo and location pickups are order
  * queue concerns now, see {@link OcEngineOrderProgressSystem}). Transfers respect both the source's
  * stock and the target's free space, so an overfilled request moves what actually fits; the task is
  * marked done either way, which is the signal the instruction system watches for its in-flight
  * accounting.
  *
- * <p>Pipe instances are recharged in the regeneration phase (phase 800), like portals: the API pipe
- * exposes only its output side, so the engine defines no automatic pipe routing.
+ * <p>Pipe instances are recharged by the regeneration system right after this phase, like
+ * portals: the API pipe exposes only its output side, so the engine defines no automatic pipe
+ * routing.
  */
 public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
 
@@ -37,11 +38,6 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
     @Override
     public @NonNull String name() {
         return "logistic";
-    }
-
-    @Override
-    public int order() {
-        return 600;
     }
 
     @Override

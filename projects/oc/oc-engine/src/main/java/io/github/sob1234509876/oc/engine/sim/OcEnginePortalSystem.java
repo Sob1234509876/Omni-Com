@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Phase 700: moves entities through portals. The portal validates the entity's tags against its
+ * After logistic: moves entities through portals. The portal validates the entity's tags against its
  * white/black lists, pays the flow budget ({@code max(1, rate)} per entity) and re-buckets the
  * entity into the destination's dimension and tile, loading the destination chunk on demand. A
  * portal without a destination or without enough flow silently skips the task, which keeps the tick
@@ -30,11 +30,6 @@ public final class OcEnginePortalSystem implements OcEngineSimulationSystem {
     @Override
     public @NonNull String name() {
         return "portal";
-    }
-
-    @Override
-    public int order() {
-        return 700;
     }
 
     @Override

@@ -55,6 +55,16 @@ public class OcEngineChunk implements OcEngineApiChunk {
     @EqualsAndHashCode.Exclude
     private final transient AtomicLong tileIds = new AtomicLong();
 
+    /**
+     * Engine internal LRU stamp: the last tick this chunk was loaded, hit by a chunk loading system
+     * load, or refreshed for holding live entities. Written only on the engine thread (single
+     * writer), so no synchronisation rides along; the chunk loading system orders its evictions by
+     * it. Bookkeeping, not world state — excluded from equality and the string form.
+     */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private long lastAccessTick;
+
     @NonNull
     private OccObservableList<@NonNull OcEngineApiEntityInstance> entities = Occ.list();
 

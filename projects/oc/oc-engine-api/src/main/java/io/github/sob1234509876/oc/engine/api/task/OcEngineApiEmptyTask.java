@@ -12,6 +12,7 @@ public class OcEngineApiEmptyTask implements OcEngineApiTask {
         return INSTANCE;
     }
 
+    // Singleton only; use {@link #getInstance()} — no other instance must exist.
     private OcEngineApiEmptyTask() {
     }
 

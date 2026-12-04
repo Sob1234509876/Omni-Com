@@ -36,12 +36,16 @@ class OcServerInstructionRestoreTest {
         doc.setItemWhiteList(List.of("metal", "unknown-tag"));
         doc.setItemBlackList(List.of());
         doc.setAmount("5");
+        doc.setLoops(4);
+        doc.setIntervalTicks(25L);
 
         var instruction = fx.engineService.restoreInstruction(doc);
 
         assertEquals("flow", instruction.getName());
         assertEquals(OcEngineApiInstructionMode.KEEP_STOCKED, instruction.getMode());
         assertEquals(Natural.of(5L), instruction.getAmount());
+        assertEquals(4, instruction.getLoops());
+        assertEquals(25L, instruction.getIntervalTicks());
         assertEquals(giver.getInventories().get(0).getId(), instruction.getSource().getId());
         assertEquals(taker.getInventories().get(0).getId(), instruction.getTarget().getId());
         assertEquals(2, instruction.getEntityWhiteList().size());

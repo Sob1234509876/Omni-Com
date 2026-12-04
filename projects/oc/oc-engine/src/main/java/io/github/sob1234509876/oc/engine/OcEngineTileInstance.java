@@ -6,6 +6,7 @@ import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuildingInstance;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,8 +19,13 @@ import java.util.Optional;
  * stands on the instance through the engine internal {@code setBuilding}; the only writers are the
  * build flow ({@link OcEngineChunk#placeBuilding}) and building deaths
  * ({@link OcEngineChunk#removeBuilding}), so content and the server never poke the raw field.
+ *
+ * <p>The generated constructor creates the instance for one chunk cell; prefer the chunk's own
+ * factory paths ({@code setTile}/{@link OcEngineChunk#OcEngineChunk}) so ids stay unique per
+ * chunk.
  */
 @Data
+@RequiredArgsConstructor
 public class OcEngineTileInstance implements OcEngineApiTileInstance {
 
     @NonNull
@@ -33,15 +39,6 @@ public class OcEngineTileInstance implements OcEngineApiTileInstance {
     @EqualsAndHashCode.Exclude
     @Nullable
     private OcEngineApiBuildingInstance building;
-
-    /**
-     * Creates the instance for one chunk cell; prefer the chunk's own factory paths
-     * ({@code setTile}/{@link OcEngineChunk#OcEngineChunk}) so ids stay unique per chunk.
-     */
-    public OcEngineTileInstance(@NonNull String id, @NonNull OcEngineApiTile type) {
-        this.id = id;
-        this.type = type;
-    }
 
     @Override
     @NonNull

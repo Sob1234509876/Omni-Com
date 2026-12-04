@@ -7,6 +7,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineLoadOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineActionOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineUnloadOrder;
@@ -101,7 +102,9 @@ class OcEngineOrderSystemTest {
         OcEngineApiOrderQueue<OcEngineApiOrder> factoryQueue =
                 ((io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
                         factory.getFactories().get(0)).getOrderQueue();
-        factoryQueue.offer(new OcEngineTrainOrder("test", Natural.of(2L), 0L, unitType, rally));
+        OcEngineEntityRecipe recipe = OcEngineTestSupport.entityRecipe("recruit",
+                java.util.List.of(), unitType);
+        factoryQueue.offer(new OcEngineTrainOrder("test", Natural.of(2L), 0L, recipe, rally));
 
         for (int i = 0; i < 2; i++) {
             engine.tick();
@@ -127,6 +130,62 @@ class OcEngineOrderSystemTest {
         assertNotNull(rallyMove, "the newborn unit received a rally move order");
         assertSame(rally, rallyMove.getDestination());
         assertEquals("test", rallyMove.getIssuer(), "the rally move traces back to the trainer");
+    }
+
+    @Test
+    @DisplayName("TrainOrder 配方扣料：输入不足训练等待不出兵，足额后一次性扣料并出兵")
+    void trainOrderPaysTheRecipeInputsBeforeSpawning() {
+        OcEngine engine = OcEngineTestSupport.engine(7L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        var ore = OcEngineTestSupport.item("ore");
+        OcEngineEntity factoryType = OcEngineTestSupport.entity("barracks");
+        factoryType.getFactories().add(OcEngineTestSupport.factory(1L, 1L));
+        OcEngineEntityInstance factory = OcEngineInstances.spawn(engine, factoryType, dimension,
+                5L, 5L);
+        OcEngineInventoryInstance input = (OcEngineInventoryInstance) factory.getInventories().get(0);
+        OcEngineEntity unitType = OcEngineTestSupport.entity("trained");
+        OcEngineEntityRecipe recipe = OcEngineTestSupport.entityRecipe("recruit",
+                java.util.List.of(OcEngineTestSupport.stack(ore, 2L)), unitType);
+        OcEngineApiOrderQueue<OcEngineApiOrder> factoryQueue =
+                ((io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
+                        factory.getFactories().get(0)).getOrderQueue();
+        factoryQueue.offer(new OcEngineTrainOrder("test", recipe, null));
+
+        // One ore short: the training waits, nothing is consumed and no unit spawns.
+        OcEngineInventoryAccess.put(input, ore, Natural.of(1L));
+        engine.tick();
+        assertTrue(factoryQueue.getCurrent().get().isPresent(), "the order still runs");
+        assertEquals(0L, factoryQueue.getProgress().get().orElseThrow().toLongSaturated(),
+                "no work while the inputs are missing");
+        assertEquals(Natural.of(1L), OcEngineInventoryAccess.amountOf(input, "ore"),
+                "nothing was consumed");
+        assertEquals(0, countUnits(engine, unitType), "no unit while the inputs are missing");
+
+        // Topped up: the inputs go once, the unit spawns next to the factory.
+        OcEngineInventoryAccess.put(input, ore, Natural.of(1L));
+        engine.tick();
+        assertTrue(factoryQueue.getCurrent().get().isEmpty(), "the order is done");
+        assertEquals(Natural.ZERO, OcEngineInventoryAccess.amountOf(input, "ore"),
+                "the recipe inputs were consumed exactly once");
+        assertEquals(1, countUnits(engine, unitType), "the trained unit spawned");
+    }
+
+    /** How many live entities of the given type exist over all loaded chunks. */
+    private static int countUnits(OcEngine engine, OcEngineEntity type) {
+        int total = 0;
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (io.github.sob1234509876.oc.engine.api.OcEngineApiChunk raw
+                    : dimension.getLoadedChunks()) {
+                if (raw instanceof OcEngineChunk chunk) {
+                    for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                        if (entity.getType() == type) {
+                            total++;
+                        }
+                    }
+                }
+            }
+        }
+        return total;
     }
 
     @Test

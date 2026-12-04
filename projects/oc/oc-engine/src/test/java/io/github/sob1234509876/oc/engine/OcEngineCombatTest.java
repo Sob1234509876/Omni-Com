@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.engine;
 
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
@@ -163,5 +165,46 @@ class OcEngineCombatTest {
         assertEquals(0, OcEngineTestSupport.bulletCount(engine), "out of range: nothing fired");
         assertEquals(Natural.of(10L), far.getHealth());
         assertNotNull(far.getChunk());
+    }
+
+    @Test
+    @DisplayName("攻击建筑：接触前行军，接触后每 tick 掉血；血零后从 TileInstance 摘除、订单完成")
+    void attackOrderBattersABuildingDownAndCompletes() {
+        OcEngine engine = OcEngineTestSupport.engine(6L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 14L);
+        // One turret whose shell carries the battering damage; no entity around, so the turret
+        // itself never fires — every point of damage below came from the contact assault.
+        OcEngineEntity ramType = OcEngineTestSupport.entity("ram");
+        ramType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
+        OcEngineEntityInstance ram = OcEngineInstances.spawn(engine, ramType, dimension,
+                10L, 10L);
+        OcEngineBuilding towerType = OcEngineTestSupport.building("tower", 2, 2);
+        towerType.setMaxHealth(Natural.of(9L));
+        OcEngineBuildingInstance tower = OcEngineInstances.instantiate(engine, towerType);
+        tower.setLocation(new OcEngineLocation(dimension, 13L, 10L));
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        chunk.placeBuilding(tower);
+        ram.getOrderQueue().offer(new OcEngineAttackOrder("test", tower));
+
+        // The first tick only promotes (combat runs before the order progress system in the
+        // pipeline); two march ticks then bring the ram into the footprint contact range.
+        engine.tick();
+        engine.tick();
+        engine.tick();
+        assertEquals(Natural.of(9L), tower.getHealth(), "marching: no damage yet");
+        engine.tick();
+        assertEquals(Natural.of(6L), tower.getHealth(), "first contact blow: 3 damage");
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the assault damage is direct, no bullets involved");
+        // Two more blows bring the tower down; the damage path lifts it off the anchor tile.
+        engine.tick();
+        engine.tick();
+        assertNull(tower.getChunk(), "the dead building is off its chunk");
+        assertTrue(chunk.getTileInstance(13, 10).getBuilding().isEmpty(),
+                "the building was lifted off the anchor TileInstance");
+        assertTrue(ram.getOrderQueue().getCurrent().get().isEmpty(),
+                "building death completed the attack order");
     }
 }

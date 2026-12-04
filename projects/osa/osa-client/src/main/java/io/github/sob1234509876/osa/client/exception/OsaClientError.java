@@ -32,6 +32,7 @@ public class OsaClientError extends RuntimeException {
      * @param description server description; the message falls back to
      *                    {@code "HTTP <status>"} when blank
      */
+    // Hand-written: derives the message and calls super(...) -- Lombok cannot generate that.
     public OsaClientError(int status, @Nullable String description) {
         super(description == null || description.isEmpty() ? "HTTP " + status : description);
         this.status = status;

@@ -63,24 +63,29 @@ public interface OcOperations extends InitializingBean, DisposableBean {
      *     <li>{@code MOVE}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} -- move the entity to the position.</li>
      *     <li>{@code BUILD}: {@code componentId} (builder) + {@code recipeName} (building type) + {@code dimensionId} + {@code x} + {@code y} -- construct the building type at the position.</li>
      *     <li>{@code PRODUCE}: {@code componentId} (factory) + {@code recipeName} + {@code amount} -- run the recipe {@code amount} times.</li>
-     *     <li>{@code ATTACK}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} -- chase and attack the entity nearest the position.</li>
+     *     <li>{@code ATTACK}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} -- chase and attack the entity nearest the position (a building under the position is a valid target too).</li>
      *     <li>{@code ATTACK_MOVE}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} -- move the entity to the position and fight anything on the way.</li>
-     *     <li>{@code TRAIN}: {@code componentId} (factory) + {@code unitName} (+ optional {@code rallyDimensionId} + {@code rallyX} + {@code rallyY}) -- train one unit of the named type.</li>
+     *     <li>{@code TRAIN}: {@code componentId} (factory) + {@code recipeName} (training recipe) (+ optional {@code rallyDimensionId} + {@code rallyX} + {@code rallyY}) -- train one unit of the recipe's entity type.</li>
+     *     <li>{@code BOARD}: {@code entityId} (boarding entity) + {@code componentId} (carrier) -- march the entity to the carrier's vehicle and board it.</li>
+     *     <li>{@code DEBARK}: {@code componentId} (carrier) -- pop every passenger of the carrier's vehicle back into the world.</li>
      *     <li>{@code ACTION}: {@code entityId} + {@code actionName} -- run the named action mounted on the entity's type.</li>
      *     <li>{@code TRANSFER}: {@code sourceInventoryId} + {@code targetInventoryId} + {@code recipeName} + {@code amount} -- move items between the two inventories.</li>
      *     <li>{@code LOAD}: {@code entityId} (carrier) + {@code sourceInventoryId} -- load goods from the inventory into the carrier.</li>
      *     <li>{@code UNLOAD}: {@code entityId} (carrier) + {@code targetInventoryId} -- unload goods from the carrier into the inventory.</li>
      *     <li>{@code PORTAL}: {@code entityId} + {@code componentId} (portal) -- teleport the entity through the portal.</li>
-     *     <li>{@code INSTRUCTION_SET}: {@code instructionName} + {@code instructionMode} + {@code sourceInventoryId} + {@code targetInventoryId} + {@code amount} + {@code itemTags} -- register a transfer instruction between the two inventories.</li>
+     *     <li>{@code INSTRUCTION_SET}: {@code instructionName} + {@code instructionMode} + {@code sourceInventoryId} + {@code targetInventoryId} + {@code amount} + {@code itemTags} (+ optional {@code loops} + {@code intervalTicks}) -- register a transfer instruction between the two inventories.</li>
      *     <li>{@code INSTRUCTION_CANCEL}: {@code instructionName} -- cancel the named instruction.</li>
      * </ul>
      * {@code componentId} is the generic slot for the builder/factory/carrier/portal component.
      * {@code id}, {@code playerId} and {@code createTime} are stamped server-side and the saved
-     * command echoes back on success.
+     * command echoes back on success. The command type serializes as its kebab-case wire name
+     * ({@code "move"}, {@code "attack-move"}, {@code "instruction-set"}, ...).
      *
      * @param type             the command vocabulary entry, decides which payload slots are required
      * @param itemTags         the INSTRUCTION_SET item filter tags, sent as one JSON string array
      * @param rallyDimensionId the TRAIN rally dimension; only together with {@code rallyX}/{@code rallyY}
+     * @param loops            the INSTRUCTION_SET lifecycle rounds; 0 (the default) = unlimited
+     * @param intervalTicks    the INSTRUCTION_SET dispatch throttle in ticks; 0 = unthrottled
      * @return the archived command echo with the server-stamped id/playerId/createTime
      */
     @NonNull
@@ -89,7 +94,8 @@ public interface OcOperations extends InitializingBean, DisposableBean {
             @Nullable String amount, @Nullable Long dimensionId, @Nullable Double x, @Nullable Double y,
             @Nullable String instructionName, @Nullable String instructionMode, @Nullable List<String> itemTags,
             @Nullable String unitName, @Nullable String actionName,
-            @Nullable Long rallyDimensionId, @Nullable Double rallyX, @Nullable Double rallyY);
+            @Nullable Long rallyDimensionId, @Nullable Double rallyX, @Nullable Double rallyY,
+            int loops, long intervalTicks);
 
     /**
      * One owned entity's order queue snapshot from {@code GET /private/orders}: the current order

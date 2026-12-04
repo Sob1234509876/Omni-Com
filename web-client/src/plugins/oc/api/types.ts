@@ -90,23 +90,32 @@ export interface OcInstruction {
   itemWhiteList: string[];
   itemBlackList: string[];
   amount: string;
+  /** 完成多少轮后自注销；0 = 无限轮 */
+  loops: number;
+  /** 两次实际派发之间的最小 tick 间隔；0 = 不限速 */
+  intervalTicks: number;
 }
 
-/** POST /private/command 的 type 枚举（OcApiCommandType） */
+/**
+ * POST /private/command 的 type 枚举（OcApiCommandType，@JsonValue 杠式 wire 名；
+ * 服务端 fromJson 同时容错旧式大写下划名，但客户端统一发 kebab）。
+ */
 export type OcCommandType =
-  | "MOVE"
-  | "BUILD"
-  | "PRODUCE"
-  | "ATTACK"
-  | "ATTACK_MOVE"
-  | "TRAIN"
-  | "ACTION"
-  | "TRANSFER"
-  | "LOAD"
-  | "UNLOAD"
-  | "PORTAL"
-  | "INSTRUCTION_SET"
-  | "INSTRUCTION_CANCEL";
+  | "move"
+  | "build"
+  | "produce"
+  | "attack"
+  | "attack-move"
+  | "train"
+  | "action"
+  | "transfer"
+  | "load"
+  | "unload"
+  | "portal"
+  | "board"
+  | "debark"
+  | "instruction-set"
+  | "instruction-cancel";
 
 /** POST /private/command 成功回显（OcApiCommand，载荷槽位按 type 可空） */
 export interface OcCommand {
@@ -131,6 +140,8 @@ export interface OcCommand {
   instructionName: string | null;
   instructionMode: string | null;
   itemTags: string[] | null;
+  loops: number;
+  intervalTicks: number;
 }
 
 /**
@@ -138,6 +149,13 @@ export interface OcCommand {
  * OcApiCommand）。数值槽位发 number（Jackson 直接绑 Long/Double），amount 保持 natural
  * 字符串；空槽位直接省略，服务端按 type 校验 exactly-once。id/playerId/createTime 由
  * 服务端盖章，客户端不发。
+ *
+ * 各类型的必填槽位（exactly-one）：
+ * - board：entityId（进舱实体）+ componentId（carrier）
+ * - debark：componentId（carrier，取其载具实体执行）
+ * - train：componentId（factory）+ recipeName（训练配方，经实体配方注册表解析，
+ *   训出的单位类型由配方携带；不再发 unitName）+ 可选 rally 三件套
+ * - action：entityId + actionName
  */
 export interface OcCommandPayload {
   entityId?: number;
@@ -149,7 +167,6 @@ export interface OcCommandPayload {
   dimensionId?: number;
   x?: number;
   y?: number;
-  unitName?: string;
   actionName?: string;
   rallyDimensionId?: number;
   rallyX?: number;
@@ -157,6 +174,10 @@ export interface OcCommandPayload {
   instructionName?: string;
   instructionMode?: string;
   itemTags?: string[];
+  /** INSTRUCTION_SET 生命周期：完成多少轮后自注销；0 = 无限轮（缺省） */
+  loops?: number;
+  /** INSTRUCTION_SET 派发限速：最小 tick 间隔；0 = 不限速（缺省） */
+  intervalTicks?: number;
 }
 
 /** order-update 帧 current/pending 条目（服务端手工 Map 摘要，按订单类型挑字段） */

@@ -19,6 +19,7 @@ public class FtpPath {
     @NonNull
     private List<String> dir;
 
+    // Hand-written: splits the raw path string -- derivation, not a plain field assignment.
     public FtpPath(@NonNull String dir) {
         setDir(new LinkedList<>());
         if (!dir.isEmpty())

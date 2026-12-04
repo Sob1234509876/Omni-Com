@@ -13,7 +13,7 @@ import lombok.NonNull;
 import java.util.List;
 
 /**
- * Phase 800: passive recovery, all arithmetic saturating ({@link io.github.sob1234509876.oc.googology.Natural}):
+ * After portal: passive recovery, all arithmetic saturating ({@link io.github.sob1234509876.oc.googology.Natural}):
  * entity and building health and shield regenerate up to their type maximums, anti bullet batteries
  * recharge their power, portal instances refill their flow budget and pipe instances refill theirs.
  * Regeneration caps at the type maximum, so no amount can push a value past its ceiling.
@@ -23,11 +23,6 @@ public final class OcEngineRegenerationSystem implements OcEngineSimulationSyste
     @Override
     public @NonNull String name() {
         return "regeneration";
-    }
-
-    @Override
-    public int order() {
-        return 800;
     }
 
     @Override

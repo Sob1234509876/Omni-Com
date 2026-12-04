@@ -5,6 +5,7 @@ import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
+import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
@@ -21,7 +22,7 @@ import lombok.NonNull;
 import java.util.List;
 
 /**
- * Phase 400: runs one combat step. Ported from the old {@code oc-rts-engine} {@code CombatSystem},
+ * Fourth in the pipeline, right after movement: runs one combat step. Ported from the old {@code oc-rts-engine} {@code CombatSystem},
  * retargeted to the new turret/bullet/anti-bullet model: a turret no longer deals instant damage but
  * spawns a bullet instance that flies with its own lifespan, and an anti bullet battery intercepts
  * bullets within its range by spending power.
@@ -48,11 +49,6 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     }
 
     @Override
-    public int order() {
-        return 400;
-    }
-
-    @Override
     public void tick(@NonNull OcEngine engine) {
         for (OcEngineDimension dimension : engine.dimensions()) {
             List<OcEngineChunk> chunks = chunksOf(dimension);
@@ -72,10 +68,11 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     }
 
     /**
-     * Attack order march: every entity whose queue executes an attack order steps one tick towards
-     * its target's live position (the movement step primitive, so terrain still slides the step),
-     * adding one work unit per marching tick. The order completes — not progress driven — when the
-     * target dies or left the world.
+     * Attack order march: every entity whose queue executes an attack order resolves its target
+     * kind. An entity target runs the classic chase (the movement step primitive, so terrain still
+     * slides the step), a building target runs the footprint assault; one work unit is added per
+     * marching tick. The order completes — not progress driven — when the target dies or left the
+     * world.
      */
     private void stepAttackOrders(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
             @NonNull OcEngineChunk chunk) {
@@ -87,43 +84,124 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             }
             OcEngineOrderQueue<OcEngineApiOrder> queue =
                     OcEngineOrderQueue.engine(entity.getOrderQueue());
-            OcEngineApiEntityInstance target = order.getTarget();
-            if (!(target instanceof OcEngineEntityInstance concreteTarget)
-                    || concreteTarget.getChunk() == null
-                    || OcEngineAmounts.natural(concreteTarget.getHealth()).isZero()) {
-                // The chase is over: target dead or gone, the order completes.
+            OcEngineApiInstanceAncestor<?> target = order.getTarget();
+            if (target instanceof OcEngineEntityInstance concreteTarget) {
+                chaseEntity(engine, dimension, entity, concreteTarget, queue);
+            } else if (target instanceof OcEngineBuildingInstance concreteBuilding) {
+                assaultBuilding(engine, dimension, entity, concreteBuilding, queue);
+            } else {
+                // A foreign target kind cannot be chased: the order completes unused.
                 queue.clearCurrent();
-                continue;
             }
-            if (target.getLocation().getDimension() != dimension) {
-                // Chasing across dimensions is not a thing; only portals move entities.
-                continue;
-            }
-            double fromX = entity.getLocation().getX();
-            double fromY = entity.getLocation().getY();
-            double dx = target.getLocation().getX() - fromX;
-            double dy = target.getLocation().getY() - fromY;
+        }
+    }
+
+    /** The entity chase: step towards the live position, hold inside striking distance. */
+    private void chaseEntity(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineEntityInstance target,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        if (target.getChunk() == null
+                || OcEngineAmounts.natural(target.getHealth()).isZero()) {
+            // The chase is over: target dead or gone, the order completes.
+            queue.clearCurrent();
+            return;
+        }
+        if (target.getLocation().getDimension() != dimension) {
+            // Chasing across dimensions is not a thing; only portals move entities.
+            return;
+        }
+        double fromX = entity.getLocation().getX();
+        double fromY = entity.getLocation().getY();
+        double dx = target.getLocation().getX() - fromX;
+        double dy = target.getLocation().getY() - fromY;
+        double distance = Math.sqrt(dx * dx + dy * dy);
+        if (dx * dx + dy * dy > 1e-12d) {
+            entity.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
+        }
+        if (distance <= CHASE_CLOSE_RADIUS) {
+            // In striking distance: hold position, the turrets do the rest.
+            return;
+        }
+        double stepLength = entity.getType().getMaxSpeed();
+        if (stepLength <= 0d) {
+            return;
+        }
+        double[] resolved = OcEngineMovementSystem.resolveStep(engine.passability(dimension),
+                fromX, fromY, dx / distance * stepLength, dy / distance * stepLength);
+        double travelled = Math.sqrt(Math.pow(resolved[0] - fromX, 2d)
+                + Math.pow(resolved[1] - fromY, 2d));
+        if (travelled <= 1e-4d) {
+            return;
+        }
+        entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
+        queue.addProgress(Natural.ONE);
+    }
+
+    /**
+     * The building assault: the chase marches on the footprint centre, and in contact — the
+     * footprint rectangle expanded by the chase close radius, the simplest footprint test — the
+     * attacker batters the building directly through the same damage arithmetic the bullets use
+     * (shield first, then health), one blow per tick carrying the total weapon damage of the
+     * attacker's turrets. A building at zero health is lifted off its anchor tile by the damage
+     * path (chunk {@code removeBuilding}) and the order completes; an unarmed attacker keeps the
+     * siege going until the timeout budget drops the order.
+     */
+    private void assaultBuilding(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineBuildingInstance building,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        if (building.getChunk() == null
+                || OcEngineAmounts.natural(building.getHealth()).isZero()) {
+            // The assault is over: the building died or was unplaced, the order completes.
+            queue.clearCurrent();
+            return;
+        }
+        if (building.getLocation().getDimension() != dimension) {
+            // Assaulting across dimensions is not a thing; only portals move instances.
+            return;
+        }
+        double centerX = building.getLocation().getX() + building.getType().getWidth() / 2d;
+        double centerY = building.getLocation().getY() + building.getType().getHeight() / 2d;
+        double fromX = entity.getLocation().getX();
+        double fromY = entity.getLocation().getY();
+        double dx = centerX - fromX;
+        double dy = centerY - fromY;
+        if (dx * dx + dy * dy > 1e-12d) {
+            entity.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
+        }
+        boolean inContact = Math.abs(fromX - centerX)
+                <= building.getType().getWidth() / 2d + CHASE_CLOSE_RADIUS
+                && Math.abs(fromY - centerY)
+                <= building.getType().getHeight() / 2d + CHASE_CLOSE_RADIUS;
+        if (!inContact) {
             double distance = Math.sqrt(dx * dx + dy * dy);
-            if (dx * dx + dy * dy > 1e-12d) {
-                entity.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
-            }
-            if (distance <= CHASE_CLOSE_RADIUS) {
-                // In striking distance: hold position, the turrets do the rest.
-                continue;
-            }
             double stepLength = entity.getType().getMaxSpeed();
-            if (stepLength <= 0d) {
-                continue;
+            if (stepLength <= 0d || distance <= 1e-12d) {
+                return;
             }
             double[] resolved = OcEngineMovementSystem.resolveStep(engine.passability(dimension),
                     fromX, fromY, dx / distance * stepLength, dy / distance * stepLength);
             double travelled = Math.sqrt(Math.pow(resolved[0] - fromX, 2d)
                     + Math.pow(resolved[1] - fromY, 2d));
             if (travelled <= 1e-4d) {
-                continue;
+                return;
             }
             entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
             queue.addProgress(Natural.ONE);
+            return;
+        }
+        queue.addProgress(Natural.ONE);
+        Natural damage = Natural.ZERO;
+        for (OcEngineApiTurretInstance turret : entity.getTurrets()) {
+            damage = OcEngineAmounts.add(damage, turret.getType().getBullet().getDamage());
+        }
+        if (damage.isZero()) {
+            return;
+        }
+        applyDamage(building, damage);
+        if (OcEngineAmounts.natural(building.getHealth()).isZero()) {
+            queue.clearCurrent();
         }
     }
 

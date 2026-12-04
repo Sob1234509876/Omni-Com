@@ -20,13 +20,15 @@ import java.util.List;
  *     <li>{@code PRODUCE}: {@code componentId} (factory) + {@code recipeName} + {@code amount} — run the recipe {@code amount} times.</li>
  *     <li>{@code ATTACK}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} — chase and attack the entity nearest the position.</li>
  *     <li>{@code ATTACK_MOVE}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} — move the entity to the position and fight anything on the way.</li>
- *     <li>{@code TRAIN}: {@code componentId} (factory) + {@code unitName} (+ optional {@code rallyDimensionId} + {@code rallyX} + {@code rallyY}) — train one unit of the named type; the trained unit walks to the rally point when given.</li>
+ *     <li>{@code TRAIN}: {@code componentId} (factory) + {@code recipeName} (training recipe) (+ optional {@code rallyDimensionId} + {@code rallyX} + {@code rallyY}) — train one unit of the recipe's entity type; the trained unit walks to the rally point when given.</li>
+ *     <li>{@code BOARD}: {@code entityId} (boarding entity) + {@code componentId} (carrier) — march the entity to the carrier's vehicle and board it.</li>
+ *     <li>{@code DEBARK}: {@code componentId} (carrier) — pop every passenger of the carrier's vehicle back into the world.</li>
  *     <li>{@code ACTION}: {@code entityId} + {@code actionName} — run the named action mounted on the entity's type.</li>
  *     <li>{@code TRANSFER}: {@code sourceInventoryId} + {@code targetInventoryId} + {@code recipeName} + {@code amount} — move items between the two inventories.</li>
  *     <li>{@code LOAD}: {@code entityId} (carrier) + {@code sourceInventoryId} + {@code recipeName} + {@code amount} — load items from the inventory into the carrier.</li>
  *     <li>{@code UNLOAD}: {@code entityId} (carrier) + {@code targetInventoryId} + {@code recipeName} + {@code amount} — unload items from the carrier into the inventory.</li>
  *     <li>{@code PORTAL}: {@code entityId} + {@code componentId} (portal) — teleport the entity through the portal.</li>
- *     <li>{@code INSTRUCTION_SET}: {@code instructionName} + {@code instructionMode} + {@code sourceInventoryId} + {@code targetInventoryId} + {@code amount} + {@code itemTags} — register a transfer instruction between the two inventories.</li>
+     *     <li>{@code INSTRUCTION_SET}: {@code instructionName} + {@code instructionMode} + {@code sourceInventoryId} + {@code targetInventoryId} + {@code amount} + {@code itemTags} (+ optional {@code loops} + {@code intervalTicks}) — register a transfer instruction between the two inventories.</li>
  *     <li>{@code INSTRUCTION_CANCEL}: {@code instructionName} — cancel the named instruction.</li>
  * </ul>
  * {@code componentId} is the generic slot for the builder/factory/carrier/portal component.
@@ -57,6 +59,8 @@ public class OcApiCommand {
     public static final String INSTRUCTION_NAME_FIELD = "instructionName";
     public static final String INSTRUCTION_MODE_FIELD = "instructionMode";
     public static final String ITEM_TAGS_FIELD = "itemTags";
+    public static final String LOOPS_FIELD = "loops";
+    public static final String INTERVAL_TICKS_FIELD = "intervalTicks";
 
     @Id
     private long id;
@@ -85,6 +89,16 @@ public class OcApiCommand {
     /** The TRAIN unit type name resolved against the entity type registry. */
     @Nullable
     private String unitName;
+    /**
+     * The INSTRUCTION_SET lifecycle: how many completed rounds before the instruction unregisters
+     * itself; {@code 0} (the default for an absent slot) means unlimited rounds.
+     */
+    private int loops;
+    /**
+     * The INSTRUCTION_SET rate limit: minimum tick distance between two actual dispatches; {@code 0}
+     * (the default for an absent slot) disables throttling.
+     */
+    private long intervalTicks;
     /** The ACTION action name resolved against the target entity type's mounted actions. */
     @Nullable
     private String actionName;

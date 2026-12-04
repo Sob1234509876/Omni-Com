@@ -14,19 +14,21 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const COMMAND_TYPES: OcCommandType[] = [
-  "MOVE",
-  "BUILD",
-  "PRODUCE",
-  "ATTACK",
-  "ATTACK_MOVE",
-  "TRAIN",
-  "ACTION",
-  "TRANSFER",
-  "LOAD",
-  "UNLOAD",
-  "PORTAL",
-  "INSTRUCTION_SET",
-  "INSTRUCTION_CANCEL",
+  "move",
+  "build",
+  "produce",
+  "attack",
+  "attack-move",
+  "train",
+  "action",
+  "transfer",
+  "load",
+  "unload",
+  "portal",
+  "board",
+  "debark",
+  "instruction-set",
+  "instruction-cancel",
 ];
 
 /** 数值槽位：JSON body 发 number（服务端 Jackson 直绑 Long/Double），其余发字符串 */
@@ -41,6 +43,8 @@ const NUMBER_FIELDS: SlotKey[] = [
   "rallyDimensionId",
   "rallyX",
   "rallyY",
+  "loops",
+  "intervalTicks",
 ];
 
 /** 载荷槽位（type 下拉除外）的表单键：全部文本输入，提交时按槽位类型转换 */
@@ -54,7 +58,6 @@ const FIELDS: SlotKey[] = [
   "dimensionId",
   "x",
   "y",
-  "unitName",
   "actionName",
   "rallyDimensionId",
   "rallyX",
@@ -62,6 +65,8 @@ const FIELDS: SlotKey[] = [
   "instructionName",
   "instructionMode",
   "itemTags",
+  "loops",
+  "intervalTicks",
 ];
 
 type SlotKey =
@@ -74,16 +79,17 @@ type SlotKey =
   | "dimensionId"
   | "x"
   | "y"
-  | "unitName"
   | "actionName"
   | "rallyDimensionId"
   | "rallyX"
   | "rallyY"
   | "instructionName"
   | "instructionMode"
-  | "itemTags";
+  | "itemTags"
+  | "loops"
+  | "intervalTicks";
 
-const commandType = ref<OcCommandType>("MOVE");
+const commandType = ref<OcCommandType>("move");
 const slotValues = ref<Record<SlotKey, string>>({
   entityId: "",
   componentId: "",
@@ -94,7 +100,6 @@ const slotValues = ref<Record<SlotKey, string>>({
   dimensionId: "",
   x: "",
   y: "",
-  unitName: "",
   actionName: "",
   rallyDimensionId: "",
   rallyX: "",
@@ -102,6 +107,8 @@ const slotValues = ref<Record<SlotKey, string>>({
   instructionName: "",
   instructionMode: "",
   itemTags: "",
+  loops: "",
+  intervalTicks: "",
 });
 
 const slotsHint = computed(() =>

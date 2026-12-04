@@ -11,6 +11,7 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
@@ -20,6 +21,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
 import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
 import io.github.sob1234509876.oc.googology.Natural;
@@ -46,6 +48,7 @@ public class OcServerContentService {
 
     public static final String AVATAR_ENTITY_NAME = "avatar";
     public static final String WAREHOUSE_BUILDING_NAME = "warehouse";
+    public static final String AVATAR_RECIPE_NAME = "train-avatar";
 
     /**
      * The fixed tile index table of the chunk codec: the six noise tiles in generator field order,
@@ -74,9 +77,10 @@ public class OcServerContentService {
     /**
      * The content set: two item tags ({@code metal}, {@code raw}), two items ({@code iron-ore},
      * {@code iron-ingot}), one recipe ({@code smelt-iron}), one building type ({@code warehouse}
-     * with an inventory and a factory component), one build recipe ({@code build-warehouse}) and one
-     * weather ({@code rain}) — plus the {@code avatar} entity type (one inventory component) every
-     * player's avatar instantiates from. Teams: the avatar type is the {@link OcEngineTeams#ALLY
+     * with an inventory and a factory component), one build recipe ({@code build-warehouse}), one
+     * entity recipe ({@code train-avatar}) and one weather ({@code rain}) — plus the {@code avatar}
+     * entity type (one inventory component) every player's avatar instantiates from. Teams: the
+     * avatar type is the {@link OcEngineTeams#ALLY
      * absolute ally} (it is the player's own unit and hostile to nobody), and the warehouse keeps
      * the {@link OcEngineTeams#NEUTRAL absolute neutral} that every fresh building instance starts
      * with (the build flow instantiates the type as is, so no override is needed). Six noise tiles
@@ -128,6 +132,9 @@ public class OcServerContentService {
         var buildWarehouse = new OcEngineBuildRecipe("build-warehouse", "Two ore raise one warehouse.", 0L, warehouse);
         buildWarehouse.getInput().add(OcEngineItemStack.of(ironOre, Natural.of(2L)));
 
+        // The TRAIN recipe slot resolves entity recipes: free training (no inputs) of one avatar.
+        var trainAvatar = new OcEngineEntityRecipe(AVATAR_RECIPE_NAME, "Trains one avatar unit.", 0L, avatar);
+
         var rain = new OcEngineWeather("rain", "Rain wetens the land.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
 
         engine.registryOf(OcEngineApiItemTag.class).put(metalTag.getName(), metalTag);
@@ -138,9 +145,10 @@ public class OcServerContentService {
         engine.registryOf(OcEngineApiEntity.class).put(avatar.getName(), avatar);
         engine.registryOf(OcEngineApiBuilding.class).put(warehouse.getName(), warehouse);
         engine.registryOf(OcEngineApiBuildRecipe.class).put(buildWarehouse.getName(), buildWarehouse);
+        engine.registryOf(OcEngineApiEntityRecipe.class).put(trainAvatar.getName(), trainAvatar);
         engine.registryOf(OcEngineApiWeather.class).put(rain.getName(), rain);
 
-        log.info("Registered the default content set (2 tags, 2 items, 1 recipe, 1 entity, 1 building, 1 build recipe, 1 weather)");
+        log.info("Registered the default content set (2 tags, 2 items, 1 recipe, 1 entity, 1 building, 1 build recipe, 1 entity recipe, 1 weather)");
     }
 
     /** The avatar entity type every player's avatar instantiates from. */
@@ -148,6 +156,13 @@ public class OcServerContentService {
     public OcEngineEntity avatarType(@NonNull OcEngine engine) {
         return (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
                 .get(AVATAR_ENTITY_NAME);
+    }
+
+    /** The training recipe that produces the avatar entity type (TRAIN's default content recipe). */
+    @NonNull
+    public OcEngineEntityRecipe avatarRecipe(@NonNull OcEngine engine) {
+        return (OcEngineEntityRecipe) engine.registryOf(OcEngineApiEntityRecipe.class)
+                .get(AVATAR_RECIPE_NAME);
     }
 
 }

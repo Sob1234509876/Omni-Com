@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Phase 300: walks every entity whose current order is a move order (a plain
+ * Third in the pipeline: walks every entity whose current order is a move order (a plain
  * {@link OcEngineApiMoveOrder} or an {@link OcEngineApiAttackMoveOrder}) one tick along the route
  * the order carries — the route was planned lazily by the order progress system when the order
  * became current, so this system only follows it: it steers towards the next waypoint, adds one
@@ -82,11 +82,6 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     @Override
     public @NonNull String name() {
         return "movement";
-    }
-
-    @Override
-    public int order() {
-        return 300;
     }
 
     @Override

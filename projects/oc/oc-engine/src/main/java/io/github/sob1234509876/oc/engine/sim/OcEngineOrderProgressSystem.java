@@ -12,18 +12,22 @@ import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiLoadOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiActionOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiBoardOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiDebarkOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiUnloadOrder;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
@@ -31,6 +35,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineBoardOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
@@ -45,7 +50,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Phase 550, between combat (400) and logistic (600): the one system that drives every instance's
+ * Between combat and logistic in the pipeline: the one system that drives every instance's
  * order queues. Per tick and queue it
  *
  * <ul>
@@ -58,12 +63,16 @@ import java.util.Optional;
  *   <li>advances the progress of the orders it owns — production and train by the factory batch
  *       capacity, build by the builder speed, load/unload/action one unit per tick — and runs the
  *       completion effects (outputs pushed, building placed, unit spawned plus rally move, goods
- *       moved by the bus pack priority, action run).</li>
+ *       moved by the bus pack priority, action run). The board order marches its executor towards
+ *       the carrier owner with the movement step primitive the combat chase shares and completes on
+ *       entering contact range; the debark order pops the vehicle's passengers back into the world
+ *       on completion.</li>
  * </ul>
  *
  * <p>Move, attack move and attack orders are deliberately not advanced here: the movement system
- * (300) adds one unit per finished path segment and completes on arrival, the combat system (400)
- * adds one unit per marching tick and completes when the chase target dies.
+ * (right before combat in the list) adds one unit per finished path segment and completes on
+ * arrival, the combat system adds one unit per marching tick and completes when the chase target
+ * dies.
  *
  * <p>Goods handling is pinned by design: the bus flags of a pack only <em>order</em> the
  * candidates, they never restrict them — loading picks from the host at the order's location
@@ -78,6 +87,9 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
     private static final int[][] SPAWN_OFFSETS = {
             {0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
 
+    /** A boarding executor this close to the carrier owner may board. */
+    private static final double BOARD_CONTACT_RADIUS = 0.75d;
+
     /** A* finder per dimension; stateless, so one per system is fine. */
     @NonNull
     private final Map<OcEngineDimension, OcEnginePathFinder> finders = new LinkedHashMap<>();
@@ -85,11 +97,6 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
     @Override
     public @NonNull String name() {
         return "order-progress";
-    }
-
-    @Override
-    public int order() {
-        return 550;
     }
 
     @Override
@@ -182,6 +189,10 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             advanceUnitWork(engine, queue, () -> executeUnload(engine, order, entity));
         } else if (current instanceof OcEngineApiActionOrder order) {
             advanceUnitWork(engine, queue, order.getAction()::run);
+        } else if (current instanceof OcEngineBoardOrder order) {
+            advanceBoard(engine, order, entity);
+        } else if (current instanceof OcEngineApiDebarkOrder order) {
+            advanceUnitWork(engine, queue, () -> executeDebark(engine, order, entity));
         }
     }
 
@@ -315,10 +326,24 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         }
     }
 
-    /** One training step: same capacity formula as production, no input gating. */
+    /**
+     * One training step: same capacity formula as production. The recipe inputs are paid once from
+     * the factory owner's input pack when first affordable — the build flow's gate, mirrored — so
+     * the training waits while the goods are missing and the unit spawns on completion. An owner
+     * without any inventory has nothing to pay from, which leaves the training ungated (degenerate
+     * types keep training for free).
+     */
     private void advanceTrain(@NonNull OcEngine engine,
             @NonNull OcEngineApiFactoryInstance factory, @NonNull OcEngineTrainOrder order,
             @NonNull Object owner, @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        OcEngineInventoryInstance input = ownerInputPack(owner);
+        if (input != null && !order.isPaid()) {
+            if (!coversInputs(input, order.getRecipe().getInput(), Natural.ONE)) {
+                return;
+            }
+            consumeInputs(input, order.getRecipe().getInput(), Natural.ONE);
+            order.setPaid(true);
+        }
         Natural capacity = OcEngineAmounts.natural(factory.getType().getBatchSize())
                 .multiply(OcEngineAmounts.natural(factory.getType().getSpeedMultiplier()));
         if (capacity.isZero()) {
@@ -329,6 +354,30 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             queue.clearCurrent();
             spawnTrained(engine, order, owner);
         }
+    }
+
+    /**
+     * The owner's input pack the training pays from: the first input bus inventory, else the first
+     * inventory in list order; {@code null} when the owner has none.
+     */
+    private OcEngineInventoryInstance ownerInputPack(@NonNull Object owner) {
+        Iterable<OcEngineApiInventoryInstance> inventories =
+                owner instanceof OcEngineEntityInstance entity ? entity.getInventories()
+                        : owner instanceof OcEngineBuildingInstance building
+                                ? building.getInventories() : null;
+        if (inventories == null) {
+            return null;
+        }
+        OcEngineInventoryInstance first = null;
+        for (OcEngineApiInventoryInstance inventory : inventories) {
+            if (inventory.getType().isInputBus()) {
+                return (OcEngineInventoryInstance) inventory;
+            }
+            if (first == null) {
+                first = (OcEngineInventoryInstance) inventory;
+            }
+        }
+        return first;
     }
 
     /** Spawns the trained unit next to the factory owner; the rally move goes to its queue. */
@@ -361,7 +410,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             }
         }
         OcEngineEntityInstance trained = OcEngineInstances.spawn(engine,
-                (OcEngineEntity) order.getUnit(), dimension, spawnX, spawnY);
+                (OcEngineEntity) order.getRecipe().getUnit(), dimension, spawnX, spawnY);
         if (order.getRally() != null) {
             trained.getOrderQueue().offer(new OcEngineMoveOrder(order.getIssuer(), order.getRally()));
         }
@@ -592,6 +641,140 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             }
         }
         return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // Boarding and debarking (entities into and out of carrier components)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Board march: the executor steps towards the carrier owner's live position with the movement
+     * step primitive the combat chase shares (terrain slides included, one work unit per marching
+     * tick). In contact range the carrier decides: capacity
+     * ({@code usedSpace + entity size <= maxSize}) and the entity tag filter must both pass — then
+     * the entity leaves the world and rides in {@code carrier.getEntities()}; otherwise (full,
+     * filtered, or the owner gone from the world) the order is dropped and the next pending one
+     * takes over. The timeout budget is the backstop for a carrier that keeps moving away.
+     */
+    private void advanceBoard(@NonNull OcEngine engine, @NonNull OcEngineBoardOrder order,
+            @NonNull OcEngineEntityInstance entity) {
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(entity.getOrderQueue());
+        OcEngineCarrierInstance carrier = (OcEngineCarrierInstance) order.getCarrier();
+        Object owner = carrier.getOwner();
+        double targetX;
+        double targetY;
+        OcEngineDimension dimension;
+        if (owner instanceof OcEngineEntityInstance vehicle && vehicle.getChunk() != null) {
+            targetX = vehicle.getLocation().getX();
+            targetY = vehicle.getLocation().getY();
+            dimension = OcEngineChunkAccess.dimensionOf(engine, vehicle.getChunk());
+        } else if (owner instanceof OcEngineBuildingInstance building && building.getChunk() != null) {
+            targetX = building.getLocation().getX() + building.getType().getWidth() / 2d;
+            targetY = building.getLocation().getY() + building.getType().getHeight() / 2d;
+            dimension = OcEngineChunkAccess.dimensionOf(engine, building.getChunk());
+        } else {
+            // The carrier owner left the world: nobody to board, the order is dropped.
+            queue.clearCurrent();
+            return;
+        }
+        if (entity.getChunk() == null
+                || OcEngineChunkAccess.dimensionOf(engine, entity.getChunk()) != dimension) {
+            // Boarding across dimensions is not a thing; the order waits for the budget to drop it.
+            return;
+        }
+        double fromX = entity.getLocation().getX();
+        double fromY = entity.getLocation().getY();
+        double dx = targetX - fromX;
+        double dy = targetY - fromY;
+        if (dx * dx + dy * dy > 1e-12d) {
+            entity.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
+        }
+        double distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance > BOARD_CONTACT_RADIUS) {
+            double stepLength = entity.getType().getMaxSpeed();
+            if (stepLength <= 0d) {
+                return;
+            }
+            double[] resolved = OcEngineMovementSystem.resolveStep(engine.passability(dimension),
+                    fromX, fromY, dx / distance * stepLength, dy / distance * stepLength);
+            double travelled = Math.sqrt(Math.pow(resolved[0] - fromX, 2d)
+                    + Math.pow(resolved[1] - fromY, 2d));
+            if (travelled <= 1e-4d) {
+                return;
+            }
+            entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
+            queue.addProgress(Natural.ONE);
+            return;
+        }
+        // In contact range: the carrier's free space and the tag filter decide.
+        Natural size = OcEngineAmounts.natural(entity.getType().getSize());
+        Natural free = OcEngineAmounts.natural(carrier.getType().getMaxSize())
+                .subtractClamped(OcEngineAmounts.natural(carrier.getUsedSpace()));
+        boolean tagsOk = OcEngineLogisticSystem.tagsAllowed(entity,
+                carrier.getType().getEntityWhiteList(), carrier.getType().getEntityBlackList());
+        if (OcEngineAmounts.lessThan(free, size) || !tagsOk) {
+            // Full or filtered: the carrier refuses, the order is dropped (timeout behaves alike).
+            queue.clearCurrent();
+            return;
+        }
+        // Leaving the world: out of the chunk's entity list (the spatial index rebuilds from the
+        // lists every tick, so no index touch is needed), chunk back-reference cleared, then the
+        // ride position — a location write with chunk null no longer re-buckets.
+        OcEngineChunk chunk = entity.getChunk();
+        chunk.getEntities().remove(entity);
+        entity.setChunk(null);
+        entity.setLocation(new OcEnginePreciseLocation(dimension, targetX, targetY));
+        carrier.getEntities().add(entity);
+        carrier.setUsedSpace(OcEngineAmounts.add(carrier.getUsedSpace(), size));
+        queue.clearCurrent();
+    }
+
+    /**
+     * Debark sweep on completion: every passenger of the vehicle's carrier components takes the
+     * first passable tile around the vehicle (the training spawn offset order), re-enters the world
+     * through the shared re-bucketing helper and leaves the carrier list; the carrier's used space
+     * shrinks accordingly. Simple one-pass scheme, deliberately: passengers with no free
+     * neighbouring tile stay inside, and the order completes either way — a second debark order
+     * picks up whatever remains.
+     */
+    private void executeDebark(@NonNull OcEngine engine,
+            @NonNull OcEngineApiDebarkOrder order, @NonNull OcEngineEntityInstance vehicle) {
+        OcEngineChunk chunk = vehicle.getChunk();
+        if (chunk == null) {
+            // The vehicle itself is out of the world: nothing to pop onto.
+            return;
+        }
+        OcEngineDimension dimension = OcEngineChunkAccess.dimensionOf(engine, chunk);
+        var passability = engine.passability(dimension);
+        long anchorX = (long) Math.floor(vehicle.getLocation().getX());
+        long anchorY = (long) Math.floor(vehicle.getLocation().getY());
+        for (OcEngineApiCarrierInstance raw : vehicle.getCarriers()) {
+            OcEngineCarrierInstance carrier = (OcEngineCarrierInstance) raw;
+            for (OcEngineApiEntityInstance passenger : List.copyOf(carrier.getEntities())) {
+                long spotX = 0L;
+                long spotY = 0L;
+                boolean found = false;
+                for (int[] offset : SPAWN_OFFSETS) {
+                    long candidateX = anchorX + offset[0];
+                    long candidateY = anchorY + offset[1];
+                    if (passability.passable((int) candidateX, (int) candidateY)) {
+                        spotX = candidateX;
+                        spotY = candidateY;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    continue;
+                }
+                OcEngineChunkAccess.place((OcEngineEntityInstance) passenger, dimension,
+                        spotX + 0.5d, spotY + 0.5d);
+                carrier.getEntities().remove(passenger);
+                carrier.setUsedSpace(OcEngineAmounts.natural(carrier.getUsedSpace())
+                        .subtractClamped(OcEngineAmounts.natural(passenger.getType().getSize())));
+            }
+        }
     }
 
     // ---------------------------------------------------------------------

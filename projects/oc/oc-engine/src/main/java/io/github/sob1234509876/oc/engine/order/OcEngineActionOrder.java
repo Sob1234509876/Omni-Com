@@ -22,6 +22,7 @@ public class OcEngineActionOrder extends OcEngineOrder implements OcEngineApiAct
         this(issuer, Natural.ONE, 0L, action);
     }
 
+    // Hand-written because Lombok cannot generate a constructor that delegates to super(...).
     public OcEngineActionOrder(@NonNull String issuer, @NonNull Natural totalWork,
             long timeoutTicks, @NonNull OcEngineApiAction action) {
         super(issuer, totalWork, timeoutTicks);

@@ -23,6 +23,7 @@ public class OcEnginePortalTask extends OcEngineAbstractTask {
     @NonNull
     private final OcEngineEntityInstance entityInstance;
 
+    // Hand-written because Lombok cannot generate a constructor that delegates to super(...).
     public OcEnginePortalTask(@NonNull String issuer, long creationTick,
             @NonNull OcEnginePortalInstance portalInstance,
             @NonNull OcEngineEntityInstance entityInstance) {

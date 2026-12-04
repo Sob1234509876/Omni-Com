@@ -37,4 +37,10 @@ public class OcServerPropertyComponent {
 
     /** Id of the single default world document the engine maps onto. */
     private String worldId = "default";
+
+    /**
+     * Engine streaming budget: the chunks kept loaded across all dimensions before the chunk
+     * loading system's LRU pass evicts the oldest untouched ones.
+     */
+    private int maxLoadedChunks = 256;
 }

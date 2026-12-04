@@ -22,6 +22,7 @@ import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,8 +34,13 @@ import org.jetbrains.annotations.Nullable;
  * the API standardises on. The engine keeps the chunk back-reference so systems can move an entity
  * between chunks and spawn bullets into the right list; it and the target state are excluded from
  * {@code equals}/{@code hashCode} to break the entity-chunk and entity-entity cycles.
+ *
+ * <p>The generated constructor takes only the identity fields without the type deep copy; prefer
+ * the factory in the root package, which fills health, shield and every component list from the
+ * type.
  */
 @Data
+@RequiredArgsConstructor
 public class OcEngineEntityInstance
         implements OcEngineApiEntityInstance {
 
@@ -102,18 +108,6 @@ public class OcEngineEntityInstance
     @EqualsAndHashCode.Exclude
     @Nullable
     private OcEngineChunk chunk;
-
-    /**
-     * Creates an instance without the type deep copy; prefer the factory in the root package, which
-     * fills health, shield and every component list from the type.
-     */
-    public OcEngineEntityInstance(@NonNull String id, @NonNull OcEngineEntity type,
-            @NonNull NaturalNumber health, @NonNull NaturalNumber shield) {
-        this.id = id;
-        this.type = type;
-        this.health = health;
-        this.shield = shield;
-    }
 
     /**
      * Writes the position and re-buckets the entity: a step inside the chunk is a pure field

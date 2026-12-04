@@ -11,7 +11,10 @@ import java.util.List;
 /**
  * A standing transfer instruction the engine evaluates between two
  * inventories. {@code name} is the engine instruction name and doubles as the
- * storage id; {@code mode} selects how matching items are moved.
+ * storage id; {@code mode} selects how matching items are moved; {@code loops}
+ * and {@code intervalTicks} carry the lifecycle (completed rounds before
+ * self-unregistration, {@code 0} = unlimited) and the dispatch rate limit
+ * (minimum tick distance, {@code 0} = unthrottled).
  */
 @Data
 @NoArgsConstructor
@@ -25,6 +28,8 @@ public class OcApiInstruction {
     public static final String ITEM_WHITE_LIST_FIELD = "itemWhiteList";
     public static final String ITEM_BLACK_LIST_FIELD = "itemBlackList";
     public static final String AMOUNT_FIELD = "amount";
+    public static final String LOOPS_FIELD = "loops";
+    public static final String INTERVAL_TICKS_FIELD = "intervalTicks";
 
     @Id
     private String name;
@@ -38,5 +43,9 @@ public class OcApiInstruction {
     private List<String> itemBlackList;
     @NonNull
     private String amount;
+    /** Completed rounds before the instruction unregisters itself; {@code 0} = unlimited. */
+    private int loops;
+    /** Minimum tick distance between two actual dispatches; {@code 0} = no rate limit. */
+    private long intervalTicks;
 
 }

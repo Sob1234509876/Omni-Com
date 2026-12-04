@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,11 +94,12 @@ class OcEngineInstructionTest {
     }
 
     @Test
-    @DisplayName("TRANSFER：发一次总量转移，完成后自注销（注册表条目消失）")
+    @DisplayName("TRANSFER loops=1：发一次总量转移，一轮完成后自注销（注册表条目消失）")
     void transferUnregistersItselfOnCompletion() {
         OcEngine engine = OcEngineTestSupport.engine(3L);
         Pair pair = pair(engine, 10L, 0L);
-        engine.register(OcEngineTestSupport.transfer("one-shot", pair.source(), pair.target(), 4L));
+        engine.register(OcEngineTestSupport.transfer("one-shot", pair.source(), pair.target(),
+                4L, 1, 0L));
 
         engine.tick();
         OcEngineTransferTask task = findIssuedTask(engine, "one-shot");
@@ -112,6 +114,94 @@ class OcEngineInstructionTest {
         engine.tick();
         assertNull(engine.getInstructions().get("one-shot"), "the entry removed itself");
         assertTrue(engine.getTaskQueue().isEmpty(), "and nothing is issued again");
+    }
+
+    @Test
+    @DisplayName("速率限制：interval=5 时 5 tick 内不重复派发，第 6 tick 才派发下一轮")
+    void intervalThrottlesDispatchUntilElapsed() {
+        OcEngine engine = OcEngineTestSupport.engine(6L);
+        Pair pair = pair(engine, 20L, 0L);
+        engine.register(OcEngineTestSupport.transfer("throttled", pair.source(), pair.target(),
+                2L, 0, 5L));
+
+        engine.tick(); // engine tick 0: first dispatch opens the rate window
+        OcEngineTransferTask task = findIssuedTask(engine, "throttled");
+        assertNotNull(task);
+        engine.tick(); // engine tick 1: routed and executed
+        assertEquals(Natural.of(2L), OcEngineInventoryAccess.amountOf(pair.target(), "ore"));
+
+        // Engine ticks 2..4: the window is still open, the whole evaluation is skipped.
+        engine.tick();
+        engine.tick();
+        engine.tick();
+        assertTrue(engine.getTaskQueue().isEmpty(), "no re-dispatch inside the interval");
+        assertEquals(Natural.of(18L), OcEngineInventoryAccess.amountOf(pair.source(), "ore"),
+                "the source only paid the first round so far");
+
+        engine.tick(); // engine tick 5: window elapsed, the second round dispatches
+        OcEngineTransferTask again = findIssuedTask(engine, "throttled");
+        assertNotNull(again, "the sixth tick dispatches again");
+        assertNotSame(task, again, "a fresh task, not the consumed first one");
+    }
+
+    @Test
+    @DisplayName("循环：loops=2 的 TRANSFER 跑满两轮后自注销")
+    void transferRunsTwoRoundsThenUnregisters() {
+        OcEngine engine = OcEngineTestSupport.engine(7L);
+        Pair pair = pair(engine, 10L, 0L);
+        engine.register(OcEngineTestSupport.transfer("twice", pair.source(), pair.target(),
+                3L, 2, 0L));
+
+        engine.tick(); // round 1 dispatch
+        OcEngineTransferTask first = findIssuedTask(engine, "twice");
+        assertNotNull(first);
+        engine.tick(); // executed; phase 900 counts round 1 (1/2) and re-dispatches back to back
+        OcEngineTransferTask second = findIssuedTask(engine, "twice");
+        assertNotNull(second, "loops=2 re-dispatches after round 1");
+        assertNotSame(first, second, "a fresh round 2 task, not the consumed first one");
+        engine.tick(); // round 2 executed and counted (2/2): self unregistration
+        assertNull(engine.getInstructions().get("twice"), "two rounds reached, the entry removed itself");
+        assertEquals(Natural.of(6L), OcEngineInventoryAccess.amountOf(pair.target(), "ore"));
+        assertEquals(Natural.of(4L), OcEngineInventoryAccess.amountOf(pair.source(), "ore"));
+        assertTrue(engine.getTaskQueue().isEmpty(), "and nothing is issued again");
+    }
+
+    @Test
+    @DisplayName("循环：KEEP_STOCKED loops=1 补满到位即自注销")
+    void keepStockedLoopsOneUnregistersWhenStocked() {
+        OcEngine engine = OcEngineTestSupport.engine(8L);
+        Pair pair = pair(engine, 10L, 0L);
+        engine.register(OcEngineTestSupport.keepStocked("once", pair.source(), pair.target(),
+                4L, 1, 0L));
+
+        engine.tick(); // replenishment dispatch
+        assertNotNull(findIssuedTask(engine, "once"));
+        engine.tick(); // executed: the watermark holds
+        engine.tick(); // the arrival counts as the one allowed round: self unregistration
+        assertNull(engine.getInstructions().get("once"), "stocked and done, the entry removed itself");
+        assertEquals(Natural.of(4L), OcEngineInventoryAccess.amountOf(pair.target(), "ore"));
+        assertTrue(engine.getTaskQueue().isEmpty());
+    }
+
+    @Test
+    @DisplayName("叠加：loops=2 且 interval=3，两轮按间隔跑完后自注销")
+    void intervalAndLoopsCompose() {
+        OcEngine engine = OcEngineTestSupport.engine(9L);
+        Pair pair = pair(engine, 10L, 0L);
+        engine.register(OcEngineTestSupport.transfer("paced", pair.source(), pair.target(),
+                2L, 2, 3L));
+
+        engine.tick(); // engine tick 0: round 1 dispatch stamps the window
+        assertNotNull(findIssuedTask(engine, "paced"));
+        engine.tick(); // executed
+        engine.tick(); // engine tick 2: 2 < 3, the whole evaluation (round counting) skips
+        engine.tick(); // engine tick 3: window elapsed, round 1 counted, round 2 dispatches
+        assertNotNull(findIssuedTask(engine, "paced"), "round 2 dispatches after the interval");
+        engine.tick(); // executed
+        engine.tick(); // engine tick 5: 2 < 3, skip
+        engine.tick(); // engine tick 6: window elapsed, round 2 counted (2/2): unregistered
+        assertNull(engine.getInstructions().get("paced"));
+        assertEquals(Natural.of(4L), OcEngineInventoryAccess.amountOf(pair.target(), "ore"));
     }
 
     @Test

@@ -6,6 +6,7 @@ import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,8 +16,12 @@ import org.jetbrains.annotations.Nullable;
  * combat system fires when it reaches {@code ticksPerAttack} and resets it to zero. The explicit
  * target is the attack order state: the combat system aims at it first and falls back to automatic
  * acquisition when it is empty or dead.
+ *
+ * <p>The generated constructor takes only the identity fields without the type deep copy; prefer
+ * the factory in the root package, which links the owner entity or building.
  */
 @Data
+@RequiredArgsConstructor
 public class OcEngineTurretInstance
         implements OcEngineApiTurretInstance {
 
@@ -35,15 +40,6 @@ public class OcEngineTurretInstance
     @EqualsAndHashCode.Exclude
     @Nullable
     private OcEngineApiEntityInstance target;
-
-    /**
-     * Creates an instance without the type deep copy; prefer the factory in the root package, which
-     * links the owner entity or building.
-     */
-    public OcEngineTurretInstance(@NonNull String id, @NonNull OcEngineTurret type) {
-        this.id = id;
-        this.type = type;
-    }
 
     /** Arms or clears the explicit target; {@code null} clears it. */
     @Override

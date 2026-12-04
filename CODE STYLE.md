@@ -95,6 +95,13 @@ existing code.
   the body is absent). Never write `@Nullable ResponseEntity<...>`.
 - api modules expose `org.jetbrains:annotations` as an `api` dependency so the
   annotations travel to consumers; servers use `compileOnly`.
+- **Fields are never `Optional`.** A field is declared as its concrete type and, when
+  it can legitimately be absent, annotated `@Nullable` — never wrapped in
+  `Optional<T>` (a wrapping field costs an allocation per instance, defeats
+  `@Nullable` honesty, and makes Lombok generate `Optional`-returning getters).
+  `Optional` is reserved for **possibly-empty business-logic return values**: API
+  contract getters, DAO `findById`, and the `Optional.ofNullable(...)` wrapping
+  points that produce them.
 - `Optional` belongs to API/DAO return types (Spring Data `findById`). Service code
   consumes it with early returns (`isEmpty()` / `isPresent()`), not with `orElse`/
   `map` chains. Collections are returned empty, never `Optional`.
@@ -128,7 +135,9 @@ existing code.
 - Value types are immutable: `final` fields, private constructors, static factories —
   named `of(...)` (LadderArgument, LadderOrdinal, BmsMatrix, BmsOrdinal). Verb-named
   factories (`inaccessible()`, `veblen()`) exist in the inaccessible package but are
-  not the template.
+  not the template. Value types therefore never carry `@NoArgsConstructor` — an
+  invalid state must be unconstructible; the no-args form is for Spring-side DTO/bean
+  classes only (§5).
 - Constructors that do nothing but assign fields (including the null checks Lombok
   generates for `@NonNull` fields) are `@RequiredArgsConstructor` with the original
   access level (`PRIVATE`/`PACKAGE`) — every pure-assignment constructor in the oc

@@ -6,15 +6,17 @@ import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
- * Phase 200: drains the task queue and routes. Only the internal mechanism tasks remain — transfer
+ * Second in the pipeline, right after chunk loading: drains the task queue and routes. Only the internal mechanism tasks remain — transfer
  * tasks go to the logistic system and portal tasks to the portal system, which collect them and act
  * in their own later phases (logistic 600, portal 700) so a submitted task never runs ahead of
  * world state. Everything procedural on instances is an order queue concern now (the former move,
  * attack, build, produce, load and unload tasks retired with their systems); anything the engine
  * does not know falls back to the {@link Runnable} contract and runs directly on the engine thread.
  */
+@RequiredArgsConstructor
 public final class OcEngineTaskSystem implements OcEngineSimulationSystem {
 
     @NonNull
@@ -23,20 +25,9 @@ public final class OcEngineTaskSystem implements OcEngineSimulationSystem {
     @NonNull
     private final OcEnginePortalSystem portal;
 
-    public OcEngineTaskSystem(@NonNull OcEngineLogisticSystem logistic,
-            @NonNull OcEnginePortalSystem portal) {
-        this.logistic = logistic;
-        this.portal = portal;
-    }
-
     @Override
     public @NonNull String name() {
         return "tasks";
-    }
-
-    @Override
-    public int order() {
-        return 200;
     }
 
     @Override

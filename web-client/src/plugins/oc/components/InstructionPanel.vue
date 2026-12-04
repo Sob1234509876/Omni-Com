@@ -24,6 +24,8 @@ const formSource = ref("");
 const formTarget = ref("");
 const formAmount = ref("");
 const formTags = ref("");
+const formLoops = ref("0");
+const formIntervalTicks = ref("0");
 
 /** 表单 → INSTRUCTION_SET 载荷：数值槽位转 number，空槽位省略（服务端校验并报错） */
 function submit(): void {
@@ -43,6 +45,12 @@ function submit(): void {
     .map((tag) => tag.trim())
     .filter((tag) => tag !== "");
   if (tags.length > 0) payload.itemTags = tags;
+  // 生命周期槽位：number 输入，默认 0（无限轮 / 不限速），非负才发
+  const loops = Number(formLoops.value.trim());
+  if (Number.isFinite(loops) && loops >= 0) payload.loops = loops;
+  const intervalTicks = Number(formIntervalTicks.value.trim());
+  if (Number.isFinite(intervalTicks) && intervalTicks >= 0)
+    payload.intervalTicks = intervalTicks;
   emit("create", payload);
 }
 </script>
@@ -116,6 +124,20 @@ function submit(): void {
         class="instruction-panel-input"
         type="text"
         :placeholder="t('oc.instruction.tagsPlaceholder')"
+      />
+      <input
+        v-model="formLoops"
+        class="instruction-panel-input"
+        type="number"
+        min="0"
+        :placeholder="t('oc.instruction.loopsPlaceholder')"
+      />
+      <input
+        v-model="formIntervalTicks"
+        class="instruction-panel-input"
+        type="number"
+        min="0"
+        :placeholder="t('oc.instruction.intervalPlaceholder')"
       />
       <button class="instruction-panel-create" type="submit">
         {{ t("oc.instruction.create") }}

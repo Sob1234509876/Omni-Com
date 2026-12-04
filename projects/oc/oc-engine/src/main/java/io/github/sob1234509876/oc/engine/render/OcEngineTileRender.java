@@ -4,8 +4,10 @@ import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRender;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -22,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * time and the tile recomputes on every {@code getRender()}, so a recolored tile switches renders
  * without any re-registration.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class OcEngineTileRender implements OcEngineApiRender {
 
     /** Per color share of the stateless render. */
@@ -33,10 +36,6 @@ public final class OcEngineTileRender implements OcEngineApiRender {
     @Getter
     @NonNull
     private final String color;
-
-    private OcEngineTileRender(@NonNull String color) {
-        this.color = color;
-    }
 
     /** The shared render that emits {@code color} as single color instructions. */
     @NonNull

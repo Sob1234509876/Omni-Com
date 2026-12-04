@@ -71,6 +71,16 @@ public class OcEngineDimension implements OcEngineApiDimension {
         chunks.put(pack(chunkX, chunkY), chunk);
     }
 
+    /**
+     * Engine internal eviction entry: drops the chunk from the loaded set so {@code isLoadedChunk}
+     * turns false and the noise generator (or the server's FTP layer) regenerates the data on
+     * demand. Callers must ensure the chunk carries nothing alive — no entities, no buildings, no
+     * pipes; the LRU pass of the chunk loading system is the sanctioned caller.
+     */
+    public void unloadChunk(long chunkX, long chunkY) {
+        chunks.remove(pack(chunkX, chunkY));
+    }
+
     /** Stamps the owning dimension onto a chunk so {@code dimensionOf} resolves exactly. */
     private void stamp(@NonNull OcEngineApiChunk chunk) {
         if (chunk instanceof OcEngineChunk concrete) {

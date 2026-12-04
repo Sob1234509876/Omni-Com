@@ -19,6 +19,7 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilder;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactory;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
@@ -66,9 +67,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * unsupported — the observable collections make state readable everywhere, but writable only on the
  * engine thread.
  *
- * <p><strong>Tick phases.</strong> {@code tick()} runs: handoff drain, then the pipeline
- * (100 chunk loading, 200 task system, 300 movement, 400 combat, 550 order progress, 600 logistic,
- * 700 portal, 800 regeneration, 900 instruction system), then {@link #nextTick()}.
+ * <p><strong>Tick phases.</strong> {@code tick()} runs: handoff drain, then the pipeline in its
+ * assembled list order (chunk loading with streaming route prefetch and LRU eviction, task system,
+ * movement, combat, order progress, logistic, portal, regeneration, instruction system), then
+ * {@link #nextTick()}.
  */
 @Getter
 public class OcEngine implements OcEngineApiEngine {
@@ -83,6 +85,12 @@ public class OcEngine implements OcEngineApiEngine {
 
     /** World seed for the default dimension's noise generator. */
     private final long seed;
+
+    /**
+     * Streaming budget: the total number of chunks kept loaded across all dimensions before the
+     * chunk loading system's LRU pass evicts the oldest untouched ones. Engine thread only.
+     */
+    private final int maxLoadedChunks;
 
     private final AtomicLong instanceIds = new AtomicLong();
 
@@ -112,7 +120,7 @@ public class OcEngine implements OcEngineApiEngine {
     private final Map<OcEngineApiDimension, OcEngineGridSpatialIndex> spatialIndexes = new HashMap<>();
 
     @NonNull
-    private final OcEngineSystemPipeline pipeline = new OcEngineSystemPipeline();
+    private final OcEngineSystemPipeline pipeline;
 
     @NonNull
     private final OcEngineMovementSystem movementSystem = new OcEngineMovementSystem();
@@ -138,26 +146,42 @@ public class OcEngine implements OcEngineApiEngine {
     }
 
     /**
+     * Default streaming budget: the loaded chunks kept across all dimensions before LRU eviction.
+     */
+    public static final int DEFAULT_MAX_LOADED_CHUNKS = 256;
+
+    /**
      * Creates an uninitialised engine with the default seed; call {@link #init()} before ticking.
      */
     public OcEngine() {
         this(0L);
     }
 
+    /** Delegates with the default {@link #DEFAULT_MAX_LOADED_CHUNKS} budget. */
     public OcEngine(long seed) {
+        this(seed, DEFAULT_MAX_LOADED_CHUNKS);
+    }
+
+    // Hand-written: assembles the system pipeline, which @RequiredArgsConstructor cannot express.
+    // The server batch wires its max-loaded-chunks property through this constructor.
+    public OcEngine(long seed, int maxLoadedChunks) {
         this.name = "engine";
         this.description = "Omni Com deterministic RTS engine";
         this.creationTime = System.currentTimeMillis();
         this.seed = seed;
-        pipeline.add(new OcEngineChunkLoadingSystem())
-                .add(new OcEngineTaskSystem(logisticSystem, portalSystem))
-                .add(movementSystem)
-                .add(combatSystem)
-                .add(orderProgressSystem)
-                .add(logisticSystem)
-                .add(portalSystem)
-                .add(new OcEngineRegenerationSystem())
-                .add(new OcEngineInstructionSystem());
+        this.maxLoadedChunks = maxLoadedChunks;
+        // Explicit list orchestration: the list order IS the execution order. To slot a new system
+        // in, place it at the matching position of this list — there are no phase numbers anymore.
+        pipeline = new OcEngineSystemPipeline(List.of(
+                new OcEngineChunkLoadingSystem(),
+                new OcEngineTaskSystem(logisticSystem, portalSystem),
+                movementSystem,
+                combatSystem,
+                orderProgressSystem,
+                logisticSystem,
+                portalSystem,
+                new OcEngineRegenerationSystem(),
+                new OcEngineInstructionSystem()));
     }
 
     @Override
@@ -187,7 +211,8 @@ public class OcEngine implements OcEngineApiEngine {
                 OcEngineApiInventory.class, OcEngineApiItem.class, OcEngineApiItemTag.class,
                 OcEngineApiEntityTag.class, OcEngineApiPortal.class, OcEngineApiWeather.class,
                 OcEngineApiPipe.class, OcEngineApiFactory.class, OcEngineApiBuilder.class,
-                OcEngineApiRecipe.class, OcEngineApiBuildRecipe.class, OcEngineApiTurret.class,
+                OcEngineApiRecipe.class, OcEngineApiEntityRecipe.class, OcEngineApiBuildRecipe.class,
+                OcEngineApiTurret.class,
                 OcEngineApiBullet.class, OcEngineAntiBullet.class, OcEngineApiInstruction.class};
         for (Class<?> kind : kinds) {
             registries.put(kind, new OcEngineRegistry<>());
@@ -196,7 +221,7 @@ public class OcEngine implements OcEngineApiEngine {
 
     /**
      * One full simulation step. Engine thread only (see the class comment for the thread contract):
-     * drains the handoff queues, runs every pipeline system in phase order, then advances the tick
+     * drains the handoff queues, runs every pipeline system in list order, then advances the tick
      * counter.
      */
     public void tick() {

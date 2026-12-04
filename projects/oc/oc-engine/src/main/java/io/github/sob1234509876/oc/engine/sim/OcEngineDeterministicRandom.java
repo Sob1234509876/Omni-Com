@@ -21,6 +21,7 @@ public final class OcEngineDeterministicRandom {
      */
     private long state;
 
+    // Hand-written: the mutable primitive state cannot be a @RequiredArgsConstructor field.
     public OcEngineDeterministicRandom(long seed) {
         this.state = seed;
     }

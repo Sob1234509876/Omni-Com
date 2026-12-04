@@ -5,52 +5,44 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import lombok.NonNull;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 /**
- * Ordered list of {@link OcEngineSimulationSystem}s that makes up one simulation tick. Systems are
- * kept sorted by {@link OcEngineSimulationSystem#order()} on insertion, so the phase order is a
- * property of the systems themselves and adding a new one cannot accidentally run it at the wrong
- * time. Ported from the old {@code oc-rts-engine} {@code SystemPipeline}.
+ * Explicit list of {@link OcEngineSimulationSystem}s that makes up one simulation tick. The list is
+ * assembled once at engine construction in declaration order and is immutable afterwards — the list
+ * order is the execution order, so adding a new system means placing it at the matching position of
+ * the assembly list, not picking a phase number. Ported from the old {@code oc-rts-engine}
+ * {@code SystemPipeline}.
  */
 public final class OcEngineSystemPipeline {
 
     @NonNull
-    private final List<OcEngineSimulationSystem> systems = new ArrayList<>();
+    private final List<OcEngineSimulationSystem> systems;
 
-    /** Adds a system, keeping the list sorted by phase. */
-    @NonNull
-    public OcEngineSystemPipeline add(@NonNull OcEngineSimulationSystem system) {
-        systems.add(system);
-        systems.sort(Comparator.comparingInt(OcEngineSimulationSystem::order));
-        return this;
+    /** Freezes the pipeline in exactly the order the caller declared. */
+    public OcEngineSystemPipeline(@NonNull List<OcEngineSimulationSystem> systems) {
+        this.systems = List.copyOf(systems);
     }
 
-    @NonNull
-    public OcEngineSystemPipeline remove(@NonNull OcEngineSimulationSystem system) {
-        systems.remove(system);
-        return this;
-    }
-
+    /** The frozen pipeline in execution order. */
     @NonNull
     public List<OcEngineSimulationSystem> getSystems() {
-        return List.copyOf(systems);
+        return systems;
     }
 
-    /** Runs every system once, in phase order. */
+    /** Runs every system once, in list order. */
     public void tick(@NonNull OcEngine engine) {
         for (OcEngineSimulationSystem system : systems) {
             system.tick(engine);
         }
     }
 
-    /** Human readable phase list, handy when a scenario seems to do nothing. */
+    /** Human readable system name list, handy when a scenario seems to do nothing. */
     @NonNull
     public List<String> describe() {
         List<String> description = new ArrayList<>(systems.size());
         for (OcEngineSimulationSystem system : systems) {
-            description.add(system.order() + ": " + system.name());
+            description.add(system.name());
         }
         return description;
     }

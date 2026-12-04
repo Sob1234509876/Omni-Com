@@ -9,7 +9,45 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Added
+- Three new operation pieces for the engine surface: `OcEngineApiEntityRecipe`
+  (unit-training recipes mirroring `Recipe` — recipe users, input stacks, the
+  trained unit; `TrainOrder` now carries the recipe and pays its inputs at the
+  factory before spawning, with the rally-chained MoveOrder kept); boarding —
+  `BoardOrder` marches a unit to a carrier and stows it (capacity and entity-tag
+  filters enforced, the passenger freezes inside the carrier until ordered out)
+  and `DebarkOrder` pops passengers back into the world around the vehicle;
+  and `AttackOrder` targets widened from entities to any instance — attacking a
+  building marches to its footprint, batters shield-then-health, and lifts dead
+  buildings off their tiles.
+- The tick pipeline is orchestrated by an explicit ordered list (`order()` is
+  gone — list position is execution order, insertion means putting a system in
+  the list). Standing instructions gained `loops` (0 = infinite) and
+  `intervalTicks` rate limiting (issuance-gated, packet-pacing semantics:
+  only a real dispatch consumes the window) with loop exhaustion
+  self-deregistering. Chunk streaming prefetches the chunks under movement and
+  attack routes, and an LRU budget (`maxLoadedChunks`, default 256, wired to a
+  server property) evicts entity-free chunks oldest-first — together closing
+  the "streamed world" gap.
+- The command channel speaks kebab-case end to end: `OcApiCommandType`
+  serializes as `"move"` / `"attack-move"` / `"instruction-set"` …
+  (`@JsonValue`/`@JsonCreator`, legacy uppercase still parses), with new
+  `board`/`debark` types, `TRAIN` resolving `OcApiEntityRecipe` by name, and
+  instruction persistence carrying `loops`/`intervalTicks` through Mongo
+  restore. oc-client and the web console speak all fifteen commands (the
+  console grows board/debark and loop/rate inputs). Repo at 252 tests green
+  (engine 85, server 57, oc-client 18), client build clean.
+
 ### Changed
+- Constructors swept across every library to the Lombok pair: pure
+  field-assignment constructors became `@RequiredArgsConstructor` at their
+  original access (twelve in oc-engine alone), `OsaServerVerificationCode`
+  gained its missing `@RequiredArgsConstructor`, and every kept hand-written
+  constructor now carries a why comment (super delegation, kind dispatch,
+  derived state, singletons). Fields never hold `Optional` — concrete type +
+  `@Nullable` only, Optional reserved for business-logic may-be-empty returns;
+  the rule (plus "value types never take `@NoArgsConstructor`") is recorded in
+  `CODE STYLE.md`.
 - The engine API lost its duplicated declarations: a new `common` contract
   package now holds the shared method sets in a two-part taxonomy, finalized by
   hand — `common/container` for the collection-bearing mixins (the seven

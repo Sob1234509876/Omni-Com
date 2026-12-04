@@ -5,18 +5,16 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import lombok.NonNull;
 
 /**
- * One step of the simulation pipeline. Every tick the engine calls the systems in ascending
- * {@link #order()} order, which makes the phase ordering explicit and lets a new system slot itself
- * between two existing phases instead of hard coding into the tick body.
+ * One step of the simulation pipeline. The engine assembles its systems into an explicit list at
+ * construction ({@code OcEngine} holds the canonical {@code List.of(...)}), and the pipeline calls
+ * them strictly in list order — there are no phase numbers anymore. To slot a new system in, place
+ * it at the matching position of the assembly list.
  */
 public interface OcEngineSimulationSystem {
 
     /** Stable name used in debug output, profiling and the pipeline description. */
     @NonNull
     String name();
-
-    /** Phase of this system; lower runs earlier. */
-    int order();
 
     /** Advances this system by one tick on the engine thread. */
     void tick(OcEngine engine);

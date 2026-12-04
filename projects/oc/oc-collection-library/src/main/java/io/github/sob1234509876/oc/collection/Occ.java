@@ -22,6 +22,7 @@ import java.util.Set;
  */
 public final class Occ {
 
+    // Static factory namespace only; never instantiated.
     private Occ() {}
 
     public static <E> OccObservableList<E> list() {

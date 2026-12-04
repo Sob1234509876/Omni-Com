@@ -1,6 +1,7 @@
 package io.github.sob1234509876.osa.client.internal;
 
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.client.RestClient;
 
@@ -19,8 +20,15 @@ import org.springframework.web.client.RestClient;
  * natural analog is a shell that delegates every call to one instance and gives
  * subclasses a single place to intercept individual methods.
  */
+@RequiredArgsConstructor
 public class CustomRestClient implements RestClient {
 
+    /**
+     * Client that receives every forwarded call; the generated constructor takes it (a shell around
+     * a client the caller built -- baseUrl, request factory, converters), the hand-written no-arg
+     * form wraps a fresh default client, {@code RestClient.create()}.
+     */
+    @NonNull
     private final RestClient delegate;
 
     /**
@@ -28,15 +36,6 @@ public class CustomRestClient implements RestClient {
      */
     public CustomRestClient() {
         this(RestClient.create());
-    }
-
-    /**
-     * A shell around a client the caller built (baseUrl, request factory, converters).
-     *
-     * @param delegate client that receives every forwarded call
-     */
-    public CustomRestClient(@NonNull RestClient delegate) {
-        this.delegate = delegate;
     }
 
     /** @see RestClient#method(HttpMethod) */

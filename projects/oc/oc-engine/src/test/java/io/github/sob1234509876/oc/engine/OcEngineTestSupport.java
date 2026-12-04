@@ -16,6 +16,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
 import io.github.sob1234509876.oc.engine.gt.logistic.OcEnginePipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBullet;
@@ -205,6 +206,17 @@ public class OcEngineTestSupport {
         return recipe;
     }
 
+    /** A training recipe: item stacks per batch in, the entity type materialised out. */
+    @NonNull
+    public OcEngineEntityRecipe entityRecipe(@NonNull String name,
+            @NonNull Iterable<OcEngineItemStack> input, @NonNull OcEngineEntity unit) {
+        OcEngineEntityRecipe recipe = new OcEngineEntityRecipe(name, "train " + name, 0L, unit);
+        for (OcEngineItemStack stack : input) {
+            recipe.getInput().add(stack);
+        }
+        return recipe;
+    }
+
     /**
      * An entity with an assembly component: one input bus bag and one dedicated output bus bag, so
      * production orders have distinct input and output inventories.
@@ -238,16 +250,32 @@ public class OcEngineTestSupport {
     public OcEngineLogisticInstruction keepStocked(@NonNull String name,
             @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
             long amount) {
+        return keepStocked(name, source, target, amount, 0, 0L);
+    }
+
+    /** Full lifecycle control: {@code loops} (0 = infinite) and {@code intervalTicks} (0 = none). */
+    @NonNull
+    public OcEngineLogisticInstruction keepStocked(@NonNull String name,
+            @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
+            long amount, int loops, long intervalTicks) {
         return new OcEngineLogisticInstruction(name, source, target, Natural.of(amount),
-                OcEngineApiInstructionMode.KEEP_STOCKED);
+                OcEngineApiInstructionMode.KEEP_STOCKED, loops, intervalTicks);
     }
 
     @NonNull
     public OcEngineLogisticInstruction transfer(@NonNull String name,
             @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
             long amount) {
+        return transfer(name, source, target, amount, 0, 0L);
+    }
+
+    /** Full lifecycle control: {@code loops} (0 = infinite) and {@code intervalTicks} (0 = none). */
+    @NonNull
+    public OcEngineLogisticInstruction transfer(@NonNull String name,
+            @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
+            long amount, int loops, long intervalTicks) {
         return new OcEngineLogisticInstruction(name, source, target, Natural.of(amount),
-                OcEngineApiInstructionMode.TRANSFER);
+                OcEngineApiInstructionMode.TRANSFER, loops, intervalTicks);
     }
 
     /** Total number of flying bullets over all loaded chunks. */

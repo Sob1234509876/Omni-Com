@@ -5,6 +5,7 @@ import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Base implementation of {@link OcEngineApiOrder}: issuer, total work and timeout budget as plain
@@ -12,6 +13,7 @@ import lombok.NonNull;
  * the planned segment count when the order becomes current.
  */
 @Data
+@RequiredArgsConstructor
 public abstract class OcEngineOrder implements OcEngineApiOrder {
 
     @NonNull
@@ -21,12 +23,5 @@ public abstract class OcEngineOrder implements OcEngineApiOrder {
     private NaturalNumber totalWork;
 
     private final long timeoutTicks;
-
-    protected OcEngineOrder(@NonNull String issuer, @NonNull NaturalNumber totalWork,
-            long timeoutTicks) {
-        this.issuer = issuer;
-        this.totalWork = totalWork;
-        this.timeoutTicks = timeoutTicks;
-    }
 
 }

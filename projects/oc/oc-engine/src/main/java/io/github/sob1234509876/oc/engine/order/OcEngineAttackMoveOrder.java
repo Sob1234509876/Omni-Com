@@ -18,6 +18,7 @@ public class OcEngineAttackMoveOrder extends OcEngineMoveOrder implements OcEngi
         this(issuer, destination, 600L);
     }
 
+    // Hand-written because Lombok cannot generate a constructor that delegates to super(...).
     public OcEngineAttackMoveOrder(@NonNull String issuer,
             @NonNull OcEngineApiLocation destination, long timeoutTicks) {
         super(issuer, destination, timeoutTicks);

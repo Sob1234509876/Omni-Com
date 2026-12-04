@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.engine.api.instruction;
 
+import org.jetbrains.annotations.Range;
+
 /**
  * Marker interface for standing instructions: persistent strategies that stay
  * registered with the engine and are re-evaluated every tick.
@@ -22,4 +24,23 @@ package io.github.sob1234509876.oc.engine.api.instruction;
  * @see OcEngineApiLogisticInstruction
  */
 public interface OcEngineApiInstruction {
+
+    /**
+     * How many rounds this instruction runs before it unregisters itself. One round is
+     * one dispatch-to-completion cycle: a carried-out {@code TRANSFER}, or a
+     * {@code KEEP_STOCKED} replenishment that arrived (the watermark holds again).
+     * {@code 0} means unlimited rounds — the instruction stays registered until it is
+     * cancelled by name.
+     */
+    @Range(from = 0, to = Integer.MAX_VALUE) // Infinite loop for loops=0
+    int getLoops();
+
+    /**
+     * Minimum tick interval between two actual dispatches; {@code 0} disables rate
+     * limiting. Only a real dispatch opens the rate window — pure evaluations (checks
+     * without a dispatch) never consume it.
+     */
+    @Range(from = 0, to = Long.MAX_VALUE)
+    long getIntervalTicks();
+
 }

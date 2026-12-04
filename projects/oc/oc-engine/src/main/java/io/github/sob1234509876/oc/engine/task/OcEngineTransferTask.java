@@ -29,6 +29,7 @@ public class OcEngineTransferTask extends OcEngineAbstractTask {
     @EqualsAndHashCode.Exclude
     private boolean done;
 
+    // Hand-written because Lombok cannot generate a constructor that delegates to super(...).
     public OcEngineTransferTask(@NonNull String issuer, long creationTick,
             @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
             @NonNull OcEngineItemStack stack) {

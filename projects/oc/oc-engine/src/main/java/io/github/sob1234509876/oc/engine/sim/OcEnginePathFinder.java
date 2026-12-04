@@ -64,6 +64,7 @@ public final class OcEnginePathFinder {
         this(map, 1.0d, 4096);
     }
 
+    // Hand-written: validates the budgets before storing them (@RequiredArgsConstructor cannot).
     public OcEnginePathFinder(@NonNull OcEnginePassability map, double heuristicWeight, int maxExpansions) {
         if (heuristicWeight <= 0d) {
             throw new IllegalArgumentException("heuristic weight must be positive, was " + heuristicWeight);

@@ -32,6 +32,7 @@ public class OcEngineUnloadOrder extends OcEngineOrder implements OcEngineApiUnl
         this(issuer, Natural.ONE, 0L, location, output, input);
     }
 
+    // Hand-written because Lombok cannot generate a constructor that delegates to super(...).
     public OcEngineUnloadOrder(@NonNull String issuer, @NonNull Natural totalWork,
             long timeoutTicks, @NonNull OcEngineApiLocation location,
             @NonNull OcEngineInventoryInstance output,

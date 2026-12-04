@@ -36,7 +36,8 @@ public class OcServerEngineConfiguration {
     /**
      * The engine is constructed with the persisted world's seed so a restart regenerates the same
      * terrain; a first run mints a fresh random seed, which the engine service then persists as the
-     * world document.
+     * world document. The streaming budget ({@code oc.server.maxLoadedChunks}) rides the second
+     * constructor argument.
      */
     @Bean
     @NonNull
@@ -45,8 +46,9 @@ public class OcServerEngineConfiguration {
                 .map(OcApiWorld::getSeed)
                 .orElseGet(() -> ThreadLocalRandom.current().nextLong());
 
-        log.info("Constructed the engine with seed {}", seed);
-        return new OcEngine(seed);
+        log.info("Constructed the engine with seed {} and maxLoadedChunks {}", seed,
+                ocServerPropertyComponent.getMaxLoadedChunks());
+        return new OcEngine(seed, ocServerPropertyComponent.getMaxLoadedChunks());
     }
 
     /**

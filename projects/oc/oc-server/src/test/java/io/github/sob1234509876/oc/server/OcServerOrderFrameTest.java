@@ -78,7 +78,7 @@ class OcServerOrderFrameTest {
         var worker = spawnFactory(fx, 2, 2);
         var factory = (OcEngineFactoryInstance) worker.getFactories().get(0);
         factory.getOrderQueue().offer(new OcEngineTrainOrder("42", Natural.of(5L), 0L,
-                fx.contentService.avatarType(fx.engine), null));
+                fx.contentService.avatarRecipe(fx.engine), null));
 
         fx.engine.tick();
         fx.orderFrameService.afterTick(fx.engine);
@@ -110,7 +110,7 @@ class OcServerOrderFrameTest {
         var worker = spawnFactory(fx, 2, 2);
         ((OcEngineFactoryInstance) worker.getFactories().get(0)).getOrderQueue()
                 .offer(new OcEngineTrainOrder("42", Natural.of(50L), 0L,
-                        fx.contentService.avatarType(fx.engine), null));
+                        fx.contentService.avatarRecipe(fx.engine), null));
 
         // Tick 1: the current change frame. Ticks 2..10: progress moved, stride did not fire.
         fx.engine.tick();
@@ -138,7 +138,7 @@ class OcServerOrderFrameTest {
         var worker = spawnFactory(fx, 2, 2);
         ((OcEngineFactoryInstance) worker.getFactories().get(0)).getOrderQueue()
                 .offer(new OcEngineTrainOrder("42", Natural.of(50L), 2L,
-                        fx.contentService.avatarType(fx.engine), null));
+                        fx.contentService.avatarRecipe(fx.engine), null));
 
         fx.engine.tick();
         fx.orderFrameService.afterTick(fx.engine);

@@ -37,6 +37,7 @@ public class OcEngineProductionOrder extends OcEngineOrder
         this(issuer, amount, 0L, recipe, amount, output, input);
     }
 
+    // Hand-written because Lombok cannot generate a constructor that delegates to super(...).
     public OcEngineProductionOrder(@NonNull String issuer, @NonNull NaturalNumber totalWork,
             long timeoutTicks, @NonNull OcEngineApiRecipe recipe,
             @NonNull NaturalNumber amount, @NonNull OcEngineInventoryInstance output,

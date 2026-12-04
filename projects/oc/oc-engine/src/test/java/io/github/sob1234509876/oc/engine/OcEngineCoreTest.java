@@ -8,10 +8,14 @@ import io.github.sob1234509876.oc.engine.api.OcEngineApiRegistry;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTileInstance;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiEmptyTask;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -231,6 +235,15 @@ class OcEngineCoreTest {
     void registeringAnUnnamedInstructionIsRejected() {
         OcEngine engine = OcEngineTestSupport.engine(9L);
         engine.register(new OcEngineApiInstruction() {
+            @Override
+            public int getLoops() {
+                return 0;
+            }
+
+            @Override
+            public long getIntervalTicks() {
+                return 0L;
+            }
         });
         assertThrows(IllegalArgumentException.class, engine::tick);
     }
@@ -257,5 +270,114 @@ class OcEngineCoreTest {
         first.tick();
         assertEquals(1L, first.getTick());
         assertEquals(0L, second.getTick());
+    }
+
+    @Test
+    @DisplayName("流式加载：移动订单下一段 waypoint 所在区块被预取载入")
+    void streamingPreloadLoadsTheNextWaypointChunk() {
+        OcEngine engine = OcEngineTestSupport.engine(13L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance walker = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("walker"), dimension, 4L, 4L);
+        OcEngineMoveOrder move = new OcEngineMoveOrder("test",
+                new OcEngineLocation(dimension, 200L, 200L));
+        // Hand planned route: the A* passability walk must not load the far chunk as a side
+        // effect, so only the chunk loading system's prefetch can be responsible.
+        move.getWaypoints().add(new OcEnginePreciseLocation(dimension, 200.5d, 200.5d));
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(walker.getOrderQueue());
+        queue.start(move, 0L);
+        assertFalse(dimension.isLoadedChunk(3L, 3L), "the far chunk starts unloaded");
+        engine.tick();
+        assertTrue(dimension.isLoadedChunk(3L, 3L), "the prefetch pulled the waypoint chunk in");
+    }
+
+    @Test
+    @DisplayName("流式加载：攻击订单目标所在区块同样被预取")
+    void streamingPreloadFetchesTheAttackTargetChunk() {
+        OcEngine engine = OcEngineTestSupport.engine(14L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance attacker = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("attacker"), dimension, 4L, 4L);
+        OcEngineEntityInstance prey = OcEngineInstances.instantiate(engine,
+                OcEngineTestSupport.entity("prey"));
+        prey.setLocation(new OcEnginePreciseLocation(dimension, 130.5d, 130.5d)); // chunk (2,2)
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(attacker.getOrderQueue());
+        queue.start(new OcEngineAttackOrder("test", prey), 0L);
+        assertFalse(dimension.isLoadedChunk(2L, 2L), "the target chunk starts unloaded");
+        engine.tick();
+        assertTrue(dimension.isLoadedChunk(2L, 2L), "the attack target's chunk was prefetched");
+    }
+
+    @Test
+    @DisplayName("LRU：超预算时最旧的无实体区块被摘除，有实体的区块幸存")
+    void lruEvictsTheOldestEmptyChunkBeyondBudget() {
+        OcEngine engine = new OcEngine(15L, 2);
+        engine.init();
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineInstances.spawn(engine, OcEngineTestSupport.entity("keeper"), dimension, 4L, 4L);
+        dimension.loadChunk(1L, 0L);
+        dimension.loadChunk(0L, 1L);
+        dimension.loadChunk(1L, 1L);
+        assertEquals(4, dimension.getLoadedChunks().size());
+        engine.tick();
+        assertTrue(dimension.isLoadedChunk(0L, 0L), "the entity holding chunk survives");
+        assertFalse(dimension.isLoadedChunk(0L, 1L), "oldest first (stamp, then x, y)");
+        assertFalse(dimension.isLoadedChunk(1L, 0L));
+        assertTrue(dimension.isLoadedChunk(1L, 1L), "the budget keeps the last candidate");
+        assertEquals(2, dimension.getLoadedChunks().size());
+    }
+
+    @Test
+    @DisplayName("LRU：预取/使用中的区块持续保鲜，陈旧区块先被逐出")
+    void lruEvictsTheStaleChunkBeforeTheFreshlyUsedOne() {
+        OcEngine engine = new OcEngine(16L, 3);
+        engine.init();
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance walker = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("walker"), dimension, 4L, 4L);
+        OcEngineMoveOrder move = new OcEngineMoveOrder("test",
+                new OcEngineLocation(dimension, 4L, 68L));
+        move.getWaypoints().add(new OcEnginePreciseLocation(dimension, 4.5d, 68.5d)); // chunk (0,1)
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(walker.getOrderQueue());
+        queue.start(move, 0L);
+        dimension.loadChunk(1L, 0L); // stale from now on: never touched by a system again
+        engine.tick();
+        dimension.loadChunk(1L, 1L); // filler to push the total over the budget
+        assertEquals(4, dimension.getLoadedChunks().size());
+        engine.tick();
+        assertFalse(dimension.isLoadedChunk(1L, 0L), "the stale chunk ages out first");
+        assertTrue(dimension.isLoadedChunk(0L, 1L),
+                "the prefetched waypoint chunk stays fresh (x/y order alone would evict it)");
+        assertTrue(dimension.isLoadedChunk(1L, 1L), "the filler was loaded later than the stale one");
+        assertTrue(dimension.isLoadedChunk(0L, 0L), "the entity holding chunk survives");
+        assertEquals(3, dimension.getLoadedChunks().size());
+    }
+
+    @Test
+    @DisplayName("LRU：预算内不逐出任何区块")
+    void lruKeepsEverythingInsideTheBudget() {
+        OcEngine engine = new OcEngine(17L, 8);
+        engine.init();
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        dimension.loadChunk(1L, 0L);
+        dimension.loadChunk(0L, 1L);
+        engine.tick();
+        engine.tick();
+        assertTrue(dimension.isLoadedChunk(1L, 0L));
+        assertTrue(dimension.isLoadedChunk(0L, 1L));
+        assertEquals(3, dimension.getLoadedChunks().size());
+    }
+
+    @Test
+    @DisplayName("maxLoadedChunks：默认 256，预算构造器可显式设置，单参构造器委托默认值")
+    void maxLoadedChunksBudgetWiring() {
+        assertEquals(256, OcEngine.DEFAULT_MAX_LOADED_CHUNKS);
+        OcEngine defaultEngine = new OcEngine(18L);
+        assertEquals(OcEngine.DEFAULT_MAX_LOADED_CHUNKS, defaultEngine.getMaxLoadedChunks());
+        OcEngine tight = new OcEngine(18L, 4);
+        assertEquals(4, tight.getMaxLoadedChunks());
     }
 }

@@ -67,6 +67,35 @@ class OcServerCommandJsonTest {
     }
 
     @Test
+    @DisplayName("type 杠式 JSON：kebab 名反序列化为枚举，旧式大写下划线仍可映射")
+    void kebabCommandTypeBindsAndOldStyleStillMaps() throws Exception {
+        assertEquals(OcApiCommandType.ATTACK_MOVE,
+                mapper.readValue("{\"type\":\"attack-move\"}", OcApiCommand.class).getType());
+        assertEquals(OcApiCommandType.INSTRUCTION_SET,
+                mapper.readValue("{\"type\":\"instruction-set\"}", OcApiCommand.class).getType());
+        assertEquals(OcApiCommandType.INSTRUCTION_CANCEL,
+                mapper.readValue("{\"type\":\"instruction-cancel\"}", OcApiCommand.class).getType());
+        assertEquals(OcApiCommandType.BOARD,
+                mapper.readValue("{\"type\":\"board\"}", OcApiCommand.class).getType());
+        assertEquals(OcApiCommandType.DEBARK,
+                mapper.readValue("{\"type\":\"debark\"}", OcApiCommand.class).getType());
+        // The legacy uppercase underscore spelling keeps binding through the same creator.
+        assertEquals(OcApiCommandType.ATTACK_MOVE,
+                mapper.readValue("{\"type\":\"ATTACK_MOVE\"}", OcApiCommand.class).getType());
+        assertEquals(OcApiCommandType.TRAIN,
+                mapper.readValue("{\"type\":\"TRAIN\"}", OcApiCommand.class).getType());
+
+        // Serialization emits the kebab wire name for every constant.
+        for (var type : OcApiCommandType.values()) {
+            // A bare command cannot carry a type (NonNull), so bind one through the document.
+            var withType = mapper.readValue("{\"type\":\"" + type.json() + "\"}", OcApiCommand.class);
+            assertEquals(type, withType.getType());
+            assertTrue(mapper.writeValueAsString(withType).contains("\"type\":\"" + type.json() + "\""),
+                    "the JSON form of " + type + " must be the kebab wire name");
+        }
+    }
+
+    @Test
     @DisplayName("submit 服务端盖 id/playerId/createTime，回显 JSON 全字段")
     void submitStampsServerSideFieldsAndEchoes() {
         var fx = OcServerTestSupport.fixture();

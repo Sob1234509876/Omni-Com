@@ -19,6 +19,7 @@ import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,8 +29,13 @@ import org.jetbrains.annotations.Nullable;
  * (top left) corner inside one dimension; the build flow places the instance onto the chunk's tile
  * grid ({@code OcEngineChunk#placeBuilding}). The team starts neutral and content overrides it; the
  * chunk back-reference and the fight target are excluded from value identity.
+ *
+ * <p>The generated constructor takes only the identity fields without the type deep copy; prefer
+ * the factory in the root package, which fills health, shield and every component list from the
+ * type.
  */
 @Data
+@RequiredArgsConstructor
 public class OcEngineBuildingInstance
         implements OcEngineApiBuildingInstance {
 
@@ -90,18 +96,6 @@ public class OcEngineBuildingInstance
     @EqualsAndHashCode.Exclude
     @Nullable
     private OcEngineChunk chunk;
-
-    /**
-     * Creates an instance without the type deep copy; prefer the factory in the root package, which
-     * fills health, shield and every component list from the type.
-     */
-    public OcEngineBuildingInstance(@NonNull String id, @NonNull OcEngineBuilding type,
-            @NonNull NaturalNumber health, @NonNull NaturalNumber shield) {
-        this.id = id;
-        this.type = type;
-        this.health = health;
-        this.shield = shield;
-    }
 
     /** Arms or clears the fight target; {@code null} clears it. */
     @Override

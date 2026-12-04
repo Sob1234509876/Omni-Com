@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -9,6 +10,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
 import io.github.sob1234509876.oc.googology.Natural;
@@ -186,5 +188,27 @@ class OcEngineProductionTest {
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         assertEquals(1, OcEngineChunkAccess.buildingsIn(chunk).size());
         assertEquals(12L, OcEngineChunkAccess.buildingsIn(chunk).get(0).getLocation().getX());
+    }
+
+    @Test
+    @DisplayName("EntityRecipe：构造形状镜像 Recipe（输入/输出单元），registry 可按名解析")
+    void entityRecipeConstructsAndResolvesThroughTheRegistry() {
+        OcEngine engine = OcEngineTestSupport.engine(6L);
+        var ore = OcEngineTestSupport.item("ore");
+        OcEngineEntity unit = OcEngineTestSupport.entity("trained");
+        OcEngineEntityRecipe recipe = OcEngineTestSupport.entityRecipe("recruit",
+                java.util.List.of(OcEngineTestSupport.stack(ore, 2L)), unit);
+        assertEquals("recruit", recipe.getName());
+        assertSame(unit, recipe.getUnit(), "the recipe materialises this unit type");
+        assertEquals(1, recipe.getInput().size(), "two ore per batch");
+        assertTrue(recipe.getRecipeUsers().isEmpty(), "no factory mounted the recipe yet");
+
+        // The engine keeps an empty registry per content kind; content registers under the name
+        // and command translation resolves by that name.
+        var registry = engine.registryOf(
+                io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe.class);
+        assertNotNull(registry, "the engine registered the entity recipe kind");
+        registry.put(recipe.getName(), recipe);
+        assertSame(recipe, registry.get("recruit"), "resolvable by name");
     }
 }

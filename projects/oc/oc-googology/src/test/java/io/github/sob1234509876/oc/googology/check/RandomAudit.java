@@ -51,6 +51,7 @@ public final class RandomAudit {
     private int failures;
     private int infos;
 
+    // Hand-written: Lombok is wired for main sources only (annotationProcessor), not tests.
     private RandomAudit(long seed, int count, PrintStream out) {
         this.seed = seed;
         this.count = count;

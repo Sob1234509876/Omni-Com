@@ -5,6 +5,7 @@ import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Generates an endless, deterministic landscape from a hash based value noise field. Ported from the
@@ -19,6 +20,7 @@ import lombok.NonNull;
  * leaving it to the luck of the noise field.
  */
 @Getter
+@RequiredArgsConstructor
 public final class OcEngineNoiseChunkGenerator {
 
     private static final long ELEVATION_SALT = 0x9E3779B97F4A7C15L;
@@ -84,10 +86,6 @@ public final class OcEngineNoiseChunkGenerator {
             0L, HILL_COLOR);
     private final OcEngineTile rock = new OcEngineTile("rock", "Impassable rock high ground.",
             0L, ROCK_COLOR);
-
-    public OcEngineNoiseChunkGenerator(long seed) {
-        this.seed = seed;
-    }
 
     /**
      * Generates the chunk at the packed chunk coordinate and fills it with tiles; the generated chunk

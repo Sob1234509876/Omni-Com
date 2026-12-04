@@ -10,6 +10,7 @@ import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,8 +19,12 @@ import org.jetbrains.annotations.Nullable;
  * the live half of the carrier pair. The engine stores which entity or building instance owns this
  * carrier so unload operations know where to drop the cargo; the owner reference is excluded from
  * value identity.
+ *
+ * <p>The generated constructor takes only the identity fields without the type deep copy; prefer
+ * the factory in the root package, which fills used space and the owner link from the type.
  */
 @Data
+@RequiredArgsConstructor
 public class OcEngineCarrierInstance
         implements OcEngineApiCarrierInstance {
 
@@ -40,13 +45,4 @@ public class OcEngineCarrierInstance
     @EqualsAndHashCode.Exclude
     @Nullable
     private Object owner;
-
-    /**
-     * Creates an instance without the type deep copy; prefer the factory in the root package, which
-     * fills used space and the owner link from the type.
-     */
-    public OcEngineCarrierInstance(@NonNull String id, @NonNull OcEngineCarrier type) {
-        this.id = id;
-        this.type = type;
-    }
 }

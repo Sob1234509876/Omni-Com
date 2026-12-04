@@ -162,13 +162,13 @@ async function refreshInstructions(): Promise<void> {
 }
 
 async function onInstructionCreate(payload: OcCommandPayload): Promise<void> {
-  const command = await sendCommand("INSTRUCTION_SET", payload);
+  const command = await sendCommand("instruction-set", payload);
   showInfo(t("oc.command.echoed", { id: command.id }));
   await refreshInstructions();
 }
 
 async function onInstructionCancel(name: string): Promise<void> {
-  await sendCommand("INSTRUCTION_CANCEL", { instructionName: name });
+  await sendCommand("instruction-cancel", { instructionName: name });
   showInfo(t("oc.instruction.cancelled"));
   await refreshInstructions();
 }
@@ -180,7 +180,7 @@ async function onCommand(
 ): Promise<void> {
   const command = await sendCommand(type, payload);
   showInfo(t("oc.command.echoed", { id: command.id }));
-  if (type === "INSTRUCTION_SET" || type === "INSTRUCTION_CANCEL") {
+  if (type === "instruction-set" || type === "instruction-cancel") {
     await refreshInstructions();
   }
 }

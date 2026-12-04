@@ -20,6 +20,7 @@ public class OscClientError extends RuntimeException {
     @Nullable
     private final String description;
 
+    // Hand-written: derives the message and calls super(...) -- Lombok cannot generate that.
     public OscClientError(int status, @Nullable String description) {
         super(description != null && !description.isEmpty() ? description : "OSC request failed with status " + status);
         this.status = status;

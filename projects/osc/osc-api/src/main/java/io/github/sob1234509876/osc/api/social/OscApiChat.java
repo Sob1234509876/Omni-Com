@@ -23,6 +23,8 @@ public class OscApiChat {
     @NonNull
     private Instant createTime;
 
+    // Hand-written: assigns only the participant pair; @RequiredArgsConstructor would also require
+    // createTime (its @NonNull field is filled by the server on persist).
     public OscApiChat(long userAId, long userBId) {
         this.userAId = userAId;
         this.userBId = userBId;

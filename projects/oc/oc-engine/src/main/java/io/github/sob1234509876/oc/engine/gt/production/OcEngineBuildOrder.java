@@ -48,6 +48,7 @@ public class OcEngineBuildOrder extends OcEngineOrder implements OcEngineApiBuil
         this(issuer, Natural.of(BUILD_WORK), 0L, recipe, location, output, input);
     }
 
+    // Hand-written because Lombok cannot generate a constructor that delegates to super(...).
     public OcEngineBuildOrder(@NonNull String issuer, @NonNull Natural totalWork,
             long timeoutTicks, @NonNull OcEngineBuildRecipe recipe,
             @NonNull OcEngineApiLocation location, @NonNull OcEngineInventoryInstance output,

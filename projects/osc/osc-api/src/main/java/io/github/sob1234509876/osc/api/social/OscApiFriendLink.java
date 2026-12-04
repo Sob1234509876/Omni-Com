@@ -17,6 +17,7 @@ public class OscApiFriendLink {
     private long userId;
     private long friendId;
 
+    // Hand-written: assigns only the pair; the Mongo-assigned id stays out of every constructor.
     public OscApiFriendLink(long userId, long friendId) {
         this.userId = userId;
         this.friendId = friendId;

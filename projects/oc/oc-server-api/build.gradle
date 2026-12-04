@@ -32,6 +32,10 @@ dependencyManagement {
 
 dependencies {
     api 'org.springframework.data:spring-data-commons'
+    // @JsonValue/@JsonCreator on OcApiCommandType are read by runtime reflection on this module's
+    // own classes, so the annotations jar is a real (not static) dependency. Version from the
+    // Spring Boot BOM.
+    api 'com.fasterxml.jackson.core:jackson-annotations'
     api 'org.jetbrains:annotations:26.0.2'
 
     compileOnly 'org.projectlombok:lombok'

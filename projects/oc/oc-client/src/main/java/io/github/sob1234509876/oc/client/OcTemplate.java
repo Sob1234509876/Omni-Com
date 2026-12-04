@@ -149,10 +149,12 @@ public class OcTemplate implements OcOperations {
             @Nullable String amount, @Nullable Long dimensionId, @Nullable Double x, @Nullable Double y,
             @Nullable String instructionName, @Nullable String instructionMode, @Nullable List<String> itemTags,
             @Nullable String unitName, @Nullable String actionName,
-            @Nullable Long rallyDimensionId, @Nullable Double rallyX, @Nullable Double rallyY) {
+            @Nullable Long rallyDimensionId, @Nullable Double rallyX, @Nullable Double rallyY,
+            int loops, long intervalTicks) {
         // The parameter style stays, the encoding layer is JSON now: the payload slots travel as
         // one camelCase JSON body (Content-Type application/json) that the server binds straight
-        // onto its OcApiCommand. id/playerId/createTime stay unset -- the server stamps them.
+        // onto its OcApiCommand. id/playerId/createTime stay unset -- the server stamps them. The
+        // type serializes as its kebab-case wire name via the @JsonValue on OcApiCommandType.
         var payload = new OcApiCommand();
         payload.setType(type);
         payload.setEntityId(entityId);
@@ -172,6 +174,8 @@ public class OcTemplate implements OcOperations {
         payload.setRallyDimensionId(rallyDimensionId);
         payload.setRallyX(rallyX);
         payload.setRallyY(rallyY);
+        payload.setLoops(loops);
+        payload.setIntervalTicks(intervalTicks);
         return requestJson(HttpMethod.POST, COMMAND_ENDPOINT, null, payload,
                 MediaType.APPLICATION_JSON, OcApiCommand.class);
     }

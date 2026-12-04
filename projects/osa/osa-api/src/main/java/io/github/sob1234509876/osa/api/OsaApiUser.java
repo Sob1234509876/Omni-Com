@@ -34,6 +34,7 @@ public class OsaApiUser implements UserDetails {
     @Nullable
     private String email;
 
+    // Hand-written: copies across the UserDetails contract -- not a plain field assignment.
     public OsaApiUser(@NonNull UserDetails user) {
         setId(-1);
 

@@ -302,7 +302,9 @@ public class OcServerOrderFrameService {
             out.put("targetId", apiId(attack.getTarget().getId()));
         }
         if (order instanceof OcEngineApiTrainOrder train) {
-            out.put("unitName", train.getUnit().getName());
+            // The frame field stays unitName (the trained unit type's name) — the order now carries
+            // the recipe, and the unit rides the recipe.
+            out.put("unitName", train.getRecipe().getUnit().getName());
             OcEngineApiLocation rally = train.getRally();
             if (rally != null) {
                 out.put("rallyX", rally.getX());

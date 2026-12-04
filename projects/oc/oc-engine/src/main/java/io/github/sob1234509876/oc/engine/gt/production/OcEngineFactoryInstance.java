@@ -8,6 +8,7 @@ import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,8 +16,12 @@ import org.jetbrains.annotations.Nullable;
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance}:
  * the live half of the factory pair. Production and train orders share the one mixed order queue;
  * the order progress system advances its executing order by the factory's batch capacity per tick.
+ *
+ * <p>The generated constructor takes only the identity fields without the type deep copy; prefer
+ * the factory in the root package, which links the owner entity or building.
  */
 @Data
+@RequiredArgsConstructor
 public class OcEngineFactoryInstance
         implements OcEngineApiFactoryInstance {
 
@@ -36,13 +41,4 @@ public class OcEngineFactoryInstance
     @EqualsAndHashCode.Exclude
     @Nullable
     private Object owner;
-
-    /**
-     * Creates an instance without the type deep copy; prefer the factory in the root package, which
-     * links the owner entity or building.
-     */
-    public OcEngineFactoryInstance(@NonNull String id, @NonNull OcEngineFactory type) {
-        this.id = id;
-        this.type = type;
-    }
 }
