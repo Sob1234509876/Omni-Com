@@ -39,9 +39,9 @@ public class OcEngineLogisticInstruction implements OcEngineApiLogisticInstructi
 
     @NonNull
     @EqualsAndHashCode.Exclude
-    private OccObservableList<@NonNull OcEngineApiItemTag> itemWhiteList = Occ.list();
+    private OccObservableList<@NonNull OcEngineApiItemTag> entityWhiteList = Occ.list();
 
     @NonNull
     @EqualsAndHashCode.Exclude
-    private OccObservableList<@NonNull OcEngineApiItemTag> itemBlackList = Occ.list();
+    private OccObservableList<@NonNull OcEngineApiItemTag> entityBlackList = Occ.list();
 }

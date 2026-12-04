@@ -11,19 +11,23 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ### Changed
 - The engine API lost its duplicated declarations: a new `common` contract
-  package holds 26 capability mixins (`OcEngineApiRenderable`, `Textured`,
-  `Rotatable`, `Targeting`, `Located<L>`, `Damageable`, `Vitality`,
-  `TeamAssignable`, `ActionBearer`, `TerrainBound`, `IconBearer`, `Tagged<T>`,
-  `FlowDefinition`, `FlowBearer`, `CapacityBearer`, `EntityFilter`,
-  `ItemFilter`, `InventoryEndpoints`, `OrderQueueHost`, and the seven component
-  bearers), and every interface re-declaring one of those method sets now just
-  `extends` the mixin — the `ancestor` package stays the "what is it" base.
-  Spelling variants were unified in the same pass
-  (`HealthRegenerateRate` → `HealthRegenerationRate`,
-  `FlowRegeneration` → `FlowRegenerationRate`) and AntiBullet's plus the
-  factory/builder textures became `Optional<URL>` like every other textured
-  type. Implementations needed almost no changes (they satisfy the mixins via
-  their existing members); `CODE STYLE.md` now records the extraction rule.
+  package now holds the shared method sets in a two-part taxonomy, finalized by
+  hand — `common/container` for the collection-bearing mixins (the seven
+  component containers `FactoryContainer`/`CarrierContainer`/… are
+  instance-element-only with no generics, plus `ActionContainer` and the
+  generic `TagContainer<T>`) and `common/field` for the field-level
+  `OcEngineApiHasXxx` mixins (`HasRender`, `HasTexture`, `HasIcon`, `HasRotation`,
+  `HasLocation<L>`, `HasTarget`, `HasTeam`, `HasHealth`, `HasShield`,
+  `HasHealthMetadata`, `HasShieldMetadata`, `HasCapacity`, `HasFlow`,
+  `HasFlowLimit`, `HasFilter<T>`, `HasTerrainBound`, `HasOrderQueue`,
+  `InventoryHasEndpoints`). Interfaces re-declaring one of those sets just
+  `extends` the mixin — the Type-level component lists moved back inline since
+  containers are instance-only; targets and textures are plain `@Nullable URL`
+  / `@Nullable EntityInstance` (no Optional); filter method names are unified on
+  `getEntityWhiteList`/`getEntityBlackList` for both entity and item filters.
+  The `ancestor` package stays the "what is it" base; `CODE STYLE.md` records
+  the extraction rule; the `common` package deliberately ships without javadoc
+  until the architecture settles. Engine 67 / server / repo tests green.
 
 ### Added
 - The OrderQueue system, the unified model for every process operation: a new

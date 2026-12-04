@@ -9,8 +9,6 @@ import lombok.NonNull;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Optional;
-
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBulletInstance}:
  * the live half of the bullet pair. The engine keeps the remaining flight time and the shooter's id
@@ -46,8 +44,8 @@ public class OcEngineBulletInstance
     /** What the shot was aimed at; {@code null} when fired without an explicit order. */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    @NonNull
-    private Optional<@NonNull OcEngineApiEntityInstance> target = Optional.empty();
+    @Nullable
+    private OcEngineApiEntityInstance target;
 
     /**
      * Creates an instance without the type deep copy; prefer the factory in the root package, which
@@ -62,6 +60,6 @@ public class OcEngineBulletInstance
     /** Arms or clears the aimed-at entity; {@code null} clears it. */
     @Override
     public void setTarget(@Nullable OcEngineApiEntityInstance target) {
-        this.target = Optional.ofNullable(target);
+        this.target = target;
     }
 }

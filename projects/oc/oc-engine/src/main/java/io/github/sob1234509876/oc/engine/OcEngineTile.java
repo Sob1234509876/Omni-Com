@@ -13,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 
 import java.net.URL;
-import java.util.Optional;
 
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.OcEngineApiTile}: one terrain kind
@@ -34,12 +33,12 @@ public class OcEngineTile implements OcEngineApiTile {
     private final long creationTime;
 
     /**
-     * The tile's texture URL; empty by default. The flat color path is the {@link #color} emitted
-     * through {@link #getRender()}; content assigns a real texture asset only when a tile outgrows
-     * the single color pipeline.
+     * The tile's texture URL; {@code null} by default. The flat color path is the {@link #color}
+     * emitted through {@link #getRender()}; content assigns a real texture asset only when a tile
+     * outgrows the single color pipeline.
      */
-    @NonNull
-    private Optional<@Nullable URL> texture = Optional.empty();
+    @Nullable
+    private URL texture = null;
 
     /** The flat fill color of the tile, a {@code "#RRGGBB"} string (the render pipeline's input). */
     @NonNull

@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.engine.api.gt.production;
 
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiInventoryEndpoints;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiInventoryHasEndpoints;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.NonNull;
@@ -11,7 +11,7 @@ import lombok.NonNull;
  * inventory. The total work is the batch amount, so the queue progress reads directly in batches.
  */
 public interface OcEngineApiProductionOrder extends OcEngineApiOrder,
-        OcEngineApiInventoryEndpoints {
+        OcEngineApiInventoryHasEndpoints {
 
     @NonNull
     OcEngineApiRecipe getRecipe();

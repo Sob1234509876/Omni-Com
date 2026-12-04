@@ -44,8 +44,8 @@ class OcServerInstructionRestoreTest {
         assertEquals(Natural.of(5L), instruction.getAmount());
         assertEquals(giver.getInventories().get(0).getId(), instruction.getSource().getId());
         assertEquals(taker.getInventories().get(0).getId(), instruction.getTarget().getId());
-        assertEquals(2, instruction.getItemWhiteList().size());
-        assertEquals("metal", assertInstanceOf(OcEngineItemTag.class, instruction.getItemWhiteList().get(0)).getName());
+        assertEquals(2, instruction.getEntityWhiteList().size());
+        assertEquals("metal", assertInstanceOf(OcEngineItemTag.class, instruction.getEntityWhiteList().get(0)).getName());
     }
 
     @Test

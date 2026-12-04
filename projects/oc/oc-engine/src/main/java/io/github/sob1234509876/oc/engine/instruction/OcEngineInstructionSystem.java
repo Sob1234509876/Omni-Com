@@ -126,7 +126,7 @@ public final class OcEngineInstructionSystem implements OcEngineSimulationSystem
         List<OcEngineApiItem> kinds = new ArrayList<>();
         for (var stack : instruction.getSource().getItems()) {
             var item = stack.getType();
-            if (itemMatches(item, instruction.getItemWhiteList(), instruction.getItemBlackList())
+            if (itemMatches(item, instruction.getEntityWhiteList(), instruction.getEntityBlackList())
                     && kinds.stream().noneMatch(known -> known.getName().equals(item.getName()))) {
                 kinds.add(item);
             }
@@ -185,7 +185,7 @@ public final class OcEngineInstructionSystem implements OcEngineSimulationSystem
             @NonNull OcEngineApiLogisticInstruction instruction) {
         for (var stack : instruction.getSource().getItems()) {
             var item = stack.getType();
-            if (itemMatches(item, instruction.getItemWhiteList(), instruction.getItemBlackList())) {
+            if (itemMatches(item, instruction.getEntityWhiteList(), instruction.getEntityBlackList())) {
                 return item;
             }
         }

@@ -10,7 +10,6 @@ import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.net.URL;
-import java.util.Optional;
 
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet}: the
@@ -31,8 +30,8 @@ public class OcEngineAntiBullet
 
     private double range = 5d;
 
-    @NonNull
-    private Optional<@Nullable URL> texture = Optional.empty();
+    @Nullable
+    private URL texture = null;
 
     @NonNull
     private OcEngineApiRender render = OcEngineAntiBulletRender.getInstance();

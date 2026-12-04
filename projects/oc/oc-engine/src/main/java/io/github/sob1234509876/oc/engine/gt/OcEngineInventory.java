@@ -27,10 +27,10 @@ public class OcEngineInventory implements OcEngineApiInventory {
     private final long creationTime;
 
     @NonNull
-    private OccObservableList<@NonNull OcEngineApiItemTag> itemWhiteList = Occ.list();
+    private OccObservableList<@NonNull OcEngineApiItemTag> entityWhiteList = Occ.list();
 
     @NonNull
-    private OccObservableList<@NonNull OcEngineApiItemTag> itemBlackList = Occ.list();
+    private OccObservableList<@NonNull OcEngineApiItemTag> entityBlackList = Occ.list();
 
     private boolean inputBus;
 

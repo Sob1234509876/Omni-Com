@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.api.gt.production;
 
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiInventoryEndpoints;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiInventoryHasEndpoints;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import lombok.NonNull;
 
@@ -12,7 +12,7 @@ import lombok.NonNull;
  * and the goods flow into the first pack of the carrier's own inventories that still has free space.
  */
 public interface OcEngineApiLoadOrder extends OcEngineApiOrder,
-        OcEngineApiInventoryEndpoints {
+        OcEngineApiInventoryHasEndpoints {
 
     /** The tile the goods are picked up from. */
     @NonNull

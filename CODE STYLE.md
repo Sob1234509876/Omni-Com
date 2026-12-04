@@ -22,7 +22,7 @@ existing code.
   family's convention.
 - Every Java module ships a `module-info.java` on Java 17 toolchains.
 - Shared API method bundles live in the `common` package as mixin interfaces
-  (`OcEngineApiRenderable`, `OcEngineApiTargeting`, `OcEngineApiLocated<L>`…),
+  (`OcEngineApiHasRender`, `OcEngineApiHasTarget`, `OcEngineApiLocated<L>`…),
   named by capability; the `ancestor` package stays reserved for the "what is
   it" base contracts (Type/Instance). When a method signature is declared
   identically on two or more interfaces, extract it into a common mixin and have

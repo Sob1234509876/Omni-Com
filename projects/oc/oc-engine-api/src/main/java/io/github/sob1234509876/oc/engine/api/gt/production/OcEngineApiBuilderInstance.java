@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.engine.api.gt.production;
 
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiOrderQueueHost;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiRotatable;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasOrderQueue;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasRotation;
 import lombok.NonNull;
 
 /**
@@ -11,6 +11,6 @@ import lombok.NonNull;
  * order, accumulating the builder's work speed per tick.
  */
 public interface OcEngineApiBuilderInstance extends OcEngineApiInstanceAncestor<@NonNull OcEngineApiBuilder>,
-        OcEngineApiRotatable,
-        OcEngineApiOrderQueueHost {
+        OcEngineApiHasRotation,
+        OcEngineApiHasOrderQueue {
 }

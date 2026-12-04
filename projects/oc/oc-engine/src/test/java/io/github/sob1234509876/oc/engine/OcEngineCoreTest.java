@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -140,7 +141,7 @@ class OcEngineCoreTest {
         long again = Long.parseLong(first.getTileInstance(5, 7).getId().substring(1));
         assertEquals(replaced + 1, again, "ids mint in sequence per chunk");
 
-        assertTrue(tile.getTexture().isEmpty(), "tiles carry no texture by default");
+        assertNull(tile.getTexture(), "tiles carry no texture by default");
         var instruction = assertInstanceOf(OcEngineApiSingleColorRenderInstruction.class,
                 tile.getRender().getInstruction(0d, 0d, null));
         assertEquals(OcEngineApiSingleColorRenderInstruction.TYPE, instruction.getType());

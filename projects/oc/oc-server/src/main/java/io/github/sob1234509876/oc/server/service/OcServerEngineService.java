@@ -325,10 +325,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 OcEngineApiInstructionMode.valueOf(doc.getMode()));
 
         for (var tagName : doc.getItemWhiteList()) {
-            instruction.getItemWhiteList().add(resolveItemTag(tagName));
+            instruction.getEntityWhiteList().add(resolveItemTag(tagName));
         }
         for (var tagName : doc.getItemBlackList()) {
-            instruction.getItemBlackList().add(resolveItemTag(tagName));
+            instruction.getEntityBlackList().add(resolveItemTag(tagName));
         }
 
         return instruction;
@@ -630,7 +630,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 (OcEngineInventoryInstance) target, amount, mode);
 
         for (var tagName : orEmpty(command.getItemTags())) {
-            instruction.getItemWhiteList().add(resolveItemTag(tagName));
+            instruction.getEntityWhiteList().add(resolveItemTag(tagName));
         }
 
         var doc = new OcApiInstruction();

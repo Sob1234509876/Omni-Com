@@ -2,36 +2,31 @@ package io.github.sob1234509876.oc.engine.api.gt;
 
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiAntiBulletBearer;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiBuilderBearer;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiCarrierBearer;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiDamageable;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiFactoryBearer;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiInventoryBearer;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiLocated;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiPortalBearer;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiTargeting;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiTeamAssignable;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiTurretBearer;
-import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
-import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
-import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortalInstance;
-import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderInstance;
-import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
-import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
-import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
+import io.github.sob1234509876.oc.engine.api.common.container.OcEngineApiAntiBulletContainer;
+import io.github.sob1234509876.oc.engine.api.common.container.OcEngineApiBuilderContainer;
+import io.github.sob1234509876.oc.engine.api.common.container.OcEngineApiCarrierContainer;
+import io.github.sob1234509876.oc.engine.api.common.container.OcEngineApiFactoryContainer;
+import io.github.sob1234509876.oc.engine.api.common.container.OcEngineApiInventoryContainer;
+import io.github.sob1234509876.oc.engine.api.common.container.OcEngineApiPortalContainer;
+import io.github.sob1234509876.oc.engine.api.common.container.OcEngineApiTurretContainer;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasHealth;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasLocation;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasShield;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasTarget;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasTeam;
 import lombok.NonNull;
 
 public interface OcEngineApiBuildingInstance extends OcEngineApiInstanceAncestor<@NonNull OcEngineApiBuilding>,
-        OcEngineApiLocated<OcEngineApiLocation>,
-        OcEngineApiDamageable,
-        OcEngineApiTargeting,
-        OcEngineApiTeamAssignable,
-        OcEngineApiFactoryBearer<OcEngineApiFactoryInstance>,
-        OcEngineApiCarrierBearer<OcEngineApiCarrierInstance>,
-        OcEngineApiInventoryBearer<OcEngineApiInventoryInstance>,
-        OcEngineApiPortalBearer<OcEngineApiPortalInstance>,
-        OcEngineApiBuilderBearer<OcEngineApiBuilderInstance>,
-        OcEngineApiTurretBearer<OcEngineApiTurretInstance>,
-        OcEngineApiAntiBulletBearer<OcEngineAntiBulletInstance> {
+        OcEngineApiHasLocation<OcEngineApiLocation>,
+        OcEngineApiHasHealth,
+        OcEngineApiHasShield,
+        OcEngineApiHasTarget,
+        OcEngineApiHasTeam,
+        OcEngineApiFactoryContainer,
+        OcEngineApiCarrierContainer,
+        OcEngineApiInventoryContainer,
+        OcEngineApiPortalContainer,
+        OcEngineApiBuilderContainer,
+        OcEngineApiTurretContainer,
+        OcEngineApiAntiBulletContainer {
 }

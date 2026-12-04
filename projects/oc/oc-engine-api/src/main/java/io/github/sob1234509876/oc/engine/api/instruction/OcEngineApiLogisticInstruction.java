@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.engine.api.instruction;
 
-import io.github.sob1234509876.oc.collection.OccObservableList;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiItemFilter;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasFilter;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.NonNull;
 
@@ -20,7 +20,7 @@ import lombok.NonNull;
  * {@code OcEngineApiInventory}: both lists filter by {@code OcEngineApiItemTag}.</p>
  */
 public interface OcEngineApiLogisticInstruction extends OcEngineApiInstruction,
-        OcEngineApiItemFilter {
+        OcEngineApiHasFilter<OcEngineApiItemTag> {
 
     /**
      * Registry key of this instruction. The engine registers the instruction under

@@ -22,8 +22,6 @@ import lombok.NonNull;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Optional;
-
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuildingInstance}:
  * the live half of the building pair. Building coordinates are long tile positions of the anchor
@@ -63,8 +61,8 @@ public class OcEngineBuildingInstance
     /** The entity this building fights; set by attack orders, read first by turret acquisition. */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    @NonNull
-    private Optional<@NonNull OcEngineApiEntityInstance> target = Optional.empty();
+    @Nullable
+    private OcEngineApiEntityInstance target;
 
     @NonNull
     private OccObservableList<@NonNull OcEngineApiFactoryInstance> factories = Occ.list();
@@ -108,6 +106,6 @@ public class OcEngineBuildingInstance
     /** Arms or clears the fight target; {@code null} clears it. */
     @Override
     public void setTarget(@Nullable OcEngineApiEntityInstance target) {
-        this.target = Optional.ofNullable(target);
+        this.target = target;
     }
 }

@@ -9,8 +9,6 @@ import lombok.NonNull;
 import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Optional;
-
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance}:
  * the live half of the turret pair. {@code ticksSinceAttack} counts up every combat tick; the
@@ -35,8 +33,8 @@ public class OcEngineTurretInstance
     /** The explicit fight target; {@code null} hands aiming back to automatic acquisition. */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    @NonNull
-    private Optional<@NonNull OcEngineApiEntityInstance> target = Optional.empty();
+    @Nullable
+    private OcEngineApiEntityInstance target;
 
     /**
      * Creates an instance without the type deep copy; prefer the factory in the root package, which
@@ -50,6 +48,6 @@ public class OcEngineTurretInstance
     /** Arms or clears the explicit target; {@code null} clears it. */
     @Override
     public void setTarget(@Nullable OcEngineApiEntityInstance target) {
-        this.target = Optional.ofNullable(target);
+        this.target = target;
     }
 }

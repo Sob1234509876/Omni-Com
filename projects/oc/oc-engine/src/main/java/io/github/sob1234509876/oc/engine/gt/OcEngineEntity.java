@@ -26,7 +26,6 @@ import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.net.URL;
-import java.util.Optional;
 
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity}: the type
@@ -45,8 +44,8 @@ public class OcEngineEntity implements OcEngineApiEntity {
 
     private final long creationTime;
 
-    @NonNull
-    private Optional<@Nullable URL> texture = Optional.empty();
+    @Nullable
+    private URL texture = null;
 
     @NonNull
     private OcEngineApiRender render = OcEngineEntityRender.getInstance();

@@ -370,7 +370,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
      */
     private OcEngineEntityInstance resolveTarget(@NonNull OcEngineApiTurretInstance turret,
             double centerX, double centerY, @NonNull String ownerId, @NonNull OcEngineChunk chunk) {
-        OcEngineApiEntityInstance explicit = turret.getTarget().orElse(null);
+        OcEngineApiEntityInstance explicit = turret.getTarget();
         if (explicit instanceof OcEngineEntityInstance entity) {
             if (entity.getChunk() != null && entity.getHealth().toLongSaturated() > 0) {
                 return entity;
@@ -427,7 +427,9 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         bullet.setY(centerY);
         bullet.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
         bullet.setShooterId(ownerId);
-        turret.getTarget().ifPresent(bullet::setTarget);
+        if (turret.getTarget() != null) {
+            bullet.setTarget(turret.getTarget());
+        }
         OcEngineChunkAccess.addBullet(chunk, bullet);
         turret.setTicksSinceAttack(0);
     }

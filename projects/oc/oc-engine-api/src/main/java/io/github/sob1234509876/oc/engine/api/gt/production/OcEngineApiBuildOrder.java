@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.api.gt.production;
 
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiInventoryEndpoints;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiInventoryHasEndpoints;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import lombok.NonNull;
 
@@ -11,7 +11,7 @@ import lombok.NonNull;
  * The queue face (issuer, total work, timeout) comes from {@link OcEngineApiOrder}.
  */
 public interface OcEngineApiBuildOrder extends OcEngineApiOrder,
-        OcEngineApiInventoryEndpoints {
+        OcEngineApiInventoryHasEndpoints {
 
     @NonNull
     OcEngineApiBuildRecipe getRecipe();

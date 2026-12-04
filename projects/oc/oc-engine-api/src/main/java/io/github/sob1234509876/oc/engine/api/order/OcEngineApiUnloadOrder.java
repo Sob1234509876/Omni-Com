@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.api.order;
 
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiInventoryEndpoints;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiInventoryHasEndpoints;
 import lombok.NonNull;
 
 /**
@@ -12,7 +12,7 @@ import lombok.NonNull;
  * bus flags only reorder candidates, they never restrict them).
  */
 public interface OcEngineApiUnloadOrder extends OcEngineApiOrder,
-        OcEngineApiInventoryEndpoints {
+        OcEngineApiInventoryHasEndpoints {
 
     /** The tile the goods are delivered to. */
     @NonNull

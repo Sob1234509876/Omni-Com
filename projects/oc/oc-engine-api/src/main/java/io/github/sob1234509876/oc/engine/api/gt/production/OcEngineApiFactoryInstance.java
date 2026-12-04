@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.engine.api.gt.production;
 
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiOrderQueueHost;
-import io.github.sob1234509876.oc.engine.api.common.OcEngineApiRotatable;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasOrderQueue;
+import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasRotation;
 import lombok.NonNull;
 
 /**
@@ -11,6 +11,6 @@ import lombok.NonNull;
  * offer order, advancing by the factory's batch capacity per tick.
  */
 public interface OcEngineApiFactoryInstance extends OcEngineApiInstanceAncestor<@NonNull OcEngineApiFactory>,
-        OcEngineApiRotatable,
-        OcEngineApiOrderQueueHost {
+        OcEngineApiHasRotation,
+        OcEngineApiHasOrderQueue {
 }

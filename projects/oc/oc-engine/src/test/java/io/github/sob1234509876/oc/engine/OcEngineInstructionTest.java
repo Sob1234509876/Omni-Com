@@ -150,7 +150,7 @@ class OcEngineInstructionTest {
 
         OcEngineLogisticInstruction whitelisted =
                 OcEngineTestSupport.keepStocked("metals-only", source, target, 3L);
-        whitelisted.getItemWhiteList().add(metal);
+        whitelisted.getEntityWhiteList().add(metal);
         engine.register(whitelisted);
         engine.tick();
         OcEngineTransferTask task = findIssuedTask(engine, "metals-only");
@@ -167,16 +167,16 @@ class OcEngineInstructionTest {
         OcEngineInventoryAccess.take(target, "ore", Natural.BEYOND);
         OcEngineLogisticInstruction blacklisted =
                 OcEngineTestSupport.keepStocked("no-wood", source, target, 2L);
-        blacklisted.getItemBlackList().add(organic);
+        blacklisted.getEntityBlackList().add(organic);
         engine.register(blacklisted);
         engine.tick();
         OcEngineTransferTask filtered = findIssuedTask(engine, "no-wood");
         assertNotNull(filtered, "the ore still passes the black list");
         assertEquals("ore", filtered.getStack().getType().getName(), "wood is blacklisted");
-        assertTrue(system.itemMatches(ore, blacklisted.getItemWhiteList(),
-                blacklisted.getItemBlackList()));
-        assertFalse(system.itemMatches(wood, blacklisted.getItemWhiteList(),
-                blacklisted.getItemBlackList()));
+        assertTrue(system.itemMatches(ore, blacklisted.getEntityWhiteList(),
+                blacklisted.getEntityBlackList()));
+        assertFalse(system.itemMatches(wood, blacklisted.getEntityWhiteList(),
+                blacklisted.getEntityBlackList()));
     }
 
     private static OcEngineTransferTask findIssuedTask(OcEngine engine, String issuer) {

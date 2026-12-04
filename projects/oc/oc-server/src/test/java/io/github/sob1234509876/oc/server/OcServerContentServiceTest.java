@@ -80,7 +80,7 @@ class OcServerContentServiceTest {
         assertEquals(OcEngineNoiseChunkGenerator.FOREST_COLOR, content.getTileTable().get(3).getColor());
         assertEquals(OcEngineNoiseChunkGenerator.HILL_COLOR, content.getTileTable().get(4).getColor());
         assertEquals(OcEngineNoiseChunkGenerator.ROCK_COLOR, content.getTileTable().get(5).getColor());
-        assertTrue(content.getTileTable().stream().allMatch(tile -> tile.getTexture().isEmpty()),
+        assertTrue(content.getTileTable().stream().allMatch(tile -> tile.getTexture() == null),
                 "tiles carry no texture by default; the flat color goes through the render");
     }
 
