@@ -9,6 +9,22 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Changed
+- The engine API lost its duplicated declarations: a new `common` contract
+  package holds 26 capability mixins (`OcEngineApiRenderable`, `Textured`,
+  `Rotatable`, `Targeting`, `Located<L>`, `Damageable`, `Vitality`,
+  `TeamAssignable`, `ActionBearer`, `TerrainBound`, `IconBearer`, `Tagged<T>`,
+  `FlowDefinition`, `FlowBearer`, `CapacityBearer`, `EntityFilter`,
+  `ItemFilter`, `InventoryEndpoints`, `OrderQueueHost`, and the seven component
+  bearers), and every interface re-declaring one of those method sets now just
+  `extends` the mixin — the `ancestor` package stays the "what is it" base.
+  Spelling variants were unified in the same pass
+  (`HealthRegenerateRate` → `HealthRegenerationRate`,
+  `FlowRegeneration` → `FlowRegenerationRate`) and AntiBullet's plus the
+  factory/builder textures became `Optional<URL>` like every other textured
+  type. Implementations needed almost no changes (they satisfy the mixins via
+  their existing members); `CODE STYLE.md` now records the extraction rule.
+
 ### Added
 - The OrderQueue system, the unified model for every process operation: a new
   `order` contract package — `OcEngineApiOrder` (issuer, `NaturalNumber` totalWork,

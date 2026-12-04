@@ -47,13 +47,13 @@ public class OcEngineBuilding implements OcEngineApiBuilding {
     private NaturalNumber maxHealth = Natural.ONE;
 
     @NonNull
-    private NaturalNumber healthRegenerateRate = Natural.ZERO;
+    private NaturalNumber healthRegenerationRate = Natural.ZERO;
 
     @NonNull
     private NaturalNumber maxShield = Natural.ZERO;
 
     @NonNull
-    private NaturalNumber shieldRegenerateRate = Natural.ZERO;
+    private NaturalNumber shieldRegenerationRate = Natural.ZERO;
 
     @NonNull
     private Optional<@Nullable URL> texture = Optional.empty();

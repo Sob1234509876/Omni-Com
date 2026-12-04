@@ -27,6 +27,6 @@ public class OcEnginePipe implements OcEngineApiPipe {
     private NaturalNumber maxFlow = Natural.ONE;
 
     @NonNull
-    private NaturalNumber flowRegeneration = Natural.ZERO;
+    private NaturalNumber flowRegenerationRate = Natural.ZERO;
 
 }

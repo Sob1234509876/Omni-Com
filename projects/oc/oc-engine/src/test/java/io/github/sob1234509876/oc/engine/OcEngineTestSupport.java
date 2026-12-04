@@ -138,7 +138,7 @@ public class OcEngineTestSupport {
     public OcEnginePipe pipe(long maxFlow, long regen) {
         OcEnginePipe pipe = new OcEnginePipe("pipe", "test pipe", 0L);
         pipe.setMaxFlow(Natural.of(maxFlow));
-        pipe.setFlowRegeneration(Natural.of(regen));
+        pipe.setFlowRegenerationRate(Natural.of(regen));
         return pipe;
     }
 

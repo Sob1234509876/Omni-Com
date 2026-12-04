@@ -21,6 +21,14 @@ existing code.
   `oc.projects.oc.*` (`module oc.projects.oc.googology`). Keep each module in its
   family's convention.
 - Every Java module ships a `module-info.java` on Java 17 toolchains.
+- Shared API method bundles live in the `common` package as mixin interfaces
+  (`OcEngineApiRenderable`, `OcEngineApiTargeting`, `OcEngineApiLocated<L>`…),
+  named by capability; the `ancestor` package stays reserved for the "what is
+  it" base contracts (Type/Instance). When a method signature is declared
+  identically on two or more interfaces, extract it into a common mixin and have
+  the interfaces `extends` it — never re-declare. Two interfaces with the same
+  method *name* but different types or semantics are **not** duplicates and stay
+  put (orders' read-only `getLocation()` is payload, not position).
 - Versions follow `N.Ma` (e.g. `1.0a`, `2.1a`); `group = 'io.github.sob1234509876'`.
 - Type names carry their module prefix: `OsaApiUser`, `OscApiMessage`,
   `OsaServerReadService`, `OscServerEventBusService`, `OsftpLibraryPropertyComponent`,

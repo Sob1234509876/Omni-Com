@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.api.order;
 
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
-import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.common.OcEngineApiInventoryEndpoints;
 import lombok.NonNull;
 
 /**
@@ -11,24 +11,11 @@ import lombok.NonNull;
  * the first pack that still has free space (list order breaks ties inside a priority class; the
  * bus flags only reorder candidates, they never restrict them).
  */
-public interface OcEngineApiUnloadOrder extends OcEngineApiOrder {
+public interface OcEngineApiUnloadOrder extends OcEngineApiOrder,
+        OcEngineApiInventoryEndpoints {
 
     /** The tile the goods are delivered to. */
     @NonNull
     OcEngineApiLocation getLocation();
-
-    /**
-     * The carrier pack the goods come out of; used directly when no host can be resolved at the
-     * location. Priority anchor of the carrier side.
-     */
-    @NonNull
-    OcEngineApiInventoryInstance getOutput();
-
-    /**
-     * The pack the goods flow into; used directly when no host can be resolved at the location.
-     * Priority anchor of the location side.
-     */
-    @NonNull
-    OcEngineApiInventoryInstance getInput();
 
 }

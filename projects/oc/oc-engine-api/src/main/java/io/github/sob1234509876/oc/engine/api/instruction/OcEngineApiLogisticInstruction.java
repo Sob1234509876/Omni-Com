@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.engine.api.instruction;
 
 import io.github.sob1234509876.oc.collection.OccObservableList;
+import io.github.sob1234509876.oc.engine.api.common.OcEngineApiItemFilter;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
-import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.NonNull;
 
@@ -17,9 +17,10 @@ import lombok.NonNull;
  * traceable back to the instruction that caused it.</p>
  *
  * <p>Item eligibility follows the same white/black list style as
- * {@code OcEngineApiInventory}: both lists filter by {@link OcEngineApiItemTag}.</p>
+ * {@code OcEngineApiInventory}: both lists filter by {@code OcEngineApiItemTag}.</p>
  */
-public interface OcEngineApiLogisticInstruction extends OcEngineApiInstruction {
+public interface OcEngineApiLogisticInstruction extends OcEngineApiInstruction,
+        OcEngineApiItemFilter {
 
     /**
      * Registry key of this instruction. The engine registers the instruction under
@@ -40,20 +41,6 @@ public interface OcEngineApiLogisticInstruction extends OcEngineApiInstruction {
      */
     @NonNull
     OcEngineApiInventoryInstance getTarget();
-
-    /**
-     * Item tags allowed for the transfer; the same white/black list semantics as
-     * {@code OcEngineApiInventory}.
-     */
-    @NonNull
-    OccObservableList<@NonNull OcEngineApiItemTag> getItemWhiteList();
-
-    /**
-     * Item tags rejected from the transfer; the same white/black list semantics as
-     * {@code OcEngineApiInventory}.
-     */
-    @NonNull
-    OccObservableList<@NonNull OcEngineApiItemTag> getItemBlackList();
 
     /**
      * Target stock level for {@code KEEP_STOCKED}, total transfer quantity for

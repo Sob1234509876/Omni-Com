@@ -8,6 +8,7 @@ module oc.projects.oc.engine.api {
     // files invisible to consumers outside the module. The full export list is the fix.
     exports io.github.sob1234509876.oc.engine.api;
     exports io.github.sob1234509876.oc.engine.api.ancestor;
+    exports io.github.sob1234509876.oc.engine.api.common;
     exports io.github.sob1234509876.oc.engine.api.gt;
     exports io.github.sob1234509876.oc.engine.api.gt.logistic;
     exports io.github.sob1234509876.oc.engine.api.gt.production;

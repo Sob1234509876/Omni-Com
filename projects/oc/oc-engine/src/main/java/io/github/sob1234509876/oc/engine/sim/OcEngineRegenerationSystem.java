@@ -42,7 +42,7 @@ public final class OcEngineRegenerationSystem implements OcEngineSimulationSyste
                 }
                 for (var pipe : chunk.getPipes()) {
                     pipe.setFlow(OcEngineAmounts.min(
-                            OcEngineAmounts.add(pipe.getFlow(), pipe.getType().getFlowRegeneration()),
+                            OcEngineAmounts.add(pipe.getFlow(), pipe.getType().getFlowRegenerationRate()),
                             pipe.getType().getMaxFlow()));
                 }
             }
@@ -71,10 +71,10 @@ public final class OcEngineRegenerationSystem implements OcEngineSimulationSyste
 
     private void regenerate(@NonNull OcEngineBuildingInstance building) {
         building.setHealth(OcEngineAmounts.min(
-                OcEngineAmounts.add(building.getHealth(), building.getType().getHealthRegenerateRate()),
+                OcEngineAmounts.add(building.getHealth(), building.getType().getHealthRegenerationRate()),
                 building.getType().getMaxHealth()));
         building.setShield(OcEngineAmounts.min(
-                OcEngineAmounts.add(building.getShield(), building.getType().getShieldRegenerateRate()),
+                OcEngineAmounts.add(building.getShield(), building.getType().getShieldRegenerationRate()),
                 building.getType().getMaxShield()));
         for (var battery : building.getAntiBullet()) {
             battery.setCurrentPower(OcEngineAmounts.min(

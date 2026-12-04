@@ -11,6 +11,7 @@ import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.net.URL;
+import java.util.Optional;
 
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactory}:
@@ -29,8 +30,8 @@ public class OcEngineFactory
 
     private final long creationTime;
 
-    @Nullable
-    private URL texture;
+    @NonNull
+    private Optional<@Nullable URL> texture = Optional.empty();
 
     @NonNull
     private OcEngineApiRender render = OcEngineFactoryRender.getInstance();
