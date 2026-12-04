@@ -95,7 +95,7 @@ public record OcEngineFormationPlanner(double spacingScale) {
             Map<String, Integer> slotOfUnit = new LinkedHashMap<>();
             for (int slot = 0; slot < ordered.size(); slot++) {
                 OcEngineEntityInstance unit = ordered.get(slot);
-                offsets.add(new double[]{unit.getX() - anchorX, unit.getY() - anchorY});
+                offsets.add(new double[]{xOf(unit) - anchorX, yOf(unit) - anchorY});
                 slotOfUnit.put(unit.getId(), slot);
             }
             return new OcEngineFormationPlan(shape, anchorX, anchorY, facingRadians, resolvedSpacing,
@@ -207,8 +207,18 @@ public record OcEngineFormationPlanner(double spacingScale) {
     }
 
     private static double distanceSquared(@NonNull OcEngineEntityInstance unit, double x, double y) {
-        double dx = unit.getX() - x;
-        double dy = unit.getY() - y;
+        double dx = xOf(unit) - x;
+        double dy = yOf(unit) - y;
         return dx * dx + dy * dy;
+    }
+
+    /** The unit's x, or the origin while it has never been placed (null location). */
+    private static double xOf(@NonNull OcEngineEntityInstance unit) {
+        return unit.getLocation() == null ? 0d : unit.getLocation().getX();
+    }
+
+    /** The unit's y, or the origin while it has never been placed (null location). */
+    private static double yOf(@NonNull OcEngineEntityInstance unit) {
+        return unit.getLocation() == null ? 0d : unit.getLocation().getY();
     }
 }

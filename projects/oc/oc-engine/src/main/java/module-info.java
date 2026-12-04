@@ -17,6 +17,7 @@ module oc.projects.oc.engine {
     exports io.github.sob1234509876.oc.engine.gt;
     exports io.github.sob1234509876.oc.engine.gt.logistic;
     exports io.github.sob1234509876.oc.engine.gt.production;
+    exports io.github.sob1234509876.oc.engine.gt.team;
     exports io.github.sob1234509876.oc.engine.gt.turret;
     exports io.github.sob1234509876.oc.engine.instruction;
     exports io.github.sob1234509876.oc.engine.render;

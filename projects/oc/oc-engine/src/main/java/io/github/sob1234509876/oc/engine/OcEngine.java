@@ -10,14 +10,14 @@ import io.github.sob1234509876.oc.engine.api.OcEngineApiMap;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiRegistry;
 import io.github.sob1234509876.oc.engine.api.gt.logistic.OcEngineApiPipe;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiCarrier;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrier;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityTag;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventory;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItem;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemTag;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiPortal;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiWeather;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventory;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilder;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactory;
@@ -315,8 +315,8 @@ public class OcEngine implements OcEngineApiEngine {
         long chunkX = Math.floorDiv(tileX, OcEngineChunk.DEFAULT_WIDTH);
         long chunkY = Math.floorDiv(tileY, OcEngineChunk.DEFAULT_HEIGHT);
         OcEngineChunk chunk = dimension.loadChunk(chunkX, chunkY);
-        return chunk.getTile(Math.floorMod(tileX, OcEngineChunk.DEFAULT_WIDTH),
-                Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getName();
+        return chunk.getTileInstance(Math.floorMod(tileX, OcEngineChunk.DEFAULT_WIDTH),
+                Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getType().getName();
     }
 
     /**
@@ -335,16 +335,13 @@ public class OcEngine implements OcEngineApiEngine {
                 if (!(rawChunk instanceof OcEngineChunk chunk)) {
                     continue;
                 }
-                for (io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuildingInstance rawBuilding : chunk.getBuildings()) {
-                    if (!(rawBuilding instanceof OcEngineBuildingInstance building)) {
-                        continue;
-                    }
-                    out.add(building.getType().getRender().getInstruction(building.getX(),
-                            building.getY(), building));
+                for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    out.add(building.getType().getRender().getInstruction(
+                            building.getLocation().getX(), building.getLocation().getY(), building));
                 }
                 for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                    out.add(entity.getType().getRender().getInstruction(entity.getX(), entity.getY(),
-                            entity));
+                    out.add(entity.getType().getRender().getInstruction(
+                            entity.getLocation().getX(), entity.getLocation().getY(), entity));
                 }
                 for (OcEngineBulletInstance bullet : OcEngineChunkAccess.bulletsIn(chunk)) {
                     out.add(bullet.getType().getRender().getInstruction(bullet.getX(), bullet.getY(),

@@ -10,6 +10,29 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The API overhaul adaptation (owner-designed, ~71 files): tiles become a full
+  Type/Instance pair — new `OcEngineApiTileInstance` (holds the optional standing
+  `BuildingInstance`; chunks own a 64×64 instance grid, `setTile` swaps instances,
+  buildings live on tiles instead of a chunk list) and `OcEngineApiTileTag`;
+  `OcEngineApiPreciseLocation` replaces bare entity coordinates (cross-dimension
+  position as one value object, re-bucketing on assignment); the `gt/team` package
+  (`OcEngineApiTeam.isAlly/isEnemy/isNeutral/getColor` plus the three absolute
+  ally/enemy/neutral implementations, default NEUTRAL on entities); `OcEngineApiAction`
+  — client-callable skills as runnable types hanging off entities and buildings;
+  `OcEngineApiLoadOrder`; attack/ movement targets lifted onto instances
+  (`getTarget()` everywhere, tasks now mere state triggers); `OcEngineApiTask.cancel()`;
+  the render layer rebuilt into animation scripts (`sprites` + before/after render
+  command lists + `loops`, with `set-animation-frame` / `set-environment` / `sleep`
+  commands); seven component interfaces moved to `gt/misc`.
+- Adaptation across the stack: oc-engine implements the instance grid (per-chunk
+  `t<n>` ids), tile-standing buildings with `buildingsIn`, precise locations with
+  re-bucketing, teams/actions/targets, restored the instruction package against the
+  moved misc imports and `EmptyTask.cancel`; oc-server maps DTOs from locations,
+  tracks building dirt by tick-boundary tile scans (first-seen add, payload-diff set,
+  vanished remove), re-fills `ChunkView.renders` (v2 per-palette-type single-color
+  instructions — client unchanged, 4096-per-chunk drop), and keeps FTP tiles via
+  per-cell `setTile` replay. oc-engine 58, oc-server 35, repo 199 tests green;
+  web-client build green with zero changes.
 - The render pipeline the API always intended: `OcEngineApiTile` gains
   `getRender()` and its `getTexture()` becomes `Optional<URL>` (empty by default —
   tile color now lives in the render, not a placeholder URL). New

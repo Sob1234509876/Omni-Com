@@ -2,7 +2,7 @@ package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiDimension;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiWeather;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -60,13 +60,22 @@ public class OcEngineDimension implements OcEngineApiDimension {
             return chunk;
         }
         OcEngineChunk generated = generator.generate(this, chunkX, chunkY);
+        stamp(generated);
         chunks.put(key, generated);
         return generated;
     }
 
     @Override
     public void setChunk(long chunkX, long chunkY, @NonNull OcEngineApiChunk chunk) {
+        stamp(chunk);
         chunks.put(pack(chunkX, chunkY), chunk);
+    }
+
+    /** Stamps the owning dimension onto a chunk so {@code dimensionOf} resolves exactly. */
+    private void stamp(@NonNull OcEngineApiChunk chunk) {
+        if (chunk instanceof OcEngineChunk concrete) {
+            concrete.setDimension(this);
+        }
     }
 
     /**

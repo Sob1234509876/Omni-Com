@@ -37,10 +37,7 @@ public final class OcEngineRegenerationSystem implements OcEngineSimulationSyste
                 for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
                     regenerate(entity);
                 }
-                for (io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuildingInstance rawBuilding : List.copyOf(chunk.getBuildings())) {
-                    if (!(rawBuilding instanceof OcEngineBuildingInstance building)) {
-                        continue;
-                    }
+                for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
                     regenerate(building);
                 }
                 for (var pipe : chunk.getPipes()) {

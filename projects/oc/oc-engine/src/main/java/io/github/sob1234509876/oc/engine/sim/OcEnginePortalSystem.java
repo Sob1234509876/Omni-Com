@@ -2,7 +2,6 @@ package io.github.sob1234509876.oc.engine.sim;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
-import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
@@ -66,16 +65,10 @@ public final class OcEnginePortalSystem implements OcEngineSimulationSystem {
             return;
         }
         portal.setFlow(OcEngineAmounts.subtractClamped(portal.getFlow(), cost));
-        OcEngineChunk origin = entity.getChunk();
-        origin.getEntities().remove(entity);
-        entity.setChunk(null);
         OcEngineDimension dimension = (OcEngineDimension) destination.getDimension();
-        OcEngineChunk target = dimension.loadChunk(
-                Math.floorDiv(destination.getX(), OcEngineChunk.DEFAULT_WIDTH),
-                Math.floorDiv(destination.getY(), OcEngineChunk.DEFAULT_HEIGHT));
-        entity.setX(destination.getX() + 0.5d);
-        entity.setY(destination.getY() + 0.5d);
-        target.getEntities().add(entity);
-        entity.setChunk(target);
+        // The shared re-bucketing: unload from the origin chunk, place at the destination tile
+        // centre in the destination dimension.
+        OcEngineChunkAccess.place(entity, dimension,
+                destination.getX() + 0.5d, destination.getY() + 0.5d);
     }
 }

@@ -15,4 +15,6 @@ module oc.projects.oc.engine.api {
     exports io.github.sob1234509876.oc.engine.api.instruction;
     exports io.github.sob1234509876.oc.engine.api.render;
     exports io.github.sob1234509876.oc.engine.api.task;
+    exports io.github.sob1234509876.oc.engine.api.gt.misc;
+    exports io.github.sob1234509876.oc.engine.api.gt.team;
 }

@@ -36,19 +36,21 @@ class OcEngineDeterminismTest {
         var ore = OcEngineTestSupport.item("ore");
         OcEngineInventoryAccess.put(walker.getInventories().get(0), ore, Natural.of(9L));
 
-        engine.submit(new OcEngineMoveTask("script", 0L, walker, 14d, 9d));
+        engine.submit(new OcEngineMoveTask("script", 0L, walker,
+                new OcEngineLocation(dimension, 14L, 9L)));
         engine.submit(new OcEngineTransferTask("script", 0L,
                 (OcEngineInventoryInstance) walker.getInventories().get(0),
                 (OcEngineInventoryInstance) hauler.getInventories().get(0),
                 OcEngineItemStack.of(ore, Natural.of(3L))));
-        engine.submit(new OcEngineMoveTask("script", 0L, hauler, 12d, 12d));
+        engine.submit(new OcEngineMoveTask("script", 0L, hauler,
+                new OcEngineLocation(dimension, 12L, 12L)));
 
         for (int i = 0; i < 25; i++) {
             engine.tick();
         }
         return engine.snapshot().stream().map(Object::toString).collect(Collectors.joining("\n"))
                 + "|tick=" + engine.getTick()
-                + "|walker=" + walker.getX() + "," + walker.getY()
+                + "|walker=" + walker.getLocation().getX() + "," + walker.getLocation().getY()
                 + "|haulerOre=" + OcEngineInventoryAccess.amountOf(hauler.getInventories().get(0), "ore");
     }
 

@@ -1,6 +1,10 @@
 package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.collection.OccObservableList;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrier;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
@@ -54,8 +58,7 @@ public class OcEngineInstances {
             @NonNull OcEngineDimension dimension, long tileX, long tileY) {
         OcEngineEntityInstance instance = instantiate(engine, type);
         OcEngineChunk chunk = dimension.loadChunk(chunkX(tileX), chunkY(tileY));
-        instance.setX(tileX + 0.5d);
-        instance.setY(tileY + 0.5d);
+        instance.setLocation(new OcEnginePreciseLocation(dimension, tileX + 0.5d, tileY + 0.5d));
         instance.setChunk(chunk);
         chunk.getEntities().add(instance);
         return instance;
@@ -246,19 +249,40 @@ public class OcEngineInstances {
 
     /**
      * Convenience for the server and tests: builds a build order for the builder with the owner's
-     * inventories (same rule as production) and offers it on the builder's order queue. Returns the
-     * order, or {@code null} when the builder owner has no inventory.
+     * inventories (same rule as production), anchored at the tile location in the owner's dimension
+     * (or the engine's first dimension when the owner is not in the world yet), and offers it on
+     * the builder's order queue. Returns the order, or {@code null} when the builder owner has no
+     * inventory.
      */
-    public OcEngineBuildOrder offerBuild(@NonNull OcEngineBuilderInstance builder,
+    public OcEngineBuildOrder offerBuild(@NonNull OcEngine engine,
+            @NonNull OcEngineBuilderInstance builder,
             @NonNull OcEngineBuildRecipe recipe, long tileX, long tileY) {
         OcEngineInventoryInstance input = busOf(builder, true);
         OcEngineInventoryInstance output = busOf(builder, false);
         if (input == null || output == null) {
             return null;
         }
-        OcEngineBuildOrder order = new OcEngineBuildOrder(recipe, tileX, tileY, output, input);
+        OcEngineDimension dimension = dimensionOfOwner(engine, builder);
+        OcEngineBuildOrder order = new OcEngineBuildOrder(recipe,
+                new OcEngineLocation(dimension, tileX, tileY), output, input);
         builder.getOrders().offer(order);
         return order;
+    }
+
+    /** The owner's dimension (through its chunk), or the engine's first dimension as fallback. */
+    @NonNull
+    private OcEngineDimension dimensionOfOwner(@NonNull OcEngine engine,
+            @NonNull OcEngineBuilderInstance builder) {
+        Object owner = builder.getOwner();
+        OcEngineChunk chunk = null;
+        if (owner instanceof OcEngineEntityInstance entity) {
+            chunk = entity.getChunk();
+        } else if (owner instanceof OcEngineBuildingInstance building) {
+            chunk = building.getChunk();
+        }
+        return chunk != null
+                ? io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess.dimensionOf(engine, chunk)
+                : engine.dimensions().get(0);
     }
 
     /**
@@ -284,9 +308,9 @@ public class OcEngineInstances {
     }
 
     private OcEngineInventoryInstance pickBus(
-            @NonNull OccObservableList<io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance> inventories,
+            @NonNull OccObservableList<OcEngineApiInventoryInstance> inventories,
             boolean input) {
-        for (io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance candidate : inventories) {
+        for (OcEngineApiInventoryInstance candidate : inventories) {
             if (input ? candidate.getType().isInputBus() : candidate.getType().isOutputBus()) {
                 return (OcEngineInventoryInstance) candidate;
             }

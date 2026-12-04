@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.api;
 
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiTypeAncestor;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiWeather;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
 import lombok.NonNull;
 
 public interface OcEngineApiDimension extends OcEngineApiTypeAncestor {

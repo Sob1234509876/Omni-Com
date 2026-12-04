@@ -4,7 +4,6 @@ import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineTestSupport;
-import io.github.sob1234509876.oc.engine.api.render.OcEngineApiEmptyRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRenderInstruction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import org.junit.jupiter.api.DisplayName;
@@ -63,7 +62,6 @@ class OcEngineRenderTest {
                 .getInstruction(0d, 0d, null).toString());
         assertEquals("portal:-:0.0:0.0", OcEnginePortalRender.getInstance()
                 .getInstruction(0d, 0d, null).toString());
-        assertEquals("", OcEngineApiEmptyRenderInstruction.INSTANCE.toString());
     }
 
     @Test

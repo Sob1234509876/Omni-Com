@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.engine.gt;
 
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiPortalInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortalInstance;
 
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
@@ -10,7 +10,7 @@ import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.OcEngineApiPortalInstance}: the
+ * Implementation of {@link OcEngineApiPortalInstance}: the
  * live half of the portal pair. The destination starts unset ({@code null}); the portal system
  * skips portals without one, so content must assign a location before the portal is usable.
  */

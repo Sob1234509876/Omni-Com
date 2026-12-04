@@ -1,24 +1,29 @@
 package io.github.sob1234509876.oc.engine.api.gt;
 
 import io.github.sob1234509876.oc.collection.OccObservableList;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortalInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Range;
+
+import java.util.Optional;
 
 public interface OcEngineApiEntityInstance extends OcEngineApiInstanceAncestor<@NonNull OcEngineApiEntity> {
 
-    double getX();
+    @NonNull
+    OcEngineApiPreciseLocation getLocation();
 
-    double getY();
-
-    void setX(double x);
-
-    void setY(double y);
+    void setLocation(@NonNull OcEngineApiPreciseLocation location);
 
     @Range(from = 0, to = 1)
     double getRotation();
@@ -34,6 +39,18 @@ public interface OcEngineApiEntityInstance extends OcEngineApiInstanceAncestor<@
     NaturalNumber getShield();
 
     void setShield(@NonNull NaturalNumber shield);
+
+    @NonNull
+    Optional<@NonNull OcEngineApiEntityInstance> getTarget();
+
+    @NonNull
+    void setTarget(@Nullable OcEngineApiEntityInstance target);
+
+    @NonNull
+    Optional<@NonNull OcEngineApiLocation> getMovementTarget();
+
+    @NonNull
+    void setMovementTarget(@Nullable OcEngineApiLocation movementTarget);
 
     @NonNull
     OccObservableList<@NonNull OcEngineApiFactoryInstance> getFactories();

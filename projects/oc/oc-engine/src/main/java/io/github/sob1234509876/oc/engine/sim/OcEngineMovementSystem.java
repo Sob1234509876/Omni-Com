@@ -3,6 +3,8 @@ package io.github.sob1234509876.oc.engine.sim;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
 import lombok.NonNull;
@@ -14,16 +16,17 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Phase 300: moves every entity with a move goal one tick — plans a route when it has none, steers
- * towards the current waypoint, applies the acceleration and arrival ramps, keeps the step out of
- * impassable terrain by sliding along it, writes the 0..1 rotation facing and re-buckets the entity
- * when the step crosses a chunk border. Ported from the old {@code oc-rts-engine}
- * {@code MovementSystem} and {@code SteeringSystem}, reduced to the single dimension free walk the
- * new API models: no formation cohesion and no combat pause, both of which the new engine expresses
- * differently.
+ * Phase 300: moves every entity whose {@code movementTarget} is set one tick — arms from move tasks
+ * (the task is a state trigger that writes the entity's target), plans a route when it has none,
+ * steers towards the current waypoint, applies the acceleration and arrival ramps, keeps the step out
+ * of impassable terrain by sliding along it, writes the 0..1 rotation facing and re-buckets the
+ * entity when the step crosses a chunk border (the location write itself re-buckets). Arrival
+ * clears the movement target, so the entity's state tells whether it is walking. Ported from the
+ * old {@code oc-rts-engine} {@code MovementSystem} and {@code SteeringSystem}.
  *
  * <p>All speeds are tiles per tick; one tick is the whole integration step, so no delta time rides
- * along.
+ * along. A walk order always targets a tile centre; a target in another dimension is skipped (only
+ * portals carry entities across worlds).
  */
 public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
 
@@ -39,24 +42,21 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     /** Distance to the goal where braking starts, in tiles. */
     private static final double ARRIVAL_SLOWDOWN_DISTANCE = 1.5d;
 
-    /** Per entity per goal movement state; keyed by entity id for deterministic iteration. */
+    /** Per entity walk state; keyed by entity id for deterministic iteration. */
     private static final class Goal {
 
         private final OcEngineEntityInstance entity;
-        private final double targetX;
-        private final double targetY;
+        private OcEngineApiLocation target;
         private boolean computedWaypoints;
         private List<double[]> waypoints;
         private double currentSpeed;
 
-        private Goal(@NonNull OcEngineEntityInstance entity, double targetX, double targetY) {
+        private Goal(@NonNull OcEngineEntityInstance entity) {
             this.entity = entity;
-            this.targetX = targetX;
-            this.targetY = targetY;
         }
     }
 
-    /** Insertion ordered, so the tick order of the goals is the submission order. */
+    /** Insertion ordered, so the tick order of the goals is the entity encounter order. */
     @NonNull
     private final Map<String, Goal> goals = new LinkedHashMap<>();
 
@@ -64,15 +64,17 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     @NonNull
     private final Map<OcEngineDimension, OcEnginePathFinder> finders = new LinkedHashMap<>();
 
-    /** Queues a move for the entity; replaces any goal it already had. */
+    /**
+     * Routes a move task: the task itself only arms the entity's {@code movementTarget}; the walk
+     * happens in this system's phase and arrival clears the target again.
+     */
     public void submit(@NonNull OcEngineMoveTask task) {
-        goals.put(task.getEntity().getId(),
-                new Goal(task.getEntity(), task.getTargetX(), task.getTargetY()));
+        task.getEntity().setMovementTarget(task.getTarget());
     }
 
-    /** Whether the entity currently walks towards a goal. */
+    /** Whether the entity currently walks towards a goal (its movement target is set). */
     public boolean isMoving(@NonNull OcEngineEntityInstance entity) {
-        return goals.containsKey(entity.getId());
+        return entity.getMovementTarget().isPresent();
     }
 
     @Override
@@ -89,37 +91,66 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     public void tick(@NonNull OcEngine engine) {
         // Snapshot: goals are removed on arrival while this loop runs.
         for (Goal goal : List.copyOf(goals.values())) {
-            tickGoal(engine, goal);
+            if (goal.entity.getMovementTarget().isEmpty()) {
+                // The target was cleared elsewhere; drop the walk state with it.
+                goals.remove(goal.entity.getId());
+            }
+        }
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (OcEngineChunk chunk : loadedChunks(dimension)) {
+                for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    Optional<OcEngineApiLocation> target = entity.getMovementTarget();
+                    if (target.isPresent()) {
+                        tickGoal(engine, dimension, entity, target.get());
+                    }
+                }
+            }
         }
     }
 
-    private void tickGoal(@NonNull OcEngine engine, @NonNull Goal goal) {
-        OcEngineEntityInstance entity = goal.entity;
-        OcEngineChunk chunk = entity.getChunk();
-        if (chunk == null) {
+    private void tickGoal(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineEntityInstance entity, @NonNull OcEngineApiLocation target) {
+        if (entity.getChunk() == null) {
             // Loaded into a carrier or otherwise out of the world: nothing to steer.
-            goals.remove(entity.getId());
             return;
         }
-        OcEngineDimension dimension = dimensionOf(engine, chunk);
+        if (target.getDimension() != dimension) {
+            // Walking across dimensions is not a thing; only portals move entities between worlds.
+            return;
+        }
+        Goal goal = goals.computeIfAbsent(entity.getId(), key -> new Goal(entity));
+        if (!target.equals(goal.target)) {
+            // A new (or replaced) walk order: forget the old route, recompute from scratch.
+            goal.target = target;
+            goal.computedWaypoints = false;
+            goal.waypoints = null;
+            goal.currentSpeed = 0d;
+        }
         if (!goal.computedWaypoints) {
-            computeWaypoints(engine, dimension, goal);
+            computeWaypoints(engine, dimension, goal, target);
         }
         if (goal.waypoints == null) {
+            // The goal tile is walled in: the walk order fails by clearing itself.
             goals.remove(entity.getId());
+            entity.setMovementTarget(null);
             return;
         }
+        double targetX = target.getX() + 0.5d;
+        double targetY = target.getY() + 0.5d;
+        double x = entity.getLocation().getX();
+        double y = entity.getLocation().getY();
         while (!goal.waypoints.isEmpty()
-                && distance(entity.getX(), entity.getY(), goal.waypoints.get(0)) <= WAYPOINT_RADIUS) {
+                && distance(x, y, goal.waypoints.get(0)) <= WAYPOINT_RADIUS) {
             goal.waypoints.remove(0);
         }
         double[] finalTarget = goal.waypoints.isEmpty()
-                ? new double[]{goal.targetX, goal.targetY}
+                ? new double[]{targetX, targetY}
                 : goal.waypoints.get(0);
-        double distance = distance(entity.getX(), entity.getY(), finalTarget);
+        double distance = distance(x, y, finalTarget);
         if (goal.waypoints.isEmpty() && distance <= ARRIVAL_RADIUS) {
-            snap(entity, goal.targetX, goal.targetY);
+            snap(entity, dimension, targetX, targetY);
             goals.remove(entity.getId());
+            entity.setMovementTarget(null);
             return;
         }
 
@@ -141,8 +172,8 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             goal.currentSpeed = 0d;
         }
 
-        double dx = finalTarget[0] - entity.getX();
-        double dy = finalTarget[1] - entity.getY();
+        double dx = finalTarget[0] - x;
+        double dy = finalTarget[1] - y;
         if (dx * dx + dy * dy > 1e-12d) {
             entity.setRotation(rotationOf(dx, dy));
         }
@@ -154,31 +185,30 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         double stepX = dx / distance * stepLength;
         double stepY = dy / distance * stepLength;
         OcEnginePathFinder.OcEnginePassability passability = engine.passability(dimension);
-        double[] resolved = resolveStep(passability, entity.getX(), entity.getY(), stepX, stepY);
-        double travelled = distance(entity.getX(), entity.getY(), resolved[0], resolved[1]);
+        double[] resolved = resolveStep(passability, x, y, stepX, stepY);
+        double travelled = distance(x, y, resolved[0], resolved[1]);
         if (travelled <= MOVEMENT_EPSILON) {
             // Wedged: report a standstill so the acceleration does not build momentum.
             goal.currentSpeed = 0d;
             return;
         }
-        entity.setX(resolved[0]);
-        entity.setY(resolved[1]);
-        rebucket(entity, dimension);
+        // The location write re-buckets the entity across chunk borders on its own.
+        entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
     }
 
     /**
      * Computes the route once: tile route through the deterministic A* finder, smoothed to corners,
-     * plus the exact target as the final waypoint. A route that comes back empty (goal walled in)
-     * marks the goal failed.
+     * plus the exact target centre as the final waypoint. A route that comes back empty (goal walled
+     * in) marks the goal failed.
      */
     private void computeWaypoints(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
-            @NonNull Goal goal) {
+            @NonNull Goal goal, @NonNull OcEngineApiLocation target) {
         goal.computedWaypoints = true;
         OcEngineEntityInstance entity = goal.entity;
-        int startX = (int) Math.floor(entity.getX());
-        int startY = (int) Math.floor(entity.getY());
-        int goalX = (int) Math.floor(goal.targetX);
-        int goalY = (int) Math.floor(goal.targetY);
+        int startX = (int) Math.floor(entity.getLocation().getX());
+        int startY = (int) Math.floor(entity.getLocation().getY());
+        int goalX = (int) target.getX();
+        int goalY = (int) target.getY();
         OcEnginePathFinder finder = finders.computeIfAbsent(dimension,
                 key -> new OcEnginePathFinder(engine.passability(key)));
         List<double[]> waypoints = new ArrayList<>();
@@ -192,7 +222,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
                 waypoints.add(new double[]{tile[0] + 0.5d, tile[1] + 0.5d});
             }
         }
-        waypoints.add(new double[]{goal.targetX, goal.targetY});
+        waypoints.add(new double[]{goalX + 0.5d, goalY + 0.5d});
         goal.waypoints = waypoints;
     }
 
@@ -241,36 +271,20 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         return passability.passable((int) Math.floor(toX), (int) Math.floor(toY));
     }
 
-    /** Moves the entity into the chunk the new position belongs to, loading it on demand. */
-    private static void rebucket(@NonNull OcEngineEntityInstance entity,
-            @NonNull OcEngineDimension dimension) {
-        long chunkX = OcEngineChunkAccess.chunkOf(entity.getX());
-        long chunkY = OcEngineChunkAccess.chunkOf(entity.getY());
-        if (entity.getChunk() != null && entity.getChunk().getX() == chunkX
-                && entity.getChunk().getY() == chunkY) {
-            return;
-        }
-        OcEngineChunk target = dimension.loadChunk(chunkX, chunkY);
-        entity.getChunk().getEntities().remove(entity);
-        target.getEntities().add(entity);
-        entity.setChunk(target);
+    private static void snap(@NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineDimension dimension, double x, double y) {
+        entity.setLocation(new OcEnginePreciseLocation(dimension, x, y));
     }
 
-    private static OcEngineDimension dimensionOf(@NonNull OcEngine engine,
-            @NonNull OcEngineChunk chunk) {
-        for (OcEngineDimension dimension : engine.dimensions()) {
-            if (dimension.isLoadedChunk(chunk.getX(), chunk.getY())) {
-                return dimension;
+    @NonNull
+    private List<OcEngineChunk> loadedChunks(@NonNull OcEngineDimension dimension) {
+        List<OcEngineChunk> chunks = new ArrayList<>();
+        for (io.github.sob1234509876.oc.engine.api.OcEngineApiChunk raw : dimension.getLoadedChunks()) {
+            if (raw instanceof OcEngineChunk chunk) {
+                chunks.add(chunk);
             }
         }
-        // The chunk lists of the dimensions are disjoint, so this is unreachable for live chunks.
-        throw new IllegalStateException("chunk " + chunk.getX() + "," + chunk.getY()
-                + " does not belong to any dimension");
-    }
-
-    private static void snap(@NonNull OcEngineEntityInstance entity, double x, double y) {
-        entity.setX(x);
-        entity.setY(y);
+        return chunks;
     }
 
     private static double distance(double fromX, double fromY, @NonNull double[] to) {

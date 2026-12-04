@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.engine.gt.production;
 
+import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildOrder;
 
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
@@ -11,8 +12,9 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildOrder}:
- * one construction job at the tile position {@code (x, y)}. The engine keeps its progression state
- * (accumulated work, whether inputs were consumed) as extra implementation fields.
+ * one construction job anchored at a tile {@link OcEngineApiLocation} inside one dimension. The
+ * engine keeps its progression state (accumulated work, whether inputs were consumed) as extra
+ * implementation fields.
  */
 @Data
 @RequiredArgsConstructor
@@ -29,9 +31,8 @@ public class OcEngineBuildOrder
     @NonNull
     private final OcEngineBuildRecipe recipe;
 
-    private final long x;
-
-    private final long y;
+    @NonNull
+    private final OcEngineApiLocation location;
 
     @NonNull
     private final OcEngineInventoryInstance output;

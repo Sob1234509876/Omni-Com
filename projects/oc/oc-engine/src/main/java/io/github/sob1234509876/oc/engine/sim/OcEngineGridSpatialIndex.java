@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.engine.sim;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import lombok.Getter;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -113,8 +114,8 @@ public final class OcEngineGridSpatialIndex {
                     if (seen.put(entity, Boolean.TRUE) != null) {
                         continue;
                     }
-                    double dx = entity.getX() - centerX;
-                    double dy = entity.getY() - centerY;
+                    double dx = xOf(entity) - centerX;
+                    double dy = yOf(entity) - centerY;
                     if (dx * dx + dy * dy <= radiusSquared) {
                         found.add(entity);
                     }
@@ -136,8 +137,8 @@ public final class OcEngineGridSpatialIndex {
             if (!filter.test(entity)) {
                 continue;
             }
-            double dx = entity.getX() - centerX;
-            double dy = entity.getY() - centerY;
+            double dx = xOf(entity) - centerX;
+            double dy = yOf(entity) - centerY;
             double distance = dx * dx + dy * dy;
             if (distance < bestDistance) {
                 bestDistance = distance;
@@ -160,9 +161,19 @@ public final class OcEngineGridSpatialIndex {
 
     /** Every cell an entity can be found in; multi-tile footprints are not modelled, centres only. */
     private long[] cellsOf(@NonNull OcEngineEntityInstance entity) {
-        int cellX = cellIndex(entity.getX());
-        int cellY = cellIndex(entity.getY());
+        int cellX = cellIndex(xOf(entity));
+        int cellY = cellIndex(yOf(entity));
         return new long[]{cellKey(cellX, cellY)};
+    }
+
+    /** The entity's x, or origin while it has never been placed (null location). */
+    private static double xOf(@NonNull OcEngineEntityInstance entity) {
+        return entity.getLocation() == null ? 0d : entity.getLocation().getX();
+    }
+
+    /** The entity's y, or origin while it has never been placed (null location). */
+    private static double yOf(@Nullable OcEngineEntityInstance entity) {
+        return entity == null || entity.getLocation() == null ? 0d : entity.getLocation().getY();
     }
 
     private int cellIndex(double coordinate) {

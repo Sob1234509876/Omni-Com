@@ -2,70 +2,67 @@ package io.github.sob1234509876.oc.engine.api.render;
 
 import lombok.NonNull;
 import lombok.Value;
+import org.jetbrains.annotations.Range;
 
-import java.util.regex.Pattern;
+import java.util.List;
 
 /**
- * The single color render instruction: one tile type painted with one flat color. This is the API
- * level contract class of the tile render pipeline (the engine emits instructions, the server ships
- * them as JSON, the client renders) — the same role {@link OcEngineApiEmptyRenderInstruction} plays
- * for the empty stream.
+ * A type-level render instruction that draws the subject as one solid color — the degenerate
+ * animation script: no sprites, no surrounding commands, nothing to loop. It exists so simple
+ * content (terrain tiles above all) can carry a look without art assets; clients switch on
+ * {@link #getType()} and fill the shape with {@link #getColor()} instead of playing the script.
  *
- * <p>The JSON contract is pinned and must not drift:
- * <pre>{@code
- * {"type":"single-color","color":"#5a9e4b"}
- * }</pre>
- * {@code type} is the discriminator constant ({@link #TYPE}) the client dispatches on and
- * {@code color} is the {@code "#RRGGBB"} hex string. The instruction describes the look of one
- * <em>tile type</em>, not one placed tile: its position is expressed by the tile placement (the
- * chunk's {@code indices} grid, read against the {@code palette} order), and the client
- * instantiates the color per cell locally — so the instruction carries no coordinates and is
- * identical for every tile of the same type. The class stays a clean bean shape ({@code getType/
- * getColor}) so any JSON mapper serializes it without configuration; the API module deliberately
- * does not depend on a mapper itself.
+ * <p>JSON shape (serializable as-is): {@code {"type":"single-color","color":"#RRGGBB",
+ * "sprites":[],"beforeMainRender":[],"afterMainRender":[],"loops":1}} — clients keyed on
+ * {@code type} may ignore the script fields.</p>
  */
 @Value
 public class OcEngineApiSingleColorRenderInstruction implements OcEngineApiRenderInstruction {
 
-    /** The {@code type} discriminator constant of the JSON contract; the client dispatches on it. */
-    @NonNull
+    /** Client-side discriminator, mirroring the {@link OcEngineApiRenderCommand} convention. */
     public static final String TYPE = "single-color";
 
-    /** The accepted color shape: {@code #} followed by exactly six hex digits. */
-    private static final Pattern COLOR_FORMAT = Pattern.compile("#[0-9a-fA-F]{6}");
-
-    /** The tile type fill color as a {@code "#RRGGBB"} hex string. */
     @NonNull
     String color;
 
-    /**
-     * Creates one instruction. Like the Lombok {@code @NonNull} checks, the color format is rejected
-     * loudly at creation time and not patched later: {@code color} is part of the pinned JSON
-     * contract, and a malformed string would render black on the client or break its parser — so a
-     * broken caller fails at the call site with the offending value instead of corrupting the
-     * client's renderer somewhere downstream.
-     */
-    private OcEngineApiSingleColorRenderInstruction(@NonNull String color) {
-        if (color == null)
-            throw new NullPointerException("color is marked @NonNull but is null");
-
-        if (!COLOR_FORMAT.matcher(color).matches())
-            throw new IllegalArgumentException("color must match \"#RRGGBB\" but is \""
-                    + color + "\"");
-
-        this.color = color;
-    }
-
-    /** The validated single color instruction of one tile type. */
+    /** Creates the instruction; the color must be an exact {@code #RRGGBB} hex literal. */
     @NonNull
     public static OcEngineApiSingleColorRenderInstruction of(@NonNull String color) {
+        // Contract strings break at the call site, never downstream at the client.
+        if (!color.matches("#[0-9a-fA-F]{6}")) {
+            throw new IllegalArgumentException("color '" + color + "' is not a #RRGGBB literal");
+        }
         return new OcEngineApiSingleColorRenderInstruction(color);
     }
 
-    /** The {@code type} discriminator of the JSON contract, as a plain bean accessor. */
+    /** The client-side discriminator, mirroring the render-command convention. */
     @NonNull
     public String getType() {
         return TYPE;
     }
 
+    @Override
+    @NonNull
+    public List<@NonNull String> getSprites() {
+        return List.of();
+    }
+
+    @Override
+    @NonNull
+    public List<@NonNull OcEngineApiRenderCommand> getBeforeMainRender() {
+        return List.of();
+    }
+
+    @Override
+    @NonNull
+    public List<@NonNull OcEngineApiRenderCommand> getAfterMainRender() {
+        return List.of();
+    }
+
+    @Override
+    @Range(from = 0, to = Integer.MAX_VALUE)
+    public int getLoops() {
+        // A static fill has nothing to repeat; one pass is the honest statement.
+        return 1;
+    }
 }

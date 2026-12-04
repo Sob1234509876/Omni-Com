@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.engine.api.instruction;
 
 import io.github.sob1234509876.oc.collection.OccObservableList;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.NonNull;
 

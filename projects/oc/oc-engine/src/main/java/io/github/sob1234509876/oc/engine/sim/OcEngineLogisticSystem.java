@@ -6,6 +6,7 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
@@ -72,7 +73,7 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
         }
         loadQueue.clear();
         for (OcEngineUnloadTask task : List.copyOf(unloadQueue)) {
-            unload(task);
+            unload(engine, task);
         }
         unloadQueue.clear();
     }
@@ -114,7 +115,7 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
     }
 
     /** Places the listed entities back at the carrier owner's position. */
-    private void unload(@NonNull OcEngineUnloadTask task) {
+    private void unload(@NonNull OcEngine engine, @NonNull OcEngineUnloadTask task) {
         OcEngineCarrierInstance carrier = task.getCarrierInstance();
         OcEngineChunk ownerChunk = ownerChunk(carrier);
         for (OcEngineEntityInstance entity : task.getEntities()) {
@@ -127,9 +128,10 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
             if (ownerChunk == null) {
                 continue;
             }
+            OcEngineDimension dimension = OcEngineChunkAccess.dimensionOf(engine, ownerChunk);
             double[] position = ownerPosition(carrier);
-            entity.setX(position[0]);
-            entity.setY(position[1]);
+            entity.setLocation(new io.github.sob1234509876.oc.engine.OcEnginePreciseLocation(
+                    dimension, position[0], position[1]));
             ownerChunk.getEntities().add(entity);
             entity.setChunk(ownerChunk);
         }
@@ -173,10 +175,11 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
     @NonNull
     private double[] ownerPosition(@NonNull OcEngineCarrierInstance carrier) {
         if (carrier.getOwner() instanceof OcEngineEntityInstance entity) {
-            return new double[]{entity.getX(), entity.getY()};
+            return new double[]{entity.getLocation().getX(), entity.getLocation().getY()};
         }
         if (carrier.getOwner() instanceof OcEngineBuildingInstance building) {
-            return new double[]{building.getX() + 0.5d, building.getY() + 0.5d};
+            return new double[]{building.getLocation().getX() + 0.5d,
+                    building.getLocation().getY() + 0.5d};
         }
         return new double[]{0.5d, 0.5d};
     }

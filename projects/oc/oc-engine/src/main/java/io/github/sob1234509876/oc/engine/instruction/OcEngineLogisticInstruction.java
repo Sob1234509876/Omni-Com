@@ -5,7 +5,7 @@ import io.github.sob1234509876.oc.collection.OccObservableList;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiLogisticInstruction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.EqualsAndHashCode;

@@ -1,23 +1,29 @@
 package io.github.sob1234509876.oc.engine.api.gt;
 
 import io.github.sob1234509876.oc.collection.OccObservableList;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortalInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Optional;
 
 public interface OcEngineApiBuildingInstance extends OcEngineApiInstanceAncestor<@NonNull OcEngineApiBuilding> {
 
-    long getX();
+    @NonNull
+    OcEngineApiLocation getLocation();
 
-    long getY();
+    void setLocation(@NonNull OcEngineApiLocation location);
 
-    void setX(long x);
-
-    void setY(long y);
 
     @NonNull
     NaturalNumber getHealth();
@@ -28,6 +34,17 @@ public interface OcEngineApiBuildingInstance extends OcEngineApiInstanceAncestor
     NaturalNumber getShield();
 
     void setShield(@NonNull NaturalNumber shield);
+
+    @NonNull
+    OcEngineApiTeam getTeam();
+
+    void setTeam(@NonNull OcEngineApiTeam team);
+
+    @NonNull
+    Optional<@NonNull OcEngineApiEntityInstance> getTarget();
+
+    @NonNull
+    void setTarget(@Nullable OcEngineApiEntityInstance target);
 
     @NonNull
     OccObservableList<@NonNull OcEngineApiFactoryInstance> getFactories();

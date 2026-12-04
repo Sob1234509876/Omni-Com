@@ -1,13 +1,13 @@
 package io.github.sob1234509876.oc.engine.gt;
 
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemStack;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemStack}: the live
+ * Implementation of {@link OcEngineApiItemStack}: the live
  * half of the item/item-stack pair. Stacks are mutable value carriers ({@code amount} changes when
  * production or a transfer adds to them); the item reference is the type they are an instance of.
  */

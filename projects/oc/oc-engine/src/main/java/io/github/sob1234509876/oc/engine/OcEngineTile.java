@@ -1,6 +1,9 @@
 package io.github.sob1234509876.oc.engine;
 
+import io.github.sob1234509876.oc.collection.Occ;
+import io.github.sob1234509876.oc.collection.OccObservableList;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiTileTag;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRender;
 import io.github.sob1234509876.oc.engine.render.OcEngineTileRender;
 
@@ -41,6 +44,13 @@ public class OcEngineTile implements OcEngineApiTile {
     /** The flat fill color of the tile, a {@code "#RRGGBB"} string (the render pipeline's input). */
     @NonNull
     private String color;
+
+    /**
+     * The tile tags (buildability surface semantics and the like); empty until content fills them.
+     * Entity and building types reference these through their {@code tilesCanBeOn} lists.
+     */
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiTileTag> tags = Occ.list();
 
     @Override
     @NonNull

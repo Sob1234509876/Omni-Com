@@ -20,6 +20,11 @@ public class OcEngineApiEmptyTask implements OcEngineApiTask {
     }
 
     @Override
+    public void cancel() {
+        // A no-op task has nothing to cancel; cancelling is always already done.
+    }
+
+    @Override
     public String toString() {
         return "";
     }

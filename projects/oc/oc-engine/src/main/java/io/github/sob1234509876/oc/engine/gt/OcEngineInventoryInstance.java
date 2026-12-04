@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.gt;
 
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemStack;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 
 import io.github.sob1234509876.oc.collection.Occ;
 import io.github.sob1234509876.oc.collection.OccObservableList;
@@ -11,7 +11,7 @@ import lombok.Data;
 import lombok.NonNull;
 
 /**
- * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance}:
+ * Implementation of {@link OcEngineApiInventoryInstance}:
  * the live half of the inventory pair. The engine keeps {@code usedSpace} in sync with the sum of
  * the stack amounts; every mutation path goes through the inventory access helpers so the
  * observable {@code items} list fires for the server push.

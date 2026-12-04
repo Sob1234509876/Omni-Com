@@ -4,19 +4,20 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
+import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItem;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
-import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
@@ -240,7 +241,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var meta = chunkMeta(dimensionId, chunk.getX(), chunk.getY());
                 chunkDao.save(meta, OcServerChunkCodec.encode(OcEngineApiChunk.DEFAULT_WIDTH,
                         OcEngineApiChunk.DEFAULT_HEIGHT,
-                        OcServerChunkCodec.indicesOf(chunk.getTiles(), contentService.getTileNames())));
+                        OcServerChunkCodec.indicesOf(tileTypesOf(chunk), contentService.getTileNames())));
             }
         }
     }
@@ -318,11 +319,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var staged = switch (command.getType()) {
             case MOVE -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
-                requireDimension(command.getDimensionId());
+                var dimension = requireDimension(command.getDimensionId());
                 var x = requireNumber(command.getX(), "x");
                 var y = requireNumber(command.getY(), "y");
 
-                yield (Object) new OcEngineMoveTask(issuer, engine.getTick(), entity, x, y);
+                // The movement task arms a tile anchored destination (the movement system steers to
+                // the tile centre), so the double payload floors into the OcEngineLocation tile.
+                yield (Object) new OcEngineMoveTask(issuer, engine.getTick(), entity,
+                        new OcEngineLocation(dimension, (long) Math.floor(x), (long) Math.floor(y)));
             }
             case BUILD -> {
                 var builder = requireComponent(command.getComponentId(), OcEngineBuilderInstance.class, "builder");
@@ -486,7 +490,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             return;
 
         try {
-            engine.submit(() -> {
+            engine.submit(stagedTask(() -> {
                 try {
                     if (hasAvatar(playerId))
                         return;
@@ -502,11 +506,32 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 } finally {
                     avatarProvisioning.remove(playerId);
                 }
-            });
+            }));
         } catch (@NonNull RuntimeException e) {
             avatarProvisioning.remove(playerId);
             throw e;
         }
+    }
+
+    /**
+     * Wraps one foreign runnable (avatar spawn, FTP tile application) into the engine task form:
+     * {@code OcEngineApiTask} gained the explicit {@code cancel}, so a bare lambda no longer
+     * qualifies. The staging work is one shot and nothing to cancel.
+     */
+    @NonNull
+    private OcEngineApiTask stagedTask(@NonNull Runnable body) {
+        return new OcEngineApiTask() {
+
+            @Override
+            public void run() {
+                body.run();
+            }
+
+            @Override
+            public void cancel() {
+                // One-shot staged work: by the time a cancel could arrive it has already run.
+            }
+        };
     }
 
     private boolean hasAvatar(long playerId) {
@@ -557,7 +582,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var chunk = dimension.loadChunk(chunkX, chunkY);
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, chunk.getCreationDate());
-        view.setIndices(List.of(box(OcServerChunkCodec.indicesOf(chunk.getTiles(), contentService.getTileNames()))));
+        view.setIndices(List.of(box(OcServerChunkCodec.indicesOf(tileTypesOf(chunk), contentService.getTileNames()))));
         view.setRenders(rendersOf(contentService.getTileTable()));
         view.setEntities(entitiesOf(dimensionId, chunk));
         view.setBuildings(buildingsOf(dimensionId, chunk));
@@ -595,17 +620,20 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             // Noise generation is pure (no engine state touched), so the REST thread may preview it;
             // the engine thread applies the same tiles again through the staging task below.
             var generated = dimension.getGenerator().generate(dimension, chunkX, chunkY);
-            indices = OcServerChunkCodec.indicesOf(generated.getTiles(), contentService.getTileNames());
+            indices = OcServerChunkCodec.indicesOf(tileTypesOf(generated), contentService.getTileNames());
             chunkDao.save(meta, OcServerChunkCodec.encode(OcEngineApiChunk.DEFAULT_WIDTH,
                     OcEngineApiChunk.DEFAULT_HEIGHT, indices));
         }
 
         var tilesToApply = indices;
-        engine.submit(() -> {
+        engine.submit(stagedTask(() -> {
             var chunk = dimension.loadChunk(chunkX, chunkY);
-            chunk.setTiles(OcServerChunkCodec.tilesOf(tilesToApply, contentService.getTileTable())
-                    .toArray(new OcEngineApiTile[0]));
-        });
+            var tiles = OcServerChunkCodec.tilesOf(tilesToApply, contentService.getTileTable());
+            for (int i = 0; i < tiles.size(); i++) {
+                chunk.setTile(i / OcEngineApiChunk.DEFAULT_WIDTH,
+                        i % OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
+            }
+        }));
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
         view.setIndices(List.of(box(indices)));
@@ -650,12 +678,31 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return view;
     }
 
+    /**
+     * The chunk's tile types as the flat row major array the codec maps: one entry per cell, read
+     * off the live tile instances ({@code getTileInstance(x, y).getType()}). The archive stores the
+     * indices this produces, so an FTP-restored chunk replays exactly the tiles that were saved.
+     */
+    @NonNull
+    private OcEngineApiTile[] tileTypesOf(@NonNull OcEngineChunk chunk) {
+        var out = new OcEngineApiTile[OcEngineApiChunk.DEFAULT_WIDTH * OcEngineApiChunk.DEFAULT_HEIGHT];
+
+        for (int tileY = 0; tileY < OcEngineApiChunk.DEFAULT_HEIGHT; tileY++) {
+            for (int tileX = 0; tileX < OcEngineApiChunk.DEFAULT_WIDTH; tileX++) {
+                out[tileY * OcEngineApiChunk.DEFAULT_WIDTH + tileX] =
+                        chunk.getTileInstance(tileX, tileY).getType();
+            }
+        }
+
+        return out;
+    }
+
     @NonNull
     private List<@NonNull OcApiEntity> entitiesOf(long dimensionId, @NonNull OcEngineChunk chunk) {
         var out = new ArrayList<OcApiEntity>();
 
         for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-            out.add(entity(entity, dimensionId));
+            out.add(entity(entity));
         }
 
         return out;
@@ -665,9 +712,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     private List<@NonNull OcApiBuilding> buildingsOf(long dimensionId, @NonNull OcEngineChunk chunk) {
         var out = new ArrayList<OcApiBuilding>();
 
-        for (var element : chunk.getBuildings()) {
-            if (element instanceof OcEngineBuildingInstance building)
-                out.add(building(building, dimensionId));
+        for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+            out.add(building(building));
         }
 
         return out;
@@ -815,8 +861,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return out;
     }
 
-    /** The attack target: the nearest loaded entity at the position, else a building on the tile. */
-    private OcEngineApiInstanceAncestor<?> resolveTarget(
+    /**
+     * The attack target: the nearest loaded entity at the position. The attack order carries an
+     * entity target only (buildings are acquired by the combat system itself), so a position over
+     * a lone building resolves to nothing.
+     */
+    private OcEngineEntityInstance resolveTarget(
             @NonNull OcEngineDimension dimension, double x, double y) {
         OcEngineEntityInstance nearest = null;
         double nearestDistance = 1.5d;
@@ -826,7 +876,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 continue;
 
             for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                var distance = Math.hypot(entity.getX() - x, entity.getY() - y);
+                var location = entity.getLocation();
+                var distance = Math.hypot(location.getX() - x, location.getY() - y);
 
                 if (distance <= nearestDistance) {
                     nearest = entity;
@@ -835,24 +886,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             }
         }
 
-        if (nearest != null)
-            return nearest;
-
-        long tileX = (long) Math.floor(x);
-        long tileY = (long) Math.floor(y);
-
-        for (var raw : dimension.getLoadedChunks()) {
-            if (!(raw instanceof OcEngineChunk chunk))
-                continue;
-
-            for (var element : chunk.getBuildings()) {
-                if (element instanceof OcEngineBuildingInstance building
-                        && building.getX() == tileX && building.getY() == tileY)
-                    return building;
-            }
-        }
-
-        return null;
+        return nearest;
     }
 
     // ---------- instance resolution (loaded chunk traversal) ----------
@@ -900,10 +934,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                         return found;
                 }
 
-                for (var element : chunk.getBuildings()) {
-                    if (!(element instanceof OcEngineBuildingInstance building))
-                        continue;
-
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
                     var found = componentIn(engineId, building.getFactories(), building.getCarriers(),
                             building.getPortals(), building.getBuilders(), building.getTurrets(),
                             building.getInventories());
@@ -949,10 +980,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     }
                 }
 
-                for (var element : chunk.getBuildings()) {
-                    if (!(element instanceof OcEngineBuildingInstance building))
-                        continue;
-
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
                     for (var inventory : building.getInventories()) {
                         if (inventory.getId().equals(engineId))
                             return inventory;
@@ -979,9 +1007,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                         return entity;
                 }
 
-                for (var element : chunk.getBuildings()) {
-                    if (element instanceof OcEngineBuildingInstance building
-                            && building.getInventories().contains(inventory))
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    if (building.getInventories().contains(inventory))
                         return building;
                 }
             }
@@ -1161,28 +1188,41 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // ---------- DTO conversion (the dirty tracker converter implementation) ----------
 
+    /**
+     * The entity payload straight off the instance's precise location ({@code getLocation()}):
+     * the dimension id is the location dimension's ordinal, x/y the double tile coordinates. The
+     * location is the single source of truth — an instance standing in a chunk always carries one,
+     * so no caller-supplied dimension bookkeeping is needed.
+     */
     @Override
-    public @NonNull OcApiEntity entity(@NonNull OcEngineEntityInstance instance, long dimensionId) {
+    public @NonNull OcApiEntity entity(@NonNull OcEngineEntityInstance instance) {
+        var location = instance.getLocation();
         var dto = new OcApiEntity();
         dto.setId(apiId(instance.getId()));
         dto.setTypeName(instance.getType().getName());
-        dto.setDimensionId(dimensionId);
-        dto.setX(instance.getX());
-        dto.setY(instance.getY());
+        dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
+        dto.setX(location.getX());
+        dto.setY(location.getY());
         dto.setRotation(instance.getRotation());
         dto.setHealth(instance.getHealth().toString());
         dto.setShield(instance.getShield().toString());
         return dto;
     }
 
+    /**
+     * The building payload straight off the instance's anchor location ({@code getLocation()}):
+     * the dimension id is the location dimension's ordinal, x/y the long anchor tile coordinates
+     * (top left corner of the footprint).
+     */
     @Override
-    public @NonNull OcApiBuilding building(@NonNull OcEngineBuildingInstance instance, long dimensionId) {
+    public @NonNull OcApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
+        var location = instance.getLocation();
         var dto = new OcApiBuilding();
         dto.setId(apiId(instance.getId()));
         dto.setTypeName(instance.getType().getName());
-        dto.setDimensionId(dimensionId);
-        dto.setX(instance.getX());
-        dto.setY(instance.getY());
+        dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
+        dto.setX(location.getX());
+        dto.setY(location.getY());
         dto.setWidth(instance.getType().getWidth());
         dto.setHeight(instance.getType().getHeight());
         dto.setHealth(instance.getHealth().toString());

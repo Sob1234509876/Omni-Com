@@ -82,8 +82,8 @@ class OcEngineInstancesTest {
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         OcEngineEntityInstance instance = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("scout"), dimension, 10L, 12L);
-        assertEquals(10.5d, instance.getX());
-        assertEquals(12.5d, instance.getY());
+        assertEquals(10.5d, instance.getLocation().getX());
+        assertEquals(12.5d, instance.getLocation().getY());
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         assertSame(chunk, instance.getChunk());
         assertTrue(chunk.getEntities().contains(instance));

@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.engine.api.gt.production;
 
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import lombok.NonNull;
 
 public interface OcEngineApiBuildOrder {
@@ -8,9 +9,8 @@ public interface OcEngineApiBuildOrder {
     @NonNull
     OcEngineApiBuildRecipe getRecipe();
 
-    long getX();
-
-    long getY();
+    @NonNull
+    OcEngineApiLocation getLocation();
 
     @NonNull
     OcEngineApiInventoryInstance getOutput();

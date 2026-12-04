@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.gt;
 
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiCarrierInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
 
 import io.github.sob1234509876.oc.collection.Occ;
 import io.github.sob1234509876.oc.collection.OccObservableList;
@@ -14,7 +14,7 @@ import lombok.ToString;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.OcEngineApiCarrierInstance}:
+ * Implementation of {@link OcEngineApiCarrierInstance}:
  * the live half of the carrier pair. The engine stores which entity or building instance owns this
  * carrier so unload operations know where to drop the cargo; the owner reference is excluded from
  * value identity.

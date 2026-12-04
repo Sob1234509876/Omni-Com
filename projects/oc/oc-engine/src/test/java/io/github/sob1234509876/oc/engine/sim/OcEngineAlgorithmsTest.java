@@ -142,12 +142,11 @@ class OcEngineAlgorithmsTest {
                 OcEngineTestSupport.entity("b"));
         OcEngineEntityInstance far = OcEngineInstances.instantiate(engine,
                 OcEngineTestSupport.entity("far"));
-        a.setX(0d);
-        a.setY(0d);
-        b.setX(1d);
-        b.setY(0d);
-        far.setX(100d);
-        far.setY(100d);
+        io.github.sob1234509876.oc.engine.OcEngineDimension dimension =
+                OcEngineTestSupport.dimension(engine);
+        a.setLocation(new io.github.sob1234509876.oc.engine.OcEnginePreciseLocation(dimension, 0d, 0d));
+        b.setLocation(new io.github.sob1234509876.oc.engine.OcEnginePreciseLocation(dimension, 1d, 0d));
+        far.setLocation(new io.github.sob1234509876.oc.engine.OcEnginePreciseLocation(dimension, 100d, 100d));
         index.insert(a);
         index.insert(b);
         index.insert(far);
@@ -155,8 +154,7 @@ class OcEngineAlgorithmsTest {
         assertEquals(2, index.inRadius(0.5d, 0.5d, 1.5d).size());
         assertNull(index.nearest(0d, 0d, 2d, entity -> entity.getType().getName().equals("none")));
         assertNotNull(index.nearest(0d, 0d, 2d, entity -> entity.getType().getName().equals("b")));
-        b.setX(50d);
-        b.setY(0d);
+        b.setLocation(new io.github.sob1234509876.oc.engine.OcEnginePreciseLocation(dimension, 50d, 0d));
         index.update(b);
         assertEquals(1, index.inRadius(0.5d, 0.5d, 1.5d).size());
         index.remove(a);
@@ -174,12 +172,12 @@ class OcEngineAlgorithmsTest {
         OcEngineFormationPlanner planner = new OcEngineFormationPlanner();
         OcEngineEntityInstance close = OcEngineInstances.instantiate(engine,
                 OcEngineTestSupport.entity("close"));
-        close.setX(0d);
-        close.setY(0d);
+        close.setLocation(new io.github.sob1234509876.oc.engine.OcEnginePreciseLocation(
+                OcEngineTestSupport.dimension(engine), 0d, 0d));
         OcEngineEntityInstance distant = OcEngineInstances.instantiate(engine,
                 OcEngineTestSupport.entity("distant"));
-        distant.setX(10d);
-        distant.setY(10d);
+        distant.setLocation(new io.github.sob1234509876.oc.engine.OcEnginePreciseLocation(
+                OcEngineTestSupport.dimension(engine), 10d, 10d));
         OcEngineFormationPlan line = planner.plan(List.of(distant, close), 0d, 0d,
                 OcEngineFormationShape.LINE, 1d);
         assertEquals(2, line.offsets().size());

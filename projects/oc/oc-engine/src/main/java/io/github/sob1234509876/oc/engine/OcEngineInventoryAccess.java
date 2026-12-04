@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventoryInstance;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemStack;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.NaturalNumber;

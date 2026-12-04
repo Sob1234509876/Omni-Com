@@ -92,7 +92,7 @@ class OcEngineCombatTest {
     }
 
     @Test
-    @DisplayName("攻击任务指定目标：炮塔优先攻击显式目标而非最近目标")
+    @DisplayName("攻击任务指定目标：任务把 target 写到炮塔实例上并优先攻击")
     void attackTaskPointsTheTurretAtAnExplicitTarget() {
         OcEngine engine = OcEngineTestSupport.engine(4L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
@@ -102,16 +102,20 @@ class OcEngineCombatTest {
                 OcEngineTestSupport.entity("bystander"), dimension, 12L, 12L);
         OcEngineEntityInstance farVictim = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("far"), dimension, 14L, 10L);
-        engine.submit(new OcEngineAttackTask("test", 0L,
-                (OcEngineTurretInstance) attacker.getTurrets().get(0), farVictim));
+        OcEngineTurretInstance turret = (OcEngineTurretInstance) attacker.getTurrets().get(0);
+        engine.submit(new OcEngineAttackTask("test", 0L, turret, farVictim));
+        assertTrue(turret.getTarget().isEmpty(), "the task waits for the tick");
+        engine.tick();
+        assertSame(farVictim, turret.getTarget().orElse(null),
+                "the attack task armed the turret's explicit target");
 
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 8; i++) {
             engine.tick();
         }
         assertEquals(Natural.of(10L), bystander.getHealth(),
                 "the explicit target wins over the nearest acquisition");
         assertEquals(Natural.of(7L), farVictim.getHealth(),
-                "one shell of 3 damage reached the far target by tick 9");
+                "one shell of 3 damage reached the far target");
     }
 
     @Test

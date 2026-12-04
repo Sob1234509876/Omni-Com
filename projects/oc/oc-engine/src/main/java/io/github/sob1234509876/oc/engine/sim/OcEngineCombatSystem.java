@@ -1,24 +1,20 @@
 package io.github.sob1234509876.oc.engine.sim;
 
-import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuildingInstance;
-
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.task.OcEngineAttackTask;
-import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.googology.Natural;
 import lombok.NonNull;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Phase 400: runs one combat step. Ported from the old {@code oc-rts-engine} {@code CombatSystem},
@@ -27,19 +23,17 @@ import java.util.Map;
  * bullets within its range by spending power.
  *
  * <p>The step is ordered: bullets fly first (so a hit lands on the position the target actually
- * occupies), then the batteries intercept, then the turrets cool down and fire. Nothing draws a
- * random number or reads a clock: the nearest candidate wins by squared distance with the id as the
- * tie breaker, so the same world state always produces the same shot.
+ * occupies), then the batteries intercept, then the turrets cool down and fire. Attack orders are
+ * state on the instances (the task arms {@code turret.setTarget}); a turret aims at its explicit
+ * target first and clears it once the target dies, falling back to automatic acquisition. Nothing
+ * draws a random number or reads a clock: the nearest candidate wins by squared distance with the id
+ * as the tie breaker, so the same world state always produces the same shot.
  */
 public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
-    /** Explicit targets per turret id, set by attack tasks; cleared when the target dies. */
-    @NonNull
-    private final Map<String, OcEngineApiInstanceAncestor<?>> explicitTargets = new LinkedHashMap<>();
-
-    /** Points a turret at the task's target; overrides automatic acquisition. */
+    /** Points a turret at the task's target; the state lives on the turret instance. */
     public void submit(@NonNull OcEngineAttackTask task) {
-        explicitTargets.put(task.getTurretInstance().getId(), task.getTarget());
+        task.getTurretInstance().setTarget(task.getTarget());
     }
 
     @Override
@@ -126,8 +120,8 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             if (candidate.getId().equals(bullet.getShooterId())) {
                 continue;
             }
-            double dx = candidate.getX() - bullet.getX();
-            double dy = candidate.getY() - bullet.getY();
+            double dx = candidate.getLocation().getX() - bullet.getX();
+            double dy = candidate.getLocation().getY() - bullet.getY();
             double distance = dx * dx + dy * dy;
             double reach = candidate.getType().getRadius();
             if (distance > reach * reach) {
@@ -146,15 +140,12 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     /** Whether the bullet overlaps the building footprint rectangle. */
     private OcEngineBuildingInstance buildingUnder(@NonNull OcEngineChunk chunk, double x, double y,
             String shooterId) {
-        for (OcEngineApiBuildingInstance raw : chunk.getBuildings()) {
-            if (!(raw instanceof OcEngineBuildingInstance building)) {
-                continue;
-            }
+        for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
             if (building.getId().equals(shooterId)) {
                 continue;
             }
-            double centerX = building.getX() + building.getType().getWidth() / 2d;
-            double centerY = building.getY() + building.getType().getHeight() / 2d;
+            double centerX = building.getLocation().getX() + building.getType().getWidth() / 2d;
+            double centerY = building.getLocation().getY() + building.getType().getHeight() / 2d;
             if (Math.abs(x - centerX) <= building.getType().getWidth() / 2d
                     && Math.abs(y - centerY) <= building.getType().getHeight() / 2d) {
                 return building;
@@ -185,8 +176,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         if (health.isZero()) {
             OcEngineChunk chunk = victim.getChunk();
             if (chunk != null) {
-                chunk.getBuildings().remove(victim);
-                victim.setChunk(null);
+                chunk.removeBuilding(victim);
             }
         }
     }
@@ -207,22 +197,20 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     private void interceptBullets(@NonNull OcEngineChunk chunk) {
         List<OcEngineEntityInstance> entities = OcEngineChunkAccess.entitiesIn(chunk);
         for (OcEngineEntityInstance entity : entities) {
-            for (io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance battery : entity.getAntiBullet()) {
-                intercept(chunk, entity.getX(), entity.getY(), battery);
+            for (OcEngineAntiBulletInstance battery : entity.getAntiBullet()) {
+                intercept(chunk, entity.getLocation().getX(), entity.getLocation().getY(), battery);
             }
         }
-        for (OcEngineApiBuildingInstance raw : chunk.getBuildings()) {
-            if (!(raw instanceof OcEngineBuildingInstance building)) {
-                continue;
-            }
-            for (io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance battery : building.getAntiBullet()) {
-                intercept(chunk, building.getX() + 0.5d, building.getY() + 0.5d, battery);
+        for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
+            for (OcEngineAntiBulletInstance battery : building.getAntiBullet()) {
+                intercept(chunk, building.getLocation().getX() + 0.5d,
+                        building.getLocation().getY() + 0.5d, battery);
             }
         }
     }
 
     private void intercept(@NonNull OcEngineChunk chunk, double centerX, double centerY,
-            @NonNull io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance battery) {
+            @NonNull OcEngineAntiBulletInstance battery) {
         double range = battery.getType().getRange();
         OcEngineBulletInstance target = null;
         double bestDistance = Double.MAX_VALUE;
@@ -251,24 +239,24 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     }
 
     /**
-     * Turrets: cool down, resolve the target (explicit task target first, then the nearest entity in
-     * the derived range {@code lifespan * speed}) and fire a bullet instance into the owner's chunk.
+     * Turrets: cool down, resolve the target (the explicit instance target first, then the nearest
+     * entity in the derived range {@code lifespan * speed}) and fire a bullet instance into the
+     * owner's chunk.
      */
     private void stepTurrets(@NonNull OcEngine engine, @NonNull OcEngineChunk chunk) {
         List<OcEngineEntityInstance> entities = OcEngineChunkAccess.entitiesIn(chunk);
         for (OcEngineEntityInstance entity : entities) {
             for (OcEngineApiTurretInstance turret : entity.getTurrets()) {
-                stepTurret(engine, turret, entity.getX(), entity.getY(), entity.getId(), chunk);
+                stepTurret(engine, turret, entity.getLocation().getX(),
+                        entity.getLocation().getY(), entity.getId(), chunk);
             }
         }
-        for (OcEngineApiBuildingInstance raw : chunk.getBuildings()) {
-            if (!(raw instanceof OcEngineBuildingInstance building)) {
-                continue;
-            }
+        for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
             for (OcEngineApiTurretInstance turret : building.getTurrets()) {
-                stepTurret(engine, turret, building.getX() + building.getType().getWidth() / 2d,
-                        building.getY() + building.getType().getHeight() / 2d, building.getId(),
-                        chunk);
+                stepTurret(engine, turret, building.getLocation().getX()
+                                + building.getType().getWidth() / 2d,
+                        building.getLocation().getY() + building.getType().getHeight() / 2d,
+                        building.getId(), chunk);
             }
         }
     }
@@ -280,8 +268,8 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         if (target == null) {
             return;
         }
-        double dx = target.getX() - centerX;
-        double dy = target.getY() - centerY;
+        double dx = target.getLocation().getX() - centerX;
+        double dy = target.getLocation().getY() - centerY;
         if (dx * dx + dy * dy > 1e-12d) {
             turret.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
         }
@@ -292,22 +280,18 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     }
 
     /**
-     * Target resolution: the explicit attack task target when it is a live entity, otherwise the
-     * nearest entity within the derived range, excluding the turret's own carrier. Explicit targets
-     * that died are cleared so they do not linger.
+     * Target resolution: the explicit target armed on the turret instance when it is a live entity,
+     * otherwise the nearest entity within the derived range, excluding the turret's own carrier.
+     * Explicit targets that died are cleared so they do not linger.
      */
     private OcEngineEntityInstance resolveTarget(@NonNull OcEngineApiTurretInstance turret,
             double centerX, double centerY, @NonNull String ownerId, @NonNull OcEngineChunk chunk) {
-        OcEngineApiInstanceAncestor<?> explicit = explicitTargets.get(turret.getId());
+        OcEngineApiEntityInstance explicit = turret.getTarget().orElse(null);
         if (explicit instanceof OcEngineEntityInstance entity) {
             if (entity.getChunk() != null && entity.getHealth().toLongSaturated() > 0) {
                 return entity;
             }
-            explicitTargets.remove(turret.getId());
-        } else if (explicit instanceof OcEngineBuildingInstance building) {
-            if (building.getChunk() == null || building.getHealth().toLongSaturated() == 0) {
-                explicitTargets.remove(turret.getId());
-            }
+            turret.setTarget(null);
         }
         return nearestAcquisition(turret, centerX, centerY, ownerId, chunk);
     }
@@ -323,8 +307,8 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             if (candidate.getId().equals(ownerId)) {
                 continue;
             }
-            double dx = candidate.getX() - centerX;
-            double dy = candidate.getY() - centerY;
+            double dx = candidate.getLocation().getX() - centerX;
+            double dy = candidate.getLocation().getY() - centerY;
             double distance = dx * dx + dy * dy;
             if (distance > range * range) {
                 continue;
@@ -349,6 +333,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         bullet.setY(centerY);
         bullet.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
         bullet.setShooterId(ownerId);
+        turret.getTarget().ifPresent(bullet::setTarget);
         OcEngineChunkAccess.addBullet(chunk, bullet);
         turret.setTicksSinceAttack(0);
     }
@@ -356,7 +341,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     @NonNull
     private List<OcEngineChunk> chunksOf(@NonNull OcEngineDimension dimension) {
         List<OcEngineChunk> chunks = new java.util.ArrayList<>();
-        for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
+        for (io.github.sob1234509876.oc.engine.api.OcEngineApiChunk raw : dimension.getLoadedChunks()) {
             if (raw instanceof OcEngineChunk chunk) {
                 chunks.add(chunk);
             }

@@ -1,13 +1,15 @@
 package io.github.sob1234509876.oc.engine.gt;
 
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiAction;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiCarrier;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrier;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactory;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiInventory;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiPortal;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventory;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilder;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiTileTag;
 
 import io.github.sob1234509876.oc.collection.Occ;
 import io.github.sob1234509876.oc.collection.OccObservableList;
@@ -79,5 +81,13 @@ public class OcEngineBuilding implements OcEngineApiBuilding {
 
     @NonNull
     private OccObservableList<@NonNull OcEngineAntiBullet> antiBullet = Occ.list();
+
+    /** The skills clients can call on the type's instances; empty until content mounts actions. */
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiAction> actions = Occ.list();
+
+    /** The tile tags the type may stand on; empty means "any tile" at the system level. */
+    @NonNull
+    private OccObservableList<@NonNull OcEngineApiTileTag> tilesCanBeOn = Occ.list();
 
 }

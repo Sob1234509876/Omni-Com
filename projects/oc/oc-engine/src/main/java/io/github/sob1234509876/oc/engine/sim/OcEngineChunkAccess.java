@@ -1,8 +1,11 @@
 package io.github.sob1234509876.oc.engine.sim;
 
-import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
-
+import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import lombok.NonNull;
@@ -12,10 +15,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Typed access to the chunk entity list. The API chunk stores entities and bullets in one
+ * Typed access to the chunk instance storage. The API chunk stores entities and bullets in one
  * {@code entities} list (the API face only names the entity type; bullets ride along so the
- * observable list pushes their spawn and death to the server like any other world change). The
- * simulation systems therefore go through this helper: it filters to the requested instance kind and
+ * observable list pushes their spawn and death to the server like any other world change) and keeps
+ * buildings on the tile instance grid instead of a list. The simulation systems therefore go through
+ * this helper: it filters to the requested instance kind, walks the tile grid for buildings and
  * hides the unchecked casts in one place.
  */
 @UtilityClass
@@ -50,6 +54,25 @@ public class OcEngineChunkAccess {
         return found;
     }
 
+    /**
+     * The buildings standing in the chunk, in tile grid order (ascending y, then x — deterministic).
+     * Buildings live on the tile instances ({@code getBuilding()}), so this walk is the replacement
+     * for the old chunk building list; the server's dirty tracking and every system iterate it.
+     */
+    @NonNull
+    public List<@NonNull OcEngineBuildingInstance> buildingsIn(@NonNull OcEngineChunk chunk) {
+        List<OcEngineBuildingInstance> found = new ArrayList<>();
+        for (int tileY = 0; tileY < OcEngineApiChunk.DEFAULT_HEIGHT; tileY++) {
+            for (int tileX = 0; tileX < OcEngineApiChunk.DEFAULT_WIDTH; tileX++) {
+                if (chunk.getTileInstance(tileX, tileY).getBuilding()
+                        .orElse(null) instanceof OcEngineBuildingInstance building) {
+                    found.add(building);
+                }
+            }
+        }
+        return found;
+    }
+
     /** Adds a bullet to the chunk's entity list so the server push sees the spawn. */
     @SuppressWarnings("unchecked")
     public void addBullet(@NonNull OcEngineChunk chunk, @NonNull OcEngineBulletInstance bullet) {
@@ -65,5 +88,45 @@ public class OcEngineChunkAccess {
     /** The chunk of the given global tile coordinate; negative coordinates round down. */
     public long chunkOf(double worldCoordinate) {
         return (long) Math.floor(worldCoordinate / OcEngineApiChunk.DEFAULT_WIDTH);
+    }
+
+    /**
+     * The dimension the loaded chunk belongs to. The chunk carries the back-reference its
+     * dimension stamped on load, so the lookup is exact even for chunk {@code (0,0)} which every
+     * dimension keeps loaded; the search fallback keeps custom chunks working until they are
+     * stamped.
+     */
+    @NonNull
+    public OcEngineDimension dimensionOf(@NonNull OcEngine engine, @NonNull OcEngineChunk chunk) {
+        OcEngineDimension stamped = chunk.getDimension();
+        if (stamped != null) {
+            return stamped;
+        }
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            if (dimension.isLoadedChunk(chunk.getX(), chunk.getY())) {
+                return dimension;
+            }
+        }
+        // The chunk lists of the dimensions are disjoint, so this is unreachable for live chunks.
+        throw new IllegalStateException("chunk " + chunk.getX() + "," + chunk.getY()
+                + " does not belong to any dimension");
+    }
+
+    /**
+     * Moves the entity into {@code dimension} at the precise position, unloading it from its
+     * current chunk first and loading the destination chunk on demand — the portal re-bucketing,
+     * extracted so every cross chunk and cross dimension move shares one code path.
+     */
+    public void place(@NonNull OcEngineEntityInstance entity, @NonNull OcEngineDimension dimension,
+            double x, double y) {
+        OcEngineChunk origin = entity.getChunk();
+        if (origin != null) {
+            origin.getEntities().remove(entity);
+            entity.setChunk(null);
+        }
+        OcEngineChunk target = dimension.loadChunk(chunkOf(x), chunkOf(y));
+        entity.setLocation(new OcEnginePreciseLocation(dimension, x, y));
+        target.getEntities().add(entity);
+        entity.setChunk(target);
     }
 }

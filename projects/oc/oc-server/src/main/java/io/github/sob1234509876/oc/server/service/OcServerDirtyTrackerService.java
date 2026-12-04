@@ -1,11 +1,9 @@
 package io.github.sob1234509876.oc.server.service;
 
-import io.github.sob1234509876.oc.collection.OccSubscription;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
@@ -17,11 +15,11 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,15 +37,17 @@ import java.util.concurrent.ConcurrentHashMap;
  * filters them by {@code instanceof} before anything else sees them, so no bullet payload ever
  * reaches {@code OcApiEntity} persistence.
  *
- * <p><strong>Why entities are diffed instead of subscribed.</strong> The engine's entity list is
- * typed {@code OccObservableList<OcEngineApiEntityInstance>}; its subscribeOnAdd/OnSet listeners
- * hand the element to the listener through a bridge that casts to that element type, so a listener
- * on the shared list throws {@code ClassCastException} the moment a bullet enters. Entity field
- * mutations (movement, health) do not fire list events at all, so subscriptions would only ever
- * catch add/remove — exactly what the identity diff below yields, at the tick granularity the
- * push cadence has anyway. Buildings never share their list with foreign elements, so the
- * building list keeps its real Occ subscriptions (add/set/remove, with a mirror to resolve the
- * victim of index-only remove events).
+ * <p><strong>Why everything is diffed at the tick boundary.</strong> Entities and buildings both
+ * diff against a per chunk snapshot taken at the end of the previous tick. Entities come from
+ * {@code entitiesIn} (identity diff: add/remove; field mutations ride the next chunk view or the
+ * next add, movement notifiers were never part of the push cadence). Buildings come from
+ * {@link OcEngineChunkAccess#buildingsIn(OcEngineChunk)} — since the TileInstance rework the chunk
+ * keeps no building list at all, buildings stand on tile instances and the grid walk is the only
+ * enumeration — keyed by building id with a payload value diff: first sight is an add, a changed
+ * payload (health, shield) is a set, a missing id is a remove. Tile replacement folds into the same
+ * scan: {@code setTile} swaps the cell's instance and silently unstands its building, which the
+ * next scan sees as a remove; a swap that touches no building changes nothing in the diff and
+ * therefore pushes no frame.
  *
  * <p>Removals are collected into {@code removals} as {@code "entity:<id>"} / {@code "building:<id>"}
  * keys: the persistence pass deletes those documents instead of saving them.
@@ -77,13 +77,9 @@ public class OcServerDirtyTrackerService {
     @NonNull
     private final Map<@NonNull OcEngineChunk, @NonNull List<@NonNull OcEngineEntityInstance>> entitySnapshots = new IdentityHashMap<>();
 
-    /** Per tracked chunk the building subscriptions and their removal mirror. */
+    /** The building payload snapshot (api id to payload) of the previous tick per chunk. */
     @NonNull
-    private final Map<@NonNull OcEngineChunk, @NonNull ChunkTrackers> trackers = new HashMap<>();
-
-    /** Every OccSubscription the tracker owns, closed on shutdown. */
-    @NonNull
-    private final List<@NonNull OccSubscription> subscriptions = new ArrayList<>();
+    private final Map<@NonNull OcEngineChunk, @NonNull Map<@NonNull Long, @NonNull OcApiBuilding>> buildingSnapshots = new IdentityHashMap<>();
 
     /** The DTO converter is the engine service's, injected as the functional surface. */
     @NonNull
@@ -91,22 +87,22 @@ public class OcServerDirtyTrackerService {
 
         @Override
         @NonNull
-        public OcApiEntity entity(@NonNull OcEngineEntityInstance instance, long dimensionId) {
+        public OcApiEntity entity(@NonNull OcEngineEntityInstance instance) {
             throw new IllegalStateException("converter not wired");
         }
 
         @Override
         @NonNull
-        public OcApiBuilding building(@NonNull OcEngineBuildingInstance instance, long dimensionId) {
+        public OcApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
             throw new IllegalStateException("converter not wired");
         }
     };
 
     /**
      * Called by the engine service right after {@code engine.tick()}: tracks every loaded chunk,
-     * emitting add/remove change lines for the entity delta and subscribing not-yet-known chunks
-     * (first-seen chunks emit their "chunk" frame and back-fill). Runs on the scheduler thread, so
-     * never concurrent with a tick.
+     * emitting the entity and building deltas against the previous tick's snapshots and marking
+     * not-yet-known chunks (first-seen chunks emit their "chunk" frame and back-fill). Runs on the
+     * scheduler thread, so never concurrent with a tick.
      */
     public void afterTick(@NonNull OcEngine engine) {
         long dimensionId = 0;
@@ -122,15 +118,15 @@ public class OcServerDirtyTrackerService {
                 if (fresh)
                     tickCollector.chunkLoaded(dimensionId, chunk.getX(), chunk.getY());
 
-                diffEntities(dimensionId, chunk, fresh);
-                trackBuildings(dimensionId, chunk, fresh);
+                diffEntities(chunk, fresh);
+                diffBuildings(chunk, fresh);
             }
             dimensionId++;
         }
     }
 
     /** The entity delta of this tick against the previous snapshot, bullets already filtered. */
-    private void diffEntities(long dimensionId, @NonNull OcEngineChunk chunk, boolean fresh) {
+    private void diffEntities(@NonNull OcEngineChunk chunk, boolean fresh) {
         var current = OcEngineChunkAccess.entitiesIn(chunk);
         var previous = fresh ? List.<@NonNull OcEngineEntityInstance>of()
                 : entitySnapshots.getOrDefault(chunk, List.of());
@@ -142,77 +138,71 @@ public class OcServerDirtyTrackerService {
 
         for (var entity : current) {
             if (!previousIdentity.contains(entity))
-                track(dimensionId, OcServerTickCollectorService.KIND_ADD, entity);
+                track(OcServerTickCollectorService.KIND_ADD, converter.entity(entity));
         }
         for (var entity : previous) {
             if (!currentIdentity.contains(entity))
-                track(dimensionId, OcServerTickCollectorService.KIND_REMOVE, entity);
+                track(OcServerTickCollectorService.KIND_REMOVE, converter.entity(entity));
         }
 
         entitySnapshots.put(chunk, List.copyOf(current));
     }
 
-    /** Subscribes a fresh chunk's building list and back-fills the buildings standing in it. */
-    private void trackBuildings(long dimensionId, @NonNull OcEngineChunk chunk, boolean fresh) {
-        if (!fresh) {
-            // Already subscribed: the Occ listeners keep the mirror and dirty set up to date.
-            return;
+    /**
+     * The building delta of this tick against the previous scan, keyed by api id. Buildings never
+     * move (their anchor tile is fixed for their lifetime), so the payload value comparison decides
+     * everything: unseen id is an add, changed payload (health, shield) is a set, vanished id is a
+     * remove. A {@code setTile} on a standing building shows up as that remove; a swap on an empty
+     * cell changes no payload and pushes no frame.
+     */
+    private void diffBuildings(@NonNull OcEngineChunk chunk, boolean fresh) {
+        var current = new LinkedHashMap<@NonNull Long, @NonNull OcApiBuilding>();
+
+        for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+            var payload = converter.building(building);
+            current.put(payload.getId(), payload);
         }
 
-        var chunkTrackers = new ChunkTrackers();
+        Map<@NonNull Long, @NonNull OcApiBuilding> previous =
+                fresh ? Map.of() : buildingSnapshots.getOrDefault(chunk, Map.of());
 
-        chunkTrackers.buildingMirror.addAll(buildingsIn(chunk));
-        for (var building : buildingsIn(chunk)) {
-            track(dimensionId, OcServerTickCollectorService.KIND_ADD, building);
+        for (var entry : current.entrySet()) {
+            var before = previous.get(entry.getKey());
+
+            if (before == null)
+                track(OcServerTickCollectorService.KIND_ADD, entry.getValue());
+            else if (!before.equals(entry.getValue()))
+                track(OcServerTickCollectorService.KIND_SET, entry.getValue());
+        }
+        for (var entry : previous.entrySet()) {
+            if (!current.containsKey(entry.getKey()))
+                track(OcServerTickCollectorService.KIND_REMOVE, entry.getValue());
         }
 
-        var buildingList = chunk.getBuildings();
-        chunkTrackers.subscriptions.add(buildingList.subscribeOnAdd((index, element) -> {
-            chunkTrackers.buildingMirror.add(index, element);
-            trackCollectionElement(dimensionId, OcServerTickCollectorService.KIND_ADD, element);
-        }));
-        chunkTrackers.subscriptions.add(buildingList.subscribeOnSet((index, element) -> {
-            chunkTrackers.buildingMirror.set(index, element);
-            trackCollectionElement(dimensionId, OcServerTickCollectorService.KIND_SET, element);
-        }));
-        chunkTrackers.subscriptions.add(buildingList.subscribeOnRemove(index -> {
-            // The remove event carries only the index; the mirror resolves which building left.
-            var removed = chunkTrackers.buildingMirror.remove(index.intValue());
-            trackCollectionElement(dimensionId, OcServerTickCollectorService.KIND_REMOVE, removed);
-        }));
-
-        subscriptions.addAll(chunkTrackers.subscriptions);
-        trackers.put(chunk, chunkTrackers);
+        buildingSnapshots.put(chunk, current);
     }
 
-    private void trackCollectionElement(long dimensionId, @NonNull String kind, @NonNull Object element) {
-        if (element instanceof OcEngineBuildingInstance building)
-            track(dimensionId, kind, building);
-        // Anything else is deliberately dropped; the entity list is diffed, not subscribed.
-    }
-
-    private void track(long dimensionId, @NonNull String kind, @NonNull OcEngineEntityInstance entity) {
-        var payload = converter.entity(entity, dimensionId);
-
+    /** Files one entity payload into the dirty/removal sets and the push line queue. */
+    private void track(@NonNull String kind, @NonNull OcApiEntity payload) {
         if (OcServerTickCollectorService.KIND_REMOVE.equals(kind))
             removals.add("entity:" + payload.getId());
         else
             dirty.put("entity:" + payload.getId(), payload);
 
-        tickCollector.entityChange(dimensionId, payload.getId(), payload.getTypeName(), kind,
-                entity.getX(), entity.getY(), entity.getRotation(), payload.getHealth(), payload.getShield());
+        tickCollector.entityChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
+                kind, payload.getX(), payload.getY(), payload.getRotation(),
+                payload.getHealth(), payload.getShield());
     }
 
-    private void track(long dimensionId, @NonNull String kind, @NonNull OcEngineBuildingInstance building) {
-        var payload = converter.building(building, dimensionId);
-
+    /** Files one building payload into the dirty/removal sets and the push line queue. */
+    private void track(@NonNull String kind, @NonNull OcApiBuilding payload) {
         if (OcServerTickCollectorService.KIND_REMOVE.equals(kind))
             removals.add("building:" + payload.getId());
         else
             dirty.put("building:" + payload.getId(), payload);
 
-        tickCollector.buildingChange(dimensionId, payload.getId(), payload.getTypeName(), kind,
-                building.getX(), building.getY(), payload.getWidth(), payload.getHeight(),
+        tickCollector.buildingChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
+                kind, payload.getX(), payload.getY(), payload.getWidth(), payload.getHeight(),
                 payload.getHealth(), payload.getShield());
     }
 
@@ -238,36 +228,21 @@ public class OcServerDirtyTrackerService {
         return out;
     }
 
-    /** Closes every subscription and drops the snapshots; called on shutdown. */
+    /** Drops the snapshots; called on shutdown. */
     public void close() {
-        for (var subscription : subscriptions) {
-            subscription.close();
-        }
-        subscriptions.clear();
         subscribedChunks.clear();
-        trackers.clear();
         entitySnapshots.clear();
-    }
-
-    private List<@NonNull OcEngineBuildingInstance> buildingsIn(@NonNull OcEngineChunk chunk) {
-        var out = new ArrayList<OcEngineBuildingInstance>();
-
-        for (var element : chunk.getBuildings()) {
-            if (element instanceof OcEngineBuildingInstance building)
-                out.add(building);
-        }
-
-        return out;
+        buildingSnapshots.clear();
     }
 
     /** Converts one engine instance into the persisted API DTO; implemented by the engine service. */
     public interface OcServerEntityConverter {
 
         @NonNull
-        OcApiEntity entity(@NonNull OcEngineEntityInstance instance, long dimensionId);
+        OcApiEntity entity(@NonNull OcEngineEntityInstance instance);
 
         @NonNull
-        OcApiBuilding building(@NonNull OcEngineBuildingInstance instance, long dimensionId);
+        OcApiBuilding building(@NonNull OcEngineBuildingInstance instance);
     }
 
     /**
@@ -291,15 +266,5 @@ public class OcServerDirtyTrackerService {
                 return System.identityHashCode(dimension) * 31 + (int) (x * 31 + y);
             }
         }
-
-    /** Per chunk: the building subscription handles and the removal mirror. */
-    private static class ChunkTrackers {
-
-        @NonNull
-        private final List<@NonNull OccSubscription> subscriptions = new ArrayList<>();
-
-        @NonNull
-        private final List<@NonNull OcEngineApiBuildingInstance> buildingMirror = new ArrayList<>();
-    }
 
 }

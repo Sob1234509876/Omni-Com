@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.engine.gt.production;
 
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemStack;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilder;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 

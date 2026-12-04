@@ -7,9 +7,9 @@ import io.github.sob1234509876.oc.engine.OcEngineWeather;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItem;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemTag;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiWeather;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
@@ -18,6 +18,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
+import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
@@ -75,8 +76,11 @@ public class OcServerContentService {
      * {@code iron-ingot}), one recipe ({@code smelt-iron}), one building type ({@code warehouse}
      * with an inventory and a factory component), one build recipe ({@code build-warehouse}) and one
      * weather ({@code rain}) — plus the {@code avatar} entity type (one inventory component) every
-     * player's avatar instantiates from. Six noise tiles already live inside the engine's generator;
-     * this table only pins their index order.
+     * player's avatar instantiates from. Teams: the avatar type is the {@link OcEngineTeams#ALLY
+     * absolute ally} (it is the player's own unit and hostile to nobody), and the warehouse keeps
+     * the {@link OcEngineTeams#NEUTRAL absolute neutral} that every fresh building instance starts
+     * with (the build flow instantiates the type as is, so no override is needed). Six noise tiles
+     * already live inside the engine's generator; this table only pins their index order.
      */
     public void registerDefaultContent(@NonNull OcEngine engine) {
         var metalTag = new OcEngineItemTag("metal", "Refined metal goods.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
@@ -98,6 +102,7 @@ public class OcServerContentService {
         avatar.setRadius(0.3d);
         avatar.setMaxHealth(Natural.of(100L));
         avatar.setMaxShield(Natural.ZERO);
+        avatar.setTeam(OcEngineTeams.ALLY);
         var avatarBag = new OcEngineInventory("avatar-bag", "Everything the avatar carries.", 0L);
         avatarBag.setInputBus(true);
         avatarBag.setOutputBus(true);
@@ -108,6 +113,8 @@ public class OcServerContentService {
         warehouse.setWidth(2);
         warehouse.setHeight(2);
         warehouse.setMaxHealth(Natural.of(500L));
+        // The building type carries no team of its own: the build flow instantiates it with the
+        // OcEngineBuildingInstance default, which is the absolute neutral team.
         var warehouseStock = new OcEngineInventory("warehouse-stock", "The warehouse storage floor.", 0L);
         warehouseStock.setInputBus(true);
         warehouseStock.setOutputBus(true);

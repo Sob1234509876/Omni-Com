@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
+import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
@@ -123,7 +124,7 @@ class OcEngineProductionTest {
     }
 
     @Test
-    @DisplayName("build 任务端到端：10 tick 累计工时后建筑落入建造者所在区块")
+    @DisplayName("build 任务端到端：10 tick 累计工时后建筑落到锚点 TileInstance 上")
     void buildTaskPlacesTheBuildingIntoTheChunk() {
         OcEngine engine = OcEngineTestSupport.engine(4L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
@@ -141,13 +142,16 @@ class OcEngineProductionTest {
             engine.tick();
         }
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
-        assertEquals(1, chunk.getBuildings().size());
-        OcEngineBuildingInstance built = (OcEngineBuildingInstance) chunk.getBuildings().get(0);
+        java.util.List<OcEngineBuildingInstance> buildings = OcEngineChunkAccess.buildingsIn(chunk);
+        assertEquals(1, buildings.size(), "buildings live on the tile grid now");
+        OcEngineBuildingInstance built = buildings.get(0);
         assertSame(hut, built.getType());
-        assertEquals(30L, built.getX());
-        assertEquals(30L, built.getY());
+        assertEquals(30L, built.getLocation().getX());
+        assertEquals(30L, built.getLocation().getY());
         assertEquals(Natural.of(50L), built.getHealth(), "the building starts at full health");
         assertSame(chunk, built.getChunk());
+        assertSame(built, chunk.getTileInstance(30, 30).getBuilding().orElse(null),
+                "the building stands on the anchor tile instance");
         assertEquals(1, bag.getItems().size(), "one partial plank stack remains");
         assertEquals(Natural.of(1L), bag.getItems().get(0).getAmount(), "six planks minus five");
         assertTrue(builder.getBuilders().get(0).getOrders().isEmpty());
@@ -171,15 +175,15 @@ class OcEngineProductionTest {
         OcEngineBuildOrder order = (OcEngineBuildOrder) builder.getBuilders().get(0).getOrders().peek();
         assertNotNull(order);
         assertFalse(order.isStarted(), "no inputs consumed while materials are missing");
-        assertEquals(0, dimension.loadChunk(0L, 0L).getBuildings().size());
+        assertEquals(0, OcEngineChunkAccess.buildingsIn(dimension.loadChunk(0L, 0L)).size());
 
         OcEngineInventoryAccess.put(builder.getInventories().get(0),
                 plank, Natural.of(5L));
         for (int i = 0; i < 11; i++) {
             engine.tick();
         }
-        assertEquals(1, dimension.loadChunk(0L, 0L).getBuildings().size());
-        assertEquals(12L,
-                dimension.loadChunk(0L, 0L).getBuildings().get(0).getX());
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        assertEquals(1, OcEngineChunkAccess.buildingsIn(chunk).size());
+        assertEquals(12L, OcEngineChunkAccess.buildingsIn(chunk).get(0).getLocation().getX());
     }
 }

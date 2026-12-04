@@ -151,7 +151,8 @@ class OcEngineLogisticPortalTest {
         engine.submit(unload);
         engine.tick();
         assertSame(dimension.loadChunk(0L, 0L), crate.getChunk());
-        assertEquals(master.getX(), crate.getX(), "dropped at the owner's position");
+        assertEquals(master.getLocation().getX(), crate.getLocation().getX(),
+                "dropped at the owner's position");
         assertEquals(Natural.ZERO, carrier.getUsedSpace());
         assertTrue(dimension.loadChunk(0L, 0L).getEntities().contains(crate));
     }
@@ -172,8 +173,8 @@ class OcEngineLogisticPortalTest {
 
         engine.submit(new OcEnginePortalTask("test", 0L, portal, traveller));
         engine.tick();
-        assertEquals(5.5d, traveller.getX());
-        assertEquals(5.5d, traveller.getY());
+        assertEquals(5.5d, traveller.getLocation().getX());
+        assertEquals(5.5d, traveller.getLocation().getY());
         assertSame(moon.loadChunk(0L, 0L), traveller.getChunk());
         assertTrue(moon.loadChunk(0L, 0L).getEntities().contains(traveller));
         assertFalse(surface.loadChunk(0L, 0L).getEntities().contains(traveller));
@@ -204,7 +205,7 @@ class OcEngineLogisticPortalTest {
         engine.submit(new OcEnginePortalTask("test", 1L, portal, traveller));
         engine.tick();
         assertSame(surface.loadChunk(0L, 0L), traveller.getChunk(), "no destination: skipped");
-        assertEquals(3.5d, traveller.getX());
+        assertEquals(3.5d, traveller.getLocation().getX());
     }
 
     @Test

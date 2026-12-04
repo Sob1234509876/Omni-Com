@@ -2,13 +2,15 @@ package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.instruction.OcEngineLogisticInstruction;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiRegistry;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiTileInstance;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
+import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiEmptyTask;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
-import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +84,17 @@ class OcEngineCoreTest {
     void foreignTasksRunDirectly() {
         OcEngine engine = OcEngineTestSupport.engine(4L);
         AtomicBoolean ran = new AtomicBoolean(false);
-        OcEngineApiTask foreign = () -> ran.set(true);
+        OcEngineApiTask foreign = new OcEngineApiTask() {
+            @Override
+            public void run() {
+                ran.set(true);
+            }
+
+            @Override
+            public void cancel() {
+                // foreign tasks own their cancel semantics; nothing to do here
+            }
+        };
         engine.submit(foreign);
         assertFalse(ran.get(), "handoff tasks wait for the tick");
         engine.tick();
@@ -100,7 +112,7 @@ class OcEngineCoreTest {
     }
 
     @Test
-    @DisplayName("区块契约：loadChunk 幂等、64x64、setTile/getTile、越界抛异常")
+    @DisplayName("区块契约：loadChunk 幂等、64x64、setTile 换实例、越界抛异常")
     void chunkContract() {
         OcEngine engine = OcEngineTestSupport.engine(6L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
@@ -115,16 +127,69 @@ class OcEngineCoreTest {
         assertEquals(3L, first.getY());
 
         OcEngineTile tile = new OcEngineTile("road", "test road", 0L, "#7a5230");
+        OcEngineApiTileInstance before = first.getTileInstance(5, 7);
         first.setTile(5, 7, tile);
-        assertSame(tile, first.getTile(5, 7));
+        OcEngineApiTileInstance after = first.getTileInstance(5, 7);
+        assertNotSame(before, after, "setTile replaces the cell with a fresh instance");
+        assertSame(tile, after.getType(), "the instance carries the assigned tile type");
+        assertTrue(after.getId().matches("t\\d+"), "tile instance ids are minted as t<n>");
+        assertTrue(after.getBuilding().isEmpty(), "a fresh cell holds no building");
+
+        first.setTile(5, 7, tile);
+        long replaced = Long.parseLong(after.getId().substring(1));
+        long again = Long.parseLong(first.getTileInstance(5, 7).getId().substring(1));
+        assertEquals(replaced + 1, again, "ids mint in sequence per chunk");
+
         assertTrue(tile.getTexture().isEmpty(), "tiles carry no texture by default");
         var instruction = assertInstanceOf(OcEngineApiSingleColorRenderInstruction.class,
                 tile.getRender().getInstruction(0d, 0d, null));
         assertEquals(OcEngineApiSingleColorRenderInstruction.TYPE, instruction.getType());
         assertEquals("#7a5230", instruction.getColor());
         assertSame(tile.getRender(), tile.getRender(), "the per color render is shared");
-        assertThrows(IndexOutOfBoundsException.class, () -> first.getTile(64, 0));
+        assertThrows(IndexOutOfBoundsException.class, () -> first.getTileInstance(64, 0));
         assertThrows(IndexOutOfBoundsException.class, () -> first.setTile(-1, 0, tile));
+    }
+
+    @Test
+    @DisplayName("绝对阵营语义：ally 对谁都是 ally，enemy 对非自身是 enemy，neutral 对谁都中立")
+    void absoluteTeamsFollowTheContract() {
+        var ally = OcEngineTeams.ALLY;
+        var enemy = OcEngineTeams.ENEMY;
+        var neutral = OcEngineTeams.NEUTRAL;
+        assertTrue(ally.isAlly(ally));
+        assertTrue(ally.isAlly(enemy), "an ally team is allied with everyone");
+        assertFalse(ally.isEnemy(ally));
+        assertFalse(ally.isNeutral(ally));
+        assertTrue(enemy.isEnemy(ally));
+        assertTrue(enemy.isEnemy(neutral), "an enemy team is hostile to every non enemy team");
+        assertFalse(enemy.isEnemy(enemy));
+        assertTrue(enemy.isAlly(enemy));
+        assertTrue(neutral.isNeutral(ally));
+        assertTrue(neutral.isNeutral(enemy));
+        assertFalse(neutral.isEnemy(ally), "neutral is never hostile");
+        assertTrue(neutral.isAlly(neutral));
+        assertEquals(0xff00ff00, ally.getColor(), "ally green");
+        assertEquals(0xffff0000, enemy.getColor(), "enemy red");
+        assertEquals(0xffffffff, neutral.getColor(), "neutral white");
+    }
+
+    @Test
+    @DisplayName("已取消的任务被任务系统跳过，不触发任何系统状态")
+    void cancelledTasksAreSkipped() {
+        OcEngine engine = OcEngineTestSupport.engine(12L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance walker = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("quitter"), dimension, 4L, 4L);
+        OcEngineMoveTask task = new OcEngineMoveTask("test", 0L, walker,
+                new OcEngineLocation(dimension, 12L, 6L));
+        task.cancel();
+        assertTrue(task.isCancelled());
+        engine.submit(task);
+        engine.tick();
+        assertFalse(walker.getMovementTarget().isPresent(),
+                "the cancelled move task never armed the walk");
+        assertEquals(4.5d, walker.getLocation().getX(), "the entity stayed put");
+        assertEquals(4.5d, walker.getLocation().getY());
     }
 
     @Test
@@ -175,7 +240,8 @@ class OcEngineCoreTest {
         OcEngine engine = OcEngineTestSupport.engine(11L);
         OcEngineEntityInstance walker = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("routed"), OcEngineTestSupport.dimension(engine), 2L, 2L);
-        OcEngineMoveTask task = new OcEngineMoveTask("test", 0L, walker, 5d, 5d);
+        OcEngineMoveTask task = new OcEngineMoveTask("test", 0L, walker,
+                new OcEngineLocation(OcEngineTestSupport.dimension(engine), 5L, 5L));
         assertThrows(UnsupportedOperationException.class, task::run);
         assertEquals("", OcEngineApiEmptyTask.getInstance().toString());
     }

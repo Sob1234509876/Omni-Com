@@ -61,6 +61,10 @@ public final class OcEngineTaskSystem implements OcEngineSimulationSystem {
     public void tick(@NonNull OcEngine engine) {
         OcEngineApiTask task;
         while ((task = engine.getTaskQueue().poll()) != null) {
+            if (task instanceof OcEngineAbstractTask abstractTask && abstractTask.isCancelled()) {
+                // Cancelled while queued: drop it silently, its system never sees it.
+                continue;
+            }
             route(task, engine);
         }
     }

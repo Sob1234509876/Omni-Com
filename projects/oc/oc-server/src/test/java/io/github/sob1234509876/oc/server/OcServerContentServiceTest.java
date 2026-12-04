@@ -1,15 +1,17 @@
 package io.github.sob1234509876.oc.server;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItem;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemTag;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiWeather;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import org.junit.jupiter.api.DisplayName;
@@ -50,12 +52,18 @@ class OcServerContentServiceTest {
         assertNotNull(avatar);
         assertEquals(1, avatar.getInventories().size());
         assertEquals(0L, avatar.getCreationTime());
+        assertEquals(OcEngineTeams.ALLY, avatar.getTeam(),
+                "the avatar is the player's own unit: absolute ally");
 
         var warehouse = (io.github.sob1234509876.oc.engine.gt.OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class).get("warehouse");
         assertNotNull(warehouse);
         assertEquals(1, warehouse.getInventories().size());
         assertEquals(1, warehouse.getFactories().size());
         assertEquals(2, warehouse.getWidth());
+        // The building type carries no team: every instance the build flow spawns starts neutral.
+        assertEquals(OcEngineTeams.NEUTRAL,
+                OcEngineInstances.instantiate(engine, warehouse).getTeam(),
+                "a fresh warehouse instance must stand on the absolute neutral team");
 
         var buildRecipe = (OcEngineBuildRecipe) engine.registryOf(OcEngineApiBuildRecipe.class).get("build-warehouse");
         assertNotNull(buildRecipe);

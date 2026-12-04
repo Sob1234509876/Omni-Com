@@ -11,6 +11,9 @@ import lombok.RequiredArgsConstructor;
  * <em>when</em>. Tasks are created by callers on any thread and handed to
  * {@code OcEngine#submit(OcEngineApiTask)}; the engine thread drains them at the start of a tick.
  *
+ * <p>Cancelling is a flag, not a callback: {@link #cancel()} marks the task and the task system
+ * drops cancelled tasks before routing, so a cancelled order never reaches its system.
+ *
  * <p>The base {@code run()} deliberately fails: the engine routes the tasks it knows itself, so a
  * bare base task reaching {@code run()} means a routing bug. External (unknown) tasks must be
  * {@link Runnable}s that override {@code run()} with their own logic — the task system falls back to
@@ -26,6 +29,14 @@ public abstract class OcEngineAbstractTask implements OcEngineApiTask {
 
     /** Engine tick the task was created at; informational, used by diagnostics and tests. */
     private final long creationTick;
+
+    /** Set by {@link #cancel()}; the task system silently drops the task at drain time. */
+    private boolean cancelled;
+
+    @Override
+    public void cancel() {
+        this.cancelled = true;
+    }
 
     @Override
     public void run() {

@@ -59,8 +59,10 @@ class OcServerCommandTranslationTest {
 
         var task = assertInstanceOf(OcEngineMoveTask.class, fx.engineService.submitCommand(command));
         assertEquals(avatar.getId(), task.getEntity().getId());
-        assertEquals(5.5, task.getTargetX());
-        assertEquals(6.5, task.getTargetY());
+        // The movement target is tile anchored now: the double payload floors into the location tile.
+        assertEquals(5L, task.getTarget().getX());
+        assertEquals(6L, task.getTarget().getY());
+        assertEquals(fx.engine.dimensions().get(0), task.getTarget().getDimension());
     }
 
     @Test

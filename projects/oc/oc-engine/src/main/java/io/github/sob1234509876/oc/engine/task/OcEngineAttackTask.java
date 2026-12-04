@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.engine.task;
 
-import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -8,9 +8,9 @@ import lombok.NonNull;
 import lombok.ToString;
 
 /**
- * Point a turret at a target and let the combat system acquire and fire on it. The target is typed
- * as the API instance ancestor on purpose: entities, buildings and bullets are all legitimate
- * targets, and the combat system resolves the concrete position by instance type.
+ * Point a turret at an entity and let the combat system acquire and fire on it: routing the task
+ * writes the target onto the turret instance ({@code setTarget}), where the combat system reads it
+ * ahead of automatic acquisition and clears it once the target dies.
  */
 @Getter
 @EqualsAndHashCode(callSuper = true)
@@ -21,11 +21,11 @@ public class OcEngineAttackTask extends OcEngineAbstractTask {
     private final OcEngineTurretInstance turretInstance;
 
     @NonNull
-    private final OcEngineApiInstanceAncestor<?> target;
+    private final OcEngineApiEntityInstance target;
 
     public OcEngineAttackTask(@NonNull String issuer, long creationTick,
             @NonNull OcEngineTurretInstance turretInstance,
-            @NonNull OcEngineApiInstanceAncestor<?> target) {
+            @NonNull OcEngineApiEntityInstance target) {
         super(issuer, creationTick);
         this.turretInstance = turretInstance;
         this.target = target;

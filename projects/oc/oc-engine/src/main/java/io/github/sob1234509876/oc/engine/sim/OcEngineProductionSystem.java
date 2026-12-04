@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.sim;
 
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiItemStack;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
@@ -70,13 +70,10 @@ public final class OcEngineProductionSystem implements OcEngineSimulationSystem 
 
     @Override
     public void tick(@NonNull OcEngine engine) {
-        convertQueues();
+        convertQueues(engine);
         for (OcEngineDimension dimension : engine.dimensions()) {
             for (OcEngineChunk chunk : chunksOf(dimension)) {
-                for (io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuildingInstance raw : List.copyOf(chunk.getBuildings())) {
-                    if (!(raw instanceof OcEngineBuildingInstance building)) {
-                        continue;
-                    }
+                for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
                     runProducers(building.getFactories());
                     runBuilders(engine, building.getBuilders(), building);
                 }
@@ -89,15 +86,15 @@ public final class OcEngineProductionSystem implements OcEngineSimulationSystem 
     }
 
     /** Converts this tick's submitted tasks into orders on the component queues. */
-    private void convertQueues() {
+    private void convertQueues(@NonNull OcEngine engine) {
         for (OcEngineProduceTask task : produceQueue) {
             OcEngineInstances.offerProduction(task.getFactoryInstance(), task.getRecipe(),
                     task.getAmount());
         }
         produceQueue.clear();
         for (OcEngineBuildTask task : buildQueue) {
-            OcEngineInstances.offerBuild(task.getBuilderInstance(), task.getRecipe(), task.getX(),
-                    task.getY());
+            OcEngineInstances.offerBuild(engine, task.getBuilderInstance(), task.getRecipe(),
+                    task.getX(), task.getY());
         }
         buildQueue.clear();
     }
@@ -172,12 +169,14 @@ public final class OcEngineProductionSystem implements OcEngineSimulationSystem 
         }
         OcEngineBuildingInstance building = OcEngineInstances.instantiate(engine,
                 order.getRecipe().getOutput());
-        building.setX(order.getX());
-        building.setY(order.getY());
         OcEngineChunk chunk = chunkOf(owner);
         if (chunk != null) {
-            building.setChunk(chunk);
-            chunk.getBuildings().add(building);
+            // The build flow stands the building on its anchor tile: location first, then the
+            // chunk write that puts the instance onto the tile grid.
+            OcEngineDimension dimension = OcEngineChunkAccess.dimensionOf(engine, chunk);
+            building.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
+                    order.getLocation().getX(), order.getLocation().getY()));
+            chunk.placeBuilding(building);
         }
         builder.getOrders().poll();
     }

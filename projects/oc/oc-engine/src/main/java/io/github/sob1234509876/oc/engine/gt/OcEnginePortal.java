@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.engine.gt;
 
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityTag;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiPortal;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 
 import io.github.sob1234509876.oc.collection.Occ;
 import io.github.sob1234509876.oc.collection.OccObservableList;
@@ -11,7 +11,7 @@ import lombok.Data;
 import lombok.NonNull;
 
 /**
- * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.OcEngineApiPortal}: the type
+ * Implementation of {@link OcEngineApiPortal}: the type
  * half of the portal pair. {@code rate} is the flow cost of moving one entity through the portal.
  */
 @Data
