@@ -4,11 +4,15 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
-import io.github.sob1234509876.oc.engine.task.OcEngineAttackTask;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.googology.Natural;
@@ -22,19 +26,21 @@ import java.util.List;
  * spawns a bullet instance that flies with its own lifespan, and an anti bullet battery intercepts
  * bullets within its range by spending power.
  *
- * <p>The step is ordered: bullets fly first (so a hit lands on the position the target actually
- * occupies), then the batteries intercept, then the turrets cool down and fire. Attack orders are
- * state on the instances (the task arms {@code turret.setTarget}); a turret aims at its explicit
- * target first and clears it once the target dies, falling back to automatic acquisition. Nothing
- * draws a random number or reads a clock: the nearest candidate wins by squared distance with the id
- * as the tie breaker, so the same world state always produces the same shot.
+ * <p>The step is ordered: attack orders march first (the chaser steps towards its target before the
+ * shots of this tick fly), then the bullets fly (so a hit lands on the position the target actually
+ * occupies), then the batteries intercept, then the turrets cool down and fire. Turrets always free
+ * fire on automatic acquisition — an {@link OcEngineApiAttackOrder} never arms a turret explicitly;
+ * enemies met on the way take shots but do not change the chase, and the order completes when its
+ * target dies. The same acquisition query powers the attack move cooperation: the movement system
+ * asks {@link #engagementTarget} whether an enemy stands inside weapon range and pauses the path
+ * advance for that tick. Nothing draws a random number or reads a clock: the nearest candidate wins
+ * by squared distance with the id as the tie breaker, so the same world state always produces the
+ * same shot.
  */
 public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
-    /** Points a turret at the task's target; the state lives on the turret instance. */
-    public void submit(@NonNull OcEngineAttackTask task) {
-        task.getTurretInstance().setTarget(task.getTarget());
-    }
+    /** A chaser this close to its target stops marching and holds position. */
+    private static final double CHASE_CLOSE_RADIUS = 0.75d;
 
     @Override
     public @NonNull String name() {
@@ -51,6 +57,9 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         for (OcEngineDimension dimension : engine.dimensions()) {
             List<OcEngineChunk> chunks = chunksOf(dimension);
             for (OcEngineChunk chunk : chunks) {
+                stepAttackOrders(engine, dimension, chunk);
+            }
+            for (OcEngineChunk chunk : chunks) {
                 stepBullets(dimension, chunk);
             }
             for (OcEngineChunk chunk : chunks) {
@@ -60,6 +69,81 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 stepTurrets(engine, chunk);
             }
         }
+    }
+
+    /**
+     * Attack order march: every entity whose queue executes an attack order steps one tick towards
+     * its target's live position (the movement step primitive, so terrain still slides the step),
+     * adding one work unit per marching tick. The order completes — not progress driven — when the
+     * target dies or left the world.
+     */
+    private void stepAttackOrders(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineChunk chunk) {
+        for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+            OcEngineApiAttackOrder order = entity.getOrderQueue().getCurrent().get().orElse(null)
+                    instanceof OcEngineApiAttackOrder attack ? attack : null;
+            if (order == null) {
+                continue;
+            }
+            OcEngineOrderQueue<OcEngineApiOrder> queue =
+                    OcEngineOrderQueue.engine(entity.getOrderQueue());
+            OcEngineApiEntityInstance target = order.getTarget();
+            if (!(target instanceof OcEngineEntityInstance concreteTarget)
+                    || concreteTarget.getChunk() == null
+                    || OcEngineAmounts.natural(concreteTarget.getHealth()).isZero()) {
+                // The chase is over: target dead or gone, the order completes.
+                queue.clearCurrent();
+                continue;
+            }
+            if (target.getLocation().getDimension() != dimension) {
+                // Chasing across dimensions is not a thing; only portals move entities.
+                continue;
+            }
+            double fromX = entity.getLocation().getX();
+            double fromY = entity.getLocation().getY();
+            double dx = target.getLocation().getX() - fromX;
+            double dy = target.getLocation().getY() - fromY;
+            double distance = Math.sqrt(dx * dx + dy * dy);
+            if (dx * dx + dy * dy > 1e-12d) {
+                entity.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
+            }
+            if (distance <= CHASE_CLOSE_RADIUS) {
+                // In striking distance: hold position, the turrets do the rest.
+                continue;
+            }
+            double stepLength = entity.getType().getMaxSpeed();
+            if (stepLength <= 0d) {
+                continue;
+            }
+            double[] resolved = OcEngineMovementSystem.resolveStep(engine.passability(dimension),
+                    fromX, fromY, dx / distance * stepLength, dy / distance * stepLength);
+            double travelled = Math.sqrt(Math.pow(resolved[0] - fromX, 2d)
+                    + Math.pow(resolved[1] - fromY, 2d));
+            if (travelled <= 1e-4d) {
+                continue;
+            }
+            entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
+            queue.addProgress(Natural.ONE);
+        }
+    }
+
+    /**
+     * The attack move cooperation query: the nearest other entity of this chunk within the weapon
+     * range of any of the entity's turrets, or {@code null} when nothing threatens. The movement
+     * system pauses an attack move walk while this answers non-null.
+     */
+    public OcEngineEntityInstance engagementTarget(@NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineChunk chunk) {
+        double range = 0d;
+        for (OcEngineApiTurretInstance turret : entity.getTurrets()) {
+            range = Math.max(range, turret.getType().getBullet().getLifespan()
+                    * turret.getType().getBullet().getSpeed());
+        }
+        if (range <= 0d) {
+            return null;
+        }
+        return nearestInRange(chunk, entity.getLocation().getX(), entity.getLocation().getY(),
+                range, entity.getId());
     }
 
     /** Steps every bullet: flight time, movement, chunk re-bucket, hit detection and damage. */
@@ -301,6 +385,16 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             double centerX, double centerY, @NonNull String ownerId, @NonNull OcEngineChunk chunk) {
         double range = turret.getType().getBullet().getLifespan()
                 * turret.getType().getBullet().getSpeed();
+        return nearestInRange(chunk, centerX, centerY, range, ownerId);
+    }
+
+    /**
+     * The nearest entity of the chunk within {@code range} of the centre, excluding the owner, by
+     * squared distance with the id as the tie breaker — the one deterministic acquisition rule
+     * turret firing and attack move engagement both share.
+     */
+    private static OcEngineEntityInstance nearestInRange(@NonNull OcEngineChunk chunk,
+            double centerX, double centerY, double range, @NonNull String ownerId) {
         OcEngineEntityInstance best = null;
         double bestDistance = Double.MAX_VALUE;
         for (OcEngineEntityInstance candidate : OcEngineChunkAccess.entitiesIn(chunk)) {

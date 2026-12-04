@@ -1,30 +1,25 @@
 package io.github.sob1234509876.oc.engine;
 
-import io.github.sob1234509876.oc.engine.gt.OcEngineEntityTag;
-import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
-import io.github.sob1234509876.oc.engine.task.OcEngineLoadTask;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineUnloadTask;
 import io.github.sob1234509876.oc.googology.Natural;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Logistic and portal systems: transfers with capacity bounds, cargo loading/unloading with tag
- * filters and space limits, and the portal flow budget. One behaviour group per @Test.
+ * Logistic and portal systems: transfers with capacity bounds (the internal mechanism the standing
+ * instructions ride on), the portal flow budget and pipe regeneration. The former entity cargo
+ * tasks retired with the task family — location pickups are load/unload orders now, covered by the
+ * order system suite. One behaviour group per @Test.
  */
 class OcEngineLogisticPortalTest {
 
@@ -83,78 +78,6 @@ class OcEngineLogisticPortalTest {
         assertEquals(Natural.of(3L), OcEngineInventoryAccess.amountOf(
                 to.getInventories().get(0), "ore"));
         assertTrue(task.isDone(), "the attempt still completes the task");
-    }
-
-    @Test
-    @DisplayName("load 任务：白/黑名单过滤且容量上限内装载，装载后实体离开区块")
-    void loadRespectsTagsAndCapacity() {
-        OcEngine engine = OcEngineTestSupport.engine(3L);
-        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
-        OcEngineEntity carrierType = OcEngineTestSupport.entity("carrier-bot");
-        OcEngineCarrierInstance carrier = OcEngineInstances.instantiate(engine,
-                OcEngineTestSupport.carrier(2L));
-        OcEngineEntityInstance master = OcEngineInstances.spawn(engine, carrierType, dimension, 4L, 4L);
-        carrier.setOwner(master);
-        master.getCarriers().add(carrier);
-
-        OcEngineEntity cargoType = OcEngineTestSupport.entity("crate");
-        OcEngineEntityTag heavy = OcEngineTestSupport.entityTag("heavy");
-        cargoType.getTags().add(heavy);
-        OcEngineEntityInstance crateA = OcEngineInstances.spawn(engine,
-                OcEngineTestSupport.entity("crate"), dimension, 5L, 4L);
-        OcEngineEntityInstance crateB = OcEngineInstances.spawn(engine, cargoType, dimension, 6L, 4L);
-        OcEngineEntityInstance crateC = OcEngineInstances.spawn(engine,
-                OcEngineTestSupport.entity("crate"), dimension, 7L, 4L);
-
-        carrier.getType().getEntityBlackList().add(heavy);
-        OcEngineLoadTask task = new OcEngineLoadTask("test", 0L, carrier,
-                List.of(crateA, crateB, crateC));
-        engine.submit(task);
-
-        engine.tick();
-        assertEquals(2, carrier.getEntities().size(), "the heavy tagged crate was rejected");
-        assertFalse(carrier.getEntities().contains(crateB));
-        assertEquals(Natural.of(2L), carrier.getUsedSpace());
-        assertNull(crateA.getChunk());
-        assertNull(crateC.getChunk());
-        assertFalse(dimension.loadChunk(0L, 0L).getEntities().contains(crateA));
-
-        // A third crate would exceed the size 3 carrier together with the two already loaded.
-        OcEngineEntityInstance crateD = OcEngineInstances.spawn(engine,
-                OcEngineTestSupport.entity("crate"), dimension, 8L, 4L);
-        OcEngineLoadTask overflow = new OcEngineLoadTask("test", 1L, carrier, List.of(crateD));
-        engine.submit(overflow);
-        engine.tick();
-        assertEquals(2, carrier.getEntities().size(), "used 2 of maxSize 2: no room left");
-        assertSame(dimension.loadChunk(0L, 0L), crateD.getChunk());
-    }
-
-    @Test
-    @DisplayName("unload 任务：实体回到宿主位置所在区块，usedSpace 相应减少")
-    void unloadPlacesEntitiesAtTheOwner() {
-        OcEngine engine = OcEngineTestSupport.engine(4L);
-        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
-        OcEngineEntity carrierType = OcEngineTestSupport.entity("mule");
-        OcEngineCarrierInstance carrier = OcEngineInstances.instantiate(engine,
-                OcEngineTestSupport.carrier(5L));
-        OcEngineEntityInstance master = OcEngineInstances.spawn(engine, carrierType, dimension, 9L, 9L);
-        carrier.setOwner(master);
-        master.getCarriers().add(carrier);
-        OcEngineEntityInstance crate = OcEngineInstances.spawn(engine,
-                OcEngineTestSupport.entity("crate"), dimension, 20L, 20L);
-        OcEngineLoadTask load = new OcEngineLoadTask("test", 0L, carrier, List.of(crate));
-        engine.submit(load);
-        engine.tick();
-        assertNull(crate.getChunk());
-
-        OcEngineUnloadTask unload = new OcEngineUnloadTask("test", 1L, carrier, List.of(crate));
-        engine.submit(unload);
-        engine.tick();
-        assertSame(dimension.loadChunk(0L, 0L), crate.getChunk());
-        assertEquals(master.getLocation().getX(), crate.getLocation().getX(),
-                "dropped at the owner's position");
-        assertEquals(Natural.ZERO, carrier.getUsedSpace());
-        assertTrue(dimension.loadChunk(0L, 0L).getEntities().contains(crate));
     }
 
     @Test

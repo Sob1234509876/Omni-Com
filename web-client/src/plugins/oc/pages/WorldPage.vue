@@ -22,6 +22,7 @@ import type {
   OcEventLogItem,
   OcInstruction,
   OcLiveObject,
+  OcOrderUpdateFrame,
 } from "../api/types";
 
 import {
@@ -130,9 +131,17 @@ async function loadChunk(): Promise<void> {
 const entityMap = ref(new Map<number, OcLiveObject>());
 const selectedId = ref<number | null>(null);
 
+/** 实体当前订单进度（order-update 帧 hostKind=entity 时按 hostId 收录；取最小实现） */
+const orderProgress = ref(new Map<number, OcOrderUpdateFrame>());
+
 const entityList = computed<OcLiveObject[]>(() =>
   Array.from(entityMap.value.values()).sort((a, b) => a.id - b.id),
 );
+
+function applyOrderUpdate(frame: OcOrderUpdateFrame): void {
+  if (frame.hostKind !== "entity") return;
+  orderProgress.value = new Map(orderProgress.value).set(frame.hostId, frame);
+}
 
 function applyChange(line: OcEntityChangeLine): void {
   const object = changeToLive(line);
@@ -192,6 +201,11 @@ function pushLog(frame: OcEventFrame): void {
     case "instruction-update":
       summary = `${frame.name} → ${frame.state}`;
       break;
+    case "order-update": {
+      const type = frame.current === null ? "idle" : frame.current.type;
+      summary = `#${frame.hostId} ${type} → ${frame.state} (${(frame.fraction * 100).toFixed(0)}%)`;
+      break;
+    }
   }
   logs.value = [
     { time: new Date().toLocaleTimeString(), event: frame.event, summary },
@@ -210,6 +224,9 @@ function wireEvents(): void {
     }),
     onEvent("instruction-update", () => {
       refreshInstructions().catch(showError);
+    }),
+    onEvent("order-update", (frame) => {
+      applyOrderUpdate(frame);
     }),
   );
 }
@@ -255,6 +272,7 @@ watch(
     if (!loggedIn) {
       entered.value = false;
       entityMap.value = new Map();
+      orderProgress.value = new Map();
       chunk.value = null;
       instructions.value = [];
       disconnectEventBus();
@@ -361,6 +379,7 @@ watch(
       <div class="oc-page-section">
         <EntityTable
           :entities="entityList"
+          :orders="orderProgress"
           :selected-id="selectedId"
           @select="selectedId = $event"
         />

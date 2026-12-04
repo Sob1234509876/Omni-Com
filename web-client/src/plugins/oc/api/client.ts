@@ -55,6 +55,8 @@ export interface RequestOptions {
   query?: Query;
   /** POST form 字段（含重复键多值，用于 itemTags=） */
   body?: Record<string, string | string[]>;
+  /** POST JSON body（与 body 互斥；Content-Type application/json，camelCase 槽位直绑 DTO） */
+  json?: unknown;
   /** 显式传 jwt 覆盖自动注入（一般不传，private 路径自动带 Bearer） */
   jwt?: string;
 }
@@ -96,12 +98,15 @@ export async function request(
 ): Promise<Response> {
   const method = options.method ?? "GET";
   const init: RequestInit = { method };
-  if (options.body !== undefined && method !== "GET") {
+  if (options.json !== undefined && method !== "GET") {
+    init.body = JSON.stringify(options.json);
+    init.headers = { "Content-Type": "application/json" };
+  } else if (options.body !== undefined && method !== "GET") {
     init.body = toFormData(options.body);
   }
   const jwt = options.jwt ?? getJwt();
   if (jwt !== "") {
-    init.headers = { Authorization: `Bearer ${jwt}` };
+    init.headers = { ...init.headers, Authorization: `Bearer ${jwt}` };
   }
   let response: Response;
   try {

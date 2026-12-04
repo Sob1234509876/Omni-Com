@@ -61,4 +61,15 @@ public class OcServerReadController {
         return ocServerReadService.getInstructions(me);
     }
 
+    /**
+     * One owned entity's order queue snapshot (current order summary, progress, fraction, state,
+     * pending summaries); a client reads it after an entity add and then follows the
+     * {@code order-update} websocket frames.
+     */
+    @GetMapping("/private/orders")
+    public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@AuthenticationPrincipal @NonNull OcApiPlayer me,
+                                                                           @RequestParam("entityId") long entityId) {
+        return ocServerReadService.getOrders(me, entityId);
+    }
+
 }

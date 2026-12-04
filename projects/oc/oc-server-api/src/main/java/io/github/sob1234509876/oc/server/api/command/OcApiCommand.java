@@ -17,8 +17,11 @@ import java.util.List;
  * <ul>
  *     <li>{@code MOVE}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} — move the entity to the position.</li>
  *     <li>{@code BUILD}: {@code componentId} (builder) + {@code recipeName} (building type) + {@code dimensionId} + {@code x} + {@code y} — construct the building type at the position.</li>
- *     <li>{@code PRODUCE}: {@code componentId} (factory or turret) + {@code recipeName} + {@code amount} — run the recipe {@code amount} times.</li>
- *     <li>{@code ATTACK}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} — attack-move the entity to the position.</li>
+ *     <li>{@code PRODUCE}: {@code componentId} (factory) + {@code recipeName} + {@code amount} — run the recipe {@code amount} times.</li>
+ *     <li>{@code ATTACK}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} — chase and attack the entity nearest the position.</li>
+ *     <li>{@code ATTACK_MOVE}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} — move the entity to the position and fight anything on the way.</li>
+ *     <li>{@code TRAIN}: {@code componentId} (factory) + {@code unitName} (+ optional {@code rallyDimensionId} + {@code rallyX} + {@code rallyY}) — train one unit of the named type; the trained unit walks to the rally point when given.</li>
+ *     <li>{@code ACTION}: {@code entityId} + {@code actionName} — run the named action mounted on the entity's type.</li>
  *     <li>{@code TRANSFER}: {@code sourceInventoryId} + {@code targetInventoryId} + {@code recipeName} + {@code amount} — move items between the two inventories.</li>
  *     <li>{@code LOAD}: {@code entityId} (carrier) + {@code sourceInventoryId} + {@code recipeName} + {@code amount} — load items from the inventory into the carrier.</li>
  *     <li>{@code UNLOAD}: {@code entityId} (carrier) + {@code targetInventoryId} + {@code recipeName} + {@code amount} — unload items from the carrier into the inventory.</li>
@@ -26,7 +29,7 @@ import java.util.List;
  *     <li>{@code INSTRUCTION_SET}: {@code instructionName} + {@code instructionMode} + {@code sourceInventoryId} + {@code targetInventoryId} + {@code amount} + {@code itemTags} — register a transfer instruction between the two inventories.</li>
  *     <li>{@code INSTRUCTION_CANCEL}: {@code instructionName} — cancel the named instruction.</li>
  * </ul>
- * {@code componentId} is the generic slot for the builder/factory/turret/carrier/portal component.
+ * {@code componentId} is the generic slot for the builder/factory/carrier/portal component.
  */
 @Data
 @NoArgsConstructor
@@ -46,6 +49,11 @@ public class OcApiCommand {
     public static final String DIMENSION_ID_FIELD = "dimensionId";
     public static final String X_FIELD = "x";
     public static final String Y_FIELD = "y";
+    public static final String UNIT_NAME_FIELD = "unitName";
+    public static final String ACTION_NAME_FIELD = "actionName";
+    public static final String RALLY_DIMENSION_ID_FIELD = "rallyDimensionId";
+    public static final String RALLY_X_FIELD = "rallyX";
+    public static final String RALLY_Y_FIELD = "rallyY";
     public static final String INSTRUCTION_NAME_FIELD = "instructionName";
     public static final String INSTRUCTION_MODE_FIELD = "instructionMode";
     public static final String ITEM_TAGS_FIELD = "itemTags";
@@ -74,6 +82,21 @@ public class OcApiCommand {
     private Double x;
     @Nullable
     private Double y;
+    /** The TRAIN unit type name resolved against the entity type registry. */
+    @Nullable
+    private String unitName;
+    /** The ACTION action name resolved against the target entity type's mounted actions. */
+    @Nullable
+    private String actionName;
+    /** The TRAIN rally dimension id; present only with {@code rallyX}/{@code rallyY}. */
+    @Nullable
+    private Long rallyDimensionId;
+    /** The TRAIN rally tile (floored server-side); optional, {@code null} keeps the unit in place. */
+    @Nullable
+    private Double rallyX;
+    /** The TRAIN rally tile (floored server-side); optional, {@code null} keeps the unit in place. */
+    @Nullable
+    private Double rallyY;
     @Nullable
     private String instructionName;
     @Nullable

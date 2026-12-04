@@ -1,21 +1,25 @@
 package io.github.sob1234509876.oc.engine;
 
-import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
-import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBulletInstance;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
+import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
-import io.github.sob1234509876.oc.engine.task.OcEngineAttackTask;
 import io.github.sob1234509876.oc.googology.Natural;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Combat system: turret cooldown, bullet flight and hit application (shield first), anti bullet
- * interception and the explicit attack target. Bullet speed is one tile per tick in this suite, so
- * the flight math stays readable. One behaviour group per @Test.
+ * interception and the attack order chase (march to the target, free fire on the way, complete on
+ * target death). Bullet speed is one tile per tick in this suite, so the flight math stays readable.
+ * One behaviour group per @Test.
  */
 class OcEngineCombatTest {
 
@@ -23,6 +27,21 @@ class OcEngineCombatTest {
         OcEngineEntity type = OcEngineTestSupport.entity("gunner");
         type.getTurrets().add(OcEngineTestSupport.turret(OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
         return OcEngineInstances.spawn(engine, type, OcEngineTestSupport.dimension(engine), tileX, tileY);
+    }
+
+    /** Stamps the tiles up to the given coordinate walkable, so chases stay on open ground. */
+    private static void stampGrass(OcEngineDimension dimension, long maxTileX, long maxTileY) {
+        OcEngineTile grass = new OcEngineTile("grass", "test grass", 0L, "#5a9e4b");
+        for (long cx = 0L; cx <= Math.floorDiv(maxTileX, OcEngineChunk.DEFAULT_WIDTH); cx++) {
+            for (long cy = 0L; cy <= Math.floorDiv(maxTileY, OcEngineChunk.DEFAULT_HEIGHT); cy++) {
+                OcEngineChunk stamped = dimension.loadChunk(cx, cy);
+                for (int ty = 0; ty < OcEngineChunk.DEFAULT_HEIGHT; ty++) {
+                    for (int tx = 0; tx < OcEngineChunk.DEFAULT_WIDTH; tx++) {
+                        stamped.setTile(tx, ty, grass);
+                    }
+                }
+            }
+        }
     }
 
     @Test
@@ -92,30 +111,42 @@ class OcEngineCombatTest {
     }
 
     @Test
-    @DisplayName("攻击任务指定目标：任务把 target 写到炮塔实例上并优先攻击")
-    void attackTaskPointsTheTurretAtAnExplicitTarget() {
+    @DisplayName("攻击订单追击：行军途中自由开火打沿途敌人，但不改追击；目标死亡订单完成")
+    void attackOrderChasesWhileFreeFiringOnTheWay() {
         OcEngine engine = OcEngineTestSupport.engine(4L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
-        OcEngineEntityInstance attacker = gunner(engine, 10L, 10L);
-        // Off the flight line so the shell towards the explicit target cannot graze it.
+        stampGrass(dimension, 16L, 14L);
+        // Heavy shell: one hit kills. The slow march keeps the bystander the nearest target of the
+        // first shot, so the free fire proof is readable.
+        OcEngineEntity chaserType = OcEngineTestSupport.entity("chaser");
+        chaserType.setMaxSpeed(0.3d);
+        chaserType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
+        OcEngineEntityInstance attacker = OcEngineInstances.spawn(engine, chaserType, dimension,
+                10L, 10L);
         OcEngineEntityInstance bystander = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("bystander"), dimension, 12L, 12L);
         OcEngineEntityInstance farVictim = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("far"), dimension, 14L, 10L);
-        OcEngineTurretInstance turret = (OcEngineTurretInstance) attacker.getTurrets().get(0);
-        engine.submit(new OcEngineAttackTask("test", 0L, turret, farVictim));
-        assertTrue(turret.getTarget().isEmpty(), "the task waits for the tick");
-        engine.tick();
-        assertSame(farVictim, turret.getTarget().orElse(null),
-                "the attack task armed the turret's explicit target");
+        attacker.getOrderQueue().offer(new OcEngineAttackOrder("test", farVictim));
 
-        for (int i = 0; i < 8; i++) {
+        // The chase marches the attacker towards the far victim while the turret free fires on the
+        // nearest enemy — the bystander met on the way, never switching the chase to it.
+        for (int i = 0; i < 4; i++) {
             engine.tick();
         }
-        assertEquals(Natural.of(10L), bystander.getHealth(),
-                "the explicit target wins over the nearest acquisition");
-        assertEquals(Natural.of(7L), farVictim.getHealth(),
-                "one shell of 3 damage reached the far target");
+        assertTrue(attacker.getLocation().getX() > 10.5d,
+                "the chase marched towards the target, at "
+                        + attacker.getLocation().getX() + "," + attacker.getLocation().getY());
+        for (int i = 0; i < 21; i++) {
+            engine.tick();
+        }
+        assertTrue(bystander.getHealth().toLongSaturated() < 10L || bystander.getChunk() == null,
+                "the free fire hit the enemy met on the way: bystander at "
+                        + bystander.getHealth());
+        assertNull(farVictim.getChunk(), "the chase target died");
+        assertTrue(attacker.getOrderQueue().getCurrent().get().isEmpty(),
+                "target death completed the attack order");
     }
 
     @Test
@@ -126,8 +157,6 @@ class OcEngineCombatTest {
         OcEngineEntityInstance attacker = gunner(engine, 10L, 10L);
         OcEngineEntityInstance far = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("distant"), dimension, 12L, 60L);
-        engine.submit(new OcEngineAttackTask("test", 0L,
-                (OcEngineTurretInstance) attacker.getTurrets().get(0), far));
         engine.tick();
         engine.tick();
         engine.tick();

@@ -1,0 +1,620 @@
+package io.github.sob1234509876.oc.engine.sim;
+
+import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineAmounts;
+import io.github.sob1234509876.oc.engine.OcEngineChunk;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEngineInstances;
+import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
+import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderInstance;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiLoadOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiActionOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiUnloadOrder;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
+import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
+import io.github.sob1234509876.oc.googology.Natural;
+import io.github.sob1234509876.oc.googology.NaturalNumber;
+import lombok.NonNull;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Phase 550, between combat (400) and logistic (600): the one system that drives every instance's
+ * order queues. Per tick and queue it
+ *
+ * <ul>
+ *   <li>promotes the next pending order when the queue is idle — a move order is planned exactly
+ *       here (lazy planning: the A* route is written back onto the order, total work = segment
+ *       count, planned from the executor's <em>current</em> position, so a queued move that only
+ *       starts after a predecessor routes from the predecessor's endpoint);</li>
+ *   <li>enforces the timeout budget: an order whose {@code startedTick + timeoutTicks} fell behind
+ *       the engine tick is dropped and the next pending order takes over;</li>
+ *   <li>advances the progress of the orders it owns — production and train by the factory batch
+ *       capacity, build by the builder speed, load/unload/action one unit per tick — and runs the
+ *       completion effects (outputs pushed, building placed, unit spawned plus rally move, goods
+ *       moved by the bus pack priority, action run).</li>
+ * </ul>
+ *
+ * <p>Move, attack move and attack orders are deliberately not advanced here: the movement system
+ * (300) adds one unit per finished path segment and completes on arrival, the combat system (400)
+ * adds one unit per marching tick and completes when the chase target dies.
+ *
+ * <p>Goods handling is pinned by design: the bus flags of a pack only <em>order</em> the
+ * candidates, they never restrict them — loading picks from the host at the order's location
+ * preferring output bus packs, then plain packs, then the rest (first non-empty wins, list order
+ * breaks ties inside a priority class) into the carrier's first pack that still has room;
+ * unloading takes the carrier's first non-empty pack into the location host preferring input bus
+ * packs (first pack with free space wins).
+ */
+public final class OcEngineOrderProgressSystem implements OcEngineSimulationSystem {
+
+    /** Tile offsets tried, in order, when a trained unit looks for a free tile next to the factory. */
+    private static final int[][] SPAWN_OFFSETS = {
+            {0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+
+    /** A* finder per dimension; stateless, so one per system is fine. */
+    @NonNull
+    private final Map<OcEngineDimension, OcEnginePathFinder> finders = new LinkedHashMap<>();
+
+    @Override
+    public @NonNull String name() {
+        return "order-progress";
+    }
+
+    @Override
+    public int order() {
+        return 550;
+    }
+
+    @Override
+    public void tick(@NonNull OcEngine engine) {
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (OcEngineChunk chunk : loadedChunks(dimension)) {
+                for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    tickComponentQueues(engine, building);
+                }
+                for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    tickMixedQueue(engine, entity);
+                    tickComponentQueues(engine, entity);
+                }
+            }
+        }
+    }
+
+    /** The factory and builder queues hanging off one owner instance. */
+    private void tickComponentQueues(@NonNull OcEngine engine,
+            @NonNull OcEngineBuildingInstance owner) {
+        for (OcEngineApiFactoryInstance factory : owner.getFactories()) {
+            tickFactoryQueue(engine, factory, owner);
+        }
+        for (OcEngineApiBuilderInstance builder : owner.getBuilders()) {
+            tickBuilderQueue(engine, builder, owner);
+        }
+    }
+
+    private void tickComponentQueues(@NonNull OcEngine engine,
+            @NonNull OcEngineEntityInstance owner) {
+        for (OcEngineApiFactoryInstance factory : owner.getFactories()) {
+            tickFactoryQueue(engine, factory, owner);
+        }
+        for (OcEngineApiBuilderInstance builder : owner.getBuilders()) {
+            tickBuilderQueue(engine, builder, owner);
+        }
+    }
+
+    /** Production and train orders share the factory queue and advance by the batch capacity. */
+    private void tickFactoryQueue(@NonNull OcEngine engine,
+            @NonNull OcEngineApiFactoryInstance factory, @NonNull Object owner) {
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(factory.getOrderQueue());
+        promote(engine, queue, owner);
+        if (timedOut(engine, queue)) {
+            queue.clearCurrent();
+            promote(engine, queue, owner);
+        }
+        OcEngineApiOrder current = currentOf(queue);
+        if (current instanceof OcEngineProductionOrder order) {
+            advanceProduction(factory, order, queue);
+        } else if (current instanceof OcEngineTrainOrder order) {
+            advanceTrain(engine, factory, order, owner, queue);
+        }
+    }
+
+    /** Build orders advance by the builder speed; completion places the building. */
+    private void tickBuilderQueue(@NonNull OcEngine engine,
+            @NonNull OcEngineApiBuilderInstance builder, @NonNull Object owner) {
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(builder.getOrderQueue());
+        promote(engine, queue, owner);
+        if (timedOut(engine, queue)) {
+            queue.clearCurrent();
+            promote(engine, queue, owner);
+        }
+        OcEngineApiOrder current = currentOf(queue);
+        if (current instanceof OcEngineBuildOrder order) {
+            advanceBuild(engine, builder, order, owner, queue);
+        }
+    }
+
+    /**
+     * The entity's own mixed queue: promotion with lazy move planning, timeout, and the orders
+     * this system owns (load, unload, action). Production typed orders offered here by mistake are
+     * left untouched — they belong on the factory and builder component queues.
+     */
+    private void tickMixedQueue(@NonNull OcEngine engine, @NonNull OcEngineEntityInstance entity) {
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(entity.getOrderQueue());
+        promote(engine, queue, entity);
+        if (timedOut(engine, queue)) {
+            queue.clearCurrent();
+            promote(engine, queue, entity);
+        }
+        OcEngineApiOrder current = currentOf(queue);
+        if (current instanceof OcEngineApiLoadOrder order) {
+            advanceUnitWork(engine, queue, () -> executeLoad(engine, order, entity));
+        } else if (current instanceof OcEngineApiUnloadOrder order) {
+            advanceUnitWork(engine, queue, () -> executeUnload(engine, order, entity));
+        } else if (current instanceof OcEngineApiActionOrder order) {
+            advanceUnitWork(engine, queue, order.getAction()::run);
+        }
+    }
+
+    /** One work unit per tick; on completion runs the effect and clears the queue. */
+    private void advanceUnitWork(@NonNull OcEngine engine,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue, @NonNull Runnable effect) {
+        OcEngineApiOrder current = currentOf(queue);
+        if (current == null) {
+            return;
+        }
+        queue.addProgress(Natural.ONE);
+        if (OcEngineAmounts.atLeast(progressOf(queue), current.getTotalWork())) {
+            queue.clearCurrent();
+            effect.run();
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Promotion, timeout, lazy planning
+    // ---------------------------------------------------------------------
+
+    /** Polls the next pending order into the idle queue and lazy plans move orders. */
+    private void promote(@NonNull OcEngine engine,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue, @NonNull Object owner) {
+        if (currentOf(queue) != null || queue.isEmpty()) {
+            return;
+        }
+        OcEngineApiOrder next = queue.poll();
+        if (next == null) {
+            return;
+        }
+        queue.start(next, engine.getTick());
+        if (next instanceof OcEngineMoveOrder move) {
+            // Lazy planning happens exactly here: becoming current is the trigger, so a queued
+            // move plans from wherever its predecessor left the executor.
+            if (!(owner instanceof OcEngineEntityInstance entity) || !planRoute(engine, move, entity)) {
+                // A move order on a building queue, or a goal walled in: the order fails.
+                queue.clearCurrent();
+            }
+        }
+    }
+
+    /** Whether the executing order outlived its timeout budget ({@code 0} disables the limit). */
+    private boolean timedOut(@NonNull OcEngine engine,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        OcEngineApiOrder current = currentOf(queue);
+        if (current == null) {
+            return false;
+        }
+        if (queue.getStartedTick() < 0L) {
+            // The order was published without the sanctioned start() path; stamp it so the budget
+            // counts from now instead of drifting on the idle marker.
+            queue.markStarted(engine.getTick());
+        }
+        return current.getTimeoutTicks() > 0L
+                && queue.getStartedTick() + current.getTimeoutTicks() < engine.getTick();
+    }
+
+    /**
+     * Lazy route planning: A* from the entity's current tile to the destination tile, smoothed to
+     * tile centre waypoints with the destination centre last; written back onto the order together
+     * with the total work (= segment count). {@code false} when the goal is unreachable (or the
+     * entity is out of the world) — the caller drops the order then.
+     */
+    private boolean planRoute(@NonNull OcEngine engine, @NonNull OcEngineMoveOrder move,
+            @NonNull OcEngineEntityInstance entity) {
+        OcEngineChunk chunk = entity.getChunk();
+        if (chunk == null) {
+            return false;
+        }
+        OcEngineDimension dimension = OcEngineChunkAccess.dimensionOf(engine, chunk);
+        if (move.getDestination().getDimension() != dimension) {
+            return false;
+        }
+        int startX = (int) Math.floor(entity.getLocation().getX());
+        int startY = (int) Math.floor(entity.getLocation().getY());
+        int goalX = (int) move.getDestination().getX();
+        int goalY = (int) move.getDestination().getY();
+        OcEnginePathFinder finder = finders.computeIfAbsent(dimension,
+                key -> new OcEnginePathFinder(engine.passability(key)));
+        List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
+        if (startX != goalX || startY != goalY) {
+            Optional<List<long[]>> path = finder.findPath(startX, startY, goalX, goalY);
+            if (path.isEmpty()) {
+                return false;
+            }
+            for (long[] tile : path.get()) {
+                waypoints.add(new OcEnginePreciseLocation(dimension, tile[0] + 0.5d, tile[1] + 0.5d));
+            }
+        }
+        waypoints.add(new OcEnginePreciseLocation(dimension, goalX + 0.5d, goalY + 0.5d));
+        move.getWaypoints().clear();
+        move.getWaypoints().addAll(waypoints);
+        move.setTotalWork(Natural.of(waypoints.size()));
+        return true;
+    }
+
+    // ---------------------------------------------------------------------
+    // Production family
+    // ---------------------------------------------------------------------
+
+    /**
+     * One production step: capacity {@code batchSize * speedMultiplier} (at least one for
+     * degenerate types), capped by the remaining amount and by what the inputs still cover; inputs
+     * are consumed and outputs pushed per executed batch, exactly like the retired production
+     * system did.
+     */
+    private void advanceProduction(@NonNull OcEngineApiFactoryInstance factory,
+            @NonNull OcEngineProductionOrder order,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        Natural capacity = OcEngineAmounts.natural(factory.getType().getBatchSize())
+                .multiply(OcEngineAmounts.natural(factory.getType().getSpeedMultiplier()));
+        if (capacity.isZero()) {
+            capacity = Natural.ONE;
+        }
+        Natural remaining = OcEngineAmounts.subtractClamped(order.getAmount(), progressOf(queue));
+        Natural affordable = batchesAffordable(order.getInput(), order.getRecipe().getInput());
+        Natural batches = capacity.min(remaining).min(affordable);
+        if (batches.isZero()) {
+            return;
+        }
+        consumeInputs(order.getInput(), order.getRecipe().getInput(), batches);
+        for (var stack : order.getRecipe().getOutput()) {
+            OcEngineItemStack outputStack = (OcEngineItemStack) stack;
+            OcEngineInventoryAccess.put(order.getOutput(), outputStack.getType(),
+                    OcEngineAmounts.natural(outputStack.getAmount()).multiply(batches));
+        }
+        queue.addProgress(batches);
+        if (OcEngineAmounts.atLeast(progressOf(queue), order.getAmount())) {
+            queue.clearCurrent();
+        }
+    }
+
+    /** One training step: same capacity formula as production, no input gating. */
+    private void advanceTrain(@NonNull OcEngine engine,
+            @NonNull OcEngineApiFactoryInstance factory, @NonNull OcEngineTrainOrder order,
+            @NonNull Object owner, @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        Natural capacity = OcEngineAmounts.natural(factory.getType().getBatchSize())
+                .multiply(OcEngineAmounts.natural(factory.getType().getSpeedMultiplier()));
+        if (capacity.isZero()) {
+            capacity = Natural.ONE;
+        }
+        queue.addProgress(capacity);
+        if (OcEngineAmounts.atLeast(progressOf(queue), order.getTotalWork())) {
+            queue.clearCurrent();
+            spawnTrained(engine, order, owner);
+        }
+    }
+
+    /** Spawns the trained unit next to the factory owner; the rally move goes to its queue. */
+    private void spawnTrained(@NonNull OcEngine engine, @NonNull OcEngineTrainOrder order,
+            @NonNull Object owner) {
+        OcEngineChunk ownerChunk = owner instanceof OcEngineEntityInstance entity
+                ? entity.getChunk()
+                : owner instanceof OcEngineBuildingInstance building ? building.getChunk() : null;
+        OcEngineDimension dimension = ownerChunk != null
+                ? OcEngineChunkAccess.dimensionOf(engine, ownerChunk)
+                : engine.dimensions().get(0);
+        long anchorX = owner instanceof OcEngineEntityInstance entity
+                ? (long) Math.floor(entity.getLocation().getX())
+                : owner instanceof OcEngineBuildingInstance building
+                        ? building.getLocation().getX() : 0L;
+        long anchorY = owner instanceof OcEngineEntityInstance entity
+                ? (long) Math.floor(entity.getLocation().getY())
+                : owner instanceof OcEngineBuildingInstance building
+                        ? building.getLocation().getY() : 0L;
+        var passability = engine.passability(dimension);
+        long spawnX = anchorX;
+        long spawnY = anchorY;
+        for (int[] offset : SPAWN_OFFSETS) {
+            long candidateX = anchorX + offset[0];
+            long candidateY = anchorY + offset[1];
+            if (passability.passable((int) candidateX, (int) candidateY)) {
+                spawnX = candidateX;
+                spawnY = candidateY;
+                break;
+            }
+        }
+        OcEngineEntityInstance trained = OcEngineInstances.spawn(engine,
+                (OcEngineEntity) order.getUnit(), dimension, spawnX, spawnY);
+        if (order.getRally() != null) {
+            trained.getOrderQueue().offer(new OcEngineMoveOrder(order.getIssuer(), order.getRally()));
+        }
+    }
+
+    /**
+     * One construction step: the recipe inputs are consumed once when first affordable, then the
+     * builder speed accumulates; on completion the building lands on the anchor tile of its
+     * owner's chunk (the retired production system's placement, migrated).
+     */
+    private void advanceBuild(@NonNull OcEngine engine,
+            @NonNull OcEngineApiBuilderInstance builder, @NonNull OcEngineBuildOrder order,
+            @NonNull Object owner, @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        OcEngineInventoryInstance input = order.getInput();
+        if (!order.isStarted()) {
+            if (!coversInputs(input, order.getRecipe().getInput(), Natural.ONE)) {
+                return;
+            }
+            consumeInputs(input, order.getRecipe().getInput(), Natural.ONE);
+            order.setStarted(true);
+        }
+        queue.addProgress(OcEngineAmounts.natural(builder.getType().getSpeed()));
+        if (!OcEngineAmounts.atLeast(progressOf(queue), order.getTotalWork())) {
+            return;
+        }
+        queue.clearCurrent();
+        OcEngineBuildingInstance building = OcEngineInstances.instantiate(engine,
+                order.getRecipe().getOutput());
+        OcEngineChunk chunk = owner instanceof OcEngineEntityInstance entity
+                ? entity.getChunk()
+                : owner instanceof OcEngineBuildingInstance buildingOwner
+                        ? buildingOwner.getChunk() : null;
+        if (chunk != null) {
+            // The build flow stands the building on its anchor tile: location first, then the
+            // chunk write that puts the instance onto the tile grid.
+            OcEngineDimension dimension = OcEngineChunkAccess.dimensionOf(engine, chunk);
+            building.setLocation(new OcEngineLocation(dimension,
+                    order.getLocation().getX(), order.getLocation().getY()));
+            chunk.placeBuilding(building);
+        }
+    }
+
+    /** Whether the inventory covers the listed input stacks {@code batches} times over. */
+    private boolean coversInputs(@NonNull OcEngineInventoryInstance inventory,
+            @NonNull Iterable<OcEngineApiItemStack> inputs, @NonNull Natural batches) {
+        for (var stack : inputs) {
+            Natural needed = OcEngineAmounts.natural(stack.getAmount()).multiply(batches);
+            if (!OcEngineInventoryAccess.hasAtLeast(inventory, stack.getType().getName(), needed)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void consumeInputs(@NonNull OcEngineInventoryInstance inventory,
+            @NonNull Iterable<OcEngineApiItemStack> inputs, @NonNull Natural batches) {
+        for (var stack : inputs) {
+            Natural needed = OcEngineAmounts.natural(stack.getAmount()).multiply(batches);
+            OcEngineInventoryAccess.take(inventory, stack.getType().getName(), needed);
+        }
+    }
+
+    /** How many whole batches the inventory can still pay for, saturating when an input is free. */
+    @NonNull
+    private Natural batchesAffordable(@NonNull OcEngineInventoryInstance inventory,
+            @NonNull Iterable<OcEngineApiItemStack> inputs) {
+        Natural affordable = Natural.BEYOND;
+        for (var stack : inputs) {
+            Natural perBatch = OcEngineAmounts.natural(stack.getAmount());
+            if (perBatch.isZero()) {
+                continue;
+            }
+            Natural available = OcEngineInventoryAccess.amountOf(inventory, stack.getType().getName());
+            affordable = affordable.min(available.divide(perBatch));
+        }
+        return affordable;
+    }
+
+    // ---------------------------------------------------------------------
+    // Goods loading and unloading (bus pack priority, pinned by design)
+    // ---------------------------------------------------------------------
+
+    /** Load: take from the location host (output bus packs first) into the carrier's first pack with room. */
+    private void executeLoad(@NonNull OcEngine engine, @NonNull OcEngineApiLoadOrder order,
+            @NonNull OcEngineEntityInstance carrier) {
+        OcEngineInventoryInstance source = resolveLocationPack(engine, order.getOutput(),
+                order.getLocation(), true, false);
+        OcEngineInventoryInstance target = firstPack(carrier.getInventories(), false);
+        if (target == null) {
+            target = (OcEngineInventoryInstance) order.getInput();
+        }
+        moveGoods(source, target);
+    }
+
+    /** Unload: take the carrier's first non-empty pack into the location host (input bus packs first). */
+    private void executeUnload(@NonNull OcEngine engine,
+            @NonNull OcEngineApiUnloadOrder order, @NonNull OcEngineEntityInstance carrier) {
+        OcEngineInventoryInstance source = firstPack(carrier.getInventories(), true);
+        if (source == null) {
+            source = (OcEngineInventoryInstance) order.getOutput();
+        }
+        OcEngineInventoryInstance target = resolveLocationPack(engine, order.getInput(),
+                order.getLocation(), false, true);
+        moveGoods(source, target);
+    }
+
+    /**
+     * The pack of the host at the given location, candidates ordered by the bus priority (output
+     * bus first for a load source, input bus first for an unload target); falls back to the
+     * order's own anchor pack when no host stands at the location or none of the host's packs
+     * satisfies the need.
+     */
+    @NonNull
+    private OcEngineInventoryInstance resolveLocationPack(@NonNull OcEngine engine,
+            @NonNull OcEngineApiInventoryInstance fallback,
+            @NonNull OcEngineApiLocation location, boolean outputBias, boolean needSpace) {
+        Object host = hostAt(engine, location);
+        OcEngineInventoryInstance picked = host instanceof OcEngineEntityInstance entity
+                ? pickPack(entity.getInventories(), outputBias, needSpace)
+                : host instanceof OcEngineBuildingInstance building
+                        ? pickPack(building.getInventories(), outputBias, needSpace) : null;
+        return picked != null ? picked : (OcEngineInventoryInstance) fallback;
+    }
+
+    /**
+     * Walks the host's packs in the bus priority order — biased bus packs, then plain packs, then
+     * the rest, list order inside each class — and returns the first pack that satisfies the need
+     * (holding goods, or having free space); {@code null} when none does, so the caller falls back
+     * to the order's anchor pack. The bus flags only order the candidates, they never restrict.
+     */
+    private OcEngineInventoryInstance pickPack(
+            @NonNull Iterable<OcEngineApiInventoryInstance> inventories, boolean outputBias,
+            boolean needSpace) {
+        List<OcEngineApiInventoryInstance> biased = new ArrayList<>();
+        List<OcEngineApiInventoryInstance> plain = new ArrayList<>();
+        List<OcEngineApiInventoryInstance> other = new ArrayList<>();
+        for (OcEngineApiInventoryInstance inventory : inventories) {
+            boolean bus = outputBias ? inventory.getType().isOutputBus()
+                    : inventory.getType().isInputBus();
+            boolean counterBus = outputBias ? inventory.getType().isInputBus()
+                    : inventory.getType().isOutputBus();
+            if (bus) {
+                biased.add(inventory);
+            } else if (counterBus) {
+                other.add(inventory);
+            } else {
+                plain.add(inventory);
+            }
+        }
+        List<OcEngineApiInventoryInstance> ordered = new ArrayList<>(biased);
+        ordered.addAll(plain);
+        ordered.addAll(other);
+        for (OcEngineApiInventoryInstance inventory : ordered) {
+            if (satisfies(inventory, needSpace)) {
+                return (OcEngineInventoryInstance) inventory;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The carrier's own pack in plain list order: the first pack with goods when
+     * {@code needGoods}, the first pack with free space otherwise.
+     */
+    private OcEngineInventoryInstance firstPack(
+            @NonNull Iterable<OcEngineApiInventoryInstance> inventories, boolean needGoods) {
+        for (OcEngineApiInventoryInstance inventory : inventories) {
+            if (satisfies(inventory, !needGoods)) {
+                return (OcEngineInventoryInstance) inventory;
+            }
+        }
+        return null;
+    }
+
+    private boolean satisfies(@NonNull OcEngineApiInventoryInstance inventory, boolean needSpace) {
+        if (needSpace) {
+            return !OcEngineInventoryAccess.freeSpace(inventory).isZero();
+        }
+        return !inventory.getItems().isEmpty();
+    }
+
+    /**
+     * Moves whatever fits: stacks leave the source in list order and merge into the target, capped
+     * by the target's free space — no amount field exists on the order, so the handover is
+     * "as much as the receiving pack can take".
+     */
+    private void moveGoods(@NonNull OcEngineInventoryInstance source,
+            @NonNull OcEngineInventoryInstance target) {
+        for (OcEngineApiItemStack stack : List.copyOf(source.getItems())) {
+            Natural free = OcEngineInventoryAccess.freeSpace(target);
+            if (free.isZero()) {
+                return;
+            }
+            if (!(stack.getType() instanceof OcEngineItem item)) {
+                // Foreign stack content cannot be merged by the engine's item access.
+                continue;
+            }
+            Natural wanted = OcEngineAmounts.natural(stack.getAmount()).min(free);
+            Natural moved = OcEngineInventoryAccess.put(target, item, wanted);
+            if (moved.isZero()) {
+                return;
+            }
+            OcEngineInventoryAccess.take(source, item.getName(), moved);
+        }
+    }
+
+    /** The entity or building standing at the tile (building footprint first, then entity tile). */
+    private Object hostAt(@NonNull OcEngine engine, @NonNull OcEngineApiLocation location) {
+        if (!(location.getDimension() instanceof OcEngineDimension dimension)) {
+            return null;
+        }
+        long chunkX = Math.floorDiv(location.getX(), OcEngineChunk.DEFAULT_WIDTH);
+        long chunkY = Math.floorDiv(location.getY(), OcEngineChunk.DEFAULT_HEIGHT);
+        if (!dimension.isLoadedChunk(chunkX, chunkY)) {
+            return null;
+        }
+        OcEngineChunk chunk = dimension.loadChunk(chunkX, chunkY);
+        int tileX = (int) Math.floorMod(location.getX(), OcEngineChunk.DEFAULT_WIDTH);
+        int tileY = (int) Math.floorMod(location.getY(), OcEngineChunk.DEFAULT_HEIGHT);
+        var building = chunk.getTileInstance(tileX, tileY).getBuilding().orElse(null);
+        if (building != null) {
+            return building;
+        }
+        for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+            if ((long) Math.floor(entity.getLocation().getX()) == location.getX()
+                    && (long) Math.floor(entity.getLocation().getY()) == location.getY()) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // Small helpers
+    // ---------------------------------------------------------------------
+
+    private OcEngineApiOrder currentOf(@NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        return queue.getCurrent().get().orElse(null);
+    }
+
+    @NonNull
+    private Natural progressOf(@NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        return OcEngineAmounts.natural(queue.getProgress().get().orElse(Natural.ZERO));
+    }
+
+    @NonNull
+    private List<OcEngineChunk> loadedChunks(@NonNull OcEngineDimension dimension) {
+        List<OcEngineChunk> chunks = new ArrayList<>();
+        for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
+            if (raw instanceof OcEngineChunk chunk) {
+                chunks.add(chunk);
+            }
+        }
+        return chunks;
+    }
+}

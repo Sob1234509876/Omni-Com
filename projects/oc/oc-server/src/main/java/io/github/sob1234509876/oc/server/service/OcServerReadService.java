@@ -69,6 +69,19 @@ public class OcServerReadService {
         return ResponseEntity.ok(out);
     }
 
+    /**
+     * One owned entity's order queue snapshot: current order summary, progress, fraction, state
+     * and the pending summaries — the client order UI's data source. Ownership follows the shared
+     * command checks; errors carry the shared contract.
+     */
+    public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@NonNull OcApiPlayer me, long entityId) {
+        try {
+            return ResponseEntity.ok(ocServerEngineService.orderSnapshot(me.getId(), entityId));
+        } catch (@NonNull OcServerCommandRejected e) {
+            return error(e);
+        }
+    }
+
     private <T> ResponseEntity<@Nullable T> error(@NonNull OcServerCommandRejected e) {
         return ResponseEntity.status(e.getStatus())
                 .header("description", e.getMessage())

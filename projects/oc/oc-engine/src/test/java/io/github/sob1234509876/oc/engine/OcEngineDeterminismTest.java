@@ -4,7 +4,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
-import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
+import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import io.github.sob1234509876.oc.googology.Natural;
 import org.junit.jupiter.api.DisplayName;
@@ -15,13 +15,13 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The core promise of the engine: the same seed and the same task script produce byte identical
- * world snapshots.
+ * The core promise of the engine: the same seed and the same order/task script produce byte
+ * identical world snapshots.
  */
 class OcEngineDeterminismTest {
 
     /**
-     * One scripted run: two spawned entities, one move order, one transfer, then 25 ticks. All
+     * One scripted run: two spawned entities, one move order each, one transfer, then 25 ticks. All
      * content creation times are fixed at zero, so every observable byte is a function of the seed.
      */
     private String scriptedRun(long seed) {
@@ -36,13 +36,13 @@ class OcEngineDeterminismTest {
         var ore = OcEngineTestSupport.item("ore");
         OcEngineInventoryAccess.put(walker.getInventories().get(0), ore, Natural.of(9L));
 
-        engine.submit(new OcEngineMoveTask("script", 0L, walker,
+        walker.getOrderQueue().offer(new OcEngineMoveOrder("script",
                 new OcEngineLocation(dimension, 14L, 9L)));
         engine.submit(new OcEngineTransferTask("script", 0L,
                 (OcEngineInventoryInstance) walker.getInventories().get(0),
                 (OcEngineInventoryInstance) hauler.getInventories().get(0),
                 OcEngineItemStack.of(ore, Natural.of(3L))));
-        engine.submit(new OcEngineMoveTask("script", 0L, hauler,
+        hauler.getOrderQueue().offer(new OcEngineMoveOrder("script",
                 new OcEngineLocation(dimension, 12L, 12L)));
 
         for (int i = 0; i < 25; i++) {

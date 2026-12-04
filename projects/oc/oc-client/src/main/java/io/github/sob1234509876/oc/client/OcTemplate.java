@@ -34,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Default {@link OcOperations} implementation over spring-web {@link RestClient}, shaped like
@@ -49,10 +50,10 @@ import java.util.List;
  * (falling back to the {@code /error} JSON's {@code error} field and finally to the HTTP
  * status phrase), and transport failures map to status 0.
  *
- * <p>Every request is a GET with query parameters or a POST urlencoded form (the server binds
- * everything with {@code @RequestParam}); responses are JSON deserialized into the
- * oc-server-api DTOs, with the two composite payloads carried by the client-side
- * {@link OcWorldBootstrap} and {@link OcChunkView}.
+ * <p>Every request is a GET with query parameters or a POST with a JSON body (the command posts
+ * its {@link OcApiCommand} payload as one camelCase JSON document, Content-Type application/json);
+ * responses are JSON deserialized into the oc-server-api DTOs, with the two composite payloads
+ * carried by the client-side {@link OcWorldBootstrap} and {@link OcChunkView}.
  */
 @Slf4j
 @Getter
@@ -70,6 +71,7 @@ public class OcTemplate implements OcOperations {
     public static final String PLAYER_ENDPOINT = "/private/player";
     public static final String INSTRUCTIONS_ENDPOINT = "/private/instructions";
     public static final String COMMAND_ENDPOINT = "/private/command";
+    public static final String ORDERS_ENDPOINT = "/private/orders";
 
     @NonNull
     private RestClient client;
@@ -145,17 +147,42 @@ public class OcTemplate implements OcOperations {
     public OcApiCommand submitCommand(@NonNull OcApiCommandType type, @Nullable Long entityId, @Nullable Long componentId,
             @Nullable Long sourceInventoryId, @Nullable Long targetInventoryId, @Nullable String recipeName,
             @Nullable String amount, @Nullable Long dimensionId, @Nullable Double x, @Nullable Double y,
-            @Nullable String instructionName, @Nullable String instructionMode, @Nullable List<String> itemTags) {
-        var form = params("type", type.name(), "entityId", entityId, "componentId", componentId,
-                "sourceInventoryId", sourceInventoryId, "targetInventoryId", targetInventoryId,
-                "recipeName", recipeName, "amount", amount, "dimensionId", dimensionId,
-                "x", x, "y", y, "instructionName", instructionName, "instructionMode", instructionMode);
-        // One repeated form field per tag -- Spring binds the values back into the List<String>
-        // @RequestParam exactly like the server's controller expects.
-        if (itemTags != null)
-            for (var tag : itemTags)
-                form.add("itemTags", tag);
-        return requestJson(HttpMethod.POST, COMMAND_ENDPOINT, null, form, null, OcApiCommand.class);
+            @Nullable String instructionName, @Nullable String instructionMode, @Nullable List<String> itemTags,
+            @Nullable String unitName, @Nullable String actionName,
+            @Nullable Long rallyDimensionId, @Nullable Double rallyX, @Nullable Double rallyY) {
+        // The parameter style stays, the encoding layer is JSON now: the payload slots travel as
+        // one camelCase JSON body (Content-Type application/json) that the server binds straight
+        // onto its OcApiCommand. id/playerId/createTime stay unset -- the server stamps them.
+        var payload = new OcApiCommand();
+        payload.setType(type);
+        payload.setEntityId(entityId);
+        payload.setComponentId(componentId);
+        payload.setSourceInventoryId(sourceInventoryId);
+        payload.setTargetInventoryId(targetInventoryId);
+        payload.setRecipeName(recipeName);
+        payload.setAmount(amount);
+        payload.setDimensionId(dimensionId);
+        payload.setX(x);
+        payload.setY(y);
+        payload.setInstructionName(instructionName);
+        payload.setInstructionMode(instructionMode);
+        payload.setItemTags(itemTags);
+        payload.setUnitName(unitName);
+        payload.setActionName(actionName);
+        payload.setRallyDimensionId(rallyDimensionId);
+        payload.setRallyX(rallyX);
+        payload.setRallyY(rallyY);
+        return requestJson(HttpMethod.POST, COMMAND_ENDPOINT, null, payload,
+                MediaType.APPLICATION_JSON, OcApiCommand.class);
+    }
+
+    @NonNull
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Map<@NonNull String, @Nullable Object> getOrders(long entityId) {
+        var raw = (Map<String, Object>) requestJson(HttpMethod.GET, ORDERS_ENDPOINT,
+                params("entityId", entityId), null, null, (Class) Map.class);
+        return raw != null ? raw : Map.of();
     }
 
     @NonNull
@@ -178,7 +205,7 @@ public class OcTemplate implements OcOperations {
     @Nullable
     protected String requestText(@NonNull HttpMethod method, @NonNull String endpoint,
                                  @Nullable MultiValueMap<String, String> query,
-                                 @Nullable MultiValueMap<String, ?> body,
+                                 @Nullable Object body,
                                  @Nullable MediaType contentType) {
         return exchange(method, endpoint, query, body, contentType, String.class);
     }
@@ -186,7 +213,7 @@ public class OcTemplate implements OcOperations {
     /** Performs the request, ignoring any body. */
     protected void requestEmpty(@NonNull HttpMethod method, @NonNull String endpoint,
                                 @Nullable MultiValueMap<String, String> query,
-                                @Nullable MultiValueMap<String, ?> body,
+                                @Nullable Object body,
                                 @Nullable MediaType contentType) {
         requestText(method, endpoint, query, body, contentType);
     }
@@ -195,7 +222,7 @@ public class OcTemplate implements OcOperations {
     @Nullable
     protected <T> T requestJson(@NonNull HttpMethod method, @NonNull String endpoint,
                                 @Nullable MultiValueMap<String, String> query,
-                                @Nullable MultiValueMap<String, ?> body,
+                                @Nullable Object body,
                                 @Nullable MediaType contentType,
                                 @NonNull Class<T> type) {
         return parseJson(requestText(method, endpoint, query, body, contentType), type);
@@ -205,7 +232,7 @@ public class OcTemplate implements OcOperations {
     @NonNull
     protected <T> List<@NonNull T> requestJsonList(@NonNull HttpMethod method, @NonNull String endpoint,
                                                    @Nullable MultiValueMap<String, String> query,
-                                                   @Nullable MultiValueMap<String, ?> body,
+                                                   @Nullable Object body,
                                                    @Nullable MediaType contentType,
                                                    @NonNull Class<T> elementType) {
         return parseJsonList(requestText(method, endpoint, query, body, contentType), elementType);
@@ -244,7 +271,7 @@ public class OcTemplate implements OcOperations {
     @Nullable
     private <T> T exchange(@NonNull HttpMethod method, @NonNull String endpoint,
                            @Nullable MultiValueMap<String, String> query,
-                           @Nullable MultiValueMap<String, ?> body,
+                           @Nullable Object body,
                            @Nullable MediaType contentType,
                            @NonNull Class<T> responseType) {
         var spec = client.method(method)

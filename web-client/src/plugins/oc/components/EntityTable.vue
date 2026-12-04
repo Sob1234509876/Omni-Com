@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import type { OcLiveObject } from "../api/types";
+import type { OcLiveObject, OcOrderUpdateFrame } from "../api/types";
 
-/** 实体列表：WS entity-update 累积出的本地实时对象表，点行选中 */
+/** 实体列表：WS entity-update 累积出的本地实时对象表，点行选中；当前订单进度列取 order-update 帧 */
 const props = defineProps<{
   entities: OcLiveObject[];
+  /** 实体 id → 最新 order-update 帧（hostKind=entity）；无帧则进度列显示 — */
+  orders: Map<number, OcOrderUpdateFrame>;
   selectedId: number | null;
 }>();
 
@@ -16,6 +18,15 @@ const { t } = useI18n();
 
 function toggle(id: number): void {
   emit("select", props.selectedId === id ? null : id);
+}
+
+/** 进度列文案：无帧显示 —，有帧显示「订单类型 · 状态 · 百分比」 */
+function orderCell(id: number): string {
+  const frame = props.orders.get(id);
+  if (frame === undefined) return "—";
+  const type = frame.current === null ? "—" : frame.current.type;
+  const percent = (frame.fraction * 100).toFixed(0);
+  return `${type} · ${frame.state} · ${percent}%`;
 }
 </script>
 
@@ -38,6 +49,7 @@ function toggle(id: number): void {
               <th>{{ t("oc.entity.y") }}</th>
               <th>{{ t("oc.entity.health") }}</th>
               <th>{{ t("oc.entity.shield") }}</th>
+              <th>{{ t("oc.entity.order") }}</th>
             </tr>
           </thead>
           <tbody>
@@ -53,6 +65,7 @@ function toggle(id: number): void {
               <td>{{ entity.y.toFixed(2) }}</td>
               <td>{{ entity.health }}</td>
               <td>{{ entity.shield }}</td>
+              <td>{{ orderCell(entity.id) }}</td>
             </tr>
           </tbody>
         </table>

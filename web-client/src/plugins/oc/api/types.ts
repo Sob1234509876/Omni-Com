@@ -98,6 +98,9 @@ export type OcCommandType =
   | "BUILD"
   | "PRODUCE"
   | "ATTACK"
+  | "ATTACK_MOVE"
+  | "TRAIN"
+  | "ACTION"
   | "TRANSFER"
   | "LOAD"
   | "UNLOAD"
@@ -120,17 +123,80 @@ export interface OcCommand {
   dimensionId: number | null;
   x: number | null;
   y: number | null;
+  unitName: string | null;
+  actionName: string | null;
+  rallyDimensionId: number | null;
+  rallyX: number | null;
+  rallyY: number | null;
   instructionName: string | null;
   instructionMode: string | null;
   itemTags: string[] | null;
 }
 
 /**
- * POST /private/command 表单载荷：键 = 服务端 13 个 @RequestParam 名（type 除外），
- * 值 = 单值或多值（重复 itemTags=）。取调试向最简方案——字段直传原始字符串，
- * 数值解析交给服务端（报错信息更明确）；空槽位直接省略，服务端按 type 校验 exactly-once。
+ * POST /private/command 的 JSON 载荷（Content-Type application/json，camelCase 槽位直绑
+ * OcApiCommand）。数值槽位发 number（Jackson 直接绑 Long/Double），amount 保持 natural
+ * 字符串；空槽位直接省略，服务端按 type 校验 exactly-once。id/playerId/createTime 由
+ * 服务端盖章，客户端不发。
  */
-export type OcCommandPayload = Record<string, string | string[]>;
+export interface OcCommandPayload {
+  entityId?: number;
+  componentId?: number;
+  sourceInventoryId?: number;
+  targetInventoryId?: number;
+  recipeName?: string;
+  amount?: string;
+  dimensionId?: number;
+  x?: number;
+  y?: number;
+  unitName?: string;
+  actionName?: string;
+  rallyDimensionId?: number;
+  rallyX?: number;
+  rallyY?: number;
+  instructionName?: string;
+  instructionMode?: string;
+  itemTags?: string[];
+}
+
+/** order-update 帧 current/pending 条目（服务端手工 Map 摘要，按订单类型挑字段） */
+export interface OcOrderSummary {
+  type: string;
+  issuer: string;
+  timeout: number;
+  totalWork: string;
+  destinationX?: number;
+  destinationY?: number;
+  targetId?: number;
+  unitName?: string;
+  rallyX?: number;
+  rallyY?: number;
+  recipeName?: string;
+  amount?: string;
+  x?: number;
+  y?: number;
+  actionName?: string;
+}
+
+/** order-update 帧（订单队列 current 变化或 progress 节流刷新，按 hostKind 区分队列） */
+export interface OcOrderUpdateFrame {
+  event: "order-update";
+  hostKind: "entity" | "factory" | "builder";
+  hostId: number;
+  current: OcOrderSummary | null;
+  progress: string;
+  fraction: number;
+  state: "queued" | "running" | "done" | "timeout";
+}
+
+/** GET /private/orders 响应（订单队列快照：current + progress + pending 摘要） */
+export interface OcOrderSnapshot {
+  current: OcOrderSummary | null;
+  progress: string;
+  fraction: number;
+  state: OcOrderUpdateFrame["state"];
+  pending: OcOrderSummary[];
+}
 
 /**
  * entity-update 帧的单条变更行。实体行带 rotation 无 width/height；建筑行带
@@ -216,7 +282,8 @@ export function buildingToLive(building: OcBuilding): OcLiveObject {
 export type OcEventFrame =
   | { event: "entity-update"; changes: OcEntityChangeLine[]; tick: number }
   | { event: "chunk"; dimensionId: number; x: number; y: number }
-  | { event: "instruction-update"; name: string; state: string };
+  | { event: "instruction-update"; name: string; state: string }
+  | OcOrderUpdateFrame;
 
 /** 事件日志条目（调试用：WS 原始帧摘要） */
 export interface OcEventLogItem {

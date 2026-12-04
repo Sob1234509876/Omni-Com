@@ -6,5 +6,6 @@ export const endpoints = {
   player: "/private/player",
   instructions: "/private/instructions",
   command: "/private/command",
+  orders: "/private/orders",
   eventBus: "/private/event-bus",
 } as const;

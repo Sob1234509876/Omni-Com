@@ -2,24 +2,21 @@ package io.github.sob1234509876.oc.engine.gt.production;
 
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiProductionOrder;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
-
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
-import io.github.sob1234509876.oc.googology.Natural;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrder;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 
 /**
- * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiProductionOrder}:
- * one production job of {@code amount} batches. The engine keeps its progression state (batches
- * completed, whether inputs were consumed) as extra implementation fields; the API face stays a
- * pure data carrier.
+ * Implementation of {@link OcEngineApiProductionOrder}: one production job of {@code amount}
+ * batches. The total work is the batch amount, so the queue progress reads directly in batches;
+ * per batch consumption and output push happen in the order progress system as the batches execute.
  */
 @Data
-@RequiredArgsConstructor
-public class OcEngineProductionOrder
+@EqualsAndHashCode(callSuper = true)
+public class OcEngineProductionOrder extends OcEngineOrder
         implements OcEngineApiProductionOrder {
 
     @NonNull
@@ -34,12 +31,21 @@ public class OcEngineProductionOrder
     @NonNull
     private final OcEngineInventoryInstance input;
 
-    /** Batches already completed; excluded from the API face but part of the engine state. */
-    @EqualsAndHashCode.Exclude
-    @NonNull
-    private Natural progress = Natural.ZERO;
+    public OcEngineProductionOrder(@NonNull String issuer, @NonNull OcEngineApiRecipe recipe,
+            @NonNull NaturalNumber amount, @NonNull OcEngineInventoryInstance output,
+            @NonNull OcEngineInventoryInstance input) {
+        this(issuer, amount, 0L, recipe, amount, output, input);
+    }
 
-    /** Whether the inputs for the whole order were consumed from {@code input}; engine state. */
-    @EqualsAndHashCode.Exclude
-    private boolean started;
+    public OcEngineProductionOrder(@NonNull String issuer, @NonNull NaturalNumber totalWork,
+            long timeoutTicks, @NonNull OcEngineApiRecipe recipe,
+            @NonNull NaturalNumber amount, @NonNull OcEngineInventoryInstance output,
+            @NonNull OcEngineInventoryInstance input) {
+        super(issuer, totalWork, timeoutTicks);
+        this.recipe = recipe;
+        this.amount = amount;
+        this.output = output;
+        this.input = input;
+    }
+
 }

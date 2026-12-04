@@ -12,7 +12,7 @@ import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRender
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiEmptyTask;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
-import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
+import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -178,18 +178,18 @@ class OcEngineCoreTest {
     void cancelledTasksAreSkipped() {
         OcEngine engine = OcEngineTestSupport.engine(12L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
-        OcEngineEntityInstance walker = OcEngineInstances.spawn(engine,
+        OcEngineEntityInstance holder = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("quitter"), dimension, 4L, 4L);
-        OcEngineMoveTask task = new OcEngineMoveTask("test", 0L, walker,
-                new OcEngineLocation(dimension, 12L, 6L));
+        OcEngineInventoryInstance source =
+                (OcEngineInventoryInstance) holder.getInventories().get(0);
+        OcEngineTransferTask task = new OcEngineTransferTask("test", 0L, source, source,
+                OcEngineTestSupport.stack(OcEngineTestSupport.item("ore"), 1L));
         task.cancel();
         assertTrue(task.isCancelled());
         engine.submit(task);
         engine.tick();
-        assertFalse(walker.getMovementTarget().isPresent(),
-                "the cancelled move task never armed the walk");
-        assertEquals(4.5d, walker.getLocation().getX(), "the entity stayed put");
-        assertEquals(4.5d, walker.getLocation().getY());
+        assertFalse(task.isDone(), "the cancelled transfer task never reached the logistic phase");
+        assertTrue(engine.getTaskQueue().isEmpty(), "the task was dropped at drain time");
     }
 
     @Test
@@ -238,10 +238,11 @@ class OcEngineCoreTest {
     @DisplayName("引擎已知任务基类的 run() 直接抛异常：路由责任在任务系统")
     void abstractTaskRunFailsLoudly() {
         OcEngine engine = OcEngineTestSupport.engine(11L);
-        OcEngineEntityInstance walker = OcEngineInstances.spawn(engine,
+        OcEngineEntityInstance holder = OcEngineInstances.spawn(engine,
                 OcEngineTestSupport.entity("routed"), OcEngineTestSupport.dimension(engine), 2L, 2L);
-        OcEngineMoveTask task = new OcEngineMoveTask("test", 0L, walker,
-                new OcEngineLocation(OcEngineTestSupport.dimension(engine), 5L, 5L));
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) holder.getInventories().get(0);
+        OcEngineTransferTask task = new OcEngineTransferTask("test", 0L, bag, bag,
+                OcEngineTestSupport.stack(OcEngineTestSupport.item("ore"), 1L));
         assertThrows(UnsupportedOperationException.class, task::run);
         assertEquals("", OcEngineApiEmptyTask.getInstance().toString());
     }

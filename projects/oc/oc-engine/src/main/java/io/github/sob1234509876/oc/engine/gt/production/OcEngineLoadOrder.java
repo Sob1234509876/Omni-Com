@@ -3,19 +3,21 @@ package io.github.sob1234509876.oc.engine.gt.production;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiLoadOrder;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrder;
+import io.github.sob1234509876.oc.googology.Natural;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 
 /**
- * Implementation of {@link OcEngineApiLoadOrder}: one goods pickup at a location — take the items
- * out of the {@code output} inventory and deliver them into the {@code input} inventory. This
- * milestone ships the value object only; the logistic system does not consume load orders yet.
+ * Implementation of {@link OcEngineApiLoadOrder}: one goods pickup at a location — the engine takes
+ * the goods out of the source pack ({@code output}, the location side) and delivers them into the
+ * carrier pack ({@code input}), moving whatever fits. Defaults to one work unit, so the pickup
+ * executes on the next order progress tick.
  */
 @Data
-@RequiredArgsConstructor
-public class OcEngineLoadOrder
-        implements OcEngineApiLoadOrder {
+@EqualsAndHashCode(callSuper = true)
+public class OcEngineLoadOrder extends OcEngineOrder implements OcEngineApiLoadOrder {
 
     @NonNull
     private final OcEngineApiLocation location;
@@ -25,4 +27,21 @@ public class OcEngineLoadOrder
 
     @NonNull
     private final OcEngineInventoryInstance input;
+
+    public OcEngineLoadOrder(@NonNull String issuer, @NonNull OcEngineApiLocation location,
+            @NonNull OcEngineInventoryInstance output,
+            @NonNull OcEngineInventoryInstance input) {
+        this(issuer, Natural.ONE, 0L, location, output, input);
+    }
+
+    public OcEngineLoadOrder(@NonNull String issuer, @NonNull Natural totalWork,
+            long timeoutTicks, @NonNull OcEngineApiLocation location,
+            @NonNull OcEngineInventoryInstance output,
+            @NonNull OcEngineInventoryInstance input) {
+        super(issuer, totalWork, timeoutTicks);
+        this.location = location;
+        this.output = output;
+        this.input = input;
+    }
+
 }

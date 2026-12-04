@@ -6,6 +6,7 @@ import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
 import io.github.sob1234509876.oc.server.service.OcServerCommandService;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
+import io.github.sob1234509876.oc.server.service.OcServerNaturalNumberModule;
 import io.github.sob1234509876.oc.server.service.OcServerOsaJwksService;
 import io.github.sob1234509876.oc.server.service.OcServerReadService;
 import lombok.Data;
@@ -22,6 +23,17 @@ import org.springframework.context.annotation.Import;
         OcServerMongoConfiguration.class,
         OcServerEngineConfiguration.class})
 public class OcServerServiceConfiguration {
+
+    /**
+     * The Boot-visible mapper: defining it here backs the auto-configuration off and every
+     * consumer (the event bus serializer, the controller request/response binding) gets one mapper
+     * that speaks the Natural spelling through {@link OcServerNaturalNumberModule}.
+     */
+    @Bean
+    @NonNull
+    public ObjectMapper objectMapper() {
+        return new ObjectMapper().registerModule(OcServerNaturalNumberModule.INSTANCE);
+    }
 
     @Bean
     @NonNull

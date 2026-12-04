@@ -5,12 +5,26 @@ import io.github.sob1234509876.oc.collection.OccObservableQueue;
 import io.github.sob1234509876.oc.collection.OccObservableSet;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiTypeAncestor;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
+/**
+ * The engine contract. Procedural operations are uniformly modelled as order queues on instances:
+ * an entity carries one mixed {@link OcEngineApiOrderQueue} ({@link OcEngineApiOrder} over move,
+ * attack move, attack, load, unload and action orders), a factory one over production and train
+ * orders, a builder one over build orders. Queues execute one order at a time in offer order; the
+ * executing order and its per tick progress are observable values on the queue
+ * ({@code getCurrent()}/{@code getProgress()}).
+ *
+ * <p>Timeout semantics: an order's {@code timeoutTicks} budget counts from the tick the order
+ * <em>became current</em> (queued waiting time never counts); {@code 0} disables the limit. An
+ * order that exceeds its budget is silently dropped and the next pending order takes over.
+ */
 public interface OcEngineApiEngine extends OcEngineApiTypeAncestor {
 
     boolean isInit();

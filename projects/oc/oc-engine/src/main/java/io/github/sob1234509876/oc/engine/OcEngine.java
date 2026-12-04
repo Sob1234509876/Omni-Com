@@ -38,9 +38,9 @@ import io.github.sob1234509876.oc.engine.sim.OcEngineGridSpatialIndex;
 import io.github.sob1234509876.oc.engine.sim.OcEngineLogisticSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineMovementSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
+import io.github.sob1234509876.oc.engine.sim.OcEngineOrderProgressSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEnginePathFinder;
 import io.github.sob1234509876.oc.engine.sim.OcEnginePortalSystem;
-import io.github.sob1234509876.oc.engine.sim.OcEngineProductionSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineRegenerationSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineSystemPipeline;
 import io.github.sob1234509876.oc.engine.sim.OcEngineTaskSystem;
@@ -67,7 +67,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * engine thread.
  *
  * <p><strong>Tick phases.</strong> {@code tick()} runs: handoff drain, then the pipeline
- * (100 chunk loading, 200 task system, 300 movement, 400 combat, 500 production, 600 logistic,
+ * (100 chunk loading, 200 task system, 300 movement, 400 combat, 550 order progress, 600 logistic,
  * 700 portal, 800 regeneration, 900 instruction system), then {@link #nextTick()}.
  */
 @Getter
@@ -121,7 +121,7 @@ public class OcEngine implements OcEngineApiEngine {
     private final OcEngineCombatSystem combatSystem = new OcEngineCombatSystem();
 
     @NonNull
-    private final OcEngineProductionSystem productionSystem = new OcEngineProductionSystem();
+    private final OcEngineOrderProgressSystem orderProgressSystem = new OcEngineOrderProgressSystem();
 
     @NonNull
     private final OcEngineLogisticSystem logisticSystem = new OcEngineLogisticSystem();
@@ -150,11 +150,10 @@ public class OcEngine implements OcEngineApiEngine {
         this.creationTime = System.currentTimeMillis();
         this.seed = seed;
         pipeline.add(new OcEngineChunkLoadingSystem())
-                .add(new OcEngineTaskSystem(movementSystem, productionSystem, combatSystem,
-                        logisticSystem, portalSystem))
+                .add(new OcEngineTaskSystem(logisticSystem, portalSystem))
                 .add(movementSystem)
                 .add(combatSystem)
-                .add(productionSystem)
+                .add(orderProgressSystem)
                 .add(logisticSystem)
                 .add(portalSystem)
                 .add(new OcEngineRegenerationSystem())

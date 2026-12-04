@@ -12,6 +12,7 @@ import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import io.github.sob1234509876.oc.server.service.OcServerDirtyTrackerService;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
+import io.github.sob1234509876.oc.server.service.OcServerOrderFrameService;
 import io.github.sob1234509876.oc.server.service.OcServerTickCollectorService;
 
 /**
@@ -45,6 +46,9 @@ public final class OcServerTestSupport {
 
         public final OcServerTickCollectorService tickCollector = new OcServerTickCollectorService();
 
+        public final OcServerOrderFrameService orderFrameService =
+                new OcServerOrderFrameService(new OcServerPropertyComponent());
+
         public final OcServerDirtyTrackerService dirtyTracker;
 
         public final OcServerEngineService engineService;
@@ -61,7 +65,8 @@ public final class OcServerTestSupport {
 
             engineService = new OcServerEngineService(engine, worldDao, entityDao, buildingDao,
                     instructionDao, new OcServerFtpChunkDao(), contentService, dirtyTracker,
-                    tickCollector, new OcServerEventBusService(new ObjectMapper()), properties);
+                    tickCollector, orderFrameService,
+                    new OcServerEventBusService(new ObjectMapper()), properties);
             engineService.afterPropertiesSet();
         }
 

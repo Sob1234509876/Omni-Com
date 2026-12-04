@@ -7,11 +7,11 @@ import io.github.sob1234509876.oc.server.api.instruction.OcApiInstructionDao;
 import io.github.sob1234509876.oc.server.api.world.OcApiWorld;
 import io.github.sob1234509876.oc.server.api.world.OcApiWorldDao;
 import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
-import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
-import io.github.sob1234509876.oc.server.service.OcServerContentService;
+import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import io.github.sob1234509876.oc.server.service.OcServerDirtyTrackerService;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
+import io.github.sob1234509876.oc.server.service.OcServerOrderFrameService;
 import io.github.sob1234509876.oc.server.service.OcServerTickCollectorService;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -29,6 +29,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @Configuration
 @Import({OcServerContentService.class,
         OcServerDirtyTrackerService.class,
+        OcServerOrderFrameService.class,
         OcServerTickCollectorService.class})
 public class OcServerEngineConfiguration {
 
@@ -64,11 +65,12 @@ public class OcServerEngineConfiguration {
                                                        @NonNull OcServerContentService contentService,
                                                        @NonNull OcServerDirtyTrackerService dirtyTracker,
                                                        @NonNull OcServerTickCollectorService tickCollector,
+                                                       @NonNull OcServerOrderFrameService orderFrameService,
                                                        @NonNull OcServerEventBusService eventBusService,
                                                        @NonNull OcServerPropertyComponent ocServerPropertyComponent) {
         return new OcServerEngineService(engine, worldDao, entityDao, buildingDao, instructionDao,
-                chunkDao, contentService, dirtyTracker, tickCollector, eventBusService,
-                ocServerPropertyComponent);
+                chunkDao, contentService, dirtyTracker, tickCollector, orderFrameService,
+                eventBusService, ocServerPropertyComponent);
     }
 
 }

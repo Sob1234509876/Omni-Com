@@ -231,8 +231,9 @@ public class OcEngineInstances {
     /**
      * Convenience for the server and tests: builds a production order for the factory with the
      * owner's first input bus (or first inventory) as input and the first output bus (or first
-     * inventory) as output, then offers it on the factory's order queue. Returns the order, or
-     * {@code null} when the factory owner has no inventory at all.
+     * inventory) as output, then offers it on the factory's order queue. Issued under the
+     * {@code engine} issuer marker (the engine system placed it); the total work is the batch
+     * amount. Returns the order, or {@code null} when the factory owner has no inventory at all.
      */
     public OcEngineProductionOrder offerProduction(@NonNull OcEngineFactoryInstance factory,
             @NonNull OcEngineRecipe recipe,
@@ -242,8 +243,9 @@ public class OcEngineInstances {
         if (input == null || output == null) {
             return null;
         }
-        OcEngineProductionOrder order = new OcEngineProductionOrder(recipe, amount, output, input);
-        factory.getOrders().offer(order);
+        OcEngineProductionOrder order = new OcEngineProductionOrder("engine", recipe, amount,
+                output, input);
+        factory.getOrderQueue().offer(order);
         return order;
     }
 
@@ -251,8 +253,9 @@ public class OcEngineInstances {
      * Convenience for the server and tests: builds a build order for the builder with the owner's
      * inventories (same rule as production), anchored at the tile location in the owner's dimension
      * (or the engine's first dimension when the owner is not in the world yet), and offers it on
-     * the builder's order queue. Returns the order, or {@code null} when the builder owner has no
-     * inventory.
+     * the builder's order queue. Issued under the {@code engine} issuer marker; the total work is
+     * {@link OcEngineBuildOrder#BUILD_WORK}. Returns the order, or {@code null} when the builder
+     * owner has no inventory.
      */
     public OcEngineBuildOrder offerBuild(@NonNull OcEngine engine,
             @NonNull OcEngineBuilderInstance builder,
@@ -263,9 +266,9 @@ public class OcEngineInstances {
             return null;
         }
         OcEngineDimension dimension = dimensionOfOwner(engine, builder);
-        OcEngineBuildOrder order = new OcEngineBuildOrder(recipe,
+        OcEngineBuildOrder order = new OcEngineBuildOrder("engine", recipe,
                 new OcEngineLocation(dimension, tileX, tileY), output, input);
-        builder.getOrders().offer(order);
+        builder.getOrderQueue().offer(order);
         return order;
     }
 

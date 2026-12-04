@@ -25,16 +25,18 @@ const formTarget = ref("");
 const formAmount = ref("");
 const formTags = ref("");
 
-/** 表单 → INSTRUCTION_SET 载荷：字段直传原始字符串，空槽位省略（服务端校验并报错） */
+/** 表单 → INSTRUCTION_SET 载荷：数值槽位转 number，空槽位省略（服务端校验并报错） */
 function submit(): void {
   const payload: OcCommandPayload = {
     instructionName: formName.value,
     instructionMode: formMode.value,
   };
-  if (formSource.value.trim() !== "")
-    payload.sourceInventoryId = formSource.value.trim();
-  if (formTarget.value.trim() !== "")
-    payload.targetInventoryId = formTarget.value.trim();
+  const source = Number(formSource.value.trim());
+  if (formSource.value.trim() !== "" && Number.isFinite(source))
+    payload.sourceInventoryId = source;
+  const target = Number(formTarget.value.trim());
+  if (formTarget.value.trim() !== "" && Number.isFinite(target))
+    payload.targetInventoryId = target;
   if (formAmount.value.trim() !== "") payload.amount = formAmount.value.trim();
   const tags = formTags.value
     .split(",")

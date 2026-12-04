@@ -4,17 +4,13 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
-import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
-import io.github.sob1234509876.oc.engine.task.OcEngineBuildTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineProduceTask;
 import io.github.sob1234509876.oc.googology.Natural;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,16 +21,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Production and construction systems: order progression by batchSize * speedMultiplier, input
- * gating, output push, and the builder placing the finished building into its chunk. One behaviour
- * group per @Test.
+ * Production and construction as order queue concerns: orders offered on the factory/builder queues
+ * advance by batchSize * speedMultiplier (production) or builder speed (build), input gated, with
+ * the queue progress reading in work units. One behaviour group per @Test.
  */
 class OcEngineProductionTest {
 
-    
     @Test
-    @DisplayName("produce 任务端到端：3 批订单逐 tick 推进，产物进入 output 库存")
-    void produceTaskFillsTheOutputInventory() {
+    @DisplayName("produce 订单端到端：3 批订单逐 tick 推进，产物进入 output 库存")
+    void produceOrderFillsTheOutputInventory() {
         OcEngine engine = OcEngineTestSupport.engine(1L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         var ore = OcEngineTestSupport.item("ore");
@@ -46,9 +41,9 @@ class OcEngineProductionTest {
         OcEngineRecipe recipe = OcEngineTestSupport.recipe("smelt",
                 java.util.List.of(OcEngineTestSupport.stack(ore, 2L)),
                 java.util.List.of(OcEngineTestSupport.stack(ingot, 1L)));
-        engine.submit(new OcEngineProduceTask("test", 0L,
-                (OcEngineFactoryInstance) worker.getFactories().get(0), recipe,
-                Natural.of(3L)));
+        OcEngineInstances.offerProduction(
+                (io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
+                        worker.getFactories().get(0), recipe, Natural.of(3L));
 
         for (int i = 0; i < 3; i++) {
             engine.tick();
@@ -60,11 +55,12 @@ class OcEngineProductionTest {
         assertSame(ingot, produced.getType());
         assertEquals(Natural.of(3L), produced.getAmount(), "one ingot per batch");
         assertEquals(Natural.of(3L), output.getUsedSpace());
-        assertTrue(worker.getFactories().get(0).getOrders().isEmpty(), "the order is done");
+        assertTrue(worker.getFactories().get(0).getOrderQueue().getCurrent().get().isEmpty(),
+                "the order is done");
     }
 
     @Test
-    @DisplayName("产能 = batchSize * speedMultiplier：一次 tick 推进四批")
+    @DisplayName("产能 = batchSize * speedMultiplier：一次 tick 推进四批，队列进度可读")
     void capacityIsBatchSizeTimesSpeedMultiplier() {
         OcEngine engine = OcEngineTestSupport.engine(2L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
@@ -77,16 +73,16 @@ class OcEngineProductionTest {
         OcEngineRecipe recipe = OcEngineTestSupport.recipe("fast-smelt",
                 java.util.List.of(OcEngineTestSupport.stack(ore, 1L)),
                 java.util.List.of(OcEngineTestSupport.stack(ingot, 1L)));
-        engine.submit(new OcEngineProduceTask("test", 0L,
-                (OcEngineFactoryInstance) worker.getFactories().get(0), recipe,
-                Natural.of(5L)));
+        var queue = worker.getFactories().get(0).getOrderQueue();
+        OcEngineInstances.offerProduction(
+                (io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
+                        worker.getFactories().get(0), recipe, Natural.of(5L));
 
         engine.tick();
-        assertEquals(Natural.of(4L), worker.getFactories().get(0).getOrders().peek() == null
-                ? Natural.ZERO
-                : ((OcEngineProductionOrder) worker.getFactories().get(0).getOrders().peek()).getProgress());
+        assertEquals(4L, queue.getProgress().get().orElseThrow().toLongSaturated(),
+                "capacity 2x2 advanced four batches in the first tick");
         engine.tick();
-        assertEquals(0, worker.getFactories().get(0).getOrders().size(), "5 batches in 2 ticks");
+        assertTrue(queue.getCurrent().get().isEmpty(), "5 batches in 2 ticks");
         assertEquals(Natural.of(5L), OcEngineInventoryAccess.amountOf(output, "ingot"));
     }
 
@@ -104,28 +100,30 @@ class OcEngineProductionTest {
         OcEngineRecipe recipe = OcEngineTestSupport.recipe("short-smelt",
                 java.util.List.of(OcEngineTestSupport.stack(ore, 2L)),
                 java.util.List.of(OcEngineTestSupport.stack(ingot, 1L)));
-        engine.submit(new OcEngineProduceTask("test", 0L,
-                (OcEngineFactoryInstance) worker.getFactories().get(0), recipe,
-                Natural.of(3L)));
+        var queue = worker.getFactories().get(0).getOrderQueue();
+        OcEngineInstances.offerProduction(
+                (io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
+                        worker.getFactories().get(0), recipe, Natural.of(3L));
 
         engine.tick();
         engine.tick();
-        OcEngineProductionOrder order =
-                (OcEngineProductionOrder) worker.getFactories().get(0).getOrders().peek();
+        OcEngineProductionOrder order = (OcEngineProductionOrder) queue.getCurrent().get()
+                .orElse(null);
         assertNotNull(order);
-        assertEquals(Natural.of(1L), order.getProgress(), "only one affordable batch ran");
+        assertEquals(1L, queue.getProgress().get().orElseThrow().toLongSaturated(),
+                "only one affordable batch ran");
         assertEquals(Natural.of(1L), OcEngineInventoryAccess.amountOf(output, "ingot"));
 
         OcEngineInventoryAccess.put(input, ore, Natural.of(5L));
         engine.tick();
         engine.tick();
-        assertTrue(worker.getFactories().get(0).getOrders().isEmpty(), "order finished after top up");
+        assertTrue(queue.getCurrent().get().isEmpty(), "order finished after top up");
         assertEquals(Natural.of(3L), OcEngineInventoryAccess.amountOf(output, "ingot"));
     }
 
     @Test
-    @DisplayName("build 任务端到端：10 tick 累计工时后建筑落到锚点 TileInstance 上")
-    void buildTaskPlacesTheBuildingIntoTheChunk() {
+    @DisplayName("build 订单端到端：累计工时后建筑落到锚点 TileInstance 上")
+    void buildOrderPlacesTheBuildingIntoTheChunk() {
         OcEngine engine = OcEngineTestSupport.engine(4L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         var plank = OcEngineTestSupport.item("plank");
@@ -135,8 +133,9 @@ class OcEngineProductionTest {
         OcEngineBuilding hut = OcEngineTestSupport.building("hut", 2, 3);
         OcEngineBuildRecipe recipe = OcEngineTestSupport.buildRecipe("hut-recipe",
                 java.util.List.of(OcEngineTestSupport.stack(plank, 5L)), hut);
-        engine.submit(new OcEngineBuildTask("test", 0L,
-                (OcEngineBuilderInstance) builder.getBuilders().get(0), recipe, 30L, 30L));
+        OcEngineInstances.offerBuild(engine,
+                (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                        builder.getBuilders().get(0), recipe, 30L, 30L);
 
         for (int i = 0; i < 11; i++) {
             engine.tick();
@@ -154,7 +153,7 @@ class OcEngineProductionTest {
                 "the building stands on the anchor tile instance");
         assertEquals(1, bag.getItems().size(), "one partial plank stack remains");
         assertEquals(Natural.of(1L), bag.getItems().get(0).getAmount(), "six planks minus five");
-        assertTrue(builder.getBuilders().get(0).getOrders().isEmpty());
+        assertTrue(builder.getBuilders().get(0).getOrderQueue().getCurrent().get().isEmpty());
     }
 
     @Test
@@ -167,12 +166,14 @@ class OcEngineProductionTest {
         OcEngineBuilding hut = OcEngineTestSupport.building("hut", 2, 3);
         OcEngineBuildRecipe recipe = OcEngineTestSupport.buildRecipe("hut-recipe",
                 java.util.List.of(OcEngineTestSupport.stack(plank, 5L)), hut);
-        engine.submit(new OcEngineBuildTask("test", 0L,
-                (OcEngineBuilderInstance) builder.getBuilders().get(0), recipe, 12L, 12L));
+        OcEngineInstances.offerBuild(engine,
+                (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                        builder.getBuilders().get(0), recipe, 12L, 12L);
 
         engine.tick();
         engine.tick();
-        OcEngineBuildOrder order = (OcEngineBuildOrder) builder.getBuilders().get(0).getOrders().peek();
+        OcEngineBuildOrder order = (OcEngineBuildOrder) builder.getBuilders().get(0).getOrderQueue()
+                .getCurrent().get().orElse(null);
         assertNotNull(order);
         assertFalse(order.isStarted(), "no inputs consumed while materials are missing");
         assertEquals(0, OcEngineChunkAccess.buildingsIn(dimension.loadChunk(0L, 0L)).size());

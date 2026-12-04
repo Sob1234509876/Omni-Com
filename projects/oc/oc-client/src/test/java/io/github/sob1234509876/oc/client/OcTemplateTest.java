@@ -103,27 +103,30 @@ class OcTemplateTest {
     }
 
     @Test
-    void submitCommandPostsUrlencodedFormAndParsesEcho() {
+    void submitCommandPostsJsonBodyAndParsesEcho() {
         var mock = new MockServerRestClientBuilder();
         mock.server().expect(requestTo(BASE + "/private/command"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("Authorization", "Bearer osa-token"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().string(allOf(
-                        containsString("type=MOVE"),
-                        containsString("entityId=5"),
-                        containsString("dimensionId=1"),
-                        containsString("x=3.5"),
-                        containsString("y=4.5"))))
+                        containsString("\"type\":\"MOVE\""),
+                        containsString("\"entityId\":5"),
+                        containsString("\"dimensionId\":1"),
+                        containsString("\"x\":3.5"),
+                        containsString("\"y\":4.5"))))
                 .andRespond(withSuccess("""
                         {"id":1234567890123,"playerId":7,"type":"MOVE","createTime":1735689600000,
                          "entityId":5,"componentId":null,"sourceInventoryId":null,"targetInventoryId":null,
                          "recipeName":null,"amount":null,"dimensionId":1,"x":3.5,"y":4.5,
+                         "unitName":null,"actionName":null,"rallyDimensionId":null,"rallyX":null,"rallyY":null,
                          "instructionName":null,"instructionMode":null,"itemTags":null}
                         """, MediaType.APPLICATION_JSON));
 
         var mockTemplate = mock.template();
         mockTemplate.setJwt("osa-token");
-        var command = mockTemplate.submitCommand(OcApiCommandType.MOVE, 5L, null, null, null, null, null, 1L, 3.5, 4.5, null, null, null);
+        var command = mockTemplate.submitCommand(OcApiCommandType.MOVE, 5L, null, null, null,
+                null, null, 1L, 3.5, 4.5, null, null, null, null, null, null, null, null);
 
         assertEquals(1234567890123L, command.getId());
         assertEquals(7, command.getPlayerId());
@@ -136,19 +139,19 @@ class OcTemplateTest {
     }
 
     @Test
-    void submitCommandSendsInstructionSetSlotsAndRepeatedItemTags() {
+    void submitCommandSendsInstructionSetSlotsAndItemTagArray() {
         var mock = new MockServerRestClientBuilder();
         mock.server().expect(requestTo(BASE + "/private/command"))
                 .andExpect(method(HttpMethod.POST))
-                .andExpect(header("Authorization", "Bearer osa-token"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().string(allOf(
-                        containsString("type=INSTRUCTION_SET"),
-                        containsString("instructionName=resupply"),
-                        containsString("instructionMode=balanced"),
-                        containsString("sourceInventoryId=11"),
-                        containsString("targetInventoryId=22"),
-                        containsString("amount=100"),
-                        containsString("itemTags=iron&itemTags=copper"))))
+                        containsString("\"type\":\"INSTRUCTION_SET\""),
+                        containsString("\"instructionName\":\"resupply\""),
+                        containsString("\"instructionMode\":\"balanced\""),
+                        containsString("\"sourceInventoryId\":11"),
+                        containsString("\"targetInventoryId\":22"),
+                        containsString("\"amount\":\"100\""),
+                        containsString("\"itemTags\":[\"iron\",\"copper\"]"))))
                 .andRespond(withSuccess("""
                         {"id":1234567890124,"playerId":7,"type":"INSTRUCTION_SET","createTime":1735689600000,
                          "instructionName":"resupply","instructionMode":"balanced","sourceInventoryId":11,
@@ -158,11 +161,104 @@ class OcTemplateTest {
         var mockTemplate = mock.template();
         mockTemplate.setJwt("osa-token");
         var command = mockTemplate.submitCommand(OcApiCommandType.INSTRUCTION_SET, null, null, 11L, 22L,
-                null, "100", null, null, null, "resupply", "balanced", List.of("iron", "copper"));
+                null, "100", null, null, null, "resupply", "balanced", List.of("iron", "copper"),
+                null, null, null, null, null);
 
         assertEquals("resupply", command.getInstructionName());
         assertEquals("balanced", command.getInstructionMode());
         assertArrayEquals(new String[]{"iron", "copper"}, command.getItemTags().toArray());
+        mock.server().verify();
+    }
+
+    @Test
+    void submitCommandSendsTrainSlotsWithRallyPoint() {
+        var mock = new MockServerRestClientBuilder();
+        mock.server().expect(requestTo(BASE + "/private/command"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().string(allOf(
+                        containsString("\"type\":\"TRAIN\""),
+                        containsString("\"componentId\":3"),
+                        containsString("\"unitName\":\"avatar\""),
+                        containsString("\"rallyDimensionId\":0"),
+                        containsString("\"rallyX\":6.5"),
+                        containsString("\"rallyY\":4.0"))))
+                .andRespond(withSuccess("""
+                        {"id":1234567890125,"playerId":7,"type":"TRAIN","createTime":1735689600000,
+                         "componentId":3,"unitName":"avatar","rallyDimensionId":0,"rallyX":6.5,"rallyY":4.0}
+                        """, MediaType.APPLICATION_JSON));
+
+        var mockTemplate = mock.template();
+        mockTemplate.setJwt("osa-token");
+        var command = mockTemplate.submitCommand(OcApiCommandType.TRAIN, null, 3L, null, null,
+                null, null, null, null, null, null, null, null,
+                "avatar", null, 0L, 6.5, 4.0);
+
+        assertEquals("avatar", command.getUnitName());
+        assertEquals(0L, command.getRallyDimensionId());
+        assertEquals(6.5, command.getRallyX());
+        assertEquals(4.0, command.getRallyY());
+        mock.server().verify();
+    }
+
+    @Test
+    void submitCommandSendsAttackMoveAndActionSlots() {
+        var mock = new MockServerRestClientBuilder();
+        mock.server().expect(requestTo(BASE + "/private/command"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(allOf(
+                        containsString("\"type\":\"ATTACK_MOVE\""),
+                        containsString("\"entityId\":9"),
+                        containsString("\"x\":7.0"))))
+                .andRespond(withSuccess("{\"id\":1,\"playerId\":7,\"type\":\"ATTACK_MOVE\",\"createTime\":0}",
+                        MediaType.APPLICATION_JSON));
+        // Second expectation on the same mock: the ACTION command right after.
+        mock.server().expect(requestTo(BASE + "/private/command"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().string(allOf(
+                        containsString("\"type\":\"ACTION\""),
+                        containsString("\"entityId\":9"),
+                        containsString("\"actionName\":\"scout\""))))
+                .andRespond(withSuccess(
+                        "{\"id\":2,\"playerId\":7,\"type\":\"ACTION\",\"createTime\":0,\"actionName\":\"scout\"}",
+                        MediaType.APPLICATION_JSON));
+
+        var mockTemplate = mock.template();
+        var attackMove = mockTemplate.submitCommand(OcApiCommandType.ATTACK_MOVE, 9L, null, null, null,
+                null, null, 0L, 7.0, 8.0, null, null, null, null, null, null, null, null);
+        var action = mockTemplate.submitCommand(OcApiCommandType.ACTION, 9L, null, null, null,
+                null, null, null, null, null, null, null, null,
+                null, "scout", null, null, null);
+
+        assertEquals(OcApiCommandType.ATTACK_MOVE, attackMove.getType());
+        assertEquals("scout", action.getActionName());
+        mock.server().verify();
+    }
+
+    @Test
+    void getOrdersFetchesSnapshotMap() {
+        var mock = new MockServerRestClientBuilder();
+        mock.server().expect(requestTo(BASE + "/private/orders?entityId=5"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("Authorization", "Bearer osa-token"))
+                .andRespond(withSuccess("""
+                        {"current":{"type":"move","issuer":"7","timeout":0,"totalWork":"4",
+                          "destinationX":5,"destinationY":6},
+                         "progress":"2","fraction":0.5,"state":"running",
+                         "pending":[{"type":"attack-move","issuer":"7"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        var mockTemplate = mock.template();
+        mockTemplate.setJwt("osa-token");
+        var orders = mockTemplate.getOrders(5);
+
+        assertEquals("running", orders.get("state"));
+        assertEquals("2", orders.get("progress"));
+        assertEquals(0.5, orders.get("fraction"));
+        @SuppressWarnings("unchecked")
+        var current = (java.util.Map<String, Object>) orders.get("current");
+        assertEquals("move", current.get("type"));
+        assertEquals(5, current.get("destinationX"));
         mock.server().verify();
     }
 

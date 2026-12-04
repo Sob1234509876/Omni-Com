@@ -10,6 +10,38 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The OrderQueue system, the unified model for every process operation: a new
+  `order` contract package — `OcEngineApiOrder` (issuer, `NaturalNumber` totalWork,
+  timeout ticks measured from when the order becomes current, 0 = unlimited) and
+  the eight order types covering the full user operation surface (Move with lazy
+  A* waypoints written back when the order starts and a 0.75 arrival radius;
+  AttackMove pausing pathing for engagements; Attack pursuing with free fire;
+  Build; Production; Train with a rally point that chains a MoveOrder onto the
+  fresh unit; Load/Unload; Action skills). `OcEngineApiOrderQueue` extends
+  `OccObservableQueue` (events, subscriptions and the Queue primitives ride
+  along) with `current` and `progress` as `OccObservableValue`s, so lifecycle and
+  per-tick progress flow out as events with zero glue; there is deliberately no
+  cancel in the contract — implementations use the queue primitives. Queues are
+  hosted on entity, factory and builder instances; `movementTarget` is gone.
+- `OcEngineOrderProgressSystem` (phase 550) advances all work uniformly — lazy
+  planning, timeout drops, completion handlers (produce into inventories, build
+  onto tile instances, train + rally, load/unload with bus-flag backpack
+  priority where the input/output flags only order the search, skill `run()`) —
+  and Movement/Combat consume the movement-family orders (AttackMove pauses
+  pathing while engaged, Attack pursuit steps toward the target). The five
+  player-facing task types are retired; Transfer and Portal tasks stay as
+  internal mechanics. Note: entity boarding rode out with the old tasks —
+  Load/Unload orders move *items* between a location host and carrier bags.
+- The command channel is pure JSON: `POST /private/command` takes a JSON body
+  (no more thirteen form fields), answered with the stamped `OcApiCommand` as
+  JSON; new `ATTACK_MOVE`/`TRAIN`/`ACTION` command types and their payload
+  slots; a custom Jackson module round-trips `NaturalNumber` as strings; WS
+  gains throttled `order-update` frames (hand-built JSON-safe maps, current
+  changes immediately, progress every N ticks, configurable) and
+  `GET /private/orders` returns a queue snapshot. oc-client submits JSON and
+  reads order snapshots; the web console speaks JSON with the three new command
+  types and shows per-entity order progress. Engine 67, server 53, oc-client
+  17 tests — repo 229 green, client build clean.
 - The API overhaul adaptation (owner-designed, ~71 files): tiles become a full
   Type/Instance pair — new `OcEngineApiTileInstance` (holds the optional standing
   `BuildingInstance`; chunks own a 64×64 instance grid, `setTile` swaps instances,

@@ -4,8 +4,8 @@ import { useI18n } from "vue-i18n";
 import type { OcCommandPayload, OcCommandType } from "../api/types";
 
 /**
- * 命令控制台：类型下拉 + 13 个 @RequestParam 载荷槽位的逐字段输入（取最简方案：
- * 全字段常驻，空值省略），提交交由父页 sendCommand 并负责回显/报错 toast。
+ * 命令控制台：类型下拉 + OcApiCommand 载荷槽位的逐字段输入（取最简方案：
+ * 全字段常驻，空值省略），提交交由父页 sendCommand（JSON body）并负责回显/报错 toast。
  */
 const emit = defineEmits<{
   submit: [type: OcCommandType, payload: OcCommandPayload];
@@ -18,6 +18,9 @@ const COMMAND_TYPES: OcCommandType[] = [
   "BUILD",
   "PRODUCE",
   "ATTACK",
+  "ATTACK_MOVE",
+  "TRAIN",
+  "ACTION",
   "TRANSFER",
   "LOAD",
   "UNLOAD",
@@ -26,7 +29,21 @@ const COMMAND_TYPES: OcCommandType[] = [
   "INSTRUCTION_CANCEL",
 ];
 
-/** 载荷槽位（type 下拉除外）的表单键：全部文本输入，值直传 */
+/** 数值槽位：JSON body 发 number（服务端 Jackson 直绑 Long/Double），其余发字符串 */
+const NUMBER_FIELDS: SlotKey[] = [
+  "entityId",
+  "componentId",
+  "sourceInventoryId",
+  "targetInventoryId",
+  "dimensionId",
+  "x",
+  "y",
+  "rallyDimensionId",
+  "rallyX",
+  "rallyY",
+];
+
+/** 载荷槽位（type 下拉除外）的表单键：全部文本输入，提交时按槽位类型转换 */
 const FIELDS: SlotKey[] = [
   "entityId",
   "componentId",
@@ -37,6 +54,11 @@ const FIELDS: SlotKey[] = [
   "dimensionId",
   "x",
   "y",
+  "unitName",
+  "actionName",
+  "rallyDimensionId",
+  "rallyX",
+  "rallyY",
   "instructionName",
   "instructionMode",
   "itemTags",
@@ -52,6 +74,11 @@ type SlotKey =
   | "dimensionId"
   | "x"
   | "y"
+  | "unitName"
+  | "actionName"
+  | "rallyDimensionId"
+  | "rallyX"
+  | "rallyY"
   | "instructionName"
   | "instructionMode"
   | "itemTags";
@@ -67,6 +94,11 @@ const slotValues = ref<Record<SlotKey, string>>({
   dimensionId: "",
   x: "",
   y: "",
+  unitName: "",
+  actionName: "",
+  rallyDimensionId: "",
+  rallyX: "",
+  rallyY: "",
   instructionName: "",
   instructionMode: "",
   itemTags: "",
@@ -76,21 +108,28 @@ const slotsHint = computed(() =>
   t(`oc.command.slot.${commandType.value}`, { defaultValue: t("oc.command.emptySlots") }),
 );
 
-/** 空槽位省略；数值字段直传原始字符串（服务端解析并给出明确报错） */
+/** 空槽位省略；数值槽位转 number（非法数值丢弃并交服务端校验缺槽位报错） */
 function submit(): void {
   const payload: OcCommandPayload = {};
+  // 联合键逐字段写入 TS 推不出，退化为 Record 写入
+  const record = payload as Record<string, unknown>;
   for (const field of FIELDS) {
     const raw = slotValues.value[field].trim();
     if (raw === "") continue;
     if (field === "itemTags") {
-      // 重复 itemTags= 多值：逗号拆分
+      // JSON 数组：逗号拆分
       const tags = raw
         .split(",")
         .map((tag) => tag.trim())
         .filter((tag) => tag !== "");
       if (tags.length > 0) payload.itemTags = tags;
+    } else if (NUMBER_FIELDS.includes(field)) {
+      const value = Number(raw);
+      if (Number.isFinite(value)) {
+        record[field] = value;
+      }
     } else {
-      payload[field] = raw;
+      record[field] = raw;
     }
   }
   emit("submit", commandType.value, payload);

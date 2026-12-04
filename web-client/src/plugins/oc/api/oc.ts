@@ -8,6 +8,7 @@ import type {
   OcCommandPayload,
   OcEntity,
   OcInstruction,
+  OcOrderSnapshot,
   OcPlayer,
 } from "./types";
 
@@ -48,13 +49,19 @@ export function getInstructions(): Promise<OcInstruction[]> {
   return requestJson<OcInstruction[]>(endpoints.instructions);
 }
 
-/** 提交玩家命令：表单字段直传（键=@RequestParam 名），成功回显落库命令 */
+/** 提交玩家命令：JSON body（camelCase 槽位直绑 OcApiCommand），成功回显落库命令 */
 export async function sendCommand(
   type: string,
   payload: OcCommandPayload,
 ): Promise<OcCommand> {
   return requestJson<OcCommand>(endpoints.command, {
     method: "POST",
-    body: { type, ...payload },
+    json: { type, ...payload },
   });
+}
+
+/** 单实体订单队列快照（current + progress + pending 摘要，客户端排订单 UI 用） */
+export function getOrders(entityId: number): Promise<OcOrderSnapshot> {
+  const query: Query = { entityId };
+  return requestJson<OcOrderSnapshot>(endpoints.orders, { query });
 }

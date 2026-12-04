@@ -7,8 +7,11 @@ import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiAction;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
@@ -18,30 +21,40 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecip
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiActionOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackMoveOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiTrainOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiUnloadOrder;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
-import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineLoadOrder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
-import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
 import io.github.sob1234509876.oc.engine.instruction.OcEngineLogisticInstruction;
+import io.github.sob1234509876.oc.engine.order.OcEngineActionOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineAttackMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineUnloadOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
-import io.github.sob1234509876.oc.engine.task.OcEngineAttackTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineBuildTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineLoadTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineProduceTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineUnloadTask;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
 import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
@@ -61,6 +74,7 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Service;
@@ -102,6 +116,10 @@ import java.util.concurrent.TimeUnit;
  *       frame, the remainder rides the next tick.</li>
  *   <li>{@code {"event":"chunk","dimensionId":n,"x":cx,"y":cy}} — first time a chunk is observed.</li>
  *   <li>{@code {"event":"instruction-update","name":..,"state":"registered"|"cancelled"}}.</li>
+ *   <li>{@code {"event":"order-update","hostKind":..,"hostId":n,"current":{..}|null,"progress":"..",
+ *       "fraction":..,"state":..}} — one frame per order queue whose executing order changed, or
+ *       whose progress moved on the throttle stride; the frame shape is documented on
+ *       {@link OcServerOrderFrameService}.</li>
  * </ul>
  *
  * <p><strong>Id translation.</strong> The engine mints instance ids {@code "i<n>"} while the API
@@ -143,6 +161,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     @NonNull
     private OcServerTickCollectorService tickCollector;
+
+    @NonNull
+    private OcServerOrderFrameService orderFrameService;
 
     @NonNull
     private OcServerEventBusService eventBusService;
@@ -210,6 +231,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     public void tickOnce() {
         engine.tick();
         dirtyTracker.afterTick(engine);
+        orderFrameService.afterTick(engine);
         pushFrames();
     }
 
@@ -265,6 +287,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         for (var frame : tickCollector.drainBroadcastFrames()) {
             eventBusService.push(List.of(), frame);
         }
+
+        // The order-update frames: one frame per changed/throttled queue, each routed to its own
+        // dimension's subscribers.
+        for (var orderFrame : orderFrameService.drainFrames()) {
+            eventBusService.push(List.of(orderFrame.dimensionId()), orderFrame.frame());
+        }
     }
 
     private void restoreInstructions() {
@@ -307,49 +335,38 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     /**
-     * Validates and translates one command, then hands it to the engine (task submit, instruction
-     * register or cancel). Thread safe: only the handoff surface and concurrent maps are touched.
-     * Returns the staged engine object — the task or instruction (null for a cancellation) — so
-     * callers and tests can see exactly what entered the handoff queue. Throws
-     * {@link OcServerCommandRejected} with the HTTP status the controller answers with.
+     * Validates and translates one command, then hands it to the engine: the order family commands
+     * (move, attack move, attack, train, produce, build, load, unload, action) are offered straight
+     * onto the target instance's order queue — no engine-thread staging needed, the queues are the
+     * concurrent-safe handoff surface. TRANSFER and PORTAL keep their staged tasks, the two
+     * instruction types keep the instruction registry path. Thread safe: only the handoff surface,
+     * the order queues and concurrent maps are touched. Returns the staged engine object — the
+     * offered order, the task or the instruction ({@code null} for a cancellation) — so callers and
+     * tests can see exactly what entered the engine. Throws {@link OcServerCommandRejected} with
+     * the HTTP status the controller answers with.
      */
     public Object submitCommand(@NonNull OcApiCommand command) {
-        var issuer = "player:" + command.getPlayerId();
+        var issuer = String.valueOf(command.getPlayerId());
 
         var staged = switch (command.getType()) {
             case MOVE -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
-                var dimension = requireDimension(command.getDimensionId());
-                var x = requireNumber(command.getX(), "x");
-                var y = requireNumber(command.getY(), "y");
+                var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
 
-                // The movement task arms a tile anchored destination (the movement system steers to
-                // the tile centre), so the double payload floors into the OcEngineLocation tile.
-                yield (Object) new OcEngineMoveTask(issuer, engine.getTick(), entity,
-                        new OcEngineLocation(dimension, (long) Math.floor(x), (long) Math.floor(y)));
+                // Tile anchored destination (the movement system steers to the tile centre): the
+                // double payload floors into the OcEngineLocation tile. The player's move has no
+                // timeout — a walled-in goal fails on its own in the planner.
+                yield (Object) offer(entity.getOrderQueue(),
+                        new OcEngineMoveOrder(issuer, destination));
             }
-            case BUILD -> {
-                var builder = requireComponent(command.getComponentId(), OcEngineBuilderInstance.class, "builder");
-                requireOwnedOwner(builder.getOwner(), command.getPlayerId());
-                var recipe = requireBuildRecipe(command.getRecipeName());
-                requireDimension(command.getDimensionId());
-                var x = requireTile(command.getX(), "x");
-                var y = requireTile(command.getY(), "y");
+            case ATTACK_MOVE -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
 
-                yield (Object) new OcEngineBuildTask(issuer, engine.getTick(), builder, recipe, x, y);
-            }
-            case PRODUCE -> {
-                var component = resolveComponent(command.getComponentId());
-
-                if (component instanceof OcEngineTurretInstance)
-                    throw OcServerCommandRejected.badRequest("a turret cannot produce; the engine has no turret production orders");
-
-                var factory = requireComponent(command.getComponentId(), OcEngineFactoryInstance.class, "factory");
-                requireOwnedOwner(factory.getOwner(), command.getPlayerId());
-                var recipe = requireRecipe(command.getRecipeName());
-                var amount = requireNatural(command.getAmount());
-
-                yield (Object) new OcEngineProduceTask(issuer, engine.getTick(), factory, recipe, amount);
+                // Fight-on-the-way walk; the 600 tick budget is the engine's default so a stalled
+                // engagement cannot wedge the queue forever.
+                yield (Object) offer(entity.getOrderQueue(),
+                        new OcEngineAttackMoveOrder(issuer, destination));
             }
             case ATTACK -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
@@ -357,16 +374,78 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var x = requireNumber(command.getX(), "x");
                 var y = requireNumber(command.getY(), "y");
 
-                if (entity.getTurrets().isEmpty())
-                    throw OcServerCommandRejected.badRequest("entity " + command.getEntityId() + " has no turret component");
-
-                var turret = (OcEngineTurretInstance) entity.getTurrets().get(0);
                 var target = resolveTarget(dimension, x, y);
 
                 if (target == null)
                     throw OcServerCommandRejected.notFound("no target at (" + x + ", " + y + ")");
 
-                yield (Object) new OcEngineAttackTask(issuer, engine.getTick(), turret, target);
+                // The chase order carries the target instance; the combat system completes it when
+                // the target dies (or the default 600 tick budget runs out).
+                yield (Object) offer(entity.getOrderQueue(), new OcEngineAttackOrder(issuer, target));
+            }
+            case TRAIN -> {
+                var factory = requireComponent(command.getComponentId(), OcEngineFactoryInstance.class, "factory");
+                requireOwnedOwner(factory.getOwner(), command.getPlayerId());
+                var unit = requireUnit(command.getUnitName());
+                var rally = optionalRally(command);
+
+                // One unit type per order; total work defaults to one work unit (the engine's
+                // default) unless content overrides training times.
+                yield (Object) offer(factory.getOrderQueue(), new OcEngineTrainOrder(issuer, unit, rally));
+            }
+            case PRODUCE -> {
+                var factory = requireComponent(command.getComponentId(), OcEngineFactoryInstance.class, "factory");
+                requireOwnedOwner(factory.getOwner(), command.getPlayerId());
+                var recipe = requireRecipe(command.getRecipeName());
+                var amount = requireNatural(command.getAmount());
+                var output = requireOwnerInventory(factory.getOwner(), false, "factory output");
+                var input = requireOwnerInventory(factory.getOwner(), true, "factory input");
+
+                yield (Object) offer(factory.getOrderQueue(),
+                        new OcEngineProductionOrder(issuer, recipe, amount, output, input));
+            }
+            case BUILD -> {
+                var builder = requireComponent(command.getComponentId(), OcEngineBuilderInstance.class, "builder");
+                requireOwnedOwner(builder.getOwner(), command.getPlayerId());
+                var recipe = requireBuildRecipe(command.getRecipeName());
+                var dimension = requireDimension(command.getDimensionId());
+                var x = requireTile(command.getX(), "x");
+                var y = requireTile(command.getY(), "y");
+                var output = requireOwnerInventory(builder.getOwner(), false, "builder output");
+                var input = requireOwnerInventory(builder.getOwner(), true, "builder input");
+
+                // The order anchors the input/output packs (the owner's buses) and the build
+                // location; the builder consumes the recipe inputs from the input pack once.
+                yield (Object) offer(builder.getOrderQueue(), new OcEngineBuildOrder(issuer, recipe,
+                        new OcEngineLocation(dimension, x, y), output, input));
+            }
+            case LOAD -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
+                var pack = requireEntityPack(entity);
+                var location = requireOwnerLocation(source, "source inventory");
+
+                // Pickup at the source host: goods flow from the location's output bus packs (the
+                // order's source pack is the fallback anchor) into the carrier's first pack.
+                yield (Object) offer(entity.getOrderQueue(),
+                        new OcEngineLoadOrder(issuer, location, (OcEngineInventoryInstance) source, pack));
+            }
+            case UNLOAD -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var target = requireInventory(command.getTargetInventoryId());
+                var pack = requireEntityPack(entity);
+                var location = requireOwnerLocation(target, "target inventory");
+
+                // Delivery at the target host: the carrier's first non-empty pack flows into the
+                // location's input bus packs (the order's target pack is the fallback anchor).
+                yield (Object) offer(entity.getOrderQueue(),
+                        new OcEngineUnloadOrder(issuer, location, pack, (OcEngineInventoryInstance) target));
+            }
+            case ACTION -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var action = requireAction(entity, command.getActionName());
+
+                yield (Object) offer(entity.getOrderQueue(), new OcEngineActionOrder(issuer, action));
             }
             case TRANSFER -> {
                 var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
@@ -374,26 +453,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var item = resolveItem(requireText(command.getRecipeName(), "recipeName"));
                 var amount = requireNatural(command.getAmount());
 
+                // The transfer instruction flow keeps its staged task path (retired task family
+                // deliberately excludes it).
                 yield (Object) new OcEngineTransferTask(issuer, engine.getTick(),
                         (OcEngineInventoryInstance) source, (OcEngineInventoryInstance) target,
                         OcEngineItemStack.of(item, amount));
-            }
-            case LOAD -> {
-                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
-                var carrier = firstCarrier(entity);
-                var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
-                var limit = optionalCount(command.getAmount());
-
-                yield (Object) new OcEngineLoadTask(issuer, engine.getTick(), carrier,
-                        entitiesToLoad(source, entity, command.getRecipeName(), limit));
-            }
-            case UNLOAD -> {
-                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
-                var carrier = firstCarrier(entity);
-                var limit = optionalCount(command.getAmount());
-
-                yield (Object) new OcEngineUnloadTask(issuer, engine.getTick(), carrier,
-                        entitiesToUnload(carrier, command.getRecipeName(), limit));
             }
             case PORTAL -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
@@ -414,6 +478,139 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             engine.register(instruction);
 
         return staged;
+    }
+
+    /**
+     * Offers one order onto a queue and returns it (the fluent form keeps the translation arms
+     * one-liners). Offering is the whole handoff — the order progress system picks the queue up on
+     * the next tick.
+     */
+    private <O extends OcEngineApiOrder> O offer(@NonNull OcEngineApiOrderQueue<OcEngineApiOrder> queue,
+            @NonNull O order) {
+        queue.offer(order);
+        return order;
+    }
+
+    /** The floored tile destination of a MOVE/ATTACK_MOVE command. */
+    @NonNull
+    private OcEngineLocation requireDestination(Long dimensionId, Double x, Double y) {
+        var dimension = requireDimension(dimensionId);
+        return new OcEngineLocation(dimension, (long) Math.floor(requireNumber(x, "x")),
+                (long) Math.floor(requireNumber(y, "y")));
+    }
+
+    /** The optional TRAIN rally point; all three slots must travel together. */
+    private OcEngineLocation optionalRally(@NonNull OcApiCommand command) {
+        if (command.getRallyX() == null && command.getRallyY() == null
+                && command.getRallyDimensionId() == null)
+            return null;
+
+        if (command.getRallyX() == null || command.getRallyY() == null
+                || command.getRallyDimensionId() == null)
+            throw OcServerCommandRejected.badRequest("rallyDimensionId, rallyX and rallyY travel together");
+
+        var dimension = requireDimension(command.getRallyDimensionId());
+        return new OcEngineLocation(dimension, (long) Math.floor(command.getRallyX()),
+                (long) Math.floor(command.getRallyY()));
+    }
+
+    /** The unit type by registry name; TRAIN's unit slot. */
+    @NonNull
+    private OcEngineEntity requireUnit(String unitName) {
+        var name = requireText(unitName, "unitName");
+        var unit = engine.registryOf(OcEngineApiEntity.class).get(name);
+
+        if (unit instanceof OcEngineEntity concrete)
+            return concrete;
+
+        throw OcServerCommandRejected.notFound("unit '" + name + "' not found");
+    }
+
+    /** The named action mounted on the entity's type; ACTION's action slot. */
+    @NonNull
+    private OcEngineApiAction requireAction(@NonNull OcEngineEntityInstance entity, String actionName) {
+        var name = requireText(actionName, "actionName");
+
+        for (OcEngineApiAction action : entity.getType().getActions()) {
+            if (action.getName().equals(name))
+                return action;
+        }
+
+        throw OcServerCommandRejected.notFound("action '" + name + "' is not mounted on entity "
+                + apiId(entity.getId()));
+    }
+
+    /**
+     * The owner's anchored pack: the first inventory with the matching bus flag, falling back to
+     * the plain first inventory — the same preference the engine's own offer helpers use. The
+     * {@code input} flag picks the input bus (the consuming side), {@code !input} the output bus.
+     */
+    @NonNull
+    private OcEngineInventoryInstance requireOwnerInventory(Object owner, boolean input,
+            @NonNull String label) {
+        OcEngineApiInventoryInstance first = null;
+
+        for (OcEngineApiInventoryInstance inventory : inventoriesOf(owner)) {
+            if (first == null)
+                first = inventory;
+            boolean bus = input ? inventory.getType().isInputBus() : inventory.getType().isOutputBus();
+            if (bus)
+                return (OcEngineInventoryInstance) inventory;
+        }
+
+        if (first == null)
+            throw OcServerCommandRejected.badRequest("the owner of the " + label + " pack has no inventory");
+
+        return (OcEngineInventoryInstance) first;
+    }
+
+    /** The owner entity or building's inventory list; a foreign owner shape has none. */
+    @NonNull
+    private Iterable<@NonNull OcEngineApiInventoryInstance> inventoriesOf(@Nullable Object owner) {
+        if (owner instanceof OcEngineEntityInstance entity)
+            return entity.getInventories();
+        if (owner instanceof OcEngineBuildingInstance building)
+            return building.getInventories();
+        return List.of();
+    }
+
+    /** The carrier's anchor pack (first inventory); the goods side of LOAD/UNLOAD. */
+    @NonNull
+    private OcEngineInventoryInstance requireEntityPack(@NonNull OcEngineEntityInstance entity) {
+        if (entity.getInventories().isEmpty())
+            throw OcServerCommandRejected.badRequest("entity " + apiId(entity.getId()) + " has no inventory");
+
+        return (OcEngineInventoryInstance) entity.getInventories().get(0);
+    }
+
+    /** The tile of the host owning the inventory: the LOAD/UNLOAD location anchor. */
+    @NonNull
+    private OcEngineLocation requireOwnerLocation(@NonNull OcEngineApiInventoryInstance inventory,
+            @NonNull String label) {
+        var owner = ownerOf(inventory);
+
+        if (owner instanceof OcEngineEntityInstance entity) {
+            var location = entity.getLocation();
+            return new OcEngineLocation((OcEngineDimension) location.getDimension(),
+                    (long) Math.floor(location.getX()), (long) Math.floor(location.getY()));
+        }
+        if (owner instanceof OcEngineBuildingInstance building) {
+            var location = building.getLocation();
+            return new OcEngineLocation((OcEngineDimension) location.getDimension(),
+                    location.getX(), location.getY());
+        }
+
+        throw OcServerCommandRejected.notFound("the " + label + " has no loaded owner");
+    }
+
+    /**
+     * The order queue snapshot for the {@code GET /private/orders} endpoint: the live current
+     * order, progress and pending summaries of one owned entity's mixed queue.
+     */
+    @NonNull
+    public Map<@NonNull String, @NonNull Object> orderSnapshot(long playerId, long entityId) {
+        var entity = requireOwnedEntity(entityId, playerId);
+        return orderFrameService.snapshot(entity.getOrderQueue());
     }
 
     private OcEngineLogisticInstruction submitInstruction(@NonNull OcApiCommand command) {
@@ -782,85 +979,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return inventory;
     }
 
-    @NonNull
-    private OcEngineCarrierInstance firstCarrier(@NonNull OcEngineEntityInstance entity) {
-        if (entity.getCarriers().isEmpty())
-            throw OcServerCommandRejected.badRequest("entity " + apiId(entity.getId()) + " has no carrier component");
-
-        return (OcEngineCarrierInstance) entity.getCarriers().get(0);
-    }
-
-    /** Entities standing in the carrier owner's chunk, filtered by type name and capped by count. */
-    @NonNull
-    private List<@NonNull OcEngineEntityInstance> entitiesToLoad(@NonNull OcEngineApiInventoryInstance source,
-            @NonNull OcEngineEntityInstance carrierOwner, String typeName, long limit) {
-        var out = new ArrayList<OcEngineEntityInstance>();
-
-        if (limit <= 0)
-            return out;
-
-        for (var candidate : entitiesAround(carrierOwner)) {
-            if (candidate == carrierOwner)
-                continue;
-
-            if (typeName != null && !typeName.isBlank() && !candidate.getType().getName().equals(typeName))
-                continue;
-
-            out.add(candidate);
-
-            if (out.size() >= limit)
-                break;
-        }
-
-        return out;
-    }
-
-    /** Entities currently stored in the carrier, filtered by type name and capped by count. */
-    @NonNull
-    private List<@NonNull OcEngineEntityInstance> entitiesToUnload(@NonNull OcEngineCarrierInstance carrier,
-            String typeName, long limit) {
-        var out = new ArrayList<OcEngineEntityInstance>();
-
-        if (limit <= 0)
-            return out;
-
-        for (var element : carrier.getEntities()) {
-            if (!(element instanceof OcEngineEntityInstance candidate))
-                continue;
-
-            if (typeName != null && !typeName.isBlank() && !candidate.getType().getName().equals(typeName))
-                continue;
-
-            out.add(candidate);
-
-            if (out.size() >= limit)
-                break;
-        }
-
-        return out;
-    }
-
-    /** Loaded entity instances sharing the anchor's chunk; the LOAD/UNLOAD working set. */
-    @NonNull
-    private List<@NonNull OcEngineEntityInstance> entitiesAround(@NonNull OcEngineApiEntityInstance anchor) {
-        var out = new ArrayList<OcEngineEntityInstance>();
-        var anchorChunk = anchor instanceof OcEngineEntityInstance concrete ? concrete.getChunk() : null;
-
-        for (OcEngineDimension dimension : engine.dimensions()) {
-            for (var raw : dimension.getLoadedChunks()) {
-                if (!(raw instanceof OcEngineChunk chunk))
-                    continue;
-
-                if (anchorChunk != chunk)
-                    continue;
-
-                out.addAll(OcEngineChunkAccess.entitiesIn(chunk));
-            }
-        }
-
-        return out;
-    }
-
     /**
      * The attack target: the nearest loaded entity at the position. The attack order carries an
      * entity target only (buildings are acquired by the combat system itself), so a position over
@@ -1115,13 +1233,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             throw OcServerCommandRejected.badRequest("amount '" + text + "' is not a natural number");
 
         return parsed.get();
-    }
-
-    private long optionalCount(String amount) {
-        if (amount == null || amount.isBlank())
-            return Long.MAX_VALUE;
-
-        return requireNatural(amount).toLongSaturated();
     }
 
     @NonNull

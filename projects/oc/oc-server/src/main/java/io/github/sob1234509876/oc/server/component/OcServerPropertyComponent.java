@@ -28,6 +28,13 @@ public class OcServerPropertyComponent {
     /** Maximum number of entity change lines one websocket entity-update frame carries. */
     private int snapshotBatchSize = 128;
 
+    /**
+     * Throttle for the order-update frames' progress refresh: progress moves every tick, so a
+     * running order re-reports only every Nth tick (executing-order changes always push at once).
+     * Raise it for quieter buses, lower it for smoother progress bars.
+     */
+    private long orderProgressStrideTicks = 10;
+
     /** Id of the single default world document the engine maps onto. */
     private String worldId = "default";
 }

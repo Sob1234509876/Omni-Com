@@ -1,7 +1,6 @@
 package io.github.sob1234509876.oc.engine.api.gt;
 
 import io.github.sob1234509876.oc.collection.OccObservableList;
-import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
@@ -11,6 +10,8 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderIns
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
@@ -18,6 +19,12 @@ import org.jetbrains.annotations.Range;
 
 import java.util.Optional;
 
+/**
+ * The live half of an entity. Every procedural operation of the instance — move, attack move,
+ * attack, load, unload and action — runs through {@link #getOrderQueue()}, the single mixed order
+ * queue that replaced the former movement target field; production and construction keep their own
+ * queues on the factory and builder components.
+ */
 public interface OcEngineApiEntityInstance extends OcEngineApiInstanceAncestor<@NonNull OcEngineApiEntity> {
 
     @NonNull
@@ -46,11 +53,13 @@ public interface OcEngineApiEntityInstance extends OcEngineApiInstanceAncestor<@
     @NonNull
     void setTarget(@Nullable OcEngineApiEntityInstance target);
 
+    /**
+     * The instance's mixed procedural order queue (move, attack move, attack, load, unload and
+     * action orders run here, in offer order, one at a time). Setting the queue's current value to
+     * {@code null} cancels the executing order; removing a pending order drops it before it starts.
+     */
     @NonNull
-    Optional<@NonNull OcEngineApiLocation> getMovementTarget();
-
-    @NonNull
-    void setMovementTarget(@Nullable OcEngineApiLocation movementTarget);
+    OcEngineApiOrderQueue<OcEngineApiOrder> getOrderQueue();
 
     @NonNull
     OccObservableList<@NonNull OcEngineApiFactoryInstance> getFactories();

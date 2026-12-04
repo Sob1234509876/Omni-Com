@@ -1,25 +1,26 @@
 package io.github.sob1234509876.oc.server;
 
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
-import io.github.sob1234509876.oc.engine.gt.OcEngineCarrier;
+import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
-import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
-import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
-import io.github.sob1234509876.oc.engine.task.OcEngineAttackTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineBuildTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineLoadTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineLoadOrder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineActionOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineAttackMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineUnloadOrder;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineProduceTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
-import io.github.sob1234509876.oc.engine.task.OcEngineUnloadTask;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.server.api.command.OcApiCommandType;
 import io.github.sob1234509876.oc.server.service.OcServerCommandRejected;
@@ -30,12 +31,18 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Command to engine task/instruction translation over a real engine with the default content set:
- * each {@link OcApiCommandType} must produce the right engine task in the handoff queue (or the
- * right registry effect for the two instruction types).
+ * Command to engine order translation over a real engine with the default content set: each order
+ * command must produce the right engine order on the right instance queue (the entity's mixed
+ * queue, the factory's production/train queue or the builder's build queue); TRANSFER and PORTAL
+ * keep their staged task path and the two instruction types keep the registry path.
  */
 class OcServerCommandTranslationTest {
 
@@ -46,8 +53,8 @@ class OcServerCommandTranslationTest {
     }
 
     @Test
-    @DisplayName("MOVE 产成 OcEngineMoveTask，实体与目标坐标正确")
-    void moveTranslatesToMoveTask() {
+    @DisplayName("MOVE 产成 OcEngineMoveOrder 入实体队列，目标坐标格取整、玩家超时为 0")
+    void moveTranslatesToMoveOrder() {
         var fx = fixture();
         var avatar = fx.spawnAvatar(2, 2);
 
@@ -55,19 +62,119 @@ class OcServerCommandTranslationTest {
         command.setEntityId(OcServerEngineService.apiId(avatar.getId()));
         command.setDimensionId(0L);
         command.setX(5.5);
-        command.setY(6.5);
+        command.setY(6.9);
 
-        var task = assertInstanceOf(OcEngineMoveTask.class, fx.engineService.submitCommand(command));
-        assertEquals(avatar.getId(), task.getEntity().getId());
-        // The movement target is tile anchored now: the double payload floors into the location tile.
-        assertEquals(5L, task.getTarget().getX());
-        assertEquals(6L, task.getTarget().getY());
-        assertEquals(fx.engine.dimensions().get(0), task.getTarget().getDimension());
+        var order = assertInstanceOf(OcEngineMoveOrder.class, fx.engineService.submitCommand(command));
+        // The destination is tile anchored: the double payload floors into the OcEngineLocation tile.
+        assertEquals(5L, order.getDestination().getX());
+        assertEquals(6L, order.getDestination().getY());
+        assertEquals(fx.engine.dimensions().get(0), order.getDestination().getDimension());
+        assertEquals("42", order.getIssuer());
+        assertEquals(0L, order.getTimeoutTicks());
+        // The order sits in the entity's mixed queue, not executed yet.
+        assertSame(order, avatar.getOrderQueue().peek());
     }
 
     @Test
-    @DisplayName("BUILD 产成 OcEngineBuildTask，配方与落点正确")
-    void buildTranslatesToBuildTask() {
+    @DisplayName("ATTACK_MOVE 产成 OcEngineAttackMoveOrder，沿用引擎默认 600 tick 超时")
+    void attackMoveTranslatesToAttackMoveOrder() {
+        var fx = fixture();
+        var avatar = fx.spawnAvatar(2, 2);
+
+        var command = fx.command(OcApiCommandType.ATTACK_MOVE);
+        command.setEntityId(OcServerEngineService.apiId(avatar.getId()));
+        command.setDimensionId(0L);
+        command.setX(7d);
+        command.setY(8d);
+
+        var order = assertInstanceOf(OcEngineAttackMoveOrder.class, fx.engineService.submitCommand(command));
+        assertEquals(7L, order.getDestination().getX());
+        assertEquals(8L, order.getDestination().getY());
+        assertEquals(600L, order.getTimeoutTicks());
+    }
+
+    @Test
+    @DisplayName("ATTACK 产成 OcEngineAttackOrder，目标取自位置附近的实体实例")
+    void attackTranslatesToAttackOrder() {
+        var fx = fixture();
+        var attacker = fx.spawnAvatar(2, 2);
+        var target = fx.spawnAvatar(5, 5);
+
+        var command = fx.command(OcApiCommandType.ATTACK);
+        command.setEntityId(OcServerEngineService.apiId(attacker.getId()));
+        command.setDimensionId(0L);
+        command.setX(5.5);
+        command.setY(5.5);
+
+        var order = assertInstanceOf(OcEngineAttackOrder.class, fx.engineService.submitCommand(command));
+        assertSame(target, order.getTarget());
+        assertEquals(600L, order.getTimeoutTicks());
+    }
+
+    @Test
+    @DisplayName("TRAIN 产成 OcEngineTrainOrder 入 factory 队列，unit 按名解析、集结点格取整")
+    void trainTranslatesToTrainOrder() {
+        var fx = fixture();
+        var worker = spawnFactory(fx, 2, 2);
+
+        var command = fx.command(OcApiCommandType.TRAIN);
+        command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
+        command.setUnitName("avatar");
+        command.setRallyDimensionId(0L);
+        command.setRallyX(6.5);
+        command.setRallyY(4.2);
+
+        var order = assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(command));
+        assertEquals("avatar", order.getUnit().getName());
+        assertEquals(fx.engine.dimensions().get(0), order.getRally().getDimension());
+        assertEquals(6L, order.getRally().getX());
+        assertEquals(4L, order.getRally().getY());
+        assertSame(order, worker.getFactories().get(0).getOrderQueue().peek());
+    }
+
+    @Test
+    @DisplayName("TRAIN 无集结点产成 rally=null 的订单；未知 unit 拒绝 404")
+    void trainWithoutRallyAndUnknownUnit() {
+        var fx = fixture();
+        var worker = spawnFactory(fx, 2, 2);
+
+        var command = fx.command(OcApiCommandType.TRAIN);
+        command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
+        command.setUnitName("avatar");
+
+        var order = assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(command));
+        assertNull(order.getRally());
+
+        var unknown = fx.command(OcApiCommandType.TRAIN);
+        unknown.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
+        unknown.setUnitName("no-such-unit");
+        var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(unknown));
+        assertEquals(404, rejected.getStatus());
+    }
+
+    @Test
+    @DisplayName("PRODUCE 产成 OcEngineProductionOrder 入 factory 队列，配方与数量正确")
+    void produceTranslatesToProductionOrder() {
+        var fx = fixture();
+        var worker = spawnFactory(fx, 2, 2);
+
+        var command = fx.command(OcApiCommandType.PRODUCE);
+        command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
+        command.setRecipeName("smelt-iron");
+        command.setAmount("3");
+
+        var order = assertInstanceOf(OcEngineProductionOrder.class, fx.engineService.submitCommand(command));
+        assertEquals("smelt-iron", order.getRecipe().getName());
+        assertEquals(Natural.of(3L), order.getAmount());
+        // The anchored packs are the factory owner's inventories.
+        assertSame(worker.getInventories().get(0), order.getInput());
+        assertSame(worker.getInventories().get(0), order.getOutput());
+        assertSame(order, worker.getFactories().get(0).getOrderQueue().peek());
+    }
+
+    @Test
+    @DisplayName("BUILD 产成 OcEngineBuildOrder 入 builder 队列，配方与落点格取整")
+    void buildTranslatesToBuildOrder() {
         var fx = fixture();
         var drone = spawnBuilder(fx, 2, 2);
 
@@ -78,48 +185,74 @@ class OcServerCommandTranslationTest {
         command.setX(3.0);
         command.setY(3.0);
 
-        var task = assertInstanceOf(OcEngineBuildTask.class, fx.engineService.submitCommand(command));
-        assertEquals("build-warehouse", task.getRecipe().getName());
-        assertEquals(3L, task.getX());
-        assertEquals(3L, task.getY());
+        var order = assertInstanceOf(OcEngineBuildOrder.class, fx.engineService.submitCommand(command));
+        assertEquals("build-warehouse", order.getRecipe().getName());
+        assertEquals(3L, order.getLocation().getX());
+        assertEquals(3L, order.getLocation().getY());
+        assertSame(drone.getInventories().get(0), order.getInput());
+        assertSame(order, drone.getBuilders().get(0).getOrderQueue().peek());
     }
 
     @Test
-    @DisplayName("PRODUCE 产成 OcEngineProduceTask，配方与数量正确")
-    void produceTranslatesToProduceTask() {
+    @DisplayName("LOAD 产成 OcEngineLoadOrder，location=货源瓦片、output=货源 pack、input=载具 pack")
+    void loadTranslatesToLoadOrder() {
         var fx = fixture();
-        var worker = spawnFactory(fx, 2, 2);
+        var carrier = spawnCarrier(fx, 2, 2);
+        var giver = fx.spawnAvatar(4, 4);
 
-        var command = fx.command(OcApiCommandType.PRODUCE);
-        command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
-        command.setRecipeName("smelt-iron");
-        command.setAmount("3");
+        var command = fx.command(OcApiCommandType.LOAD);
+        command.setEntityId(OcServerEngineService.apiId(carrier.getId()));
+        command.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
 
-        var task = assertInstanceOf(OcEngineProduceTask.class, fx.engineService.submitCommand(command));
-        assertEquals("smelt-iron", task.getRecipe().getName());
-        assertEquals(Natural.of(3L), task.getAmount());
+        var order = assertInstanceOf(OcEngineLoadOrder.class, fx.engineService.submitCommand(command));
+        assertEquals(4L, order.getLocation().getX());
+        assertEquals(4L, order.getLocation().getY());
+        assertSame(giver.getInventories().get(0), order.getOutput());
+        assertSame(carrier.getInventories().get(0), order.getInput());
+        assertSame(order, carrier.getOrderQueue().peek());
     }
 
     @Test
-    @DisplayName("ATTACK 产成 OcEngineAttackTask，目标取自位置附近的实体")
-    void attackTranslatesToAttackTask() {
+    @DisplayName("UNLOAD 产成 OcEngineUnloadOrder，location=目标瓦片、output=载具 pack、input=目标 pack")
+    void unloadTranslatesToUnloadOrder() {
         var fx = fixture();
-        var attacker = spawnTurret(fx, 2, 2);
-        var target = fx.spawnAvatar(5, 5);
+        var carrier = spawnCarrier(fx, 2, 2);
+        var taker = fx.spawnAvatar(6, 3);
 
-        var command = fx.command(OcApiCommandType.ATTACK);
-        command.setEntityId(OcServerEngineService.apiId(attacker.getId()));
-        command.setDimensionId(0L);
-        command.setX(5.5);
-        command.setY(5.5);
+        var command = fx.command(OcApiCommandType.UNLOAD);
+        command.setEntityId(OcServerEngineService.apiId(carrier.getId()));
+        command.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
 
-        var task = assertInstanceOf(OcEngineAttackTask.class, fx.engineService.submitCommand(command));
-        assertEquals(target.getId(), task.getTarget().getId());
+        var order = assertInstanceOf(OcEngineUnloadOrder.class, fx.engineService.submitCommand(command));
+        assertEquals(6L, order.getLocation().getX());
+        assertEquals(3L, order.getLocation().getY());
+        assertSame(carrier.getInventories().get(0), order.getOutput());
+        assertSame(taker.getInventories().get(0), order.getInput());
     }
 
     @Test
-    @DisplayName("TRANSFER 产成 OcEngineTransferTask，物品与数量正确")
-    void transferTranslatesToTransferTask() {
+    @DisplayName("ACTION 产成 OcEngineActionOrder，action 按实体类型挂载名解析")
+    void actionTranslatesToActionOrder() {
+        var fx = fixture();
+        var scout = spawnActor(fx, 2, 2);
+
+        var command = fx.command(OcApiCommandType.ACTION);
+        command.setEntityId(OcServerEngineService.apiId(scout.getId()));
+        command.setActionName("scout");
+
+        var order = assertInstanceOf(OcEngineActionOrder.class, fx.engineService.submitCommand(command));
+        assertEquals("scout", order.getAction().getName());
+
+        var unknown = fx.command(OcApiCommandType.ACTION);
+        unknown.setEntityId(OcServerEngineService.apiId(scout.getId()));
+        unknown.setActionName("no-such-action");
+        var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(unknown));
+        assertEquals(404, rejected.getStatus());
+    }
+
+    @Test
+    @DisplayName("TRANSFER 保持 staged task 路径，物品与数量正确")
+    void transferKeepsTaskPath() {
         var fx = fixture();
         var giver = fx.spawnAvatar(2, 2);
         var taker = fx.spawnAvatar(3, 3);
@@ -136,44 +269,8 @@ class OcServerCommandTranslationTest {
     }
 
     @Test
-    @DisplayName("LOAD 产成 OcEngineLoadTask，按类型名收集载具主所在区块的实体")
-    void loadTranslatesToLoadTask() {
-        var fx = fixture();
-        var carrier = spawnCarrier(fx, 2, 2);
-        fx.spawnAvatar(4, 4);
-
-        var command = fx.command(OcApiCommandType.LOAD);
-        command.setEntityId(OcServerEngineService.apiId(carrier.getId()));
-        command.setSourceInventoryId(OcServerEngineService.apiId(carrier.getInventories().get(0).getId()));
-        command.setRecipeName("avatar");
-        command.setAmount("5");
-
-        var task = assertInstanceOf(OcEngineLoadTask.class, fx.engineService.submitCommand(command));
-        assertEquals(1, task.getEntities().size());
-        assertNotEquals(task.getEntities().get(0).getId(), carrier.getId());
-    }
-
-    @Test
-    @DisplayName("UNLOAD 产成 OcEngineUnloadTask，从载具已装载列表收集")
-    void unloadTranslatesToUnloadTask() {
-        var fx = fixture();
-        var carrier = spawnCarrier(fx, 2, 2);
-        var cargo = fx.spawnAvatar(3, 3);
-        carrier.getCarriers().get(0)
-                .getEntities().add(cargo);
-
-        var command = fx.command(OcApiCommandType.UNLOAD);
-        command.setEntityId(OcServerEngineService.apiId(carrier.getId()));
-        command.setAmount("5");
-
-        var task = assertInstanceOf(OcEngineUnloadTask.class, fx.engineService.submitCommand(command));
-        assertEquals(1, task.getEntities().size());
-        assertEquals(cargo.getId(), task.getEntities().get(0).getId());
-    }
-
-    @Test
-    @DisplayName("PORTAL 产成 OcEnginePortalTask")
-    void portalTranslatesToPortalTask() {
+    @DisplayName("PORTAL 保持 PortalTask 路径")
+    void portalKeepsTaskPath() {
         var fx = fixture();
         var traveller = spawnPortal(fx, 2, 2);
 
@@ -182,7 +279,7 @@ class OcServerCommandTranslationTest {
         command.setComponentId(OcServerEngineService.apiId(traveller.getPortals().get(0).getId()));
 
         var task = assertInstanceOf(OcEnginePortalTask.class, fx.engineService.submitCommand(command));
-        assertEquals(traveller.getId(), task.getEntityInstance().getId());
+        assertSame(traveller, task.getEntityInstance());
     }
 
     @Test
@@ -203,8 +300,8 @@ class OcServerCommandTranslationTest {
         fx.engineService.submitCommand(command);
         fx.engine.tick();
 
-        assertTrue(fx.engine.getInstructions().containsKey("flow"));
-        assertTrue(fx.instructionDao.existsById("flow"));
+        assertNotEquals(null, fx.engine.getInstructions().get("flow"));
+        assertEquals(true, fx.instructionDao.existsById("flow"));
 
         var doc = fx.instructionDao.findById("flow").orElseThrow();
         assertEquals("KEEP_STOCKED", doc.getMode());
@@ -229,7 +326,7 @@ class OcServerCommandTranslationTest {
 
         fx.engineService.submitCommand(set);
         fx.engine.tick();
-        assertTrue(fx.engine.getInstructions().containsKey("flow"));
+        assertEquals(true, fx.engine.getInstructions().containsKey("flow"));
 
         var cancel = fx.command(OcApiCommandType.INSTRUCTION_CANCEL);
         cancel.setInstructionName("flow");
@@ -237,8 +334,8 @@ class OcServerCommandTranslationTest {
         fx.engineService.submitCommand(cancel);
         fx.engine.tick();
 
-        assertFalse(fx.engine.getInstructions().containsKey("flow"));
-        assertFalse(fx.instructionDao.existsById("flow"));
+        assertEquals(false, fx.engine.getInstructions().containsKey("flow"));
+        assertEquals(false, fx.instructionDao.existsById("flow"));
     }
 
     @Test
@@ -326,34 +423,24 @@ class OcServerCommandTranslationTest {
         return instance;
     }
 
-    private OcEngineEntityInstance spawnTurret(OcServerTestSupport.Fixture fx, long tileX, long tileY) {
-        var type = new OcEngineEntity("turret-drone-" + TYPE_IDS.incrementAndGet(), "test turret drone", 0L);
-        var bullet = new OcEngineBullet("shell", "test bullet", 0L);
-        bullet.setDamage(Natural.of(3L));
-        bullet.setLifespan(20L);
-        bullet.setSpeed(1d);
-        bullet.setPowerNeededToDestroy(Natural.of(4L));
-        var turret = new OcEngineTurret("turret", "test turret", 0L, bullet);
-        turret.setTicksPerAttack(5);
-        type.getTurrets().add(turret);
-
-        var instance = OcEngineInstances.spawn(fx.engine, type, fx.engine.dimensions().get(0), tileX, tileY);
-        fx.engineService.claim(OcServerEngineService.apiId(instance.getId()), OcServerTestSupport.PLAYER);
-        return instance;
-    }
-
     private OcEngineEntityInstance spawnCarrier(OcServerTestSupport.Fixture fx, long tileX, long tileY) {
         var type = new OcEngineEntity("carrier-drone-" + TYPE_IDS.incrementAndGet(), "test carrier drone", 0L);
         var bag = new OcEngineInventory("carrier-bag", "test bag", 0L);
         bag.setInputBus(true);
         bag.setOutputBus(true);
         type.getInventories().add(bag);
-        var carrier = new OcEngineCarrier("carrier", "test carrier", 0L);
-        carrier.setMaxSize(Natural.of(10L));
-        type.getCarriers().add(carrier);
 
         var instance = OcEngineInstances.spawn(fx.engine, type, fx.engine.dimensions().get(0), tileX, tileY);
-        ((io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance) instance.getCarriers().get(0)).setOwner(instance);
+        fx.engineService.claim(OcServerEngineService.apiId(instance.getId()), OcServerTestSupport.PLAYER);
+        return instance;
+    }
+
+    private OcEngineEntityInstance spawnActor(OcServerTestSupport.Fixture fx, long tileX, long tileY) {
+        var type = new OcEngineEntity("actor-" + TYPE_IDS.incrementAndGet(), "test actor drone", 0L);
+        type.getActions().add(new OcEngineAction("scout", "Reveals the surroundings.", 0L, () -> {
+        }));
+
+        var instance = OcEngineInstances.spawn(fx.engine, type, fx.engine.dimensions().get(0), tileX, tileY);
         fx.engineService.claim(OcServerEngineService.apiId(instance.getId()), OcServerTestSupport.PLAYER);
         return instance;
     }

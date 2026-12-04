@@ -1,10 +1,10 @@
 package io.github.sob1234509876.oc.engine.gt.production;
 
-import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiProductionOrder;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
 
-import io.github.sob1234509876.oc.collection.Occ;
-import io.github.sob1234509876.oc.collection.OccObservableQueue;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
@@ -13,8 +13,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Implementation of {@link io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance}:
- * the live half of the factory pair. The order queue is observable; the production system works on
- * the head order only, one batch step per tick.
+ * the live half of the factory pair. Production and train orders share the one mixed order queue;
+ * the order progress system advances its executing order by the factory's batch capacity per tick.
  */
 @Data
 public class OcEngineFactoryInstance
@@ -29,7 +29,7 @@ public class OcEngineFactoryInstance
     private double rotation;
 
     @NonNull
-    private OccObservableQueue<@NonNull OcEngineApiProductionOrder> orders = Occ.queue();
+    private OcEngineApiOrderQueue<OcEngineApiOrder> orderQueue = new OcEngineOrderQueue<>();
 
     /** Owner entity or building instance ({@link Object} covers both); excluded from identity. */
     @ToString.Exclude

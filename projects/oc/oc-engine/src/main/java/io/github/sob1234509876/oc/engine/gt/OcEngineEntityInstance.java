@@ -6,7 +6,6 @@ import io.github.sob1234509876.oc.collection.OccObservableList;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
-import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
@@ -16,6 +15,9 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstanc
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortalInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -67,11 +69,14 @@ public class OcEngineEntityInstance
     @NonNull
     private Optional<@NonNull OcEngineApiEntityInstance> target = Optional.empty();
 
-    /** The tile the entity walks to; armed by move orders, drained by the movement system. */
+    /**
+     * The mixed procedural queue (move, attack move, attack, load, unload, action); the movement
+     * and combat systems read the executing order from here.
+     */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     @NonNull
-    private Optional<@NonNull OcEngineApiLocation> movementTarget = Optional.empty();
+    private OcEngineApiOrderQueue<OcEngineApiOrder> orderQueue = new OcEngineOrderQueue<>();
 
     @NonNull
     private OccObservableList<@NonNull OcEngineApiFactoryInstance> factories = Occ.list();
@@ -142,11 +147,5 @@ public class OcEngineEntityInstance
     @Override
     public void setTarget(@Nullable OcEngineApiEntityInstance target) {
         this.target = Optional.ofNullable(target);
-    }
-
-    /** Arms or clears the walk order; {@code null} clears it. */
-    @Override
-    public void setMovementTarget(@Nullable OcEngineApiLocation movementTarget) {
-        this.movementTarget = Optional.ofNullable(movementTarget);
     }
 }

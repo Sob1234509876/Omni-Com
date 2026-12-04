@@ -4,37 +4,51 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
-import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackMoveOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
-import io.github.sob1234509876.oc.engine.task.OcEngineMoveTask;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
+import io.github.sob1234509876.oc.googology.Natural;
 import lombok.NonNull;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
- * Phase 300: moves every entity whose {@code movementTarget} is set one tick — arms from move tasks
- * (the task is a state trigger that writes the entity's target), plans a route when it has none,
- * steers towards the current waypoint, applies the acceleration and arrival ramps, keeps the step out
- * of impassable terrain by sliding along it, writes the 0..1 rotation facing and re-buckets the
- * entity when the step crosses a chunk border (the location write itself re-buckets). Arrival
- * clears the movement target, so the entity's state tells whether it is walking. Ported from the
- * old {@code oc-rts-engine} {@code MovementSystem} and {@code SteeringSystem}.
+ * Phase 300: walks every entity whose current order is a move order (a plain
+ * {@link OcEngineApiMoveOrder} or an {@link OcEngineApiAttackMoveOrder}) one tick along the route
+ * the order carries — the route was planned lazily by the order progress system when the order
+ * became current, so this system only follows it: it steers towards the next waypoint, adds one
+ * work unit per finished segment to the queue progress, applies the acceleration and arrival
+ * ramps, keeps the step out of impassable terrain by sliding along it, writes the 0..1 rotation
+ * facing and re-buckets the entity when the step crosses a chunk border (the location write itself
+ * re-buckets). Within the arrival radius of the final waypoint the order completes (the entity
+ * snaps to the tile centre) and the queue goes idle for the order progress system to promote the
+ * next one. An attack move order hands its tick over to combat whenever an enemy stands inside
+ * weapon range; a plain move order never pauses (free fire stays decoupled). Ported from the old
+ * {@code oc-rts-engine} {@code MovementSystem} and {@code SteeringSystem}.
  *
  * <p>All speeds are tiles per tick; one tick is the whole integration step, so no delta time rides
- * along. A walk order always targets a tile centre; a target in another dimension is skipped (only
- * portals carry entities across worlds).
+ * along. A move order always targets a tile centre; a destination in another dimension is skipped
+ * (only portals carry entities across worlds).
  */
 public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
 
     /** A waypoint this close counts as consumed, so the entity never circles it. */
     private static final double WAYPOINT_RADIUS = 0.25d;
 
-    /** Below this distance to the final target the entity is considered arrived. */
-    private static final double ARRIVAL_RADIUS = 0.05d;
+    /**
+     * Standstill distance for the speed ramp: well inside the waypoint consumption radius, so the
+     * ramp cannot zero the speed before the last-but-one waypoint is consumed (the order's arrival
+     * radius is deliberately not used here — it is bigger than the consumption radius and would
+     * deadlock the walk short of the final segment).
+     */
+    private static final double RAMP_STANDSTILL_RADIUS = 0.05d;
 
     /** Movement below this many tiles in a tick is not even worth writing back. */
     private static final double MOVEMENT_EPSILON = 1e-4d;
@@ -42,39 +56,27 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     /** Distance to the goal where braking starts, in tiles. */
     private static final double ARRIVAL_SLOWDOWN_DISTANCE = 1.5d;
 
-    /** Per entity walk state; keyed by entity id for deterministic iteration. */
-    private static final class Goal {
+    /** Per entity walk state: only the speed ramp lives here, the route rides on the order. */
+    private static final class Walk {
 
         private final OcEngineEntityInstance entity;
-        private OcEngineApiLocation target;
-        private boolean computedWaypoints;
-        private List<double[]> waypoints;
         private double currentSpeed;
 
-        private Goal(@NonNull OcEngineEntityInstance entity) {
+        private Walk(@NonNull OcEngineEntityInstance entity) {
             this.entity = entity;
         }
     }
 
-    /** Insertion ordered, so the tick order of the goals is the entity encounter order. */
+    /** Insertion ordered, so the tick order of the walks is the entity encounter order. */
     @NonNull
-    private final Map<String, Goal> goals = new LinkedHashMap<>();
-
-    /** A* finder per dimension; stateless, so one per system is fine. */
-    @NonNull
-    private final Map<OcEngineDimension, OcEnginePathFinder> finders = new LinkedHashMap<>();
+    private final Map<String, Walk> walks = new LinkedHashMap<>();
 
     /**
-     * Routes a move task: the task itself only arms the entity's {@code movementTarget}; the walk
-     * happens in this system's phase and arrival clears the target again.
+     * Whether the entity currently walks a move order (its queue's current order is a move typed
+     * one).
      */
-    public void submit(@NonNull OcEngineMoveTask task) {
-        task.getEntity().setMovementTarget(task.getTarget());
-    }
-
-    /** Whether the entity currently walks towards a goal (its movement target is set). */
     public boolean isMoving(@NonNull OcEngineEntityInstance entity) {
-        return entity.getMovementTarget().isPresent();
+        return entity.getOrderQueue().getCurrent().get().orElse(null) instanceof OcEngineApiMoveOrder;
     }
 
     @Override
@@ -89,68 +91,72 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
 
     @Override
     public void tick(@NonNull OcEngine engine) {
-        // Snapshot: goals are removed on arrival while this loop runs.
-        for (Goal goal : List.copyOf(goals.values())) {
-            if (goal.entity.getMovementTarget().isEmpty()) {
-                // The target was cleared elsewhere; drop the walk state with it.
-                goals.remove(goal.entity.getId());
+        // Sweep: walks whose queue no longer executes a move order (completed elsewhere, timed
+        // out, cancelled) lose their speed ramp state.
+        for (Walk walk : List.copyOf(walks.values())) {
+            if (!(walk.entity.getOrderQueue().getCurrent().get().orElse(null)
+                    instanceof OcEngineApiMoveOrder)) {
+                walks.remove(walk.entity.getId());
             }
         }
         for (OcEngineDimension dimension : engine.dimensions()) {
             for (OcEngineChunk chunk : loadedChunks(dimension)) {
                 for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                    Optional<OcEngineApiLocation> target = entity.getMovementTarget();
-                    if (target.isPresent()) {
-                        tickGoal(engine, dimension, entity, target.get());
+                    OcEngineApiMoveOrder move = moveOrderOf(entity);
+                    if (move == null) {
+                        continue;
                     }
+                    if (move instanceof OcEngineApiAttackMoveOrder
+                            && engine.getCombatSystem().engagementTarget(entity, chunk) != null) {
+                        // Combat owns this tick: an enemy stands inside weapon range, the path
+                        // advance pauses until the engagement resolves.
+                        continue;
+                    }
+                    tickWalk(engine, dimension, entity, move);
                 }
             }
         }
     }
 
-    private void tickGoal(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
-            @NonNull OcEngineEntityInstance entity, @NonNull OcEngineApiLocation target) {
+    private OcEngineApiMoveOrder moveOrderOf(@NonNull OcEngineEntityInstance entity) {
+        return entity.getOrderQueue().getCurrent().get().orElse(null) instanceof OcEngineApiMoveOrder move
+                ? move : null;
+    }
+
+    private void tickWalk(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineEntityInstance entity, @NonNull OcEngineApiMoveOrder move) {
         if (entity.getChunk() == null) {
             // Loaded into a carrier or otherwise out of the world: nothing to steer.
             return;
         }
-        if (target.getDimension() != dimension) {
+        if (move.getDestination().getDimension() != dimension) {
             // Walking across dimensions is not a thing; only portals move entities between worlds.
             return;
         }
-        Goal goal = goals.computeIfAbsent(entity.getId(), key -> new Goal(entity));
-        if (!target.equals(goal.target)) {
-            // A new (or replaced) walk order: forget the old route, recompute from scratch.
-            goal.target = target;
-            goal.computedWaypoints = false;
-            goal.waypoints = null;
-            goal.currentSpeed = 0d;
-        }
-        if (!goal.computedWaypoints) {
-            computeWaypoints(engine, dimension, goal, target);
-        }
-        if (goal.waypoints == null) {
-            // The goal tile is walled in: the walk order fails by clearing itself.
-            goals.remove(entity.getId());
-            entity.setMovementTarget(null);
+        List<OcEngineApiPreciseLocation> waypoints = move.getWaypoints();
+        if (waypoints.isEmpty()) {
+            // Not planned yet (the order becomes current before the progress system planned it),
+            // or planning failed and the drop is pending: nothing to follow this tick.
             return;
         }
-        double targetX = target.getX() + 0.5d;
-        double targetY = target.getY() + 0.5d;
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(entity.getOrderQueue());
+        Walk walk = walks.computeIfAbsent(entity.getId(), key -> new Walk(entity));
         double x = entity.getLocation().getX();
         double y = entity.getLocation().getY();
-        while (!goal.waypoints.isEmpty()
-                && distance(x, y, goal.waypoints.get(0)) <= WAYPOINT_RADIUS) {
-            goal.waypoints.remove(0);
+        while (waypoints.size() > 1
+                && distance(x, y, waypoints.get(0).getX(), waypoints.get(0).getY())
+                        <= WAYPOINT_RADIUS) {
+            waypoints.remove(0);
+            queue.addProgress(Natural.ONE);
         }
-        double[] finalTarget = goal.waypoints.isEmpty()
-                ? new double[]{targetX, targetY}
-                : goal.waypoints.get(0);
+        double[] finalTarget = new double[]{waypoints.get(0).getX(), waypoints.get(0).getY()};
         double distance = distance(x, y, finalTarget);
-        if (goal.waypoints.isEmpty() && distance <= ARRIVAL_RADIUS) {
-            snap(entity, dimension, targetX, targetY);
-            goals.remove(entity.getId());
-            entity.setMovementTarget(null);
+        if (waypoints.size() == 1 && distance < move.getArrivalRadius()) {
+            snap(entity, dimension, finalTarget[0], finalTarget[1]);
+            queue.addProgress(Natural.ONE);
+            queue.clearCurrent();
+            walks.remove(entity.getId());
             return;
         }
 
@@ -158,18 +164,18 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         double maxSpeed = entity.getType().getMaxSpeed();
         double desired = Math.min(maxSpeed, distance / Math.max(1.0d, ARRIVAL_SLOWDOWN_DISTANCE)
                 * maxSpeed);
-        if (distance <= ARRIVAL_RADIUS) {
+        if (distance <= RAMP_STANDSTILL_RADIUS) {
             desired = 0d;
         }
-        if (goal.currentSpeed < desired) {
-            goal.currentSpeed = Math.min(desired,
-                    goal.currentSpeed + entity.getType().getAccelerationSpeed());
+        if (walk.currentSpeed < desired) {
+            walk.currentSpeed = Math.min(desired,
+                    walk.currentSpeed + entity.getType().getAccelerationSpeed());
         } else {
-            goal.currentSpeed = Math.max(desired,
-                    goal.currentSpeed - entity.getType().getDecelerationSpeed());
+            walk.currentSpeed = Math.max(desired,
+                    walk.currentSpeed - entity.getType().getDecelerationSpeed());
         }
-        if (goal.currentSpeed <= MOVEMENT_EPSILON) {
-            goal.currentSpeed = 0d;
+        if (walk.currentSpeed <= MOVEMENT_EPSILON) {
+            walk.currentSpeed = 0d;
         }
 
         double dx = finalTarget[0] - x;
@@ -178,7 +184,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             entity.setRotation(rotationOf(dx, dy));
         }
 
-        double stepLength = goal.currentSpeed;
+        double stepLength = walk.currentSpeed;
         if (stepLength <= MOVEMENT_EPSILON) {
             return;
         }
@@ -189,7 +195,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         double travelled = distance(x, y, resolved[0], resolved[1]);
         if (travelled <= MOVEMENT_EPSILON) {
             // Wedged: report a standstill so the acceleration does not build momentum.
-            goal.currentSpeed = 0d;
+            walk.currentSpeed = 0d;
             return;
         }
         // The location write re-buckets the entity across chunk borders on its own.
@@ -197,42 +203,13 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     }
 
     /**
-     * Computes the route once: tile route through the deterministic A* finder, smoothed to corners,
-     * plus the exact target centre as the final waypoint. A route that comes back empty (goal walled
-     * in) marks the goal failed.
-     */
-    private void computeWaypoints(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
-            @NonNull Goal goal, @NonNull OcEngineApiLocation target) {
-        goal.computedWaypoints = true;
-        OcEngineEntityInstance entity = goal.entity;
-        int startX = (int) Math.floor(entity.getLocation().getX());
-        int startY = (int) Math.floor(entity.getLocation().getY());
-        int goalX = (int) target.getX();
-        int goalY = (int) target.getY();
-        OcEnginePathFinder finder = finders.computeIfAbsent(dimension,
-                key -> new OcEnginePathFinder(engine.passability(key)));
-        List<double[]> waypoints = new ArrayList<>();
-        if (startX != goalX || startY != goalY) {
-            Optional<List<long[]>> path = finder.findPath(startX, startY, goalX, goalY);
-            if (path.isEmpty()) {
-                goal.waypoints = null;
-                return;
-            }
-            for (long[] tile : path.get()) {
-                waypoints.add(new double[]{tile[0] + 0.5d, tile[1] + 0.5d});
-            }
-        }
-        waypoints.add(new double[]{goalX + 0.5d, goalY + 0.5d});
-        goal.waypoints = waypoints;
-    }
-
-    /**
      * Moves the entity by the step while respecting the terrain, sliding along an obstacle rather
      * than stopping dead at it. Ported from the old movement system's step resolution: the full step
-     * first, then the two full-length axis slides, then nothing.
+     * first, then the two full-length axis slides, then nothing. Shared with the combat system's
+     * chase march.
      */
     @NonNull
-    private static double[] resolveStep(@NonNull OcEnginePathFinder.OcEnginePassability passability,
+    static double[] resolveStep(@NonNull OcEnginePathFinder.OcEnginePassability passability,
             double fromX, double fromY, double stepX, double stepY) {
         double candidateX = fromX + stepX;
         double candidateY = fromY + stepY;
