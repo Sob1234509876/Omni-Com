@@ -2,8 +2,9 @@ package io.github.sob1234509876.oc.googology;
 
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggHyperOperationNumber;
-import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggOrdinal;
+import io.github.sob1234509876.oc.googology.internal.OcGggHyperOperationNumbers;
 import lombok.*;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -49,6 +50,12 @@ public class OcGggDefaultBigIntegerNumber implements OcGggBigIntegerNumber {
     }
 
     @Override
+    public boolean isNegative() {
+        // BigInteger is signed by nature, so the negative flag needs no extra field.
+        return bigInteger.signum() < 0;
+    }
+
+    @Override
     public @NonNull Optional<@Nullable OcGggBigIntegerNumber> asBigIntegerNumber() {
         return Optional.of(this);
     }
@@ -59,61 +66,54 @@ public class OcGggDefaultBigIntegerNumber implements OcGggBigIntegerNumber {
     }
 
     @Override
-    public @NonNull OcGggNaturalNumber add(@NonNull OcGggNaturalNumber number) {
-        if (number instanceof OcGggBigIntegerNumber n) {
-            var res = bigInteger.add(n.getBigInteger());
-
-            if (res.abs().compareTo(BIG_INT_LIMIT) < 0) {
-                return OcGggDefaultBigIntegerNumber.of(res);
-            }
-            // An arbitrary sum has no standard hyper shape of its own, so leaving the exact domain is
-            // an error until the owner decides how such results should be approximated.
-            throw new ArithmeticException("addition result leaves the exact big integer domain");
-        }
-        // Adding anything to a tower of this scale changes nothing the exact domain could register,
-        // so the receiver itself is the answer.
-        return this;
+    public @NonNull OcGggIntegerNumber add(@NonNull OcGggIntegerNumber number) {
+        return OcGggHyperOperationNumbers.add(this, number);
     }
 
     @Override
-    public @NonNull OcGggNaturalNumber subtract(@NonNull OcGggNaturalNumber number) {
-        return null;
+    public @NonNull OcGggIntegerNumber subtract(@NonNull OcGggIntegerNumber number) {
+        return OcGggHyperOperationNumbers.subtract(this, number);
     }
 
     @Override
-    public @NonNull OcGggNaturalNumber multiply(@NonNull OcGggNaturalNumber number) {
-        return null;
+    public @NonNull OcGggIntegerNumber multiply(@NonNull OcGggIntegerNumber number) {
+        return OcGggHyperOperationNumbers.multiply(this, number);
     }
 
     @Override
-    public @NonNull OcGggNaturalNumber divide(@NonNull OcGggNaturalNumber number) {
-        return null;
+    public @NonNull OcGggIntegerNumber divide(@NonNull OcGggIntegerNumber number) {
+        return OcGggHyperOperationNumbers.divide(this, number);
     }
 
     @Override
-    public @NonNull OcGggNaturalNumber power(@NonNull OcGggNaturalNumber number) {
-        return null;
+    public @NonNull OcGggIntegerNumber power(@NonNull OcGggIntegerNumber number) {
+        return OcGggHyperOperationNumbers.power(this, number);
     }
 
     @Override
-    public @NonNull OcGggNaturalNumber log(@NonNull OcGggNaturalNumber number) {
-        return null;
+    public @NonNull OcGggIntegerNumber log(@NonNull OcGggIntegerNumber number) {
+        return OcGggHyperOperationNumbers.log(this, number);
     }
 
     @Override
-    public @NonNull OcGggNaturalNumber hyperPower(@NonNull OcGggOrdinal level, @NonNull OcGggNaturalNumber height) {
-        return null;
+    public @NonNull OcGggIntegerNumber hyperPower(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height) {
+        // The receiver is ignored: hyper power is anchored at the default base.
+        return OcGggHyperOperationNumbers.hyperPower(level, height);
     }
 
     @Override
-    public @NonNull OcGggNaturalNumber hyperLog(@NonNull OcGggOrdinal level, @NonNull OcGggNaturalNumber height) {
-        return null;
+    public @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height) {
+        return OcGggHyperOperationNumbers.hyperLog(this, level, height);
     }
 
     @Override
-    public int compareTo(@NotNull @NonNull OcGggNaturalNumber o) {
-        // Every hyper operation number lives above the exact big integer domain, so the sentinel just
-        // past BIG_INT_LIMIT is the smallest value the other side could possibly reach.
+    public int compareTo(@NotNull @NonNull OcGggIntegerNumber o) {
+        // A negative tower sits below every exact value: its magnitude tops the exact domain, so
+        // with the sign applied nothing exact can be greater. Positive towers keep the sentinel
+        // convention: the smallest tower lives just past BIG_INT_LIMIT, so an exact value can
+        // never reach one.
+        if (o instanceof OcGggHyperOperationNumber tower && tower.isNegative())
+            return 1;
         var other = o.asBigIntegerNumber()
                 .map(OcGggBigIntegerNumber::getBigInteger)
                 .orElse(BIG_INT_LIMIT.add(BigInteger.ONE));

@@ -6,7 +6,7 @@ import org.jetbrains.annotations.Nullable;
 import java.math.BigInteger;
 import java.util.Optional;
 
-public interface OcGggNaturalNumber extends Comparable<@NonNull OcGggNaturalNumber> {
+public interface OcGggIntegerNumber extends Comparable<@NonNull OcGggIntegerNumber> {
 
     int MAX_BIG_LOG = 1000; // this.asBigInteger() == null || this.asBigInteger() <= DEFAULT_BASE^MAX_BIG_INT_LOG
     int DEFAULT_BASE = 10; // Never changes
@@ -25,6 +25,10 @@ public interface OcGggNaturalNumber extends Comparable<@NonNull OcGggNaturalNumb
 
     boolean isPositive();
 
+    // The domain is the full integers, not the naturals: isPositive/isZero/isNegative form a
+    // three-way sign partition (exactly one of them is true for any value).
+    boolean isNegative();
+
     @NonNull
     Optional<@Nullable OcGggBigIntegerNumber> asBigIntegerNumber();
 
@@ -32,26 +36,26 @@ public interface OcGggNaturalNumber extends Comparable<@NonNull OcGggNaturalNumb
     Optional<@Nullable OcGggHyperOperationNumber> asHyperOperationNumber();
 
     @NonNull
-    OcGggNaturalNumber add(@NonNull OcGggNaturalNumber number);
+    OcGggIntegerNumber add(@NonNull OcGggIntegerNumber number);
 
     @NonNull
-    OcGggNaturalNumber subtract(@NonNull OcGggNaturalNumber number);
+    OcGggIntegerNumber subtract(@NonNull OcGggIntegerNumber number);
 
     @NonNull
-    OcGggNaturalNumber multiply(@NonNull OcGggNaturalNumber number);
+    OcGggIntegerNumber multiply(@NonNull OcGggIntegerNumber number);
 
     @NonNull
-    OcGggNaturalNumber divide(@NonNull OcGggNaturalNumber number);
+    OcGggIntegerNumber divide(@NonNull OcGggIntegerNumber number);
 
     @NonNull
-    OcGggNaturalNumber power(@NonNull OcGggNaturalNumber number);
+    OcGggIntegerNumber power(@NonNull OcGggIntegerNumber number);
 
     @NonNull
-    OcGggNaturalNumber log(@NonNull OcGggNaturalNumber number);
+    OcGggIntegerNumber log(@NonNull OcGggIntegerNumber number);
 
     @NonNull
-    OcGggNaturalNumber hyperPower(@NonNull OcGggOrdinal level, @NonNull OcGggNaturalNumber height);
+    OcGggIntegerNumber hyperPower(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height);
 
     @NonNull
-    OcGggNaturalNumber hyperLog(@NonNull OcGggOrdinal level, @NonNull OcGggNaturalNumber height);
+    OcGggIntegerNumber hyperLog(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height);
 }

@@ -6,7 +6,7 @@ become structural hyperoperation towers beyond that; on top of it sits an ordina
 stack (Bashicu matrix system, the ordinal ladder above BMS, the cardinal register and
 a function-generated inaccessible hierarchy). It is a JPMS module
 (`oc.projects.oc.googology`); the only external consumer is
-`projects/oc/oc-engine-api`, which uses exactly one type: the `OcGggNaturalNumber`
+`projects/oc/oc-engine-api`, which uses exactly one type: the `OcGggIntegerNumber`
 interface.
 
 Version `2.0a`; group `io.github.sob1234509876.oc`.
@@ -69,7 +69,7 @@ io.github.sob1234509876.oc.googology
 
 Dependency direction: `root → bms`, `abstractordinal → bms`, `inaccessible → bms`,
 `cardinalregister → abstractordinal + inaccessible`, `calc → root + bms`. The engine
-integration seam is `OcGggNaturalNumber` only.
+integration seam is `OcGggIntegerNumber` only.
 
 ## Tests
 

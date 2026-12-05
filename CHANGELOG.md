@@ -30,7 +30,10 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   level-gap tests, `OcGggDefaultBigIntegerNumber.compareTo` got a real exact
   vs-tower implementation, the `bigInteger` field is final, and the dangling
   `workbench`/`randomaudit`/`calc` JavaExec tasks (pointing at deleted classes)
-  are gone. 6-test compare suite green.
+  are gone. 6-test compare suite green. Addition and subtraction are now
+  implemented over the signed domain (same-sign magnitude addition, opposite-sign
+  magnitude difference signed by the dominant side, towers absorbing their
+  exact-scale opponents), with a 39-case signed arithmetic suite
 
 ### Fixed
 - 71 misused `@NonNull` annotations swept out of every library except

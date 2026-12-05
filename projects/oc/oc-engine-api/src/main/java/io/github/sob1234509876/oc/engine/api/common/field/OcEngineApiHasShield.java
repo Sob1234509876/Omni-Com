@@ -1,11 +1,11 @@
 package io.github.sob1234509876.oc.engine.api.common.field;
 
-import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import lombok.NonNull;
 
 public interface OcEngineApiHasShield {
     @NonNull
-    OcGggNaturalNumber getShield();
+    OcGggIntegerNumber getShield();
 
-    void setShield(@NonNull OcGggNaturalNumber shield);
+    void setShield(@NonNull OcGggIntegerNumber shield);
 }

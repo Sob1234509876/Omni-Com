@@ -2,7 +2,7 @@ package io.github.sob1234509876.oc.googology;
 
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggHyperOperationNumber;
-import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggOrdinal;
 import io.github.sob1234509876.oc.googology.internal.OcGggHyperOperationNumbers;
 
@@ -13,6 +13,7 @@ import java.math.BigInteger;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -87,12 +88,59 @@ class OcGggHyperCompareTest {
         return new TestOrdinal(value);
     }
 
-    private static OcGggNaturalNumber number(long value) {
+    private static OcGggIntegerNumber number(long value) {
         return OcGggBigIntegerNumber.of(BigInteger.valueOf(value));
     }
 
     private static OcGggHyperOperationNumber hyper(long level, long height) {
         return OcGggHyperOperationNumbers.of(ordinal(level), number(height));
+    }
+
+    private static OcGggHyperOperationNumber negativeHyper(long level, long height) {
+        return OcGggHyperOperationNumbers.of(ordinal(level), number(height), true);
+    }
+
+    @Test
+    void negativeTowerSitsBelowEveryNonNegativeValue() {
+        assertTrue(negativeHyper(1, 5).compareTo(hyper(1, 3)) < 0);
+        assertTrue(negativeHyper(1, 5).compareTo(number(5)) < 0);
+        assertTrue(negativeHyper(1, 5).compareTo(number(0)) < 0);
+        assertTrue(number(5).compareTo(negativeHyper(1, 5)) > 0);
+        assertTrue(number(0).compareTo(negativeHyper(1, 5)) > 0);
+        assertTrue(hyper(1, 3).compareTo(negativeHyper(1, 5)) > 0);
+    }
+
+    @Test
+    void negativeTowerSitsBelowNegativeExactValues() {
+        // -10{1}5 < -7: the tower magnitude dwarfs the exact one, and the shared negative sign
+        // reverses the order.
+        assertTrue(negativeHyper(1, 5).compareTo(number(-7)) < 0);
+        assertTrue(number(-7).compareTo(negativeHyper(1, 5)) > 0);
+    }
+
+    @Test
+    void sameNegativeMagnitudesOrderInReverse() {
+        // -10{1}5 < -10{1}3: bigger magnitude, smaller value.
+        assertTrue(negativeHyper(1, 5).compareTo(negativeHyper(1, 3)) < 0);
+        assertTrue(negativeHyper(1, 3).compareTo(negativeHyper(1, 5)) > 0);
+        assertEquals(0, negativeHyper(1, 4).compareTo(negativeHyper(1, 4)));
+        // Across a level gap: -(10{2}3) < -(10{1}9) because 10{2}3 > 10{1}9.
+        assertTrue(negativeHyper(2, 3).compareTo(negativeHyper(1, 9)) < 0);
+    }
+
+    @Test
+    void signFlagsFollowTheThreeWayPartition() {
+        assertTrue(hyper(1, 3).isPositive());
+        assertFalse(hyper(1, 3).isNegative());
+        assertFalse(hyper(1, 3).isZero());
+        assertTrue(negativeHyper(1, 3).isNegative());
+        assertFalse(negativeHyper(1, 3).isPositive());
+        assertTrue(number(-7).isNegative());
+        assertFalse(number(-7).isPositive());
+        assertFalse(number(-7).isZero());
+        assertTrue(number(0).isZero());
+        assertFalse(number(0).isNegative());
+        assertFalse(number(0).isPositive());
     }
 
     @Test

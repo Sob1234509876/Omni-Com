@@ -5,7 +5,7 @@ import lombok.NonNull;
 
 import java.math.BigInteger;
 
-public interface OcGggBigIntegerNumber extends OcGggNaturalNumber {
+public interface OcGggBigIntegerNumber extends OcGggIntegerNumber {
 
     static OcGggBigIntegerNumber of(@NonNull BigInteger bigInteger) {
         return OcGggDefaultBigIntegerNumber.of(bigInteger);

@@ -3,7 +3,7 @@ package io.github.sob1234509876.oc.engine.api.order;
 import io.github.sob1234509876.oc.collection.OccObservableQueue;
 import io.github.sob1234509876.oc.collection.OccObservableValue;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
-import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import lombok.NonNull;
 import org.jetbrains.annotations.Range;
 
@@ -44,7 +44,7 @@ public interface OcEngineApiOrderQueue<O extends OcEngineApiOrder> extends OccOb
      * current.
      */
     @NonNull
-    OccObservableValue<@NonNull OcGggNaturalNumber> getProgress();
+    OccObservableValue<@NonNull OcGggIntegerNumber> getProgress();
 
     /**
      * Convenience view of the progress: done work over the current order's total work. Returns

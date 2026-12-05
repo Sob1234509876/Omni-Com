@@ -2,7 +2,7 @@ package io.github.sob1234509876.oc.googology.internal;
 
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggHyperOperationNumber;
-import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggOrdinal;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -12,20 +12,44 @@ import org.jetbrains.annotations.Nullable;
 import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
+// Module-internal kernel for the googology domain. The public statics are the shared arithmetic
+// and comparison entry points both implementations delegate to; the module only exports the api
+// package, so "public" here is effectively package-private at module level (the kernel would be
+// package-private outright if the exact-domain implementation did not live in the root package).
+//
+// Domain conventions this code relies on:
+//   - The exact domain holds any BigInteger (sign included, magnitude unlimited). |v| <= 10^1000
+//     is the canonical exact range; a computed magnitude beyond it floors onto the grid as a
+//     level-0 tower 10^(digits - 1).
+//   - A tower stores a magnitude; the sign is an independent flag and zero never occurs in the
+//     tower domain.
+//   - Heights are exact numbers by convention; a tower met where an exact height is required is
+//     either rejected or treated as "absorbs everything" per operation.
+//   - Every arithmetic result is in standard form when its inputs are.
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class OcGggHyperOperationNumbers {
 
     private static final int MAX_RECURSION = 64;
     private static final int CACHE_LIMIT = 1 << 16;
+    // Digit budget under which an exact power is still computed outright instead of gridded.
+    private static final long MAX_EXACT_POW_DIGITS = 1_000_000L;
     private static final Map<CompareKey, Integer> cache = new HashMap<>();
 
     private record CompareKey(OcGggHyperOperationNumber left, OcGggHyperOperationNumber right, long depth) {
     }
 
+    // ---------------------------------------------------------------- factories
+
     @NonNull
-    public static OcGggHyperOperationNumber of(@NonNull OcGggOrdinal level, @NonNull OcGggNaturalNumber height) {
-        return new OcGggDefaultHyperOperationNumber(level, height);
+    public static OcGggHyperOperationNumber of(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height) {
+        return new OcGggDefaultHyperOperationNumber(level, height, false);
+    }
+
+    @NonNull
+    public static OcGggHyperOperationNumber of(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height, boolean negative) {
+        return new OcGggDefaultHyperOperationNumber(level, height, negative);
     }
 
     @NonNull
@@ -38,33 +62,50 @@ public final class OcGggHyperOperationNumbers {
     }
 
     static boolean isStandard(@NonNull OcGggHyperOperationNumber number) {
+        // Standardness is a property of the magnitude only: the sign flag never participates.
         var level = number.getLevel();
         var height = number.getHeight();
         if (level.isZero())
-            return height.compareTo(bigNumber(OcGggNaturalNumber.MAX_BIG_LOG)) >= 0;
+            return height.compareTo(bigNumber(OcGggIntegerNumber.MAX_BIG_LOG)) >= 0;
         var predecessor = level.getPredecessor();
         if (predecessor != null && predecessor.isZero())
             return height.compareTo(bigNumber(3)) >= 0;
         return height.compareTo(bigNumber(2)) >= 0;
     }
 
+    // ---------------------------------------------------------------- sign-aware comparison
+
+    // Public comparison entry point with the sign prefix in front of the magnitude algebra:
+    // a negative value sits below every non-negative one, two negatives order in reverse of
+    // their magnitudes, two positives order by magnitude directly.
     public static int compare(@NonNull OcGggHyperOperationNumber left, @NonNull OcGggHyperOperationNumber right) {
-        return compare(left, right, 0);
+        var leftSign = signum(left);
+        var rightSign = signum(right);
+        if (leftSign != rightSign)
+            return Integer.compare(leftSign, rightSign);
+        // Towers are never zero, so equal signs are both +-1. Equal magnitudes compare equal
+        // under either shared sign, so the magnitude verdict just needs the negation flip.
+        var magnitudeOrder = compareMagnitude(left, right);
+        return leftSign < 0 ? -magnitudeOrder : magnitudeOrder;
     }
 
-    private static int compare(@NonNull OcGggHyperOperationNumber left, @NonNull OcGggHyperOperationNumber right, long depth) {
+    static int compareMagnitude(@NonNull OcGggHyperOperationNumber left, @NonNull OcGggHyperOperationNumber right) {
+        return compareMagnitude(left, right, 0);
+    }
+
+    private static int compareMagnitude(@NonNull OcGggHyperOperationNumber left, @NonNull OcGggHyperOperationNumber right, long depth) {
         var key = new CompareKey(left, right, depth);
         var cached = cache.get(key);
         if (cached != null)
             return cached;
         if (cache.size() >= CACHE_LIMIT)
             cache.clear();
-        var result = uncachedCompare(left, right, depth);
+        var result = uncachedMagnitudeCompare(left, right, depth);
         cache.put(key, result);
         return result;
     }
 
-    private static int uncachedCompare(@NonNull OcGggHyperOperationNumber left, @NonNull OcGggHyperOperationNumber right, long depth) {
+    private static int uncachedMagnitudeCompare(@NonNull OcGggHyperOperationNumber left, @NonNull OcGggHyperOperationNumber right, long depth) {
         requireStandard(left);
         requireStandard(right);
 
@@ -73,7 +114,7 @@ public final class OcGggHyperOperationNumbers {
             return left.getHeight().compareTo(right.getHeight());
         }
         if (levelOrder < 0) {
-            return -compare(right, left, depth);
+            return -compareMagnitude(right, left, depth);
         }
         return compareHigherLevel(left, right, depth);
     }
@@ -91,7 +132,7 @@ public final class OcGggHyperOperationNumbers {
             // decide. Any taller height embeds a level-kept tower of at least 10{rightLevel}10, which a
             // standard right side (its own height below its level) can never reach.
             if (isTwo(leftHeight)) {
-                return bigNumber(OcGggNaturalNumber.DEFAULT_BASE).compareTo(rightHeight);
+                return bigNumber(OcGggIntegerNumber.DEFAULT_BASE).compareTo(rightHeight);
             }
             return 1;
         }
@@ -100,7 +141,7 @@ public final class OcGggHyperOperationNumbers {
             // Levels two apart: a height of 2 folds left to 10{leftPredecessor}10, one level above the
             // right side, and the recursive pass settles it the same way; taller heights win outright.
             if (isTwo(leftHeight)) {
-                return of(leftPredecessor, bigNumber(OcGggNaturalNumber.DEFAULT_BASE)).compareTo(right);
+                return of(leftPredecessor, bigNumber(OcGggIntegerNumber.DEFAULT_BASE)).compareTo(right);
             }
             return 1;
         }
@@ -121,7 +162,7 @@ public final class OcGggHyperOperationNumbers {
             if (index != null) {
                 var level = leftLevel.getFsElement(index);
                 if (level.isPresent()) {
-                    return compare(of(level.get(), leftHeight), right, depth + 1);
+                    return compareMagnitude(of(level.get(), leftHeight), right, depth + 1);
                 }
             }
             return leftLevel.compareTo(rightLevel);
@@ -130,7 +171,7 @@ public final class OcGggHyperOperationNumbers {
     }
 
     @Nullable
-    private static Integer fundamentalSequenceIndex(@NonNull OcGggNaturalNumber height) {
+    private static Integer fundamentalSequenceIndex(@NonNull OcGggIntegerNumber height) {
         return height.asBigIntegerNumber()
                 .map(OcGggBigIntegerNumber::getBigInteger)
                 .map(bigInteger -> {
@@ -144,7 +185,7 @@ public final class OcGggHyperOperationNumbers {
                 .orElse(null);
     }
 
-    private static boolean isTwo(@NonNull OcGggNaturalNumber number) {
+    private static boolean isTwo(@NonNull OcGggIntegerNumber number) {
         return number.asBigIntegerNumber()
                 .map(OcGggBigIntegerNumber::getBigInteger)
                 .map(bigInteger -> bigInteger.equals(BigInteger.TWO))
@@ -159,5 +200,464 @@ public final class OcGggHyperOperationNumbers {
     private static void requireStandard(@NonNull OcGggHyperOperationNumber number) {
         if (!number.isStandard())
             throw new ArithmeticException("standard form required before comparing hyper numbers");
+    }
+
+    // ---------------------------------------------------------------- integer arithmetic (Z domain)
+
+    // Z addition. Same signs add magnitudes; opposite signs subtract them and keep the larger
+    // side's sign; equal opposite magnitudes annihilate to exact zero.
+    public static @NonNull OcGggIntegerNumber add(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var signA = signum(a);
+        var signB = signum(b);
+        if (signA == 0)
+            return b;
+        if (signB == 0)
+            return a;
+        var magnitudeA = magnitudeOf(a);
+        var magnitudeB = magnitudeOf(b);
+        if (signA == signB)
+            return attachSign(addMagnitudes(magnitudeA, magnitudeB), signA);
+        var order = compareUnsigned(magnitudeA, magnitudeB);
+        if (order == 0)
+            return exact(BigInteger.ZERO);
+        // Opposite signs: the sum is the difference of the magnitudes, signed by the dominant side.
+        // Exact pairs subtract truly; a dominating tower floors the difference onto itself.
+        var dominant = order > 0 ? magnitudeA : magnitudeB;
+        var weaker = order > 0 ? magnitudeB : magnitudeA;
+        if (dominant.asHyperOperationNumber().isPresent()) {
+            return attachSign(dominant, order > 0 ? signA : signB);
+        }
+        var difference = exactValue(dominant).orElseThrow()
+                .subtract(exactValue(weaker).orElseThrow())
+                .abs();
+        return attachSign(exact(difference), order > 0 ? signA : signB);
+    }
+
+    // Z subtraction = addition of the negation, so the whole domain has a result (no saturation):
+    // the negation flips the exact sign bit or the tower sign flag, and the add algebra does the rest.
+    public static @NonNull OcGggIntegerNumber subtract(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        return add(a, negate(b));
+    }
+
+    // Z multiplication: sign XOR on top of unsigned magnitude products.
+    public static @NonNull OcGggIntegerNumber multiply(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var signA = signum(a);
+        var signB = signum(b);
+        if (signA == 0 || signB == 0)
+            return exact(BigInteger.ZERO);
+        var product = multiplyMagnitudes(magnitudeOf(a), magnitudeOf(b));
+        return attachSign(product, signA == signB ? 1 : -1);
+    }
+
+    // Z division: magnitude division with sign XOR. The truncation is toward zero (Java's
+    // BigInteger.divide semantics, kept deliberately): -7/2 = -3 here, where a floor reading
+    // would give -4. Every quotient magnitude is then fitted onto the standard grid.
+    public static @NonNull OcGggIntegerNumber divide(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var signB = signum(b);
+        if (signB == 0)
+            throw new ArithmeticException("division by zero");
+        var signA = signum(a);
+        if (signA == 0)
+            return exact(BigInteger.ZERO);
+        var quotient = divideMagnitudes(magnitudeOf(a), magnitudeOf(b));
+        return attachSign(quotient, signA == signB ? 1 : -1);
+    }
+
+    // this^number. The exponent must be exact and non-negative: a negative exponent leaves the
+    // integers (reciprocal), and a tower exponent means the result is too large to represent at
+    // all (a "beyond" answer is owed once the owner defines one, not an undefined value).
+    public static @NonNull OcGggIntegerNumber power(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var exponent = exactValue(b);
+        if (exponent.isEmpty())
+            throw new ArithmeticException("exponent must be an exact integer; a tower exponent cannot yield a representable result");
+        var e = exponent.get();
+        if (e.signum() < 0)
+            throw new ArithmeticException("negative exponent: the power leaves the integers");
+        if (e.signum() == 0)
+            return exact(BigInteger.ONE);
+        var signA = signum(a);
+        if (signA == 0)
+            return exact(BigInteger.ZERO);
+        var magnitude = powerMagnitudes(magnitudeOf(a), e);
+        // A negative base keeps its sign exactly when the exponent is odd.
+        return attachSign(magnitude, signA < 0 && e.testBit(0) ? -1 : 1);
+    }
+
+    // floor(log_receiver(number)). Undefined (ArithmeticException) for a receiver <= 1 or a
+    // number <= 0. Only the default base 10 is implemented; any other receiver - including
+    // towers, whose base is not the plain 10 - throws UnsupportedOperationException for now
+    // (base change is deliberately deferred, so the library stays honest about what it computes).
+    public static @NonNull OcGggIntegerNumber log(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        if (signum(b) <= 0)
+            throw new ArithmeticException("log of a non-positive value is undefined");
+        var baseExact = exactValue(a);
+        if (baseExact.isEmpty() || baseExact.get().compareTo(BigInteger.ONE) <= 0)
+            throw new ArithmeticException("log receiver must be an exact integer greater than 1");
+        if (!baseExact.get().equals(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT))
+            throw new UnsupportedOperationException("log is only implemented for the default base 10; base change is not supported yet");
+        var numberTower = b.asHyperOperationNumber();
+        if (numberTower.isPresent())
+            return logDefaultBaseOfTower(numberTower.get());
+        // Exact number >= 1: floor(log10(b)) is the digit count minus one (b = 1 gives 0).
+        return exact(BigInteger.valueOf(digitCount(exactValue(b).orElseThrow()) - 1L));
+    }
+
+    // floor(log10(10{L}h)):
+    //   L == 0 -> the answer is exactly h (log10(10^h) = h, no approximation).
+    //   L >= 1 -> one demotion: log10(10{L}h) = 10{L}(h - 1). Tiny heights fold to exact values
+    //             (10{L}1 = 10 -> log 1, 10{L}0 = 1 -> log 0, and the demoted 10{1}2 = 10^10 is
+    //             non-standard on the tower grid, so its exact value is returned); every other
+    //             demotion (10{1}h' with h' >= 3, 10{L'}h' with L' >= 2, h' >= 2) is standard.
+    private static @NonNull OcGggIntegerNumber logDefaultBaseOfTower(@NonNull OcGggHyperOperationNumber tower) {
+        var level = tower.getLevel();
+        if (level.isZero())
+            return tower.getHeight();
+        var height = exactValue(tower.getHeight());
+        if (height.isEmpty())
+            throw new ArithmeticException("log demotion requires an exact height; a tower height cannot be demoted precisely");
+        var h = height.get();
+        if (h.signum() <= 0)
+            return exact(BigInteger.ZERO);
+        if (h.equals(BigInteger.ONE))
+            return exact(BigInteger.ONE);
+        if (h.equals(BigInteger.TWO))
+            return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT);
+        var predecessor = level.getPredecessor();
+        if (h.equals(BigInteger.valueOf(3)) && predecessor != null && predecessor.isZero())
+            return exact(BigInteger.TEN.pow(10));
+        return of(level, exact(h.subtract(BigInteger.ONE)));
+    }
+
+    // Evaluates 10{level}height: the receiver is ignored, the base is anchored at the default
+    // base (canonical usage has the receiver be 10; this reading still awaits owner confirmation).
+    // Level 0: an exact height in int range yields 10^h, exact inside the domain, the matching
+    // level-0 tower beyond it; a tower height (or an out-of-int-range exact one) makes the result
+    // unrepresentable in standard form, so it throws (folding rules for such shapes are not
+    // settled yet). Level >= 1: build the tower and demand standard form.
+    public static @NonNull OcGggIntegerNumber hyperPower(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height) {
+        if (level.isZero()) {
+            var h = exactValue(height);
+            if (h.isEmpty())
+                throw new ArithmeticException("hyper power result beyond standard form: a tower height would need a nested tower");
+            var hv = h.get();
+            if (hv.signum() < 0)
+                throw new ArithmeticException("hyper power with a negative height leaves the integers");
+            if (hv.signum() == 0)
+                return exact(BigInteger.ONE);
+            if (hv.compareTo(BigInteger.valueOf(Integer.MAX_VALUE)) > 0)
+                throw new ArithmeticException("hyper power result beyond standard form: the height exceeds the int range");
+            return powerOfTen(hv);
+        }
+        var result = of(level, height);
+        if (!result.isStandard())
+            throw new ArithmeticException("hyper power result is not in standard form for this level and height");
+        return result;
+    }
+
+    // Floor hyper-log against 10{level}. Round-trip fast path first: a tower x = 10{L}h answers h
+    // when level == L. Simplified contract (placeholder semantics, still awaiting the owner's
+    // final call): level > L answers 0 (x below 10{level}1 = 10), level < L echoes the height
+    // argument back because x outruns every finite 10{level}k and the owner's "beyond" value is
+    // not defined yet. Exact receivers get the small finite-k answer computed directly: level 0
+    // is the plain digit count, level >= 1 resolves against the candidate towers 10{level}1 = 10
+    // and 10{level}2 (10^10 for levels 1 and 2, beyond the exact domain from level 3 up).
+    public static @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggIntegerNumber x, @NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height) {
+        if (signum(x) <= 0)
+            throw new ArithmeticException("hyper log of a non-positive value is undefined");
+        var xTower = x.asHyperOperationNumber();
+        if (xTower.isPresent()) {
+            var tower = xTower.get();
+            var order = level.compareTo(tower.getLevel());
+            if (order == 0)
+                return tower.getHeight();
+            if (order > 0)
+                return exact(BigInteger.ZERO);
+            return height;
+        }
+        var xExact = exactValue(x).orElseThrow();
+        if (level.isZero())
+            return exact(BigInteger.valueOf(digitCount(xExact) - 1L));
+        if (!level.isFinite())
+            throw new ArithmeticException("hyper log of an exact value at a non-finite level is not implemented yet");
+        if (xExact.compareTo(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT) < 0)
+            return exact(BigInteger.ZERO);
+        if (xExact.compareTo(BigInteger.TEN.pow(10)) < 0)
+            return exact(BigInteger.ONE);
+        var predecessor = level.getPredecessor();
+        var secondPredecessor = predecessor == null ? null : predecessor.getPredecessor();
+        if ((predecessor != null && predecessor.isZero()) || (secondPredecessor != null && secondPredecessor.isZero()))
+            return exact(BigInteger.TWO);
+        return exact(BigInteger.ONE);
+    }
+
+    // ---------------------------------------------------------------- magnitude algebra
+
+    // -1/0/+1 sign of any domain value; towers are never zero.
+    private static int signum(@NonNull OcGggIntegerNumber x) {
+        if (x.isNegative())
+            return -1;
+        return x.isZero() ? 0 : 1;
+    }
+
+    // Sign-stripped form of a value: |v| for exacts, the positive tower for towers.
+    private static @NonNull OcGggIntegerNumber magnitudeOf(@NonNull OcGggIntegerNumber x) {
+        var exact = exactValue(x);
+        if (exact.isPresent())
+            return exact(exact.get().abs());
+        var tower = x.asHyperOperationNumber().orElseThrow();
+        return of(tower.getLevel(), tower.getHeight());
+    }
+
+    private static @NonNull OcGggIntegerNumber negate(@NonNull OcGggIntegerNumber x) {
+        var exact = exactValue(x);
+        if (exact.isPresent())
+            return exact(exact.get().negate());
+        var tower = x.asHyperOperationNumber().orElseThrow();
+        return of(tower.getLevel(), tower.getHeight(), !tower.isNegative());
+    }
+
+    private static @NonNull OcGggIntegerNumber attachSign(@NonNull OcGggIntegerNumber unsignedMagnitude, int sign) {
+        return sign < 0 ? negate(unsignedMagnitude) : unsignedMagnitude;
+    }
+
+    // The value as a plain BigInteger, present exactly when it lives in the exact domain.
+    private static @NonNull Optional<BigInteger> exactValue(@NonNull OcGggIntegerNumber x) {
+        return x.asBigIntegerNumber().map(OcGggBigIntegerNumber::getBigInteger);
+    }
+
+    private static @NonNull OcGggIntegerNumber exact(@NonNull BigInteger value) {
+        return OcGggBigIntegerNumber.of(value);
+    }
+
+    // Cross-domain unsigned comparison: tower against tower uses the tower algebra, exact against
+    // exact uses BigInteger, and mixed pairs follow the LIMIT + 1 sentinel convention (any tower
+    // outranks any exact value).
+    private static int compareUnsigned(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var towerA = a.asHyperOperationNumber();
+        var towerB = b.asHyperOperationNumber();
+        if (towerA.isPresent() && towerB.isPresent())
+            return compareMagnitude(towerA.get(), towerB.get());
+        if (towerA.isEmpty() && towerB.isEmpty())
+            return exactValue(a).orElseThrow().compareTo(exactValue(b).orElseThrow());
+        return towerA.isPresent() ? 1 : -1;
+    }
+
+    // Unsigned magnitude addition. Two exacts add truly (grid-fitted when they overflow the
+    // canonical range); any tower involved wins by absorption, with a beyond-limit exact operand
+    // first floored onto the grid so the larger tower can be picked.
+    private static @NonNull OcGggIntegerNumber addMagnitudes(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var towerA = a.asHyperOperationNumber();
+        var towerB = b.asHyperOperationNumber();
+        if (towerA.isEmpty() && towerB.isEmpty())
+            return fitOrGrid(exactValue(a).orElseThrow().add(exactValue(b).orElseThrow()));
+        if (towerA.isPresent() && towerB.isPresent())
+            return compareMagnitude(towerA.get(), towerB.get()) >= 0 ? a : b;
+        var tower = towerA.orElseGet(() -> towerB.orElseThrow());
+        var exact = exactValue(towerA.isEmpty() ? a : b).orElseThrow();
+        return absorbExactIntoTower(tower, exact);
+    }
+
+    // A standard tower dwarfs anything the exact domain can name, so an in-range exact operand
+    // cannot dent it. A beyond-limit exact operand is floored onto the grid first; then the
+    // larger tower absorbs.
+    private static @NonNull OcGggIntegerNumber absorbExactIntoTower(@NonNull OcGggHyperOperationNumber tower, @NonNull BigInteger exact) {
+        var magnitude = exact.abs();
+        if (magnitude.compareTo(OcGggIntegerNumber.BIG_INT_LIMIT) <= 0)
+            return tower;
+        var gridTower = gridPositive(magnitude);
+        return compareMagnitude(tower, gridTower) >= 0 ? tower : gridTower;
+    }
+
+    private static @NonNull OcGggIntegerNumber multiplyMagnitudes(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var towerA = a.asHyperOperationNumber();
+        var towerB = b.asHyperOperationNumber();
+        if (towerA.isEmpty() && towerB.isEmpty())
+            return fitOrGrid(exactValue(a).orElseThrow().multiply(exactValue(b).orElseThrow()));
+        if (towerA.isPresent() && towerB.isPresent()) {
+            // Grid absorption: the product of two towers is grid-indistinguishable from the larger
+            // one (level-0 pairs included; height addition there is covered by the exact rule and
+            // its tower-times-exact generalisation).
+            return compareMagnitude(towerA.get(), towerB.get()) >= 0 ? a : b;
+        }
+        var tower = towerA.orElseGet(() -> towerB.orElseThrow());
+        var exact = exactValue(towerA.isEmpty() ? a : b).orElseThrow();
+        return multiplyTowerByExact(tower, exact);
+    }
+
+    // Tower times exact (unsigned). A beyond-limit exact operand is grid-floored first, then the
+    // tower pair absorbs. In range:
+    //   level 0: 10^h * e with e in [10^(d-1), 10^d) lands in [10^(h+d-1), 10^(h+d)), so the
+    //            height gains digits(e) - 1 (10^h * e = 10^(h + floor(log10 e)) on the grid).
+    //   level >= 1, height >= 3: absorption, the tower outruns any exact multiplier.
+    //   level >= 1, height 2: demote and re-evaluate; 10{1}2 = 10^10 lands on level 0 with the
+    //            digits rule (height 10 + digits(e) - 1), taller levels demote to a height-10
+    //            tower one level down, which absorbs.
+    //   height 1: 10{L}1 = 10, plain exact-domain arithmetic.
+    private static @NonNull OcGggIntegerNumber multiplyTowerByExact(@NonNull OcGggHyperOperationNumber tower, @NonNull BigInteger exact) {
+        var magnitude = exact.abs();
+        if (magnitude.compareTo(OcGggIntegerNumber.BIG_INT_LIMIT) > 0) {
+            var gridTower = gridPositive(magnitude);
+            return compareMagnitude(tower, gridTower) >= 0 ? tower : gridTower;
+        }
+        var level = tower.getLevel();
+        var height = exactValue(tower.getHeight());
+        if (level.isZero()) {
+            if (height.isEmpty())
+                return tower;
+            return of(level, exact(height.get().add(BigInteger.valueOf(digitCount(magnitude) - 1L))));
+        }
+        if (height.isPresent() && height.get().equals(BigInteger.ONE))
+            return fitOrGrid(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT.multiply(magnitude));
+        if (height.isPresent() && height.get().equals(BigInteger.TWO)) {
+            var predecessor = level.getPredecessor();
+            if (predecessor != null && predecessor.isZero())
+                // 10{1}2 = 10^10: the product lands on level 0 under the digits rule. The height
+                // (10 + digits - 1) stays far below MAX_BIG_LOG, so this is an exact-domain value.
+                return powerOfTen(BigInteger.TEN.add(BigInteger.valueOf(digitCount(magnitude) - 1L)));
+            if (predecessor != null)
+                // 10{L}2 = 10{L-1}10 with L - 1 >= 1 and height 10: absorbs the exact multiplier.
+                return of(predecessor, exact(BigInteger.TEN));
+        }
+        return tower;
+    }
+
+    private static @NonNull OcGggIntegerNumber divideMagnitudes(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var towerA = a.asHyperOperationNumber();
+        var towerB = b.asHyperOperationNumber();
+        if (towerA.isEmpty() && towerB.isEmpty())
+            return fitOrGrid(exactValue(a).orElseThrow().divide(exactValue(b).orElseThrow()));
+        if (towerA.isPresent() && towerB.isPresent()) {
+            var order = compareMagnitude(towerA.get(), towerB.get());
+            if (order > 0)
+                // Grid approximation (dev simplification): the divisor cannot dent the dividend's
+                // tower shape, so the dividend absorbs it.
+                return a;
+            if (order == 0)
+                // Equal towers divide to exactly 1; plain absorption would lose this.
+                return exact(BigInteger.ONE);
+            return exact(BigInteger.ZERO);
+        }
+        if (towerA.isEmpty())
+            // Exact dividend against a tower divisor: the quotient falls under 1 by the LIMIT + 1
+            // sentinel convention, so the truncated quotient is 0.
+            return exact(BigInteger.ZERO);
+        var tower = towerA.orElseThrow();
+        var exact = exactValue(b).orElseThrow();
+        return divideTowerByExact(tower, exact);
+    }
+
+    // Tower divided by an exact value (unsigned, >= 1). A beyond-limit divisor is grid-floored,
+    // then the tower pair rule applies. In range:
+    //   level 0: 10^h / e with e in [10^(d-1), 10^d) gives a quotient in (10^(h-d), 10^(h-d+1)],
+    //            so the floor grid is 10^(h-d) (height minus digit count); power-of-ten divisors
+    //            10^k divide exactly to 10^(h-k). Quotients under 10^1000 stay in the exact
+    //            domain.
+    //   level >= 1: absorption, the tower outruns any exact divisor.
+    private static @NonNull OcGggIntegerNumber divideTowerByExact(@NonNull OcGggHyperOperationNumber tower, @NonNull BigInteger exact) {
+        var magnitude = exact;
+        if (magnitude.compareTo(OcGggIntegerNumber.BIG_INT_LIMIT) > 0) {
+            var gridTower = gridPositive(magnitude);
+            var order = compareMagnitude(tower, gridTower);
+            return order > 0 ? tower : order == 0 ? exact(BigInteger.ONE) : exact(BigInteger.ZERO);
+        }
+        var level = tower.getLevel();
+        if (!level.isZero())
+            return tower;
+        var height = exactValue(tower.getHeight());
+        if (height.isEmpty())
+            return tower;
+        // 10^k divisors shift the height by k exactly; any other divisor shifts it by its digit
+        // count on the grid (see the derivation above).
+        var exponent = powerOfTenExponent(magnitude);
+        var shift = exponent != null
+                ? BigInteger.valueOf(exponent)
+                : BigInteger.valueOf(digitCount(magnitude));
+        var g = height.get().subtract(shift);
+        if (g.signum() < 0)
+            // The quotient falls below 1; the truncated quotient is 0.
+            return exact(BigInteger.ZERO);
+        return powerOfTen(g);
+    }
+
+    private static @NonNull OcGggIntegerNumber powerMagnitudes(@NonNull OcGggIntegerNumber magnitude, @NonNull BigInteger exponent) {
+        var tower = magnitude.asHyperOperationNumber();
+        if (tower.isPresent()) {
+            var t = tower.get();
+            if (!t.getLevel().isZero())
+                // (10{L}h)^e with L >= 1 is grid-indistinguishable from 10{L}h itself.
+                return magnitude;
+            var height = exactValue(t.getHeight());
+            if (height.isEmpty())
+                return magnitude;
+            // (10^h)^e = 10^(h*e): the height scales by the exponent.
+            return of(t.getLevel(), exact(height.get().multiply(exponent)));
+        }
+        var value = exactValue(magnitude).orElseThrow();
+        if (value.equals(BigInteger.ONE))
+            return exact(BigInteger.ONE);
+        var powerOfTenExponent = powerOfTenExponent(value);
+        if (powerOfTenExponent != null) {
+            // (10^k)^e = 10^(k*e) exactly on the grid.
+            return powerOfTen(BigInteger.valueOf(powerOfTenExponent).multiply(exponent));
+        }
+        // Exact floor(log10(value)) straight from the digit count; the digit count of v^e is at
+        // most (floorLog + 1) * e, so while that bound stays under the compute budget the exact
+        // power is calculated outright and only then grid-fitted.
+        var floorLog = digitCount(value) - 1;
+        var digitBound = BigInteger.valueOf(floorLog + 1L).multiply(exponent);
+        if (digitBound.compareTo(BigInteger.valueOf(MAX_EXACT_POW_DIGITS)) <= 0)
+            return fitOrGrid(value.pow(exponent.intValueExact()));
+        if (floorLog == 0) {
+            // Value in [2, 9] with an astronomical exponent: 30103/100000 < log10(2), so the
+            // integer division keeps the height a legal floor of floor(log10(v^e)).
+            var height = exponent.multiply(BigInteger.valueOf(30103)).divide(BigInteger.valueOf(100000));
+            return of(OcGggDefaultOrdinal.of(0), exact(height));
+        }
+        // Conservative floor-grid height: floorLog <= log10(v) implies e * floorLog is a legal
+        // floor of floor(log10(v^e)); the grid never claims more than the true value has.
+        return of(OcGggDefaultOrdinal.of(0), exact(BigInteger.valueOf(floorLog).multiply(exponent)));
+    }
+
+    // Fits a signed computed value into standard form: inside |v| <= 10^1000 it stays exact,
+    // beyond it the value floors onto the grid as the level-0 tower 10^(digits - 1) with the
+    // value's own sign.
+    private static @NonNull OcGggIntegerNumber fitOrGrid(@NonNull BigInteger value) {
+        if (value.abs().compareTo(OcGggIntegerNumber.BIG_INT_LIMIT) <= 0)
+            return exact(value);
+        var tower = gridPositive(value.abs());
+        return value.signum() < 0 ? negate(tower) : tower;
+    }
+
+    // The positive level-0 tower 10^(digits - 1) of a positive magnitude: its own floor grid.
+    // For an exact power of ten this is the lossless representation, for anything else the floor
+    // of the leading decade.
+    private static @NonNull OcGggHyperOperationNumber gridPositive(@NonNull BigInteger positiveMagnitude) {
+        return of(OcGggDefaultOrdinal.of(0), exact(BigInteger.valueOf(digitCount(positiveMagnitude) - 1L)));
+    }
+
+    // 10^height as a standard-form value: exact inside the domain (10^1000 included), the exact
+    // matching level-0 tower beyond it.
+    private static @NonNull OcGggIntegerNumber powerOfTen(@NonNull BigInteger height) {
+        if (height.compareTo(BigInteger.valueOf(OcGggIntegerNumber.MAX_BIG_LOG)) <= 0)
+            return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT.pow(height.intValueExact()));
+        return of(OcGggDefaultOrdinal.of(0), exact(height));
+    }
+
+    // k with value == 10^k, or null when value is not a power of ten. Digit-string based, so it
+    // is exact (a log estimate would be off by one for every exact power of ten).
+    @Nullable
+    private static Long powerOfTenExponent(@NonNull BigInteger positiveValue) {
+        var digits = positiveValue.toString();
+        if (digits.charAt(0) != '1')
+            return null;
+        for (int i = 1; i < digits.length(); i++) {
+            if (digits.charAt(i) != '0')
+                return null;
+        }
+        return (long) (digits.length() - 1);
+    }
+
+    private static int digitCount(@NonNull BigInteger positiveValue) {
+        return positiveValue.toString().length();
     }
 }

@@ -1,0 +1,379 @@
+package io.github.sob1234509876.oc.googology;
+
+import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggHyperOperationNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggOrdinal;
+import io.github.sob1234509876.oc.googology.internal.OcGggDefaultOrdinal;
+import io.github.sob1234509876.oc.googology.internal.OcGggHyperOperationNumbers;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// Smoke suite for the Z-domain arithmetic: sign handling, the floor grid at the 10^1000 exact
+// boundary, tower absorption, and every documented throw. Results are asserted through compareTo
+// against expected standard forms so identity caching never leaks into the verdicts.
+class OcGggIntegerArithmeticTest {
+
+    private static OcGggOrdinal ordinal(long value) {
+        return OcGggDefaultOrdinal.of(value);
+    }
+
+    private static OcGggIntegerNumber number(long value) {
+        return OcGggBigIntegerNumber.of(BigInteger.valueOf(value));
+    }
+
+    private static OcGggIntegerNumber number(BigInteger value) {
+        return OcGggBigIntegerNumber.of(value);
+    }
+
+    private static OcGggHyperOperationNumber hyper(long level, long height) {
+        return OcGggHyperOperationNumbers.of(ordinal(level), number(height));
+    }
+
+    private static OcGggHyperOperationNumber negativeHyper(long level, long height) {
+        return OcGggHyperOperationNumbers.of(ordinal(level), number(height), true);
+    }
+
+    private static void assertExactValue(OcGggIntegerNumber value, long expected) {
+        assertExactValue(value, BigInteger.valueOf(expected));
+    }
+
+    private static void assertExactValue(OcGggIntegerNumber value, BigInteger expected) {
+        var exact = value.asBigIntegerNumber().map(OcGggBigIntegerNumber::getBigInteger);
+        assertTrue(exact.isPresent(), () -> "expected an exact value, got " + value);
+        assertEquals(0, exact.get().compareTo(expected), () -> "got " + exact.get() + " vs " + expected);
+    }
+
+    // ---------------------------------------------------------------- add
+
+    @Test
+    void addExactValuesTruly() {
+        assertExactValue(number(2).add(number(3)), 5);
+        assertExactValue(number(5).add(number(-8)), -3);
+        assertTrue(number(5).add(number(-8)).isNegative());
+        assertTrue(number(-4).add(number(-6)).isNegative());
+        assertExactValue(number(-4).add(number(-6)), -10);
+    }
+
+    @Test
+    void addOverflowFloorsOntoTheGrid() {
+        // 10^1000 + 10^1000 = 2 x 10^1000: digits 1001, so the floor grid is 10^1000, the
+        // standard level-0 tower (0, 1000).
+        var limit = number(OcGggIntegerNumber.BIG_INT_LIMIT);
+        var result = limit.add(limit);
+        assertEquals(0, result.compareTo(hyper(0, 1000)));
+        assertFalse(result.isNegative());
+    }
+
+    @Test
+    void addAbsorbsExactIntoTower() {
+        var result = hyper(1, 3).add(number(5));
+        assertEquals(0, result.compareTo(hyper(1, 3)));
+        assertTrue(result.isPositive());
+    }
+
+    @Test
+    void addOppositeSignsKeepTheLargerSide() {
+        var result = negativeHyper(1, 5).add(hyper(1, 3));
+        assertEquals(0, result.compareTo(negativeHyper(1, 5)));
+        assertTrue(result.isNegative());
+        var opposite = negativeHyper(1, 3).add(hyper(1, 5));
+        assertEquals(0, opposite.compareTo(hyper(1, 5)));
+        assertTrue(opposite.isPositive());
+    }
+
+    @Test
+    void addEqualOppositesAnnihilate() {
+        assertTrue(hyper(1, 3).add(negativeHyper(1, 3)).isZero());
+        assertTrue(number(7).add(number(-7)).isZero());
+    }
+
+    @Test
+    void exactDomainHoldsSignedMagnitudesWithoutBound() {
+        // |v| <= 10^1000 stays canonical, but the exact domain itself is unbounded in both
+        // directions: a negative magnitude beyond 10^1000 must still be representable.
+        var beyond = number(OcGggIntegerNumber.BIG_INT_LIMIT.negate().subtract(BigInteger.ONE));
+        assertTrue(beyond.isNegative());
+        assertExactValue(beyond, OcGggIntegerNumber.BIG_INT_LIMIT.negate().subtract(BigInteger.ONE));
+        var limit = number(OcGggIntegerNumber.BIG_INT_LIMIT);
+        assertTrue(limit.isPositive());
+        assertFalse(limit.isNegative());
+    }
+
+    // ---------------------------------------------------------------- subtract
+
+    @Test
+    void subtractCoversTheWholeDomain() {
+        assertExactValue(number(3).subtract(number(10)), -7);
+        assertTrue(number(3).subtract(number(10)).isNegative());
+        assertExactValue(number(-5).subtract(number(-12)), 7);
+    }
+
+    @Test
+    void subtractTowerFromItselfIsZero() {
+        assertTrue(hyper(1, 3).subtract(hyper(1, 3)).isZero());
+        assertTrue(hyper(1, 3).subtract(number(5)).compareTo(hyper(1, 3)) == 0);
+        // 0 - tower = negative tower.
+        var result = number(0).subtract(hyper(1, 3));
+        assertEquals(0, result.compareTo(negativeHyper(1, 3)));
+        assertTrue(result.isNegative());
+    }
+
+    @Test
+    void subtractNegativeResultFloorsOntoTheGridWithItsSign() {
+        // -(10^1000) - 1 = -(10^1000 + 1): digits 1001, grid 10^1000, sign negative.
+        var result = number(OcGggIntegerNumber.BIG_INT_LIMIT.negate()).subtract(number(1));
+        assertEquals(0, result.compareTo(negativeHyper(0, 1000)));
+        assertTrue(result.isNegative());
+    }
+
+    // ---------------------------------------------------------------- multiply
+
+    @Test
+    void multiplySignXor() {
+        assertExactValue(number(6).multiply(number(-7)), -42);
+        assertTrue(number(6).multiply(number(-7)).isNegative());
+        assertExactValue(number(-6).multiply(number(-7)), 42);
+        assertTrue(number(-6).multiply(number(-7)).isPositive());
+        assertTrue(number(6).multiply(number(0)).isZero());
+    }
+
+    @Test
+    void multiplyBeyondTheDomainGridsByDigits() {
+        // 10^600 * 10^600 = 10^1200: digits 1201, floor grid height 1200.
+        var a = number(BigInteger.TEN.pow(600));
+        assertEquals(0, a.multiply(a).compareTo(hyper(0, 1200)));
+    }
+
+    @Test
+    void multiplyTowerAbsorbsExact() {
+        assertEquals(0, hyper(1, 3).multiply(number(2)).compareTo(hyper(1, 3)));
+        // level 0 towers gain the multiplier's digits minus one: 10^1000 * 10 = 10^1001.
+        assertEquals(0, hyper(0, 1000).multiply(number(10)).compareTo(hyper(0, 1001)));
+    }
+
+    @Test
+    void multiplyHeightTwoDemotes() {
+        // 10{1}2 = 10^10, so 10^10 * 10 = 10^11, which stays inside the exact domain.
+        assertExactValue(hyper(1, 2).multiply(number(10)), BigInteger.TEN.pow(11));
+        // 10{2}2 demotes to 10{1}10, which absorbs the exact multiplier.
+        assertEquals(0, hyper(2, 2).multiply(number(7)).compareTo(hyper(1, 10)));
+    }
+
+    @Test
+    void multiplyNegativeTowerFlipsTheSign() {
+        assertTrue(hyper(1, 3).multiply(number(-2)).isNegative());
+        assertEquals(0, hyper(1, 3).multiply(number(-2)).compareTo(negativeHyper(1, 3)));
+    }
+
+    // ---------------------------------------------------------------- divide
+
+    @Test
+    void divideByZeroThrows() {
+        assertThrows(ArithmeticException.class, () -> number(1).divide(number(0)));
+        assertThrows(ArithmeticException.class, () -> hyper(1, 3).divide(number(0)));
+    }
+
+    @Test
+    void divideTruncatesTowardZero() {
+        // -7 / 2 = -3 (truncation toward zero; a floor reading would give -4).
+        assertExactValue(number(-7).divide(number(2)), -3);
+        assertTrue(number(-7).divide(number(2)).isNegative());
+        assertExactValue(number(7).divide(number(-2)), -3);
+        assertExactValue(number(-7).divide(number(-2)), 3);
+        assertExactValue(number(7).divide(number(2)), 3);
+    }
+
+    @Test
+    void dividePowerOfTenShiftsTheHeight() {
+        // 10^1500 / 10 = 10^1499 exactly on the grid.
+        assertEquals(0, hyper(0, 1500).divide(number(10)).compareTo(hyper(0, 1499)));
+        // 10^1000 / 10^3 = 10^997: under the tower threshold, so it stays exact.
+        assertExactValue(hyper(0, 1000).divide(number(1000)), BigInteger.TEN.pow(997));
+    }
+
+    @Test
+    void divideByLargeExactGridsDown() {
+        // 10^1000 / 7: the divisor has one digit, so the grid height is 1000 - 1 = 999 and the
+        // quotient stays in the exact domain as 10^999.
+        assertExactValue(hyper(0, 1000).divide(number(7)), BigInteger.TEN.pow(999));
+    }
+
+    @Test
+    void divideQuotientUnderOneIsZero() {
+        assertTrue(number(5).divide(hyper(1, 3)).isZero());
+        // Tower divided by a taller tower truncates to 0; equal towers give exactly 1.
+        assertTrue(hyper(1, 3).divide(hyper(1, 5)).isZero());
+        assertExactValue(hyper(1, 4).divide(hyper(1, 4)), 1);
+        // Shorter tower divided by taller magnitude keeps the dividend (grid absorption).
+        assertEquals(0, hyper(1, 5).divide(hyper(1, 3)).compareTo(hyper(1, 5)));
+    }
+
+    @Test
+    void divideNegativeSigns() {
+        assertTrue(hyper(1, 3).divide(number(-2)).isNegative());
+        assertEquals(0, hyper(1, 3).divide(number(-2)).compareTo(negativeHyper(1, 3)));
+        assertEquals(0, negativeHyper(1, 3).divide(number(-2)).compareTo(hyper(1, 3)));
+    }
+
+    // ---------------------------------------------------------------- power
+
+    @Test
+    void powerRejectsInvalidExponents() {
+        assertThrows(ArithmeticException.class, () -> number(2).power(number(-3)));
+        assertThrows(ArithmeticException.class, () -> number(2).power(hyper(1, 3)));
+    }
+
+    @Test
+    void powerZeroExponentAndZeroBase() {
+        assertExactValue(number(12345).power(number(0)), 1);
+        assertExactValue(hyper(1, 3).power(number(0)), 1);
+        assertExactValue(number(0).power(number(5)), 0);
+    }
+
+    @Test
+    void powerSignFollowsParity() {
+        assertExactValue(number(-3).power(number(3)), -27);
+        assertExactValue(number(-3).power(number(2)), 9);
+        assertExactValue(number(-2).power(number(9)), -512);
+    }
+
+    @Test
+    void powerOfTenStaysExactInsideTheDomain() {
+        // (10^300)^2 = 10^600, comfortably exact.
+        var base = number(BigInteger.TEN.pow(300));
+        assertExactValue(base.power(number(2)), BigInteger.TEN.pow(600));
+    }
+
+    @Test
+    void powerOfTenGridsBeyondTheDomain() {
+        // (10^600)^2 = 10^1200: level-0 tower with height 600 * 2.
+        var base = number(BigInteger.TEN.pow(600));
+        assertEquals(0, base.power(number(2)).compareTo(hyper(0, 1200)));
+    }
+
+    @Test
+    void powerNonPowerBasesGridToo() {
+        // 9^2105 ≈ 10^2008.7: exact power computed and grid-fitted to 10^2008.
+        var result = number(9).power(number(2105));
+        assertEquals(0, result.compareTo(hyper(0, 2008)));
+    }
+
+    @Test
+    void powerTowersScaleOrAbsorb() {
+        // (10^1000)^3 = 10^3000: the height scales by the exponent.
+        assertEquals(0, hyper(0, 1000).power(number(3)).compareTo(hyper(0, 3000)));
+        // Level >= 1 towers absorb.
+        assertEquals(0, hyper(1, 3).power(number(7)).compareTo(hyper(1, 3)));
+    }
+
+    @Test
+    void powerNegativeTowerParity() {
+        assertEquals(0, negativeHyper(1, 3).power(number(2)).compareTo(hyper(1, 3)));
+        assertEquals(0, negativeHyper(1, 3).power(number(3)).compareTo(negativeHyper(1, 3)));
+    }
+
+    // ---------------------------------------------------------------- log
+
+    @Test
+    void logExactValuesCountDigits() {
+        assertExactValue(number(10).log(number(12345)), 4);
+        assertExactValue(number(10).log(number(1)), 0);
+        assertExactValue(number(10).log(number(BigInteger.TEN.pow(600))), 600);
+    }
+
+    @Test
+    void logOfLevelZeroTowerIsExactlyTheHeight() {
+        assertExactValue(number(10).log(hyper(0, 1500)), 1500);
+    }
+
+    @Test
+    void logDemotesTowers() {
+        assertEquals(0, number(10).log(hyper(1, 5)).compareTo(hyper(1, 4)));
+        assertEquals(0, number(10).log(hyper(2, 5)).compareTo(hyper(2, 4)));
+        // 10{1}3 = 10^10^10 demotes to 10{1}2 = 10^10, which is non-standard and folds to its
+        // exact value.
+        assertExactValue(number(10).log(hyper(1, 3)), BigInteger.TEN.pow(10));
+        assertExactValue(number(10).log(hyper(1, 2)), 10);
+    }
+
+    @Test
+    void logRejectsInvalidReceiversAndNumbers() {
+        assertThrows(ArithmeticException.class, () -> number(10).log(number(0)));
+        assertThrows(ArithmeticException.class, () -> number(10).log(number(-3)));
+        assertThrows(ArithmeticException.class, () -> number(1).log(number(10)));
+        assertThrows(ArithmeticException.class, () -> number(0).log(number(10)));
+        assertThrows(ArithmeticException.class, () -> number(-5).log(number(10)));
+        assertThrows(ArithmeticException.class, () -> hyper(1, 3).log(number(10)));
+        // Dev simplification: only the default base is implemented.
+        assertThrows(UnsupportedOperationException.class, () -> number(2).log(number(100)));
+    }
+
+    // ---------------------------------------------------------------- hyperPower
+
+    @Test
+    void hyperPowerLevelZeroSpansExactAndTower() {
+        assertExactValue(number(10).hyperPower(ordinal(0), number(500)), BigInteger.TEN.pow(500));
+        // 10^1000 sits on the exact boundary and stays exact.
+        assertExactValue(number(10).hyperPower(ordinal(0), number(1000)), OcGggIntegerNumber.BIG_INT_LIMIT);
+        assertEquals(0, number(10).hyperPower(ordinal(0), number(1200)).compareTo(hyper(0, 1200)));
+        assertExactValue(number(10).hyperPower(ordinal(0), number(0)), 1);
+    }
+
+    @Test
+    void hyperPowerLevelOneBuildsStandardTowers() {
+        assertEquals(0, number(10).hyperPower(ordinal(1), number(3)).compareTo(hyper(1, 3)));
+        assertEquals(0, hyper(1, 3).hyperPower(ordinal(1), number(5)).compareTo(hyper(1, 5)));
+    }
+
+    @Test
+    void hyperPowerRejectsUnrepresentableResults() {
+        // (1, 2) is below the level-1 standard threshold of 3.
+        assertThrows(ArithmeticException.class, () -> number(10).hyperPower(ordinal(1), number(2)));
+        // A tower height cannot nest into a level-0 result.
+        assertThrows(ArithmeticException.class, () -> number(10).hyperPower(ordinal(0), hyper(1, 3)));
+    }
+
+    // ---------------------------------------------------------------- hyperLog
+
+    @Test
+    void hyperLogRoundTripsHyperPower() {
+        var x = number(10).hyperPower(ordinal(1), number(7));
+        assertExactValue(x.hyperLog(ordinal(1), number(7)), 7);
+        var levelZero = number(10).hyperPower(ordinal(0), number(1500));
+        assertExactValue(levelZero.hyperLog(ordinal(0), number(1500)), 1500);
+    }
+
+    @Test
+    void hyperLogPlaceholderEchoesHeightWhenBeyond() {
+        // x = 10{2}5 outruns every finite 10{1}k; the owner's "beyond" value is not defined yet,
+        // so the height argument is echoed back (placeholder semantics).
+        assertExactValue(hyper(2, 5).hyperLog(ordinal(1), number(9)), 9);
+        // Below the level base: x < 10{2}1 = 10... 10{1}5 >= 10, so the floor against level 2's
+        // own tower sequence is 0 only when x < 10{2}k for every k >= 0; the simplified contract
+        // answers 0 for level > x's level.
+        assertExactValue(hyper(1, 5).hyperLog(ordinal(2), number(9)), 0);
+    }
+
+    @Test
+    void hyperLogExactReceiversResolveSmallFloors() {
+        assertExactValue(number(12345).hyperLog(ordinal(0), number(3)), 4);
+        assertExactValue(number(5).hyperLog(ordinal(1), number(3)), 0);
+        assertExactValue(number(12345).hyperLog(ordinal(1), number(3)), 1);
+        assertExactValue(number(BigInteger.TEN.pow(10)).hyperLog(ordinal(1), number(3)), 2);
+        assertExactValue(number(12345).hyperLog(ordinal(3), number(3)), 1);
+    }
+
+    @Test
+    void hyperLogRejectsNonPositiveReceivers() {
+        assertThrows(ArithmeticException.class, () -> number(0).hyperLog(ordinal(1), number(3)));
+        assertThrows(ArithmeticException.class, () -> number(-3).hyperLog(ordinal(1), number(3)));
+        assertThrows(ArithmeticException.class, () -> negativeHyper(1, 3).hyperLog(ordinal(1), number(3)));
+    }
+}
