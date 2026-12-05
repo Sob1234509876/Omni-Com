@@ -1,0 +1,260 @@
+package io.github.sob1234509876.oc.server.service;
+
+import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineChunk;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
+import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+// The persistence and push bridge between the engine's world state and the server. Every loaded
+// chunk is tracked once; at every tick end (afterTick(OcEngine)) the tracker produces the dirty
+// markers (no IO here) and the tick collector change lines that the engine service groups into
+// websocket frames and the persistence pass drains.
+//
+// Bullet policy. Bullets ride in the same chunk entity list as entities and spawn and die in
+// large numbers every tick. They are never persisted and never pushed: the entity side of the
+// tracking works on OcEngineChunkAccess#entitiesIn(OcEngineChunk), which filters them by
+// instanceof before anything else sees them, so no bullet payload ever reaches OcApiEntity
+// persistence.
+//
+// Why everything is diffed at the tick boundary. Entities and buildings both diff against a per
+// chunk snapshot taken at the end of the previous tick. Entities come from entitiesIn (identity
+// diff: add/remove; field mutations ride the next chunk view or the next add, movement notifiers
+// were never part of the push cadence). Buildings come from
+// OcEngineChunkAccess#buildingsIn(OcEngineChunk) — since the TileInstance rework the chunk keeps
+// no building list at all, buildings stand on tile instances and the grid walk is the only
+// enumeration — keyed by building id with a payload value diff: first sight is an add, a changed
+// payload (health, shield) is a set, a missing id is a remove. Tile replacement folds into the
+// same scan: setTile swaps the cell's instance and silently unstands its building, which the next
+// scan sees as a remove; a swap that touches no building changes nothing in the diff and
+// therefore pushes no frame.
+//
+// Removals are collected into removals as "entity:<id>" / "building:<id>" keys: the persistence
+// pass deletes those documents instead of saving them.
+@Data
+@NoArgsConstructor
+@RequiredArgsConstructor
+@Service
+public class OcServerDirtyTrackerService {
+
+    @NonNull
+    private OcServerTickCollectorService tickCollector;
+
+    // Key "entity:<api id>" or "building:<api id>" to the payload the persistence pass saves.
+    @NonNull
+    private Map<@NonNull String, @NonNull Object> dirty = new ConcurrentHashMap<>();
+
+    // Keys of instances that left the world; the persistence pass deletes those documents.
+    @NonNull
+    private Set<@NonNull String> removals = ConcurrentHashMap.newKeySet();
+
+    // Chunk coordinates (dimension identity + chunk x/y) already tracked.
+    @NonNull
+    private Set<@NonNull ChunkKey> subscribedChunks = ConcurrentHashMap.newKeySet();
+
+    // The entity snapshot of the previous tick per chunk, identity keyed.
+    @NonNull
+    private final Map<@NonNull OcEngineChunk, @NonNull List<@NonNull OcEngineEntityInstance>> entitySnapshots = new IdentityHashMap<>();
+
+    // The building payload snapshot (api id to payload) of the previous tick per chunk.
+    @NonNull
+    private final Map<@NonNull OcEngineChunk, @NonNull Map<@NonNull Long, @NonNull OcApiBuilding>> buildingSnapshots = new IdentityHashMap<>();
+
+    // The DTO converter is the engine service's, injected as the functional surface.
+    @NonNull
+    private OcServerEntityConverter converter = new OcServerEntityConverter() {
+
+        @Override
+        @NonNull
+        public OcApiEntity entity(@NonNull OcEngineEntityInstance instance) {
+            throw new IllegalStateException("converter not wired");
+        }
+
+        @Override
+        @NonNull
+        public OcApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
+            throw new IllegalStateException("converter not wired");
+        }
+    };
+
+    // Called by the engine service right after engine.tick(): tracks every loaded chunk, emitting
+    // the entity and building deltas against the previous tick's snapshots and marking not-yet-
+    // known chunks (first-seen chunks emit their "chunk" frame and back-fill). Runs on the
+    // scheduler thread, so never concurrent with a tick.
+    public void afterTick(@NonNull OcEngine engine) {
+        long dimensionId = 0;
+
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                var key = new ChunkKey(dimension, chunk.getX(), chunk.getY());
+                var fresh = subscribedChunks.add(key);
+
+                if (fresh)
+                    tickCollector.chunkLoaded(dimensionId, chunk.getX(), chunk.getY());
+
+                diffEntities(chunk, fresh);
+                diffBuildings(chunk, fresh);
+            }
+            dimensionId++;
+        }
+    }
+
+    // The entity delta of this tick against the previous snapshot, bullets already filtered.
+    private void diffEntities(@NonNull OcEngineChunk chunk, boolean fresh) {
+        var current = OcEngineChunkAccess.entitiesIn(chunk);
+        var previous = fresh ? List.<@NonNull OcEngineEntityInstance>of()
+                : entitySnapshots.getOrDefault(chunk, List.of());
+
+        var currentIdentity = Collections.newSetFromMap(new IdentityHashMap<>());
+        currentIdentity.addAll(current);
+        var previousIdentity = Collections.newSetFromMap(new IdentityHashMap<>());
+        previousIdentity.addAll(previous);
+
+        for (var entity : current) {
+            if (!previousIdentity.contains(entity))
+                track(OcServerTickCollectorService.KIND_ADD, converter.entity(entity));
+        }
+        for (var entity : previous) {
+            if (!currentIdentity.contains(entity))
+                track(OcServerTickCollectorService.KIND_REMOVE, converter.entity(entity));
+        }
+
+        entitySnapshots.put(chunk, List.copyOf(current));
+    }
+
+    // The building delta of this tick against the previous scan, keyed by api id. Buildings never
+    // move (their anchor tile is fixed for their lifetime), so the payload value comparison
+    // decides everything: unseen id is an add, changed payload (health, shield) is a set, vanished
+    // id is a remove. A setTile on a standing building shows up as that remove; a swap on an
+    // empty cell changes no payload and pushes no frame.
+    private void diffBuildings(@NonNull OcEngineChunk chunk, boolean fresh) {
+        var current = new LinkedHashMap<@NonNull Long, @NonNull OcApiBuilding>();
+
+        for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+            var payload = converter.building(building);
+            current.put(payload.getId(), payload);
+        }
+
+        Map<@NonNull Long, @NonNull OcApiBuilding> previous =
+                fresh ? Map.of() : buildingSnapshots.getOrDefault(chunk, Map.of());
+
+        for (var entry : current.entrySet()) {
+            var before = previous.get(entry.getKey());
+
+            if (before == null)
+                track(OcServerTickCollectorService.KIND_ADD, entry.getValue());
+            else if (!before.equals(entry.getValue()))
+                track(OcServerTickCollectorService.KIND_SET, entry.getValue());
+        }
+        for (var entry : previous.entrySet()) {
+            if (!current.containsKey(entry.getKey()))
+                track(OcServerTickCollectorService.KIND_REMOVE, entry.getValue());
+        }
+
+        buildingSnapshots.put(chunk, current);
+    }
+
+    // Files one entity payload into the dirty/removal sets and the push line queue.
+    private void track(@NonNull String kind, @NonNull OcApiEntity payload) {
+        if (OcServerTickCollectorService.KIND_REMOVE.equals(kind))
+            removals.add("entity:" + payload.getId());
+        else
+            dirty.put("entity:" + payload.getId(), payload);
+
+        tickCollector.entityChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
+                kind, payload.getX(), payload.getY(), payload.getRotation(),
+                payload.getHealth(), payload.getShield());
+    }
+
+    // Files one building payload into the dirty/removal sets and the push line queue.
+    private void track(@NonNull String kind, @NonNull OcApiBuilding payload) {
+        if (OcServerTickCollectorService.KIND_REMOVE.equals(kind))
+            removals.add("building:" + payload.getId());
+        else
+            dirty.put("building:" + payload.getId(), payload);
+
+        tickCollector.buildingChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
+                kind, payload.getX(), payload.getY(), payload.getWidth(), payload.getHeight(),
+                payload.getHealth(), payload.getShield());
+    }
+
+    // Removes and returns every dirty payload; called by the periodic persistence pass.
+    @NonNull
+    public Map<@NonNull String, @NonNull Object> drainDirty() {
+        if (dirty.isEmpty())
+            return Map.of();
+
+        var out = new HashMap<>(dirty);
+        dirty.clear();
+        return out;
+    }
+
+    // Removes and returns the keys whose documents the persistence pass must delete.
+    @NonNull
+    public Set<@NonNull String> drainRemovals() {
+        if (removals.isEmpty())
+            return Set.of();
+
+        var out = new HashSet<>(removals);
+        removals.clear();
+        return out;
+    }
+
+    // Drops the snapshots; called on shutdown.
+    public void close() {
+        subscribedChunks.clear();
+        entitySnapshots.clear();
+        buildingSnapshots.clear();
+    }
+
+    // Converts one engine instance into the persisted API DTO; implemented by the engine service.
+    public interface OcServerEntityConverter {
+
+        @NonNull
+        OcApiEntity entity(@NonNull OcEngineEntityInstance instance);
+
+        @NonNull
+        OcApiBuilding building(@NonNull OcEngineBuildingInstance instance);
+    }
+
+    // Identity of one tracked chunk: dimension object identity plus chunk coordinates.
+    private record ChunkKey(@NonNull OcEngineDimension dimension, long x, long y) {
+
+        // Dimension identity on purpose: two equal-valued dimensions are still different worlds.
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof ChunkKey key))
+                return false;
+
+            return dimension == key.dimension && x == key.x && y == key.y;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(dimension) * 31 + (int) (x * 31 + y);
+        }
+    }
+
+}

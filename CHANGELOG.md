@@ -153,6 +153,27 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   no jar copying; only the entry class reloads child first so the plugin shares
   the engine API types. spring-context 6.2.11 travels as an api dependency
   (module name `spring.context`, the automatic-module convention).
+### Added
+- The game server is back as the two-module pair `projects/oc:oc-server-api`
+  (DTO/DAO contracts, 17 files) and `projects/oc:oc-server` (the Boot host,
+  36 main + 14 test files, 57 tests), rebuilt 1:1 from the archived
+  implementation with two architectural changes the owner ordered. First, the
+  classic default content moved out of the server: `OcServerContentService` and
+  the Jackson Natural module are gone, `OcEnginePlugins.install` loads content
+  plugins through the new `oc.server.plugins[i].jar/dependencies/className`
+  configuration right after `engine.init()` (a broken plugin fails the boot
+  loudly), and `ensureAvatar` degrades gracefully when no plugin registers an
+  "avatar" entity. The six noise tiles' palette moved to the new
+  `OcServerTilePaletteService` for the chunk codec. Second, the numerals
+  migrated to `OcGggIntegerNumber`: command amounts parse through
+  `BigInteger` with a sign check, the DTO health/shield/amount stay decimal
+  strings rendered through a `decimal(...)` helper, and the Jackson Natural
+  module test retired with the module. Everything else ports line for line:
+  the command translation's fifteen arms with ownership checks, the dirty
+  tracker / tick collector / order frame pipeline, the dimension-subscribed
+  event bus, JWT/JWKS security against OSA, the six Mongo DAOs, the FTP chunk
+  archive, the chunk codec with fail-fast corruption errors, and the in-memory
+  DAO stubs that keep the 57 tests free of real Mongo and FTP.
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)
   arguments to `compareUnsigned`, so a pair whose foldable tower labels canonicalise

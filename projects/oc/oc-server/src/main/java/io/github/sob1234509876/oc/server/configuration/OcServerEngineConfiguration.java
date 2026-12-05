@@ -1,0 +1,95 @@
+package io.github.sob1234509876.oc.server.configuration;
+
+import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEnginePlugins;
+import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcApiEntityDao;
+import io.github.sob1234509876.oc.server.api.instruction.OcApiInstructionDao;
+import io.github.sob1234509876.oc.server.api.world.OcApiWorld;
+import io.github.sob1234509876.oc.server.api.world.OcApiWorldDao;
+import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
+import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
+import io.github.sob1234509876.oc.server.service.OcServerDirtyTrackerService;
+import io.github.sob1234509876.oc.server.service.OcServerEngineService;
+import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
+import io.github.sob1234509876.oc.server.service.OcServerOrderFrameService;
+import io.github.sob1234509876.oc.server.service.OcServerTickCollectorService;
+import io.github.sob1234509876.oc.server.service.OcServerTilePaletteService;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.ConfigurableApplicationContext;
+
+import java.nio.file.Path;
+import java.util.concurrent.ThreadLocalRandom;
+
+@Slf4j
+@Data
+@NoArgsConstructor
+@Configuration
+@Import({OcServerDirtyTrackerService.class,
+        OcServerOrderFrameService.class,
+        OcServerTickCollectorService.class,
+        OcServerTilePaletteService.class})
+public class OcServerEngineConfiguration {
+
+    // The engine is constructed with the persisted world's seed so a restart regenerates the same
+    // terrain; a first run mints a fresh random seed, which the engine service then persists as the
+    // world document. The streaming budget (oc.server.maxLoadedChunks) rides the second
+    // constructor argument. init() runs here (not in the engine service) so the content plugins
+    // below find their empty registries; the classic default content is gone from the server —
+    // plugins provide it now. A plugin that cannot be loaded (missing jar, unknown class, no
+    // OcEnginePlugin implementation) fails the start loudly: a silently missing content set is a
+    // worse failure mode than a failed boot. The install order matters — plugins register before
+    // the engine service's afterPropertiesSet restores instructions, so restored instructions see
+    // plugin content.
+    @Bean
+    @NonNull
+    public OcEngine ocEngine(@NonNull OcApiWorldDao worldDao,
+                             @NonNull OcServerPropertyComponent ocServerPropertyComponent,
+                             @NonNull ConfigurableApplicationContext context) {
+        var seed = worldDao.findById(ocServerPropertyComponent.getWorldId())
+                .map(OcApiWorld::getSeed)
+                .orElseGet(() -> ThreadLocalRandom.current().nextLong());
+
+        log.info("Constructed the engine with seed {} and maxLoadedChunks {}", seed,
+                ocServerPropertyComponent.getMaxLoadedChunks());
+        var engine = new OcEngine(seed, ocServerPropertyComponent.getMaxLoadedChunks());
+        engine.init();
+
+        for (var spec : ocServerPropertyComponent.getPlugins()) {
+            OcEnginePlugins.install(engine, context, Path.of(spec.getJar()),
+                    spec.getDependencies().stream().map(Path::of).toList(), spec.getClassName());
+            log.info("Installed the content plugin {} from {}", spec.getClassName(), spec.getJar());
+        }
+
+        return engine;
+    }
+
+    // Wired by hand instead of through an @Import because the service carries both a
+    // @NoArgsConstructor and a @RequiredArgsConstructor (the repo's bean style); Spring would pick
+    // the no-args one and leave every dependency null.
+    @Bean
+    @NonNull
+    public OcServerEngineService ocServerEngineService(@NonNull OcEngine engine,
+                                                       @NonNull OcApiWorldDao worldDao,
+                                                       @NonNull OcApiEntityDao entityDao,
+                                                       @NonNull OcApiBuildingDao buildingDao,
+                                                       @NonNull OcApiInstructionDao instructionDao,
+                                                       @NonNull OcServerFtpChunkDao chunkDao,
+                                                       @NonNull OcServerTilePaletteService tilePaletteService,
+                                                       @NonNull OcServerDirtyTrackerService dirtyTracker,
+                                                       @NonNull OcServerTickCollectorService tickCollector,
+                                                       @NonNull OcServerOrderFrameService orderFrameService,
+                                                       @NonNull OcServerEventBusService eventBusService,
+                                                       @NonNull OcServerPropertyComponent ocServerPropertyComponent) {
+        return new OcServerEngineService(engine, worldDao, entityDao, buildingDao, instructionDao,
+                chunkDao, tilePaletteService, dirtyTracker, tickCollector, orderFrameService,
+                eventBusService, ocServerPropertyComponent);
+    }
+
+}

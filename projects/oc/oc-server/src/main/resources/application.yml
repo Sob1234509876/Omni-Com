@@ -1,0 +1,28 @@
+server:
+  port: 8082
+
+spring:
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/oc
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 500MB
+
+# Content plugins: loaded in list order right after engine.init(), before the persisted
+# instructions are restored — a plugin registers its types into the engine registries and the
+# "avatar" entity type every player spawns from comes from one of them. jar may also point at a
+# class directory; dependencies ride the plugin's child classloader behind its own code. A missing
+# jar or class fails the start loudly (a silently missing content set is worse than a failed boot).
+# A server with no plugins at all still boots and serves terrain reads; it only skips avatar
+# provisioning.
+# oc:
+#   server:
+#     plugins:
+#       - jar: plugins/oc-classic-content.jar
+#         className: io.github.sob1234509876.oc.content.OcClassicContentPlugin
+#       - jar: plugins/oc-farm-content.jar
+#         dependencies:
+#           - plugins/oc-content-support.jar
+#         className: io.github.sob1234509876.oc.farm.OcFarmContentPlugin

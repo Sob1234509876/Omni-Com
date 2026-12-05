@@ -1,0 +1,1423 @@
+package io.github.sob1234509876.oc.server.service;
+
+import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineChunk;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEngineInstances;
+import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.OcEngineTextures;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
+import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiAction;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
+import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
+import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
+import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
+import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineLoadOrder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
+import io.github.sob1234509876.oc.engine.instruction.OcEngineLogisticInstruction;
+import io.github.sob1234509876.oc.engine.order.OcEngineActionOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineAttackMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineBoardOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineDebarkOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineUnloadOrder;
+import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
+import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
+import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
+import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
+import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
+import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcApiEntityDao;
+import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
+import io.github.sob1234509876.oc.server.api.instruction.OcApiInstructionDao;
+import io.github.sob1234509876.oc.server.api.world.OcApiChunkMeta;
+import io.github.sob1234509876.oc.server.api.world.OcApiDimension;
+import io.github.sob1234509876.oc.server.api.world.OcApiWorld;
+import io.github.sob1234509876.oc.server.api.world.OcApiWorldDao;
+import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
+import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.Nullable;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.stereotype.Service;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+// The heart of the server: owns the OcEngine and its single scheduler thread.
+//
+// Thread model. One single-thread ScheduledExecutorService runs two jobs: tickOnce() every
+// tickRateMillis (engine.tick() — the engine is engine-thread-only — then the dirty tracker scan
+// and the websocket frame push) and saveOnce() every saveIntervalMillis (dirty payloads to Mongo,
+// loaded chunk tiles to FTP). Because both jobs share the one thread, saves never race a tick.
+// REST threads only touch the handoff surface: engine.submit/engine.register/engine
+// .cancelInstruction stage into concurrent queues the next tick drains, and reading the observable
+// collections is safe everywhere. The two deliberate engine-thread staging points reachable from
+// REST are foreign Runnable tasks: avatar spawn and the FTP-restored tile application, both
+// scheduled through engine.submit so they run at a well defined point.
+//
+// Data flow. REST command → ownership/payload validation → engine task or instruction via handoff
+// queue → engine tick mutates observable collections → dirty tracker listeners serialize payloads
+// into the dirty map (Mongo upsert semantics) and change lines into the tick collector → tick end
+// groups the lines into entity-update frames and pushes them through the event bus → the save
+// pass drains the dirty map and the chunk tiles.
+//
+// Frame formats (JSON, pushed per subscribed session):
+// - {"event":"entity-update","changes":[{...}],"tick":n} — change line shape documented on
+//   OcServerTickCollectorService; truncated to snapshotBatchSize lines per frame, the remainder
+//   rides the next tick.
+// - {"event":"chunk","dimensionId":n,"x":cx,"y":cy} — first time a chunk is observed.
+// - {"event":"instruction-update","name":..,"state":"registered"|"cancelled"}.
+// - {"event":"order-update","hostKind":..,"hostId":n,"current":{..}|null,"progress":"..",
+//   "fraction":..,"state":..} — one frame per order queue whose executing order changed, or
+//   whose progress moved on the throttle stride; the frame shape is documented on
+//   OcServerOrderFrameService.
+//
+// Id translation. The engine mints instance ids "i<n>" while the API DTOs and commands carry
+// numeric ids; the mapping is bijective (strip/prefix "i").
+//
+// Dimension ids. The API dimension id is the engine dimension's ordinal in the flattened
+// dimension list of the default map — stable for the single-map server.
+//
+// Content. The server ships no content of its own: the entity/building/recipe/item types (and
+// the "avatar" entity type every player's instance spawns from) come from the content plugins the
+// property component lists. Only the terrain palette is server-owned (OcServerTilePaletteService,
+// the codec and chunk view contract), so a server without plugins still boots, still simulates
+// terrain, and skips avatar provisioning gracefully.
+@Slf4j
+@Data
+@NoArgsConstructor
+@RequiredArgsConstructor
+@Service
+public class OcServerEngineService implements InitializingBean, DisposableBean, OcServerDirtyTrackerService.OcServerEntityConverter {
+
+    // The entity type name every player's avatar instantiates from; provided by a content plugin.
+    public static final String AVATAR_ENTITY_NAME = "avatar";
+
+    @NonNull
+    private OcEngine engine;
+
+    @NonNull
+    private OcApiWorldDao worldDao;
+
+    @NonNull
+    private OcApiEntityDao entityDao;
+
+    @NonNull
+    private OcApiBuildingDao buildingDao;
+
+    @NonNull
+    private OcApiInstructionDao instructionDao;
+
+    @NonNull
+    private OcServerFtpChunkDao chunkDao;
+
+    @NonNull
+    private OcServerTilePaletteService tilePaletteService;
+
+    @NonNull
+    private OcServerDirtyTrackerService dirtyTracker;
+
+    @NonNull
+    private OcServerTickCollectorService tickCollector;
+
+    @NonNull
+    private OcServerOrderFrameService orderFrameService;
+
+    @NonNull
+    private OcServerEventBusService eventBusService;
+
+    @NonNull
+    private OcServerPropertyComponent ocServerPropertyComponent;
+
+    // Engine instance api id to owning player id; populated at avatar spawn.
+    @NonNull
+    private Map<@NonNull Long, @NonNull Long> entityOwners = new ConcurrentHashMap<>();
+
+    // Instruction name to owning player id; in-memory, re-derivable from the persisted docs.
+    @NonNull
+    private Map<@NonNull String, @NonNull Long> instructionOwners = new ConcurrentHashMap<>();
+
+    // Players with an avatar spawn task already staged, so double calls do not double spawn.
+    @NonNull
+    private Set<@NonNull Long> avatarProvisioning = ConcurrentHashMap.newKeySet();
+
+    private ScheduledExecutorService scheduler;
+
+    @Override
+    public void afterPropertiesSet() {
+        dirtyTracker.setConverter(this);
+
+        // The engine bean already ran init() (and installed the content plugins); this call is
+        // idempotent and keeps the fixture path (which constructs the service directly) working.
+        engine.init();
+
+        var world = worldDao.findById(ocServerPropertyComponent.getWorldId())
+                .orElse(null);
+
+        if (world == null) {
+            world = new OcApiWorld();
+            world.setId(ocServerPropertyComponent.getWorldId());
+            world.setSeed(engine.getSeed());
+            world.setCreationTime(System.currentTimeMillis());
+            world.setContentVersion(1);
+            worldDao.save(world);
+            log.info("Created the default world document with seed {}", world.getSeed());
+        }
+
+        restoreInstructions();
+
+        scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            var thread = new Thread(runnable, "oc-server-engine");
+            thread.setDaemon(true);
+            return thread;
+        });
+        scheduler.scheduleAtFixedRate(this::tickOnce, ocServerPropertyComponent.getTickRateMillis(),
+                ocServerPropertyComponent.getTickRateMillis(), TimeUnit.MILLISECONDS);
+        scheduler.scheduleAtFixedRate(this::saveOnce, ocServerPropertyComponent.getSaveIntervalMillis(),
+                ocServerPropertyComponent.getSaveIntervalMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    @Override
+    public void destroy() {
+        if (scheduler != null) {
+            scheduler.shutdownNow();
+        }
+        saveOnce();
+        dirtyTracker.close();
+    }
+
+    // One simulation tick plus the push scan; scheduler thread only.
+    public void tickOnce() {
+        engine.tick();
+        dirtyTracker.afterTick(engine);
+        orderFrameService.afterTick(engine);
+        pushFrames();
+    }
+
+    // One persistence pass; scheduler thread only.
+    public void saveOnce() {
+        // Removals first: an entity that moved between chunks this tick is deleted from its old
+        // chunk bookkeeping and then re-saved through the dirty payload of its new one.
+        for (var key : dirtyTracker.drainRemovals()) {
+            if (key.startsWith("entity:"))
+                entityDao.deleteById(Long.parseLong(key.substring("entity:".length())));
+            else if (key.startsWith("building:"))
+                buildingDao.deleteById(Long.parseLong(key.substring("building:".length())));
+        }
+
+        for (var entry : dirtyTracker.drainDirty().entrySet()) {
+            if (entry.getKey().startsWith("entity:"))
+                entityDao.save((OcApiEntity) entry.getValue());
+            else if (entry.getKey().startsWith("building:"))
+                buildingDao.save((OcApiBuilding) entry.getValue());
+        }
+
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            var dimensionId = dimensionIdOf(dimension);
+
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                var meta = chunkMeta(dimensionId, chunk.getX(), chunk.getY());
+                chunkDao.save(meta, OcServerChunkCodec.encode(OcEngineApiChunk.DEFAULT_WIDTH,
+                        OcEngineApiChunk.DEFAULT_HEIGHT,
+                        OcServerChunkCodec.indicesOf(tileTypesOf(chunk), tilePaletteService.getTileNames())));
+            }
+        }
+    }
+
+    private void pushFrames() {
+        var changes = tickCollector.drainEntityChanges(ocServerPropertyComponent.getSnapshotBatchSize());
+
+        if (!changes.isEmpty()) {
+            var frame = new LinkedHashMap<String, Object>();
+            frame.put("event", "entity-update");
+            frame.put("changes", changes);
+            frame.put("tick", engine.getTick());
+
+            var dimensionIds = changes.stream()
+                    .map(line -> (Long) line.get(OcApiChunkMeta.DIMENSION_ID_FIELD))
+                    .distinct()
+                    .toList();
+            eventBusService.push(dimensionIds, frame);
+        }
+
+        for (var frame : tickCollector.drainBroadcastFrames()) {
+            eventBusService.push(List.of(), frame);
+        }
+
+        // The order-update frames: one frame per changed/throttled queue, each routed to its own
+        // dimension's subscribers.
+        for (var orderFrame : orderFrameService.drainFrames()) {
+            eventBusService.push(List.of(orderFrame.dimensionId()), orderFrame.frame());
+        }
+    }
+
+    private void restoreInstructions() {
+        for (var doc : instructionDao.findAll()) {
+            try {
+                engine.register(restoreInstruction(doc));
+                log.info("Restored the persisted instruction '{}'", doc.getName());
+            } catch (@NonNull RuntimeException e) {
+                // The engine instances the instruction references are spawned by live commands, not
+                // restored from Mongo in this milestone; an instruction whose inventories are not
+                // loaded yet is skipped here and re-registered by its owner with INSTRUCTION_SET.
+                log.warn("Skipped the persisted instruction '{}' ({}): {}", doc.getName(),
+                        doc.getSourceInventoryId(), e.getMessage());
+            }
+        }
+    }
+
+    // Translates a persisted instruction document back into a standing engine instruction.
+    @NonNull
+    public OcEngineLogisticInstruction restoreInstruction(@NonNull OcApiInstruction doc) {
+        var source = resolveInventory(doc.getSourceInventoryId());
+        var target = resolveInventory(doc.getTargetInventoryId());
+
+        if (source == null || target == null)
+            throw new IllegalStateException("the instruction's inventories are not loaded");
+
+        // The full lifecycle constructor keeps the persisted loops/intervalTicks alive across the
+        // restart; pre-lifecycle documents default to 0/0 (unlimited, unthrottled).
+        var instruction = new OcEngineLogisticInstruction(doc.getName(), (OcEngineInventoryInstance) source,
+                (OcEngineInventoryInstance) target,
+                OcGggBigIntegerNumber.of(new BigInteger(doc.getAmount())),
+                OcEngineApiInstructionMode.valueOf(doc.getMode()),
+                doc.getLoops(), doc.getIntervalTicks());
+
+        for (var tagName : doc.getItemWhiteList()) {
+            instruction.getEntityWhiteList().add(resolveItemTag(tagName));
+        }
+        for (var tagName : doc.getItemBlackList()) {
+            instruction.getEntityBlackList().add(resolveItemTag(tagName));
+        }
+
+        return instruction;
+    }
+
+    // Validates and translates one command, then hands it to the engine: the order family commands
+    // (move, attack move, attack, train, produce, build, load, unload, action, board, debark) are
+    // offered straight onto the target instance's order queue — no engine-thread staging needed,
+    // the queues are the concurrent-safe handoff surface. TRANSFER and PORTAL keep their staged
+    // tasks, the two instruction types keep the instruction registry path. Thread safe: only the
+    // handoff surface, the order queues and concurrent maps are touched. Returns the staged engine
+    // object — the offered order, the task or the instruction (null for a cancellation) — so
+    // callers and tests can see exactly what entered the engine. Throws OcServerCommandRejected
+    // with the HTTP status the controller answers with.
+    public Object submitCommand(@NonNull OcApiCommand command) {
+        var issuer = String.valueOf(command.getPlayerId());
+
+        var staged = switch (command.getType()) {
+            case MOVE -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
+
+                // Tile anchored destination (the movement system steers to the tile centre): the
+                // double payload floors into the OcEngineLocation tile. The player's move has no
+                // timeout — a walled-in goal fails on its own in the planner.
+                yield (Object) offer(entity.getOrderQueue(),
+                        new OcEngineMoveOrder(issuer, destination));
+            }
+            case ATTACK_MOVE -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
+
+                // Fight-on-the-way walk; the 600 tick budget is the engine's default so a stalled
+                // engagement cannot wedge the queue forever.
+                yield (Object) offer(entity.getOrderQueue(),
+                        new OcEngineAttackMoveOrder(issuer, destination));
+            }
+            case ATTACK -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var dimension = requireDimension(command.getDimensionId());
+                var x = requireNumber(command.getX(), "x");
+                var y = requireNumber(command.getY(), "y");
+
+                var target = resolveTarget(dimension, x, y);
+
+                if (target == null)
+                    throw OcServerCommandRejected.notFound("no target at (" + x + ", " + y + ")");
+
+                // The chase order carries the target instance (entity or building); the combat
+                // system completes it when the target dies (or the default 600 tick budget runs
+                // out).
+                yield (Object) offer(entity.getOrderQueue(), new OcEngineAttackOrder(issuer, target));
+            }
+            case BOARD -> {
+                // The boarding entity marches; the carrier component names the vehicle to ride in.
+                // Ownership applies to the boarding entity only — boarding a visible carrier of
+                // another host is a legal (engine-filtered) move, so the carrier itself is only
+                // resolved and typed here.
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var carrier = requireComponent(command.getComponentId(), OcEngineCarrierInstance.class,
+                        "carrier");
+
+                yield (Object) offer(entity.getOrderQueue(), new OcEngineBoardOrder(issuer, carrier));
+            }
+            case DEBARK -> {
+                // The passengers live in the carrier's vehicle, so the order lands on the vehicle
+                // entity's queue; ownership rides the vehicle. Buildings own carrier components too
+                // but carry no mixed queue of their own, so their carriers cannot debark here.
+                var carrier = requireComponent(command.getComponentId(), OcEngineCarrierInstance.class,
+                        "carrier");
+                var owner = carrier.getOwner();
+
+                if (!(owner instanceof OcEngineEntityInstance vehicle))
+                    throw OcServerCommandRejected.notFound("the carrier's vehicle is not loaded");
+
+                requireOwnedInstance(vehicle, command.getPlayerId());
+                yield (Object) offer(vehicle.getOrderQueue(), new OcEngineDebarkOrder(issuer));
+            }
+            case TRAIN -> {
+                var factory = requireComponent(command.getComponentId(), OcEngineFactoryInstance.class, "factory");
+                requireOwnedOwner(factory.getOwner(), command.getPlayerId());
+                var recipe = requireEntityRecipe(command.getRecipeName());
+                var rally = optionalRally(command);
+
+                // One training recipe per order; total work defaults to one work unit (the engine's
+                // default) unless content overrides training times. The order carries the recipe, so
+                // the frame layer can name the trained unit through recipe.getUnit().
+                yield (Object) offer(factory.getOrderQueue(), new OcEngineTrainOrder(issuer, recipe, rally));
+            }
+            case PRODUCE -> {
+                var factory = requireComponent(command.getComponentId(), OcEngineFactoryInstance.class, "factory");
+                requireOwnedOwner(factory.getOwner(), command.getPlayerId());
+                var recipe = requireRecipe(command.getRecipeName());
+                var amount = requireNatural(command.getAmount());
+                var output = requireOwnerInventory(factory.getOwner(), false, "factory output");
+                var input = requireOwnerInventory(factory.getOwner(), true, "factory input");
+
+                yield (Object) offer(factory.getOrderQueue(),
+                        new OcEngineProductionOrder(issuer, recipe, amount, output, input));
+            }
+            case BUILD -> {
+                var builder = requireComponent(command.getComponentId(), OcEngineBuilderInstance.class, "builder");
+                requireOwnedOwner(builder.getOwner(), command.getPlayerId());
+                var recipe = requireBuildRecipe(command.getRecipeName());
+                var dimension = requireDimension(command.getDimensionId());
+                var x = requireTile(command.getX(), "x");
+                var y = requireTile(command.getY(), "y");
+                var output = requireOwnerInventory(builder.getOwner(), false, "builder output");
+                var input = requireOwnerInventory(builder.getOwner(), true, "builder input");
+
+                // The order anchors the input/output packs (the owner's buses) and the build
+                // location; the builder consumes the recipe inputs from the input pack once.
+                yield (Object) offer(builder.getOrderQueue(), new OcEngineBuildOrder(issuer, recipe,
+                        new OcEngineLocation(dimension, x, y), output, input));
+            }
+            case LOAD -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
+                var pack = requireEntityPack(entity);
+                var location = requireOwnerLocation(source, "source inventory");
+
+                // Pickup at the source host: goods flow from the location's output bus packs (the
+                // order's source pack is the fallback anchor) into the carrier's first pack.
+                yield (Object) offer(entity.getOrderQueue(),
+                        new OcEngineLoadOrder(issuer, location, (OcEngineInventoryInstance) source, pack));
+            }
+            case UNLOAD -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var target = requireInventory(command.getTargetInventoryId());
+                var pack = requireEntityPack(entity);
+                var location = requireOwnerLocation(target, "target inventory");
+
+                // Delivery at the target host: the carrier's first non-empty pack flows into the
+                // location's input bus packs (the order's target pack is the fallback anchor).
+                yield (Object) offer(entity.getOrderQueue(),
+                        new OcEngineUnloadOrder(issuer, location, pack, (OcEngineInventoryInstance) target));
+            }
+            case ACTION -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var action = requireAction(entity, command.getActionName());
+
+                yield (Object) offer(entity.getOrderQueue(), new OcEngineActionOrder(issuer, action));
+            }
+            case TRANSFER -> {
+                var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
+                var target = requireInventory(command.getTargetInventoryId());
+                var item = resolveItem(requireText(command.getRecipeName(), "recipeName"));
+                var amount = requireNatural(command.getAmount());
+
+                // The transfer instruction flow keeps its staged task path (retired task family
+                // deliberately excludes it).
+                yield (Object) new OcEngineTransferTask(issuer, engine.getTick(),
+                        (OcEngineInventoryInstance) source, (OcEngineInventoryInstance) target,
+                        OcEngineItemStack.of(item, amount));
+            }
+            case PORTAL -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                var portal = requireComponent(command.getComponentId(), OcEnginePortalInstance.class, "portal");
+
+                yield (Object) new OcEnginePortalTask(issuer, engine.getTick(), portal, entity);
+            }
+            case INSTRUCTION_SET -> submitInstruction(command);
+            case INSTRUCTION_CANCEL -> {
+                cancelInstruction(command);
+                yield null;
+            }
+        };
+
+        if (staged instanceof OcEngineApiTask task)
+            engine.submit(task);
+        else if (staged instanceof OcEngineApiInstruction instruction)
+            engine.register(instruction);
+
+        return staged;
+    }
+
+    // Offers one order onto a queue and returns it (the fluent form keeps the translation arms
+    // one-liners). Offering is the whole handoff — the order progress system picks the queue up on
+    // the next tick.
+    private <O extends OcEngineApiOrder> O offer(@NonNull OcEngineApiOrderQueue<OcEngineApiOrder> queue,
+            @NonNull O order) {
+        queue.offer(order);
+        return order;
+    }
+
+    // The floored tile destination of a MOVE/ATTACK_MOVE command.
+    @NonNull
+    private OcEngineLocation requireDestination(Long dimensionId, Double x, Double y) {
+        var dimension = requireDimension(dimensionId);
+        return new OcEngineLocation(dimension, (long) Math.floor(requireNumber(x, "x")),
+                (long) Math.floor(requireNumber(y, "y")));
+    }
+
+    // The optional TRAIN rally point; all three slots must travel together.
+    private OcEngineLocation optionalRally(@NonNull OcApiCommand command) {
+        if (command.getRallyX() == null && command.getRallyY() == null
+                && command.getRallyDimensionId() == null)
+            return null;
+
+        if (command.getRallyX() == null || command.getRallyY() == null
+                || command.getRallyDimensionId() == null)
+            throw OcServerCommandRejected.badRequest("rallyDimensionId, rallyX and rallyY travel together");
+
+        var dimension = requireDimension(command.getRallyDimensionId());
+        return new OcEngineLocation(dimension, (long) Math.floor(command.getRallyX()),
+                (long) Math.floor(command.getRallyY()));
+    }
+
+    // The training recipe by registry name; TRAIN's recipe slot. The recipe carries the inputs and
+    // the trained unit type (getRecipe().getUnit()), so the command names the recipe, not the unit.
+    @NonNull
+    private OcEngineEntityRecipe requireEntityRecipe(String recipeName) {
+        var name = requireText(recipeName, "recipeName");
+        var recipe = engine.registryOf(OcEngineApiEntityRecipe.class).get(name);
+
+        if (recipe instanceof OcEngineEntityRecipe concrete)
+            return concrete;
+
+        throw OcServerCommandRejected.notFound("entity recipe '" + name + "' not found");
+    }
+
+    // The named action mounted on the entity's type; ACTION's action slot.
+    @NonNull
+    private OcEngineApiAction requireAction(@NonNull OcEngineEntityInstance entity, String actionName) {
+        var name = requireText(actionName, "actionName");
+
+        for (OcEngineApiAction action : entity.getType().getActions()) {
+            if (action.getName().equals(name))
+                return action;
+        }
+
+        throw OcServerCommandRejected.notFound("action '" + name + "' is not mounted on entity "
+                + apiId(entity.getId()));
+    }
+
+    // The owner's anchored pack: the first inventory with the matching bus flag, falling back to
+    // the plain first inventory — the same preference the engine's own offer helpers use. The
+    // input flag picks the input bus (the consuming side), !input the output bus.
+    @NonNull
+    private OcEngineInventoryInstance requireOwnerInventory(Object owner, boolean input,
+            @NonNull String label) {
+        OcEngineApiInventoryInstance first = null;
+
+        for (OcEngineApiInventoryInstance inventory : inventoriesOf(owner)) {
+            if (first == null)
+                first = inventory;
+            boolean bus = input ? inventory.getType().isInputBus() : inventory.getType().isOutputBus();
+            if (bus)
+                return (OcEngineInventoryInstance) inventory;
+        }
+
+        if (first == null)
+            throw OcServerCommandRejected.badRequest("the owner of the " + label + " pack has no inventory");
+
+        return (OcEngineInventoryInstance) first;
+    }
+
+    // The owner entity or building's inventory list; a foreign owner shape has none.
+    @NonNull
+    private Iterable<@NonNull OcEngineApiInventoryInstance> inventoriesOf(@Nullable Object owner) {
+        if (owner instanceof OcEngineEntityInstance entity)
+            return entity.getInventories();
+        if (owner instanceof OcEngineBuildingInstance building)
+            return building.getInventories();
+        return List.of();
+    }
+
+    // The carrier's anchor pack (first inventory); the goods side of LOAD/UNLOAD.
+    @NonNull
+    private OcEngineInventoryInstance requireEntityPack(@NonNull OcEngineEntityInstance entity) {
+        if (entity.getInventories().isEmpty())
+            throw OcServerCommandRejected.badRequest("entity " + apiId(entity.getId()) + " has no inventory");
+
+        return (OcEngineInventoryInstance) entity.getInventories().get(0);
+    }
+
+    // The tile of the host owning the inventory: the LOAD/UNLOAD location anchor.
+    @NonNull
+    private OcEngineLocation requireOwnerLocation(@NonNull OcEngineApiInventoryInstance inventory,
+            @NonNull String label) {
+        var owner = ownerOf(inventory);
+
+        if (owner instanceof OcEngineEntityInstance entity) {
+            var location = entity.getLocation();
+            return new OcEngineLocation(location.getDimension(),
+                    (long) Math.floor(location.getX()), (long) Math.floor(location.getY()));
+        }
+        if (owner instanceof OcEngineBuildingInstance building) {
+            var location = building.getLocation();
+            return new OcEngineLocation(location.getDimension(),
+                    location.getX(), location.getY());
+        }
+
+        throw OcServerCommandRejected.notFound("the " + label + " has no loaded owner");
+    }
+
+    // The order queue snapshot for the GET /private/orders endpoint: the live current order,
+    // progress and pending summaries of one owned entity's mixed queue.
+    @NonNull
+    public Map<@NonNull String, @NonNull Object> orderSnapshot(long playerId, long entityId) {
+        var entity = requireOwnedEntity(entityId, playerId);
+        return orderFrameService.snapshot(entity.getOrderQueue());
+    }
+
+    private OcEngineLogisticInstruction submitInstruction(@NonNull OcApiCommand command) {
+        var name = requireText(command.getInstructionName(), "instructionName");
+        var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
+        var target = requireInventory(command.getTargetInventoryId());
+        var amount = requireNatural(command.getAmount());
+        var mode = parseMode(command.getInstructionMode());
+
+        if (command.getLoops() < 0 || command.getIntervalTicks() < 0)
+            throw OcServerCommandRejected.badRequest("loops and intervalTicks must not be negative");
+
+        var existingOwner = instructionOwners.get(name);
+
+        if (engine.getInstructions().containsKey(name) && existingOwner != null
+                && existingOwner != command.getPlayerId())
+            throw OcServerCommandRejected.forbidden("instruction '" + name + "' belongs to another player");
+
+        // The full lifecycle constructor: the command's loops/intervalTicks travel into the engine
+        // instruction and the persisted document, so a restart restores the same throttling.
+        var instruction = new OcEngineLogisticInstruction(name, (OcEngineInventoryInstance) source,
+                (OcEngineInventoryInstance) target, amount, mode,
+                command.getLoops(), command.getIntervalTicks());
+
+        for (var tagName : orEmpty(command.getItemTags())) {
+            instruction.getEntityWhiteList().add(resolveItemTag(tagName));
+        }
+
+        var doc = new OcApiInstruction();
+        doc.setName(name);
+        doc.setMode(mode.name());
+        doc.setSourceInventoryId(apiId(source.getId()));
+        doc.setTargetInventoryId(apiId(target.getId()));
+        doc.setItemWhiteList(orEmpty(command.getItemTags()));
+        doc.setItemBlackList(List.of());
+        doc.setAmount(decimal(amount));
+        doc.setLoops(command.getLoops());
+        doc.setIntervalTicks(command.getIntervalTicks());
+        instructionDao.save(doc);
+        instructionOwners.put(name, command.getPlayerId());
+        tickCollector.instructionChanged(name, "registered");
+        return instruction;
+    }
+
+    private void cancelInstruction(@NonNull OcApiCommand command) {
+        var name = requireText(command.getInstructionName(), "instructionName");
+
+        if (!engine.getInstructions().containsKey(name))
+            throw OcServerCommandRejected.notFound("instruction '" + name + "' is not registered");
+
+        // Map.get is nullable even with a @NonNull value type; the owner is resolved (possibly
+        // from the persisted instruction) before the permission check below.
+        @Nullable Long owner = instructionOwners.get(name);
+
+        if (owner == null) {
+            // Restart lost the in-memory owner: fall back to the persisted source inventory's owner.
+            var doc = instructionDao.findById(name).orElse(null);
+            var sourceOwner = doc == null ? null : ownerOf(resolveInventory(doc.getSourceInventoryId()));
+            owner = sourceOwner instanceof OcEngineEntityInstance sourceEntity
+                    ? entityOwners.get(apiId(sourceEntity.getId()))
+                    : null;
+        }
+
+        if (owner == null || owner != command.getPlayerId())
+            throw OcServerCommandRejected.forbidden("instruction '" + name + "' belongs to another player");
+
+        engine.cancelInstruction(name);
+        instructionDao.deleteById(name);
+        instructionOwners.remove(name);
+        tickCollector.instructionChanged(name, "cancelled");
+    }
+
+    // Stages an avatar spawn for the player (engine thread, next tick): the "avatar" entity type a
+    // content plugin registered spawns with one inventory component at the pinned grass origin and
+    // the instance is claimed in entityOwners. Without an owned avatar every entity-referencing
+    // command would fail the ownership check, so this is called when a player enters the private
+    // surface. No plugin, no avatar: the spawn is skipped gracefully (log + return) — the server
+    // without content plugins still serves terrain reads.
+    public void ensureAvatar(long playerId) {
+        if (hasAvatar(playerId))
+            return;
+
+        if (!avatarProvisioning.add(playerId))
+            return;
+
+        try {
+            engine.submit(stagedTask(() -> {
+                try {
+                    if (hasAvatar(playerId))
+                        return;
+
+                    var type = engine.registryOf(OcEngineApiEntity.class).get(AVATAR_ENTITY_NAME);
+
+                    if (!(type instanceof OcEngineEntity entityType)) {
+                        log.info("没有内容插件提供 avatar，跳过生成");
+                        return;
+                    }
+
+                    var dimension = engine.dimensions().get(0);
+                    var instance = OcEngineInstances.spawn(engine, entityType, dimension, 2, 2);
+
+                    entityOwners.put(apiId(instance.getId()), playerId);
+                    log.info("Spawned the avatar {} for player {}", instance.getId(), playerId);
+                } catch (@NonNull RuntimeException e) {
+                    log.warn("Avatar spawn failed for player {}", playerId, e);
+                } finally {
+                    avatarProvisioning.remove(playerId);
+                }
+            }));
+        } catch (@NonNull RuntimeException e) {
+            avatarProvisioning.remove(playerId);
+            throw e;
+        }
+    }
+
+    // Wraps one foreign runnable (avatar spawn, FTP tile application) into the engine task form:
+    // OcEngineApiTask gained the explicit cancel, so a bare lambda no longer qualifies. The
+    // staging work is one shot and nothing to cancel.
+    @NonNull
+    private OcEngineApiTask stagedTask(@NonNull Runnable body) {
+        return new OcEngineApiTask() {
+
+            @Override
+            public void run() {
+                body.run();
+            }
+
+            @Override
+            public void cancel() {
+                // One-shot staged work: by the time a cancel could arrive it has already run.
+            }
+        };
+    }
+
+    private boolean hasAvatar(long playerId) {
+        return entityOwners.containsValue(playerId);
+    }
+
+    // Registers an instance claim; used by the avatar spawn task and available to tests.
+    public void claim(long apiEntityId, long playerId) {
+        entityOwners.put(apiEntityId, playerId);
+    }
+
+    // ---------- world / chunk reads ----------
+
+    // The bootstrap payload: the world document plus every dimension as its DTO.
+    @NonNull
+    public Map<@NonNull String, @NonNull Object> bootstrap() {
+        var dimensions = new ArrayList<OcApiDimension>();
+        long id = 0;
+
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            var dto = new OcApiDimension();
+            dto.setId(id);
+            dto.setName(dimension.getName());
+            dto.setSeed(dimension.getGenerator().getSeed());
+            dimensions.add(dto);
+            id++;
+        }
+
+        var out = new LinkedHashMap<String, Object>();
+        out.put("world", worldDao.findById(ocServerPropertyComponent.getWorldId()).orElse(null));
+        out.put("dimensions", dimensions);
+        return out;
+    }
+
+    // The chunk view for the read endpoint. An already loaded chunk answers live from the engine;
+    // an unloaded one answers from the FTP archive (or the deterministic noise preview when nothing
+    // is archived, which is then written back to FTP) and hands the tiles to the engine thread so
+    // the next tick works on the same data.
+    @NonNull
+    public OcServerChunkView chunkView(long dimensionId, long chunkX, long chunkY) {
+        var dimension = requireDimension(dimensionId);
+
+        if (!dimension.isLoadedChunk(chunkX, chunkY))
+            return unloadedChunkView(dimension, dimensionId, chunkX, chunkY);
+
+        var chunk = dimension.loadChunk(chunkX, chunkY);
+
+        var view = baseChunkView(dimensionId, chunkX, chunkY, chunk.getCreationDate());
+        view.setIndices(List.of(box(OcServerChunkCodec.indicesOf(tileTypesOf(chunk),
+                tilePaletteService.getTileNames()))));
+        view.setRenders(rendersOf(tilePaletteService.getTileTable()));
+        view.setEntities(entitiesOf(dimensionId, chunk));
+        view.setBuildings(buildingsOf(dimensionId, chunk));
+        return view;
+    }
+
+    // The live entity list of one chunk (bullets filtered out by the chunk access helper).
+    @NonNull
+    public List<@NonNull OcApiEntity> entitiesOfChunk(long dimensionId, long chunkX, long chunkY) {
+        var dimension = requireDimension(dimensionId);
+
+        if (!dimension.isLoadedChunk(chunkX, chunkY)) {
+            ensureChunkLoaded(dimension, dimensionId, chunkX, chunkY);
+            return List.of();
+        }
+
+        var chunk = dimension.loadChunk(chunkX, chunkY);
+        return entitiesOf(dimensionId, chunk);
+    }
+
+    private void ensureChunkLoaded(@NonNull OcEngineDimension dimension, long dimensionId, long chunkX, long chunkY) {
+        unloadedChunkView(dimension, dimensionId, chunkX, chunkY);
+    }
+
+    @NonNull
+    private OcServerChunkView unloadedChunkView(@NonNull OcEngineDimension dimension, long dimensionId, long chunkX, long chunkY) {
+        var meta = chunkMeta(dimensionId, chunkX, chunkY);
+        var saved = chunkDao.find(meta);
+
+        int[] indices;
+        if (saved.isPresent()) {
+            indices = OcServerChunkCodec.decode(OcEngineApiChunk.DEFAULT_WIDTH,
+                    OcEngineApiChunk.DEFAULT_HEIGHT, saved.get());
+        } else {
+            // Noise generation is pure (no engine state touched), so the REST thread may preview it;
+            // the engine thread applies the same tiles again through the staging task below.
+            var generated = dimension.getGenerator().generate(dimension, chunkX, chunkY);
+            indices = OcServerChunkCodec.indicesOf(tileTypesOf(generated), tilePaletteService.getTileNames());
+            chunkDao.save(meta, OcServerChunkCodec.encode(OcEngineApiChunk.DEFAULT_WIDTH,
+                    OcEngineApiChunk.DEFAULT_HEIGHT, indices));
+        }
+
+        var tilesToApply = indices;
+        engine.submit(stagedTask(() -> {
+            var chunk = dimension.loadChunk(chunkX, chunkY);
+            var tiles = OcServerChunkCodec.tilesOf(tilesToApply, tilePaletteService.getTileTable());
+            for (int i = 0; i < tiles.size(); i++) {
+                chunk.setTile(i / OcEngineApiChunk.DEFAULT_WIDTH,
+                        i % OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
+            }
+        }));
+
+        var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
+        view.setIndices(List.of(box(indices)));
+        // The archive only stores indices, so the renders rebuild straight from the tile table; the
+        // table pins the same fixed colors the generator uses, which keeps both paths identical.
+        view.setRenders(rendersOf(tilePaletteService.getTileTable()));
+        return view;
+    }
+
+    // One single color render instruction per tile table entry, index aligned with the palette: the
+    // instruction describes the tile type's look, the position rides the codec indices grid, and
+    // the client instantiates per cell from the palette position. The render call passes 0, 0
+    // because tile rendering is type level and ignores the coordinates. The cast is the tile render
+    // contract: tiles emit single color instructions, anything else is a broken render and fails
+    // loudly here.
+    @NonNull
+    private List<@NonNull OcEngineApiSingleColorRenderInstruction> rendersOf(
+            @NonNull List<@NonNull ? extends @NonNull OcEngineApiTile> tiles) {
+        var out = new ArrayList<@NonNull OcEngineApiSingleColorRenderInstruction>(tiles.size());
+
+        for (var tile : tiles) {
+            out.add((OcEngineApiSingleColorRenderInstruction) tile.getRender()
+                    .getInstruction(0d, 0d, null));
+        }
+
+        return out;
+    }
+
+    @NonNull
+    private OcServerChunkView baseChunkView(long dimensionId, long chunkX, long chunkY, long creationDate) {
+        var view = new OcServerChunkView();
+        view.setDimensionId(dimensionId);
+        view.setX(chunkX);
+        view.setY(chunkY);
+        view.setCreationDate(creationDate);
+        view.setPalette(tilePaletteService.getTileNames());
+        view.setRenders(List.of());
+        view.setEntities(List.of());
+        view.setBuildings(List.of());
+        return view;
+    }
+
+    // The chunk's tile types as the flat row major array the codec maps: one entry per cell, read
+    // off the live tile instances (getTileInstance(x, y).getType()). The archive stores the indices
+    // this produces, so an FTP-restored chunk replays exactly the tiles that were saved.
+    @NonNull
+    private OcEngineApiTile[] tileTypesOf(@NonNull OcEngineChunk chunk) {
+        var out = new OcEngineApiTile[OcEngineApiChunk.DEFAULT_WIDTH * OcEngineApiChunk.DEFAULT_HEIGHT];
+
+        for (int tileY = 0; tileY < OcEngineApiChunk.DEFAULT_HEIGHT; tileY++) {
+            for (int tileX = 0; tileX < OcEngineApiChunk.DEFAULT_WIDTH; tileX++) {
+                out[tileY * OcEngineApiChunk.DEFAULT_WIDTH + tileX] =
+                        chunk.getTileInstance(tileX, tileY).getType();
+            }
+        }
+
+        return out;
+    }
+
+    @NonNull
+    private List<@NonNull OcApiEntity> entitiesOf(long dimensionId, @NonNull OcEngineChunk chunk) {
+        var out = new ArrayList<OcApiEntity>();
+
+        for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+            out.add(entity(entity));
+        }
+
+        return out;
+    }
+
+    @NonNull
+    private List<@NonNull OcApiBuilding> buildingsOf(long dimensionId, @NonNull OcEngineChunk chunk) {
+        var out = new ArrayList<OcApiBuilding>();
+
+        for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+            out.add(building(building));
+        }
+
+        return out;
+    }
+
+    // ---------- command translation helpers ----------
+
+    @NonNull
+    private OcEngineEntityInstance requireOwnedEntity(Long entityId, long playerId) {
+        if (entityId == null)
+            throw OcServerCommandRejected.badRequest("entityId is required");
+
+        var entity = resolveEntity(entityId);
+
+        if (entity == null)
+            throw OcServerCommandRejected.notFound("entity i" + entityId + " not found");
+
+        requireOwnedInstance(entity, playerId);
+        return entity;
+    }
+
+    private void requireOwnedInstance(@NonNull OcEngineEntityInstance entity, long playerId) {
+        var owner = entityOwners.get(apiId(entity.getId()));
+
+        if (owner == null || owner != playerId)
+            throw OcServerCommandRejected.forbidden("entity i" + apiId(entity.getId()) + " does not belong to player " + playerId);
+    }
+
+    private void requireOwnedOwner(Object owner, long playerId) {
+        if (owner instanceof OcEngineEntityInstance entity)
+            requireOwnedInstance(entity, playerId);
+        // Buildings carry no owner yet; every player may act on a building's components.
+    }
+
+    @NonNull
+    private <C> C requireComponent(Long componentId, @NonNull Class<C> expected, @NonNull String label) {
+        if (componentId == null)
+            throw OcServerCommandRejected.badRequest(label + " componentId is required");
+
+        var component = resolveComponent(componentId);
+
+        if (!expected.isInstance(component))
+            throw OcServerCommandRejected.badRequest("component i" + componentId + " is not a " + label);
+
+        return expected.cast(component);
+    }
+
+    @NonNull
+    private OcEngineApiInventoryInstance requireInventory(Long inventoryId) {
+        if (inventoryId == null)
+            throw OcServerCommandRejected.badRequest("an inventory id is required");
+
+        var inventory = resolveInventory(inventoryId);
+
+        if (inventory == null)
+            throw OcServerCommandRejected.notFound("inventory i" + inventoryId + " not found");
+
+        return inventory;
+    }
+
+    @NonNull
+    private OcEngineApiInventoryInstance requireOwnedInventory(Long inventoryId, long playerId) {
+        var inventory = requireInventory(inventoryId);
+
+        requireOwnedOwner(ownerOf(inventory), playerId);
+        return inventory;
+    }
+
+    // The attack target: the nearest loaded entity within contact range of the position, falling
+    // back to the building whose footprint covers the position (an OcEngineAttackOrder accepts
+    // both — the chase follows the entity's live position or the building's footprint anchor).
+    // Buildings carry no owner table, so a building under the cursor may be attacked by anyone;
+    // the ownership check only ever applied to the attacking entity itself.
+    private OcEngineApiInstanceAncestor<?> resolveTarget(
+            @NonNull OcEngineDimension dimension, double x, double y) {
+        OcEngineEntityInstance nearest = null;
+        double nearestDistance = 1.5d;
+
+        for (var raw : dimension.getLoadedChunks()) {
+            if (!(raw instanceof OcEngineChunk chunk))
+                continue;
+
+            for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                var location = entity.getLocation();
+                var distance = Math.hypot(location.getX() - x, location.getY() - y);
+
+                if (distance <= nearestDistance) {
+                    nearest = entity;
+                    nearestDistance = distance;
+                }
+            }
+        }
+
+        if (nearest != null)
+            return nearest;
+
+        // No entity in range: the footprint sweep. The floored command tile must land inside the
+        // building's width × height rectangle anchored at its top left corner.
+        long tileX = (long) Math.floor(x);
+        long tileY = (long) Math.floor(y);
+        var seen = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        for (var raw : dimension.getLoadedChunks()) {
+            if (!(raw instanceof OcEngineChunk chunk))
+                continue;
+
+            for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                if (!seen.add(building))
+                    continue;
+
+                var location = building.getLocation();
+                long width = building.getType().getWidth();
+                long height = building.getType().getHeight();
+
+                if (tileX >= location.getX() && tileX < location.getX() + width
+                        && tileY >= location.getY() && tileY < location.getY() + height)
+                    return building;
+            }
+        }
+
+        return null;
+    }
+
+    // ---------- instance resolution (loaded chunk traversal) ----------
+
+    // The live entity instance with the api id, or null. Instances live in loaded chunk lists.
+    private OcEngineEntityInstance resolveEntity(Long entityId) {
+        if (entityId == null)
+            return null;
+
+        var engineId = engineId(entityId);
+
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    if (entity.getId().equals(engineId))
+                        return entity;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // Any component instance (factory, carrier, portal, builder, turret, inventory) by api id.
+    private Object resolveComponent(Long componentId) {
+        if (componentId == null)
+            return null;
+
+        var engineId = engineId(componentId);
+
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    var found = componentIn(engineId, entity.getFactories(), entity.getCarriers(),
+                            entity.getPortals(), entity.getBuilders(), entity.getTurrets(),
+                            entity.getInventories());
+
+                    if (found != null)
+                        return found;
+                }
+
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    var found = componentIn(engineId, building.getFactories(), building.getCarriers(),
+                            building.getPortals(), building.getBuilders(), building.getTurrets(),
+                            building.getInventories());
+
+                    if (found != null)
+                        return found;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    @SafeVarargs
+    private Object componentIn(@NonNull String engineId, @NonNull List<?>... componentLists) {
+        for (var list : componentLists) {
+            for (Object component : list) {
+                if (component instanceof OcEngineApiInstanceAncestor<?> instance
+                        && instance.getId().equals(engineId))
+                    return component;
+            }
+        }
+
+        return null;
+    }
+
+    // The live inventory instance with the api id, searching entities and buildings.
+    private OcEngineApiInventoryInstance resolveInventory(Long inventoryId) {
+        if (inventoryId == null)
+            return null;
+
+        var engineId = engineId(inventoryId);
+
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    for (var inventory : entity.getInventories()) {
+                        if (inventory.getId().equals(engineId))
+                            return inventory;
+                    }
+                }
+
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    for (var inventory : building.getInventories()) {
+                        if (inventory.getId().equals(engineId))
+                            return inventory;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // The entity or building instance that owns the inventory. Inventories carry no back reference,
+    // so this walks the loaded world once — fine at the current world sizes.
+    private Object ownerOf(@NonNull OcEngineApiInventoryInstance inventory) {
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    if (entity.getInventories().contains(inventory))
+                        return entity;
+                }
+
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    if (building.getInventories().contains(inventory))
+                        return building;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // The item type by name; a server-side placeholder keeps unknown names working (match by name).
+    @NonNull
+    private OcEngineItem resolveItem(@NonNull String name) {
+        var item = engine.registryOf(OcEngineApiItem.class).get(name);
+
+        if (item instanceof OcEngineItem concrete)
+            return concrete;
+
+        return new OcEngineItem(name, "Server-side placeholder for the item " + name + ".", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
+    }
+
+    // The item tag by name; a server-side placeholder keeps unknown tag names working.
+    @NonNull
+    private OcEngineItemTag resolveItemTag(@NonNull String name) {
+        var tag = engine.registryOf(OcEngineApiItemTag.class).get(name);
+
+        if (tag instanceof OcEngineItemTag concrete)
+            return concrete;
+
+        return new OcEngineItemTag(name, "Server-side placeholder for the tag " + name + ".", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
+    }
+
+    // The crafting recipe by name.
+    @NonNull
+    private OcEngineRecipe requireRecipe(String recipeName) {
+        var recipe = engine.registryOf(OcEngineApiRecipe.class)
+                .get(requireText(recipeName, "recipeName"));
+
+        if (recipe instanceof OcEngineRecipe concrete)
+            return concrete;
+
+        throw OcServerCommandRejected.notFound("recipe '" + recipeName + "' not found");
+    }
+
+    // The build recipe by name, with a fallback that matches the recipe whose output building type
+    // is named recipeName (the command slot is documented both ways).
+    @NonNull
+    private OcEngineBuildRecipe requireBuildRecipe(String recipeName) {
+        var name = requireText(recipeName, "recipeName");
+        var recipe = engine.registryOf(OcEngineApiBuildRecipe.class).get(name);
+
+        if (recipe instanceof OcEngineBuildRecipe concrete)
+            return concrete;
+
+        for (var candidate : engine.registryOf(OcEngineApiBuildRecipe.class).values()) {
+            if (candidate instanceof OcEngineBuildRecipe concrete
+                    && concrete.getOutput().getName().equals(name))
+                return concrete;
+        }
+
+        throw OcServerCommandRejected.notFound("build recipe '" + recipeName + "' not found");
+    }
+
+    // ---------- small validation helpers ----------
+
+    @NonNull
+    private OcEngineDimension requireDimension(Long dimensionId) {
+        var dimensions = engine.dimensions();
+        long id = dimensionId == null ? -1 : dimensionId;
+
+        if (id < 0 || id >= dimensions.size())
+            throw OcServerCommandRejected.badRequest("unknown dimension " + dimensionId);
+
+        return dimensions.get((int) id);
+    }
+
+    private double requireNumber(Double value, @NonNull String name) {
+        if (value == null)
+            throw OcServerCommandRejected.badRequest(name + " is required");
+
+        return value;
+    }
+
+    private long requireTile(Double value, @NonNull String name) {
+        return (long) Math.floor(requireNumber(value, name));
+    }
+
+    @NonNull
+    private String requireText(String value, @NonNull String name) {
+        if (value == null || value.isBlank())
+            throw OcServerCommandRejected.badRequest(name + " is required");
+
+        return value;
+    }
+
+    // Parses the non-negative decimal integer an amount slot carries into the engine quantity
+    // type. The grammar is deliberately plain BigInteger: no scientific shorthand, no towers —
+    // anything else fails the command with the shared 400 contract.
+    @NonNull
+    private OcGggIntegerNumber requireNatural(String amount) {
+        var text = requireText(amount, "amount");
+
+        BigInteger value;
+        try {
+            value = new BigInteger(text);
+        } catch (@NonNull NumberFormatException e) {
+            throw OcServerCommandRejected.badRequest("amount '" + text + "' is not a natural number");
+        }
+
+        if (value.signum() < 0)
+            throw OcServerCommandRejected.badRequest("amount '" + text + "' is not a natural number");
+
+        return OcGggBigIntegerNumber.of(value);
+    }
+
+    @NonNull
+    private OcEngineApiInstructionMode parseMode(String mode) {
+        try {
+            return OcEngineApiInstructionMode.valueOf(requireText(mode, "instructionMode").toUpperCase());
+        } catch (@NonNull IllegalArgumentException e) {
+            throw OcServerCommandRejected.badRequest("instructionMode '" + mode + "' is not a mode");
+        }
+    }
+
+    @NonNull
+    private List<@NonNull String> orEmpty(List<String> tags) {
+        return tags == null ? List.of() : tags;
+    }
+
+    // ---------- id and dimension plumbing ----------
+
+    // Engine instance id "i<n>" to the api numeric id.
+    public static long apiId(@NonNull String engineId) {
+        if (engineId.length() < 2 || engineId.charAt(0) != 'i')
+            throw new IllegalStateException("engine instance id '" + engineId + "' is not in the i<n> form");
+
+        return Long.parseLong(engineId.substring(1));
+    }
+
+    // The api numeric id back to the engine instance id form.
+    public static String engineId(long apiId) {
+        return "i" + apiId;
+    }
+
+    // The dimension's ordinal in the flattened dimension list; identity based.
+    public long dimensionIdOf(@NonNull OcEngineDimension dimension) {
+        long id = 0;
+
+        for (var candidate : engine.dimensions()) {
+            if (candidate == dimension)
+                return id;
+
+            id++;
+        }
+
+        return -1;
+    }
+
+    @NonNull
+    private OcApiChunkMeta chunkMeta(long dimensionId, long chunkX, long chunkY) {
+        var meta = new OcApiChunkMeta();
+        meta.setDimensionId(dimensionId);
+        meta.setX(chunkX);
+        meta.setY(chunkY);
+        return meta;
+    }
+
+    private static Integer[] box(int[] indices) {
+        var boxed = new Integer[indices.length];
+
+        for (int i = 0; i < indices.length; i++) {
+            boxed[i] = indices[i];
+        }
+
+        return boxed;
+    }
+
+    // ---------- DTO conversion (the dirty tracker converter implementation) ----------
+
+    // The entity payload straight off the instance's precise location (getLocation()): the
+    // dimension id is the location dimension's ordinal, x/y the double tile coordinates. The
+    // location is the single source of truth — an instance standing in a chunk always carries one,
+    // so no caller-supplied dimension bookkeeping is needed. health/shield render as decimal
+    // strings (the server only deals in exact quantities).
+    @Override
+    public @NonNull OcApiEntity entity(@NonNull OcEngineEntityInstance instance) {
+        var location = instance.getLocation();
+        var dto = new OcApiEntity();
+        dto.setId(apiId(instance.getId()));
+        dto.setTypeName(instance.getType().getName());
+        dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
+        dto.setX(location.getX());
+        dto.setY(location.getY());
+        dto.setRotation(instance.getRotation());
+        dto.setHealth(decimal(instance.getHealth()));
+        dto.setShield(decimal(instance.getShield()));
+        return dto;
+    }
+
+    // The building payload straight off the instance's anchor location (getLocation()): the
+    // dimension id is the location dimension's ordinal, x/y the long anchor tile coordinates
+    // (top left corner of the footprint).
+    @Override
+    public @NonNull OcApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
+        var location = instance.getLocation();
+        var dto = new OcApiBuilding();
+        dto.setId(apiId(instance.getId()));
+        dto.setTypeName(instance.getType().getName());
+        dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
+        dto.setX(location.getX());
+        dto.setY(location.getY());
+        dto.setWidth(instance.getType().getWidth());
+        dto.setHeight(instance.getType().getHeight());
+        dto.setHealth(decimal(instance.getHealth()));
+        dto.setShield(decimal(instance.getShield()));
+        return dto;
+    }
+
+    // The exact decimal spelling of an engine quantity — the wire contract for every String-typed
+    // amount/health/shield field. The server only mints exact values (requireNatural parses
+    // decimal integers), so a beyond-scale quantity is a bug and fails loudly here.
+    @NonNull
+    public static String decimal(@NonNull OcGggIntegerNumber value) {
+        return value.asBigIntegerNumber()
+                .map(OcGggBigIntegerNumber::getBigInteger)
+                .orElseThrow(() -> new IllegalStateException(
+                        "quantity is beyond the exact range the server serves"))
+                .toString();
+    }
+
+}

@@ -1,0 +1,53 @@
+package io.github.sob1234509876.oc.server.component;
+
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.NonNull;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+@Data
+@NoArgsConstructor
+@ConfigurationProperties(prefix = "oc.server")
+@Component
+public class OcServerPropertyComponent {
+
+    public static final String JWKS_PATH = "/.well-known/jwks.json";
+
+    // Base URI of the OSA authentication server the JWKS keys are pulled from.
+    private String osaBaseUri = "http://localhost:8080";
+
+    // Fixed delay between two engine simulation ticks.
+    private long tickRateMillis = 100;
+
+    // Fixed delay between two persistence passes over the dirty sets and loaded chunk tiles.
+    private long saveIntervalMillis = 30000;
+
+    // FTP directory prefix every chunk tile file lives under.
+    private String chunkFtpPathPrefix = "oc-chunk";
+
+    // Maximum number of entity change lines one websocket entity-update frame carries.
+    private int snapshotBatchSize = 128;
+
+    // Throttle for the order-update frames' progress refresh: progress moves every tick, so a
+    // running order re-reports only every Nth tick (executing-order changes always push at once).
+    // Raise it for quieter buses, lower it for smoother progress bars.
+    private long orderProgressStrideTicks = 10;
+
+    // Id of the single default world document the engine maps onto.
+    private String worldId = "default";
+
+    // Engine streaming budget: the chunks kept loaded across all dimensions before the chunk
+    // loading system's LRU pass evicts the oldest untouched ones.
+    private int maxLoadedChunks = 256;
+
+    // Content plugins loaded into the engine registries right after engine.init(), in list order.
+    // Every entry points at a jar (or class directory) built on the engine plus the plugin class
+    // implementing OcEnginePlugin; a missing jar or class fails the start loudly, because a
+    // silently missing content set is worse than a failed boot.
+    @NonNull
+    private List<@NonNull OcServerPluginSpec> plugins = List.of();
+
+}

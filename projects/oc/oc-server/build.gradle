@@ -1,0 +1,102 @@
+plugins {
+    id 'java-library'
+    id 'org.springframework.boot' version '3.5.6'
+    id 'io.spring.dependency-management' version '1.1.7'
+    id "org.gradlex.extra-java-module-info" version "1.14.2"
+    // org.graalvm.buildtools.native is deliberately not applied here: the owner never planned
+    // native images for the OSLNS servers (the plugin was an upstream leftover and was removed
+    // from osa-server as well). Re-add it together with real sources if ever needed.
+}
+
+group = 'io.github.sob1234509876.oc'
+version = '1.0a'
+description = 'Omni Com Game Server'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    modularity.inferModulePath = true
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // The game API (DTOs + DAO contracts) and the deterministic engine the server drives. Both are
+    // oc-family modules whose api dependencies (oc-googology, oc-collection-library, oc-engine-api)
+    // travel transitively, so this module sees the OcGgg exact quantity types and the Occ
+    // observables it needs without declaring them again. The engine also carries the plugin seam
+    // (OcEnginePlugin/OcEnginePlugins) the oc.server.plugins configuration loads content through.
+    api project(':projects:oc:oc-server-api')
+    api project(':projects:oc:oc-engine')
+    // OSA integration parity with osc-server: the JWT filter verifies OSA-signed tokens through the
+    // JWKS endpoint (pure jjwt, no OSA types compiled in), and the player identity is the OSA user
+    // id carried in the token subject. The dependency stays on the classpath for the follow-up
+    // integrations (user search, avatar reuse); the module-info deliberately does not require
+    // osl.projects.osa.api while no source references an OSA type.
+    api project(':projects:osa:osa-api')
+    api project(':projects:osftp:osftp-library')
+    api 'org.springframework.boot:spring-boot-starter-web'
+    api 'org.springframework.boot:spring-boot-starter-security'
+    api 'org.springframework.boot:spring-boot-starter-data-mongodb'
+    api 'org.springframework.boot:spring-boot-starter-websocket'
+
+    api 'io.jsonwebtoken:jjwt:0.13.0'
+
+    compileOnly 'org.jetbrains:annotations:26.0.2'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+extraJavaModuleInfo {
+    module('jjwt-api-0.13.0.jar','jjwt.api','0.13.0') {
+        exports('io.jsonwebtoken')
+        exports('io.jsonwebtoken.security')
+        exports('io.jsonwebtoken.io')
+        exports('io.jsonwebtoken.lang')
+    }
+    module('jjwt-0.13.0.jar','jjwt','0.13.0')
+    module('jjwt-jackson-0.13.0.jar','jjwt.jackson','0.13.0')
+    module('jjwt-impl-0.13.0.jar','jjwt.impl','0.13.0')
+}
+
+// The tests are a JUnit 5 suite that compiles and runs on the classpath rather than the module path
+// (the oc-engine convention): the main module keeps its module-info.java, and the test sources must
+// not grow a 'requires org.junit.jupiter.api' that would leak the test framework into the published
+// module. 'failOnMissingModuleInfo = false' keeps the starter-test's plain third-party jars
+// (json-smart, awaitility, ...) flowing to the classpath instead of demanding a module mapping.
+extraJavaModuleInfo {
+    failOnMissingModuleInfo = false
+}
+tasks.named('compileTestJava') {
+    modularity.inferModulePath = false
+}
+
+test {
+    useJUnitPlatform()
+}
+
+// oc-family rule (CODE STYLE section 2): force UTF-8 so comments and javadoc never fall back to the
+// GBK platform encoding on a Chinese Windows install.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+javadoc {
+    options {
+        encoding = "UTF-8"
+        charSet = "UTF-8"
+        docEncoding = "UTF-8"
+    }
+    options.addBooleanOption('Xdoclint:all,-missing', true)
+    options.addStringOption('Xdoclint:none', '-quiet')
+}
