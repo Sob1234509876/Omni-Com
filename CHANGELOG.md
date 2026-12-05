@@ -38,7 +38,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   small tower that names an exact value (`10{1}1`/`10{1}2`) materialises before
   multiplying, and true towers live in log space (`c = log10 a + log10 b`,
   `a*b = 10^c`) — the level >= 2 log descent and the `10{2}2 * 7` case are
-  parked behind a `@Disabled` test until log10 lands.
+  parked behind a `@Disabled` test until log10 lands. Division mirrors it per
+  the owner's spec (`a/b = 10^(log10 a - log10 b)`, sign XOR, truncation toward
+  zero): exact pairs divide truly, small towers materialise first, true tower
+  pairs subtract log10s, a negative exponent collapses to zero, and the old
+  absorption shortcuts (including `divideTowerByExact`) are gone — level-0
+  tower pairs now subtract heights exactly instead of keeping the dividend.
 
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)

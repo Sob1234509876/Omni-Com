@@ -205,10 +205,24 @@ class OcGggIntegerArithmeticTest {
     }
 
     @Test
-    void divideByLargeExactGridsDown() {
-        // 10^1000 / 7: the divisor has one digit, so the grid height is 1000 - 1 = 999 and the
-        // quotient stays in the exact domain as 10^999.
-        assertExactValue(hyper(0, 1000).divide(number(7)), BigInteger.TEN.pow(999));
+    void divideByLargeExactKeepsTheDividendHeight() {
+        // 10^1000 / 7: log10(7) floors to 0, so c = 1000 - 0 and the quotient stays 10^1000.
+        assertExactValue(hyper(0, 1000).divide(number(7)), BigInteger.TEN.pow(1000));
+    }
+
+    @Test
+    void divideLevelZeroTowersSubtractHeights() {
+        // 10^1500 / 10^500 = 10^1000 exactly: the log-space quotient is sharper than the old
+        // absorption, which kept the whole dividend.
+        assertExactValue(hyper(0, 1500).divide(hyper(0, 500)), BigInteger.TEN.pow(1000));
+        // 10^1500 / 10^1200 = 10^300, which lands back inside the exact domain.
+        assertExactValue(hyper(0, 1500).divide(hyper(0, 1200)), BigInteger.TEN.pow(300));
+    }
+
+    @Test
+    void divideSmallTowerMaterialises() {
+        // 10{1}2 = 10^10: 10^10 / 10 = 10^9, exact in the integer domain.
+        assertExactValue(hyper(1, 2).divide(number(10)), BigInteger.TEN.pow(9));
     }
 
     @Test

@@ -572,6 +572,9 @@ public final class OcGggHyperOperationNumbers {
     // heights beyond stay level-0 towers, and a tower-shaped c folds one height step up
     // (10^(10{L}H) = 10{L}(H + 1)).
     private static @NonNull OcGggIntegerNumber powerOfTenValue(@NonNull OcGggIntegerNumber c) {
+        // A negative exponent names a value under 1; the truncated result is zero.
+        if (signum(c) < 0)
+            return exact(BigInteger.ZERO);
         var exactC = exactValue(c);
         if (exactC.isPresent()) {
             var height = exactC.get();
@@ -587,62 +590,23 @@ public final class OcGggHyperOperationNumbers {
         return canonicalize(of(tower.getLevel(), OcGggBigIntegerNumber.of(exactHeight.get().add(BigInteger.ONE))));
     }
 
+    // Unsigned magnitude division, the mirror of multiplication: two exacts divide truly
+    // (truncation toward zero), a small tower that names an exact value materialises first, and
+    // any true tower pair lives in log space, c = log10(a) - log10(b) with the quotient 10^c
+    // floored onto the standard grid like every other result.
     private static @NonNull OcGggIntegerNumber divideMagnitudes(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
-        var towerA = a.asHyperOperationNumber();
-        var towerB = b.asHyperOperationNumber();
-        if (towerA.isEmpty() && towerB.isEmpty())
-            return fitOrGrid(exactValue(a).orElseThrow().divide(exactValue(b).orElseThrow()));
-        if (towerA.isPresent() && towerB.isPresent()) {
-            var order = compareMagnitude(towerA.get(), towerB.get());
-            if (order > 0)
-                // Grid approximation (dev simplification): the divisor cannot dent the dividend's
-                // tower shape, so the dividend absorbs it.
-                return a;
-            if (order == 0)
-                // Equal towers divide to exactly 1; plain absorption would lose this.
-                return exact(BigInteger.ONE);
-            return exact(BigInteger.ZERO);
-        }
-        if (towerA.isEmpty())
-            // Exact dividend against a tower divisor: the quotient falls under 1 by the LIMIT + 1
-            // sentinel convention, so the truncated quotient is 0.
-            return exact(BigInteger.ZERO);
-        var tower = towerA.orElseThrow();
-        var exact = exactValue(b).orElseThrow();
-        return divideTowerByExact(tower, exact);
-    }
-
-    // Tower divided by an exact value (unsigned, >= 1). A beyond-limit divisor is grid-floored,
-    // then the tower pair rule applies. In range:
-    //   level 0: 10^h / e with e in [10^(d-1), 10^d) gives a quotient in (10^(h-d), 10^(h-d+1)],
-    //            so the floor grid is 10^(h-d) (height minus digit count); power-of-ten divisors
-    //            10^k divide exactly to 10^(h-k). Quotients under 10^1000 stay in the exact
-    //            domain.
-    //   level >= 1: absorption, the tower outruns any exact divisor.
-    private static @NonNull OcGggIntegerNumber divideTowerByExact(@NonNull OcGggHyperOperationNumber tower, @NonNull BigInteger exact) {
-        var magnitude = exact;
-        if (magnitude.compareTo(OcGggIntegerNumber.BIG_INT_LIMIT) > 0) {
-            var gridTower = gridPositive(magnitude);
-            var order = compareMagnitude(tower, gridTower);
-            return order > 0 ? tower : order == 0 ? exact(BigInteger.ONE) : exact(BigInteger.ZERO);
-        }
-        var level = tower.getLevel();
-        if (!level.isZero())
-            return tower;
-        var height = exactValue(tower.getHeight());
-        if (height.isEmpty())
-            return tower;
-        // 10^k divisors shift the height by k exactly; any other divisor shifts it by its digit
-        // count on the grid (see the derivation above).
-        var exponent = powerOfTenExponent(magnitude);
-        var shift = exponent != null
-                ? BigInteger.valueOf(exponent)
-                : BigInteger.valueOf(digitCount(magnitude));
-        var g = height.get().subtract(shift);
-        if (g.signum() < 0)
-            // The quotient falls below 1; the truncated quotient is 0.
-            return exact(BigInteger.ZERO);
-        return powerOfTen(g);
+        var exactA = exactValue(a);
+        var exactB = exactValue(b);
+        if (exactA.isPresent() && exactB.isPresent())
+            return fitOrGrid(exactA.get().divide(exactB.get()));
+        var smallA = materializeSmallTower(a);
+        var smallB = materializeSmallTower(b);
+        if (smallA.isPresent() && smallB.isPresent())
+            return fitOrGrid(smallA.get().divide(smallB.get()));
+        // A true tower is involved: the quotient lives in log space, c = log10(a) - log10(b), and
+        // a negative c is a quotient under 1 that truncates to zero.
+        var c = subtract(log10Magnitude(a), log10Magnitude(b));
+        return powerOfTenValue(c);
     }
 
     private static @NonNull OcGggIntegerNumber powerMagnitudes(@NonNull OcGggIntegerNumber magnitude, @NonNull BigInteger exponent) {
