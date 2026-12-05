@@ -1,0 +1,74 @@
+plugins {
+    id 'java-library'
+}
+
+group = 'io.github.sob1234509876.oc'
+version = '1.0a'
+description = 'Omni Com RTS Engine'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    modularity.inferModulePath = true
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    api project(':projects:oc:oc-engine-api')
+
+    // The plugin facade names ConfigurableApplicationContext in its public signature, so per the
+    // library rule the dependency travels as api: consumers compile against install(...) without
+    // declaring Spring themselves.
+    api 'org.springframework:spring-context:6.2.11'
+
+    compileOnly 'org.projectlombok:lombok:1.18.40'
+    annotationProcessor 'org.projectlombok:lombok:1.18.40'
+
+    // The test fixture factory shares the Lombok style of the main sources; it never leaks into
+    // the runtime classpath because tests run on the plain classpath.
+    testCompileOnly 'org.projectlombok:lombok:1.18.40'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.40'
+
+    // The test suite is the module's single third-party dependency: JUnit 5 (Jupiter), the Spring
+    // Boot default framework, per CODE STYLE section 7. Pure oc libraries pin the Boot-aligned
+    // junit-bom instead of importing the Boot BOM itself, so this module tests against the same
+    // JUnit the Spring modules resolve. The launcher is a runtime-only concern: without it on the
+    // test runtime classpath Gradle cannot discover or execute the tests.
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The tests are a JUnit 5 suite: one test class per domain (determinism, tasks, instructions,
+// registries, chunks, instantiation, combat, routing, plugins). The suite compiles and runs on the
+// classpath rather than the module path: the main module keeps its module-info.java, and the test
+// sources must not grow a 'requires org.junit.jupiter.api' that would leak the test framework into
+// the published module.
+test {
+    useJUnitPlatform()
+}
+
+// Comments and descriptions may contain non-ASCII text, so the build must not fall back to the
+// platform encoding, which is GBK on a Chinese Windows install.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+javadoc {
+    options {
+        encoding = "UTF-8"
+        charSet = "UTF-8"
+        docEncoding = "UTF-8"
+    }
+    options.addBooleanOption('Xdoclint:all,-missing', true)
+    options.addStringOption('Xdoclint:none', '-quiet')
+}

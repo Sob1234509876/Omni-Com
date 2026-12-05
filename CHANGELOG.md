@@ -129,6 +129,30 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   (epsilon_0 = (0,0)(1,1) > omega^omega = (0)(1)(2)) hold. The roadmap's
   TBMS/TNRBMS/projection/PTO segments stay out of scope; cross-notation
   comparison waits for the register.
+### Added
+- The RTS engine is back as `projects/oc:oc-engine` (module `oc.projects.oc.engine`),
+  rebuilt 1:1 from the archived implementation against the current
+  `oc-engine-api` contract: 98 main files (engine core with the deterministic
+  single-writer tick pipeline chunk-loading -> tasks -> movement -> combat ->
+  order-progress -> logistic -> portal -> regeneration -> instructions, the
+  registry-of-registries over Occ observable maps, all Type/Instance pairs
+  including Team, the order-queue semantics with lazy move planning and
+  timeout-from-current, the instruction system with rate limiting and
+  self-unregistration, the render snapshot, and the sim algorithms - A* with
+  no-corner-cutting and string pulling, splitmix64 determinism, formation
+  planner, spatial index, LRU chunk streaming), 15 test files, 90 tests green.
+  Numerals migrated from the retired `NaturalNumber` to `OcGggIntegerNumber`
+  with the saturated arithmetic moved into `OcEngineAmounts`; the registry
+  kinds grew 19 -> 20 (Team). The owner's plugin mechanism joined the engine:
+  `OcEnginePlugin` (name + onRegister), `OcEnginePlugins.load` (URLClassLoader
+  over the plugin jar plus dependency jars, class reloaded by name, loaders
+  registered and never closed), `OcEnginePlugins.install` (Spring singleton
+  bean registration through the ConfigurableApplicationContext bean factory,
+  then onRegister), and `OcEnginePlugins.run(Class<?>, dependencies, args)` -
+  the run entry takes the plugin's Class and resolves its own code source, so
+  no jar copying; only the entry class reloads child first so the plugin shares
+  the engine API types. spring-context 6.2.11 travels as an api dependency
+  (module name `spring.context`, the automatic-module convention).
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)
   arguments to `compareUnsigned`, so a pair whose foldable tower labels canonicalise

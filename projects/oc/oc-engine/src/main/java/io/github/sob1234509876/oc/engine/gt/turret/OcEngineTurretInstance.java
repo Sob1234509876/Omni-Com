@@ -1,0 +1,45 @@
+package io.github.sob1234509876.oc.engine.gt.turret;
+
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.ToString;
+import org.jetbrains.annotations.Nullable;
+
+// Implementation of OcEngineApiTurretInstance: the live half of the turret pair.
+// ticksSinceAttack counts up every combat tick; the combat system fires when it reaches
+// ticksPerAttack and resets it to zero. The explicit target is the attack order state: the combat
+// system aims at it first and falls back to automatic acquisition when it is empty or dead.
+//
+// The generated constructor takes only the identity fields without the type deep copy; prefer the
+// factory in the root package, which links the owner entity or building.
+@Data
+@RequiredArgsConstructor
+public class OcEngineTurretInstance
+        implements OcEngineApiTurretInstance {
+
+    @NonNull
+    private final String id;
+
+    @NonNull
+    private final OcEngineTurret type;
+
+    private int ticksSinceAttack;
+
+    private double rotation;
+
+    // The explicit fight target; null hands aiming back to automatic acquisition.
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @Nullable
+    private OcEngineApiEntityInstance target;
+
+    // Arms or clears the explicit target; null clears it.
+    @Override
+    public void setTarget(@Nullable OcEngineApiEntityInstance target) {
+        this.target = target;
+    }
+}

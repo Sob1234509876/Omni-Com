@@ -1,0 +1,152 @@
+package io.github.sob1234509876.oc.engine;
+
+import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBulletInstance;
+import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// Type to instance deep copy: id uniqueness, back references, initialized live state and the
+// spawn helper. One behaviour group per @Test.
+class OcEngineInstancesTest {
+
+    @Test
+    @DisplayName("Type→Instance 深拷贝：组件列表逐个实例化且 getType 回指")
+    void instantiateDeepCopiesComponents() {
+        OcEngine engine = OcEngineTestSupport.engine(1L);
+        OcEngineEntity type = OcEngineTestSupport.entity("hauler");
+        type.getInventories().add(OcEngineTestSupport.inventory("bag", true, false, 100L));
+        type.getCarriers().add(OcEngineTestSupport.carrier(5L));
+        type.getTurrets().add(OcEngineTestSupport.turret(OcEngineTestSupport.bullet(1L, 4L, 1d, 1L), 3));
+        type.getAntiBullet().add(OcEngineTestSupport.antiBullet(4d, 8L));
+
+        OcEngineEntityInstance instance = OcEngineInstances.instantiate(engine, type);
+        assertEquals(2, instance.getInventories().size(),
+                "the support entity's default bag plus the test added one");
+        assertEquals(1, instance.getCarriers().size());
+        assertEquals(1, instance.getTurrets().size());
+        assertEquals(1, instance.getAntiBullet().size());
+        assertSame(type, instance.getType());
+        assertSame(type.getInventories().get(1), instance.getInventories().get(1).getType());
+        assertSame(type.getCarriers().get(0), instance.getCarriers().get(0).getType());
+        assertSame(type.getTurrets().get(0), instance.getTurrets().get(0).getType());
+        assertSame(type.getAntiBullet().get(0), instance.getAntiBullet().get(0).getType());
+    }
+
+    @Test
+    @DisplayName("实例 id 唯一且实例自带活体初值（血满盾满、流量满、电量满、usedSpace 为零）")
+    void instancesStartWithInitializedLiveState() {
+        OcEngine engine = OcEngineTestSupport.engine(2L);
+        OcEngineEntity type = OcEngineTestSupport.entity("worker");
+        type.setMaxHealth(OcEngineAmounts.natural(30L));
+        type.setMaxShield(OcEngineAmounts.natural(5L));
+        type.getCarriers().add(OcEngineTestSupport.carrier(9L));
+        type.getPortals().add(OcEngineTestSupport.portal(12L, 2));
+        type.getAntiBullet().add(OcEngineTestSupport.antiBullet(3d, 15L));
+
+        OcEngineEntityInstance first = OcEngineInstances.instantiate(engine, type);
+        OcEngineEntityInstance second = OcEngineInstances.instantiate(engine, type);
+        assertNotEquals(first.getId(), second.getId());
+        OcEngineTestSupport.assertAmount(30L, first.getHealth());
+        OcEngineTestSupport.assertAmount(5L, first.getShield());
+        OcEngineCarrierInstance carrier = (OcEngineCarrierInstance) first.getCarriers().get(0);
+        OcEngineTestSupport.assertAmount(0L, carrier.getUsedSpace());
+        OcEnginePortalInstance portal = (OcEnginePortalInstance) first.getPortals().get(0);
+        OcEngineTestSupport.assertAmount(12L, portal.getFlow());
+        assertNull(portal.getDestination(), "destination must be assigned before use");
+        OcEngineAntiBulletInstance battery =
+                (OcEngineAntiBulletInstance) first.getAntiBullet().get(0);
+        OcEngineTestSupport.assertAmount(15L, battery.getCurrentPower());
+    }
+
+    @Test
+    @DisplayName("spawn 放置在区块中心并登记进区块实体列表，含 chunk 回指")
+    void spawnPlacesEntityIntoChunk() {
+        OcEngine engine = OcEngineTestSupport.engine(3L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance instance = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("scout"), dimension, 10L, 12L);
+        assertEquals(10.5d, instance.getLocation().getX());
+        assertEquals(12.5d, instance.getLocation().getY());
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        assertSame(chunk, instance.getChunk());
+        assertTrue(chunk.getEntities().contains(instance));
+        assertTrue(OcEngineChunkAccess.entitiesIn(chunk).contains(instance));
+    }
+
+    @Test
+    @DisplayName("组件实例化记录 owner：工厂/建造器/搬运器都能回查宿主")
+    void componentInstancesRememberTheirOwner() {
+        OcEngine engine = OcEngineTestSupport.engine(4L);
+        OcEngineEntity type = OcEngineTestSupport.entity("builder-bot");
+        type.getFactories().add(OcEngineTestSupport.factory(1L, 1L));
+        type.getBuilders().add(OcEngineTestSupport.builder(1L));
+        type.getCarriers().add(OcEngineTestSupport.carrier(4L));
+
+        OcEngineEntityInstance instance = OcEngineInstances.instantiate(engine, type);
+        assertSame(instance, ((OcEngineFactoryInstance) instance.getFactories().get(0)).getOwner());
+        assertSame(instance, ((OcEngineBuilderInstance) instance.getBuilders().get(0)).getOwner());
+        assertSame(instance, ((OcEngineCarrierInstance) instance.getCarriers().get(0)).getOwner());
+    }
+
+    @Test
+    @DisplayName("库存访问助手：take/put 保持 usedSpace 一致且容量封顶")
+    void inventoryAccessKeepsUsedSpaceConsistent() {
+        OcEngine engine = OcEngineTestSupport.engine(5L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance holder = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("pack-mule"), dimension, 3L, 3L);
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) holder.getInventories().get(0);
+        var ore = OcEngineTestSupport.item("ore");
+        bag.getType().setSize(OcEngineAmounts.natural(10L));
+
+        OcEngineTestSupport.assertAmount(7L, OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(7L)));
+        OcEngineTestSupport.assertAmount(7L, bag.getUsedSpace());
+        OcEngineTestSupport.assertAmount(3L,
+                OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(99L)));
+        OcEngineTestSupport.assertAmount(10L, bag.getUsedSpace());
+        assertTrue(OcEngineInventoryAccess.hasAtLeast(bag, "ore", OcEngineAmounts.natural(10L)));
+        OcEngineTestSupport.assertAmount(4L, OcEngineInventoryAccess.take(bag, "ore", OcEngineAmounts.natural(4L)));
+        OcEngineTestSupport.assertAmount(6L, bag.getUsedSpace());
+        assertEquals(1, bag.getItems().size(), "a partial take keeps the stack");
+        OcEngineInventoryAccess.take(bag, "ore", OcEngineAmounts.natural(6L));
+        assertEquals(0, bag.getItems().size(), "an emptied stack leaves the list");
+        OcEngineTestSupport.assertAmount(0L, bag.getUsedSpace());
+    }
+
+    @Test
+    @DisplayName("数量助手：subtractClamped 防负、min/max 与比较工具正确")
+    void amountHelpersArithmetic() {
+        OcEngineTestSupport.assertAmount(0L,
+                OcEngineAmounts.subtractClamped(OcEngineAmounts.natural(2L), OcEngineAmounts.natural(5L)));
+        OcEngineTestSupport.assertAmount(3L,
+                OcEngineAmounts.subtractClamped(OcEngineAmounts.natural(8L), OcEngineAmounts.natural(5L)));
+        OcEngineTestSupport.assertAmount(2L,
+                OcEngineAmounts.min(OcEngineAmounts.natural(2L), OcEngineAmounts.natural(9L)));
+        OcEngineTestSupport.assertAmount(9L,
+                OcEngineAmounts.max(OcEngineAmounts.natural(2L), OcEngineAmounts.natural(9L)));
+        assertTrue(OcEngineAmounts.atLeast(OcEngineAmounts.natural(5L), OcEngineAmounts.natural(5L)));
+        assertTrue(OcEngineAmounts.lessThan(OcEngineAmounts.natural(4L), OcEngineAmounts.natural(5L)));
+        OcEngineItemStack stack = OcEngineTestSupport.stack(OcEngineTestSupport.item("ore"), 3L);
+        OcEngineTestSupport.assertAmount(3L, stack.getAmount());
+        // The BEYOND sentinel saturates sums at the exact standard range ceiling and stays above
+        // every plain long quantity, which is the unbounded semantics the engine relies on.
+        assertEquals(0, OcEngineAmounts.add(OcEngineAmounts.BEYOND, OcEngineAmounts.ONE)
+                .compareTo(OcEngineAmounts.BEYOND), "sums saturate at BEYOND");
+        assertTrue(OcEngineAmounts.atLeast(OcEngineAmounts.BEYOND,
+                OcEngineAmounts.natural(Long.MAX_VALUE)));
+    }
+}

@@ -1,0 +1,67 @@
+package io.github.sob1234509876.oc.engine.sim;
+
+import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineAmounts;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
+import lombok.NonNull;
+
+import java.util.ArrayList;
+import java.util.List;
+
+// After logistic: moves entities through portals. The portal validates the entity's tags against
+// its white/black lists, pays the flow budget (max(1, rate) per entity) and re-buckets the entity
+// into the destination's dimension and tile, loading the destination chunk on demand. A portal
+// without a destination or without enough flow silently skips the task, which keeps the tick
+// deterministic instead of throwing mid phase.
+public final class OcEnginePortalSystem implements OcEngineSimulationSystem {
+
+    @NonNull
+    private final List<OcEnginePortalTask> queue = new ArrayList<>();
+
+    public void submit(@NonNull OcEnginePortalTask task) {
+        queue.add(task);
+    }
+
+    @Override
+    public @NonNull String name() {
+        return "portal";
+    }
+
+    @Override
+    public void tick(@NonNull OcEngine engine) {
+        for (OcEnginePortalTask task : List.copyOf(queue)) {
+            send(task);
+        }
+        queue.clear();
+    }
+
+    private void send(@NonNull OcEnginePortalTask task) {
+        OcEngineEntityInstance entity = task.getEntityInstance();
+        var portal = task.getPortalInstance();
+        io.github.sob1234509876.oc.engine.api.OcEngineApiLocation destination = portal.getDestination();
+        if (destination == null || entity.getChunk() == null) {
+            return;
+        }
+        if (!OcEngineLogisticSystem.tagsAllowed(entity, portal.getType().getEntityWhiteList(),
+                portal.getType().getEntityBlackList())) {
+            return;
+        }
+        // One entity through the portal costs the portal rate; a zero rate still costs one flow.
+        OcGggIntegerNumber cost = OcEngineAmounts.natural(portal.getType().getRate());
+        if (cost.isZero()) {
+            cost = OcEngineAmounts.ONE;
+        }
+        if (OcEngineAmounts.lessThan(portal.getFlow(), cost)) {
+            return;
+        }
+        portal.setFlow(OcEngineAmounts.subtractClamped(portal.getFlow(), cost));
+        OcEngineDimension dimension = (OcEngineDimension) destination.getDimension();
+        // The shared re-bucketing: unload from the origin chunk, place at the destination tile
+        // centre in the destination dimension.
+        OcEngineChunkAccess.place(entity, dimension,
+                destination.getX() + 0.5d, destination.getY() + 0.5d);
+    }
+}
