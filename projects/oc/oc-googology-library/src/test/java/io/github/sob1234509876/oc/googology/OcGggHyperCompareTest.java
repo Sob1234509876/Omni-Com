@@ -184,6 +184,15 @@ class OcGggHyperCompareTest {
     }
 
     @Test
+    void limitLevelSlogRoundTripsItsOwnTowers() {
+        // The owner's slog at a limit ordinal level: standardize keeps the limit-level shape
+        // (there is no predecessor to fold 10{a}2 through), so the same-level tower answers
+        // its own height - slog(10, a, 10{a}2) = 2 and slog(10, a, 10{a}5) = 5.
+        assertEquals(0, OcGggHyperOperationNumbers.of(OMEGA, number(2)).hyperLog(OMEGA).compareTo(number(2)));
+        assertEquals(0, OcGggHyperOperationNumbers.of(OMEGA, number(5)).hyperLog(OMEGA).compareTo(number(5)));
+    }
+
+    @Test
     void nonStandardShapesStandardize() {
         // (1,1) standardizes to the plain base 10 and (1,2) to the exact 10^10: comparison runs
         // on the standardized shapes, so the pair orders as 10 < 10^10.
