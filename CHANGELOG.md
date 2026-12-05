@@ -91,7 +91,16 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   values. Tower receivers keep the owner's shift semantics. A latent
   `powerOfTenValue` bug fell out of the walk: `10^(10{0}H)` kept the exponent
   tower as its own height (`of(0, c)`) instead of applying the level >= 1
-  `+1` demotion, which is not an identity at level 0. Terminology unified per the owner: the standardization
+  `+1` demotion, which is not an identity at level 0. The owner's
+  hyperoperation rules then re-levelled the tower branch of `powerOfTenValue`:
+  the tower is standardised first (`10^(10^^^2) = 10^(10^^10) = 10^^11` through
+  the folds), one level up keeps the exact `+1` demotion
+  (`10^(10^^H) = 10^^(H + 1)`), and two or more levels up the `+1` lands below
+  the tower's own scale, so the exponent absorbs (`10^(10^^^n) = 10^^^n`,
+  `10^(10{a}b) = 10{a}b`) - the exact inverse pair of the log10 spec's
+  same-level round trip and self-answer, and it makes multiply and divide
+  absorb across level >= 3 towers (10^^^5 * 10^^^3 = 10^^^3) instead of
+  answering one whole level above the operands. Terminology unified per the owner: the standardization
   operation is named `standardize` everywhere (the `canonicalize` alias is
   gone), and the code and test prose speaks of standardizing instead of
   folding/canonicalising.

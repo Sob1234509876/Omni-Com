@@ -295,6 +295,20 @@ class OcGggIntegerArithmeticTest {
     }
 
     @Test
+    void hyperPowerTowerRulesAbsorbTwoLevelsUp() {
+        // 10^(10^^H) = 10^^(H+1), exact: dividing a stepped tower by 1 round-trips through it.
+        assertEquals(0, hyper(1, 11).divide(number(1)).compareTo(hyper(1, 11)));
+        // 10^(10^^^3) = 10^^^3 and 10^(10{3}5) = 10{3}5: the +1 lands below the tower's own
+        // scale, so the exponent absorbs (owner's rules 10^10^^^n = 10^^^n, 10^10{a}b = 10{a}b).
+        assertEquals(0, hyper(2, 3).divide(number(1)).compareTo(hyper(2, 3)));
+        assertEquals(0, hyper(3, 5).divide(number(1)).compareTo(hyper(3, 5)));
+        // Multiply and divide absorb across the level: a{L}b with a, b on the same >= 3 tower
+        // stays that tower.
+        assertEquals(0, hyper(3, 5).multiply(hyper(3, 3)).compareTo(hyper(3, 5)));
+        assertEquals(0, hyper(3, 5).divide(hyper(3, 3)).compareTo(hyper(3, 5)));
+    }
+
+    @Test
     void powerNegativeTowerParity() {
         assertEquals(0, negativeHyper(1, 3).power(number(2)).compareTo(hyper(1, 3)));
         assertEquals(0, negativeHyper(1, 3).power(number(3)).compareTo(negativeHyper(1, 3)));

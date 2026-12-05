@@ -660,9 +660,11 @@ public final class OcGggHyperOperationNumbers {
         return standardized;
     }
 
-    // 10^c in standard form: exact heights within MAX_BIG_LOG materialise as exact values, exact
-    // heights beyond stay level-0 towers, and a tower-shaped c steps one height up
-    // (10^(10{L}H) = 10{L}(H + 1)).
+    // 10^c in standard form, the owner's hyperoperation rules: exact heights within
+    // MAX_BIG_LOG materialise as exact values, exact heights beyond stay level-0 towers, and
+    // a tower c is standardised first (10^(10^^^2) = 10^(10^^10) = 10^^11 through the folds).
+    // One level up the +1 demotion is exact (10^(10^^H) = 10^^(H + 1)); two or more levels up
+    // the +1 lands below the tower's own scale and the exponent absorbs (10^(10{L}b) = 10{L}b).
     private static @NonNull OcGggIntegerNumber powerOfTenValue(@NonNull OcGggIntegerNumber c) {
         // A negative exponent names a value under 1; the truncated result is zero.
         if (signum(c) < 0)
@@ -674,17 +676,21 @@ public final class OcGggHyperOperationNumbers {
                 return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT.pow(height.intValueExact()));
             return of(OcGggDefaultOrdinal.of(0), exact(height));
         }
-        var tower = c.asHyperOperationNumber().orElseThrow();
+        var tower = standardize(c).asHyperOperationNumber().orElseThrow();
         if (tower.getLevel().isZero())
             // 10^(10{0}H) keeps the exponent tower as its own height: of(0, c) = 10^c exactly.
-            // The +1 demotion below is a level >= 1 identity (10^(10{L}H) = 10{L}(H + 1)); at
-            // level 0 it would claim 10^(10^H) = 10^(H + 1).
             return of(OcGggDefaultOrdinal.of(0), c);
         var exactHeight = exactValue(tower.getHeight());
-        if (exactHeight.isEmpty())
-            // A beyond-height exponent absorbs the +1 height step at tower scale.
-            return tower;
-        return standardize(of(tower.getLevel(), OcGggBigIntegerNumber.of(exactHeight.get().add(BigInteger.ONE))));
+        if (tower.getLevel().getPredecessor() != null
+                && tower.getLevel().getPredecessor().isZero()) {
+            // 10^(10^^H) = 10^^(H + 1), exact; a tower height absorbs its own +1.
+            return exactHeight.isEmpty()
+                    ? tower
+                    : standardize(of(tower.getLevel(), OcGggBigIntegerNumber.of(exactHeight.get().add(BigInteger.ONE))));
+        }
+        // Two or more levels up the +1 lands below the tower's own scale and the exponent
+        // absorbs: 10^(10{L}b) = 10{L}b.
+        return tower;
     }
 
     // The grid rung base{level}h for a finite level: exact while it fits 10^1000, the matching
