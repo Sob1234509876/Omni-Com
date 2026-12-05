@@ -184,7 +184,7 @@ class OcGggHyperCompareTest {
     }
 
     @Test
-    void nonStandardShapesStandardizeInsteadOfThrowing() {
+    void nonStandardShapesStandardize() {
         // (1,1) standardizes to the plain base 10 and (1,2) to the exact 10^10: comparison runs
         // on the standardized shapes, so the pair orders as 10 < 10^10.
         assertEquals(-1, OcGggHyperOperationNumbers.compare(hyper(1, 1), hyper(1, 2)));
