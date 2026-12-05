@@ -457,12 +457,14 @@ class OcGggIntegerArithmeticTest {
         assertExactValue(number(5).hyperLog(number(7), ordinal(1)), 0);
         assertExactValue(number(3).hyperLog(number(1), ordinal(1)), 0);
         assertExactValue(number(3).hyperLog(number(0), ordinal(1)), 0);
-        // The base shift slog(a, L, c) = slog(10, L, c) - slog(10, L, a) + 1: base 2 answers
-        // one above the base-10 slog because hyperLog(2, 1) = 0; base 10 is the identity. The
-        // shift is the tower-scale identity, so 10^10 answers 3 where the true floor is 4 -
-        // the intermediate 2-tower layer 2^^4 = 65536 is invisible on the 10-grid.
+        // The base shift slog(a, L, c) = slog(10, L, c) - slog(10, L, a) + 1: base 10 is the
+        // identity. Exact-scale receivers walk the base's own ladder instead, so the small-base
+        // layers are not quantized away: the 2-ladder is 1, 2, 4, 16, 65536, 10^19728, ...
         assertExactValue(number(10).hyperLog(number(2), ordinal(1)), 2);
-        assertExactValue(number(BigInteger.TEN.pow(10)).hyperLog(number(2), ordinal(1)), 3);
+        assertExactValue(number(16).hyperLog(number(2), ordinal(1)), 3);
+        assertExactValue(number(65536).hyperLog(number(2), ordinal(1)), 4);
+        assertExactValue(number(BigInteger.TEN.pow(10)).hyperLog(number(2), ordinal(1)), 4);
+        assertExactValue(number(BigInteger.TEN.pow(500)).hyperLog(number(2), ordinal(1)), 4);
         assertEquals(0, hyper(2, 5).hyperLog(number(10), ordinal(1)).compareTo(hyper(2, 4)));
         assertEquals(0, hyper(1, 7).hyperLog(number(10), ordinal(1)).compareTo(number(7)));
         // Level 0 is the multiplicative regime: slog(2, 0, 8) = log_2(8) = 3 through the

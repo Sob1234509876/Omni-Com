@@ -81,7 +81,17 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   owner's `a{n}b ~= 10{n}(b + c - 1)` normalization), with `slog(a, k, a) = 1`,
   `slog(a, k, 1) = 0` and the degenerate bases 0 and 1 answering 0; the
   limit-ordinal-base case reduces to base 10 and cannot arise for integer-domain
-  bases. Terminology unified per the owner: the standardization
+  bases. The quantization edge cases are closed by a finite exact-ladder walk:
+  with an exact receiver and base the rungs `a{level}h` are enumerated through
+  the new `exactHyperOperation` evaluator (exact while they fit 10^1000, the
+  matching grid floor from `powerMagnitudes`/`powerOfTenValue` beyond, early-
+  outs on every boundary, so the walk terminates within a handful of steps) and
+  the receiver is compared against them - `slog(2, 1, x)` now answers 3, 4, 4,
+  4 for x = 16, 65536, 10^10, 10^500 instead of the shift formula's quantized
+  values. Tower receivers keep the owner's shift semantics. A latent
+  `powerOfTenValue` bug fell out of the walk: `10^(10{0}H)` kept the exponent
+  tower as its own height (`of(0, c)`) instead of applying the level >= 1
+  `+1` demotion, which is not an identity at level 0. Terminology unified per the owner: the standardization
   operation is named `standardize` everywhere (the `canonicalize` alias is
   gone), and the code and test prose speaks of standardizing instead of
   folding/canonicalising.

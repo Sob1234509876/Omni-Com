@@ -453,11 +453,14 @@ public final class OcGggHyperOperationNumbers {
 
     // The general-base floor hyper-logarithm slog(a, level, c): the h with a{level}h = c,
     // floored. Level 0 is the multiplicative regime and delegates to the base-change log
-    // (log_a(c) = log10(c)/log10(a)). Level >= 1 is the additive regime and shifts by the
-    // base's own height, slog(a, level, c) = slog(10, level, c) - slog(10, level, a) + 1 - the
-    // inverse of the owner's normalization a{level}h ~= 10{level}(h + k - 1) with k the base's
-    // height - so the base itself answers 1 and the degenerate bases 0 and 1 (whose towers
-    // never leave the unit) answer 0.
+    // (log_a(c) = log10(c)/log10(a)). Level >= 1 with an exact receiver and base walks the
+    // exact ladder - the rungs a{level}h leave 10^1000 within a handful of steps, so this
+    // finite walk answers the true floor where the tower-scale shift would quantize the
+    // small-base layers away (slog(2, 1, 2^^4) = 4, not the shift's 2). Everything else is
+    // the additive regime: slog(a, level, c) = slog(10, level, c) - slog(10, level, a) + 1 -
+    // the inverse of the owner's normalization a{level}h ~= 10{level}(h + k - 1) with k the
+    // base's height - so the base itself answers 1 and the degenerate bases 0 and 1 (whose
+    // towers never leave the unit) answer 0.
     public static @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggIntegerNumber c, @NonNull OcGggIntegerNumber base, @NonNull OcGggOrdinal level) {
         if (signum(c) <= 0)
             throw new ArithmeticException("hyper log of a non-positive value is undefined");
@@ -470,6 +473,38 @@ public final class OcGggHyperOperationNumbers {
         }
         if (compareUnsigned(base, exact(BigInteger.ONE)) <= 0)
             return exact(BigInteger.ZERO); // 0{level}h and 1{level}h never leave the unit
+        var baseExact = exactValue(base);
+        var cExact = exactValue(c);
+        if (baseExact.isPresent() && cExact.isPresent() && level.isFinite()) {
+            // The walk needs a finite level small enough to switch on: count the predecessor
+            // chain, capped, since the ordinal interface exposes no integer view.
+            var levelInt = 0;
+            var cursor = level;
+            while (!cursor.isZero() && levelInt <= MAX_RECURSION) {
+                var predecessor = cursor.getPredecessor();
+                if (predecessor == null) {
+                    levelInt = -1;
+                    break;
+                }
+                cursor = predecessor;
+                levelInt++;
+            }
+            if (levelInt >= 1) {
+                // The exact ladder walk: rung(h) = base{level}h, strictly increasing, past
+                // 10^1000 within a handful of steps. Comparing the exact receiver against the
+                // rungs answers the true floor and subsumes slog(a, level, 1) = 0 and
+                // slog(a, level, a) = 1.
+                var rung = exact(BigInteger.ONE); // rung(0) = 1
+                for (var h = 0; ; h++) {
+                    var cmp = rung.compareTo(exact(cExact.get()));
+                    if (cmp == 0)
+                        return exact(BigInteger.valueOf(h));
+                    if (cmp > 0)
+                        return exact(BigInteger.valueOf(h - 1));
+                    rung = exactHyperOperation(baseExact.get(), levelInt, exact(BigInteger.valueOf(h + 1L)));
+                }
+            }
+        }
         if (compareUnsigned(c, base) < 0)
             return exact(BigInteger.ZERO); // below a{level}1 = a
         if (compareUnsigned(c, base) == 0)
@@ -640,11 +675,54 @@ public final class OcGggHyperOperationNumbers {
             return of(OcGggDefaultOrdinal.of(0), exact(height));
         }
         var tower = c.asHyperOperationNumber().orElseThrow();
+        if (tower.getLevel().isZero())
+            // 10^(10{0}H) keeps the exponent tower as its own height: of(0, c) = 10^c exactly.
+            // The +1 demotion below is a level >= 1 identity (10^(10{L}H) = 10{L}(H + 1)); at
+            // level 0 it would claim 10^(10^H) = 10^(H + 1).
+            return of(OcGggDefaultOrdinal.of(0), c);
         var exactHeight = exactValue(tower.getHeight());
         if (exactHeight.isEmpty())
             // A beyond-height exponent absorbs the +1 height step at tower scale.
             return tower;
         return standardize(of(tower.getLevel(), OcGggBigIntegerNumber.of(exactHeight.get().add(BigInteger.ONE))));
+    }
+
+    // The grid rung base{level}h for a finite level: exact while it fits 10^1000, the matching
+    // grid floor once it does not. The rungs grow hyper-exponentially, so callers walking them
+    // terminate within a handful of steps; every branch early-outs on that boundary.
+    private static @NonNull OcGggIntegerNumber exactHyperOperation(@NonNull BigInteger base, int level, @NonNull OcGggIntegerNumber h) {
+        if (compareUnsigned(h, exact(BigInteger.ONE)) == 0)
+            return exact(base);
+        if (compareUnsigned(h, exact(BigInteger.ZERO)) == 0)
+            return exact(BigInteger.ONE); // x{level}0 = 1 at every level; the recursion consumes it
+        if (exactValue(h).isEmpty())
+            // x{level}(a tower) ~ 10{level-1}(that tower): the base's coefficient absorbs.
+            return of(OcGggDefaultOrdinal.of(level - 1), h);
+        if (level == 0)
+            return powerMagnitudes(exact(base), exactValue(h).orElseThrow());
+        if (level == 1) {
+            // x↑↑h: exact rungs while they stay inside the domain and int range, then the grid
+            // floor of the first oversize rung - every further rung is a taller tower over it.
+            var rung = exact(BigInteger.valueOf(base.longValueExact()));
+            var step = BigInteger.ONE;
+            while (compareUnsigned(exact(step), h) < 0) {
+                var rungExact = exactValue(rung);
+                if (rungExact.isEmpty())
+                    return rung; // the first grid rung: taller towers over it, stop here
+                var rungValue = rungExact.get();
+                if (rungValue.compareTo(OcGggIntegerNumber.BIG_INT_LIMIT) > 0
+                        || rungValue.multiply(BigInteger.valueOf(base.toString().length()))
+                                .compareTo(BigInteger.valueOf(MAX_EXACT_POW_DIGITS)) >= 0)
+                    return powerMagnitudes(exact(base), rungValue); // the first oversize grid rung
+                rung = exact(base.pow(rungValue.intValueExact()));
+                step = step.add(BigInteger.ONE);
+            }
+            return rung;
+        }
+        if (level > MAX_RECURSION)
+            return of(OcGggDefaultOrdinal.of(level - 1), h); // the base absorbs at tower scale
+        var inner = exactHyperOperation(base, level, subtract(h, exact(BigInteger.ONE)));
+        return exactHyperOperation(base, level - 1, inner);
     }
 
     // Unsigned magnitude division, the mirror of multiplication: two exacts divide truly
