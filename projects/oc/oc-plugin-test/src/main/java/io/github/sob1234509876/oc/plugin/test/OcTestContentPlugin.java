@@ -2,36 +2,50 @@ package io.github.sob1234509876.oc.plugin.test;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEnginePlugin;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 
-// The test game-content plugin. The blank template registers nothing; the real
-// content lands in a later change together with the coverage tests that walk
-// every engine path the content touches.
+import java.util.concurrent.atomic.AtomicLong;
+
+// The test game-content plugin: the classic content set (ported verbatim from the old
+// oc-server default content) plus extension content so every engine content path gets a
+// carrier and a test. Loaded by the server through OcEnginePlugins.install and runnable
+// standalone through OcEnginePlugins.run.
 //
 // Two lives:
-// - content plugin: the server loads this jar through OcEnginePlugins.install,
-//   which registers the instance as a Spring singleton bean and calls
-//   onRegister so the plugin fills the engine's registries.
-// - runnable plugin: OcEnginePlugins.run(OcTestContentPlugin.class, ...) calls
-//   the main below inside a child classloader over this plugin's own code
-//   source, which is the smoke-test entry while the content grows.
+// - content plugin: the server loads this jar through OcEnginePlugins.install, which
+//   registers the instance as a Spring singleton bean and calls onRegister so the plugin
+//   fills the engine's registries.
+// - runnable plugin: OcEnginePlugins.run(OcTestContentPlugin.class, ...) calls the main
+//   below inside a child classloader over this plugin's own code source, which is the
+//   smoke-test entry for the plugin mechanism.
+//
+// The salvage counter is instance state on purpose: the content factory wires the salvage
+// action's logic to this plugin's counter, so a test can observe the action run() effect
+// through the plugin instance it registered the content with.
 @NoArgsConstructor
 public class OcTestContentPlugin implements OcEnginePlugin {
+
+    // How many times the registered salvage action ran (through the ACTION order path).
+    @Getter
+    @NonNull
+    private final AtomicLong salvageRuns = new AtomicLong();
 
     @Override
     public @NonNull String getName() {
         return "test-content";
     }
 
-    // Content registration lands with the first real content change; the blank
-    // template deliberately touches nothing.
+    // Every call builds a fresh content graph, so one plugin instance can register against
+    // several engines without sharing mutable types between them.
     @Override
     public void onRegister(@NonNull OcEngine engine) {
+        OcTestContentFactory.register(engine, salvageRuns::incrementAndGet);
     }
 
-    // The OcEnginePlugins.run entry point: a smoke test that proves the plugin
-    // class loaded and executed inside its own classloader.
+    // The OcEnginePlugins.run entry point: a smoke test that proves the plugin class loaded
+    // and executed inside its own classloader.
     public static void main(@NonNull String[] args) {
         System.out.println("oc-plugin-test loaded and ran; args = " + String.join(",", args));
     }

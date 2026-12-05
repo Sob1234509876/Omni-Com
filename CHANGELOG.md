@@ -174,6 +174,23 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   event bus, JWT/JWKS security against OSA, the six Mongo DAOs, the FTP chunk
   archive, the chunk codec with fail-fast corruption errors, and the in-memory
   DAO stubs that keep the 57 tests free of real Mongo and FTP.
+### Added
+- The test content plugin `projects/oc:oc-plugin-test` grew from the blank
+  template into the full coverage content set (13 files, 1875 lines, 35 tests):
+  the classic content verbatim (metal/raw tags, iron-ore/iron-ingot, smelt-iron,
+  the avatar entity with its bag, the 2x2 warehouse with stock and assembler,
+  build-warehouse, train-avatar, rain) plus extension content that walks every
+  remaining engine path - the hauler with a tag-filtered carrier (board/debark
+  and filter refusal), the builder unit (build orders), the soldier with a
+  turret (combat), the turret-post with point defense (interception and power
+  regeneration), the iron pipe (flow regeneration), the gate portal
+  (dimension-crossing with a filter), the salvage action, the road tile with
+  walkable/buildable tile tags, storm weather, and render coverage in all three
+  forms (text instructions, a plugin single-color render, and an animated
+  keyframe-script render with set-animation-frame and sleep commands). The
+  tests drive a real engine tick pipeline through every path and assert the
+  content registration key by key; the full content/path/test matrix ships in
+  the delivery report.
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)
   arguments to `compareUnsigned`, so a pair whose foldable tower labels canonicalise
