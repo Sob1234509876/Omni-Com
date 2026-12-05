@@ -1,0 +1,55 @@
+plugins {
+    id 'java-library'
+}
+
+// The test game-content plugin: a blank template at first, then the classic
+// content plus extra units and buildings so every engine content path gets a
+// test. Loaded by the server through OcEnginePlugins.install and runnable
+// standalone through OcEnginePlugins.run.
+group = 'io.github.sob1234509876.oc'
+version = '1.0a'
+description = 'Omni Com test game content plugin'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    modularity.inferModulePath = true
+}
+
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // The plugin seam (OcEnginePlugin/OcEnginePlugins/OcEngine) and every API
+    // type the content definitions touch travel with the engine module.
+    api project(':projects:oc:oc-engine')
+
+    compileOnly 'org.projectlombok:lombok:1.18.40'
+    annotationProcessor 'org.projectlombok:lombok:1.18.40'
+
+    testCompileOnly 'org.projectlombok:lombok:1.18.40'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.40'
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The tests exercise the engine against the plugin content, so they run on the
+// plain classpath like every oc module's tests.
+test {
+    useJUnitPlatform()
+}
+
+// oc family rule (code style section 2): force UTF-8 so the Chinese Windows
+// GBK fallback never mangles comments or string literals.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

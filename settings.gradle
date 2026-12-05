@@ -17,3 +17,5 @@ include 'projects:osftp:osftp-library'
 
 include 'projects:osa:osa-client'
 include 'projects:osc:osc-client'
+
+include 'projects:oc:oc-plugin-test'
