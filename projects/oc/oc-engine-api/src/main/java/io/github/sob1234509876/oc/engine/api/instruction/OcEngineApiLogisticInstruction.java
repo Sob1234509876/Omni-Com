@@ -3,7 +3,7 @@ package io.github.sob1234509876.oc.engine.api.instruction;
 import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasFilter;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
-import io.github.sob1234509876.oc.googology.NaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
 import lombok.NonNull;
 
 /**
@@ -47,7 +47,7 @@ public interface OcEngineApiLogisticInstruction extends OcEngineApiInstruction,
      * {@code TRANSFER}.
      */
     @NonNull
-    NaturalNumber getAmount();
+    OcGggNaturalNumber getAmount();
 
     /**
      * Lifecycle strategy driving how the engine evaluates this instruction each tick.

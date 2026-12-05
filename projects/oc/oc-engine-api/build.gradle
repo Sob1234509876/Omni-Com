@@ -24,7 +24,7 @@ repositories {
 
 dependencies {
     api 'org.jetbrains:annotations:26.0.2'
-    api project(':projects:oc:oc-collection-library'), project(':projects:oc:oc-googology')
+    api project(':projects:oc:oc-collection-library'), project(':projects:oc:oc-googology-library')
 
     compileOnly 'org.projectlombok:lombok:1.18.40'
     annotationProcessor 'org.projectlombok:lombok:1.18.40'

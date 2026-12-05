@@ -1,11 +1,11 @@
 package io.github.sob1234509876.oc.engine.api.common.field;
 
-import io.github.sob1234509876.oc.googology.NaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
 import lombok.NonNull;
 
 public interface OcEngineApiHasHealth {
     @NonNull
-    NaturalNumber getHealth();
+    OcGggNaturalNumber getHealth();
 
-    void setHealth(@NonNull NaturalNumber health);
+    void setHealth(@NonNull OcGggNaturalNumber health);
 }

@@ -1,0 +1,76 @@
+plugins {
+    id 'java-library'
+}
+
+group = 'io.github.sob1234509876.oc'
+version = '2.0a'
+description = 'Omni Com Googology'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    modularity.inferModulePath = true
+}
+
+// Lombok generates constructor boilerplate on the annotation processor path only, so the module keeps
+// compiling without a runtime dependency: the generated class files reference no Lombok type, which is
+// what lets a zero-runtime-dependency JPMS library use it. compileOnly is wired into annotationProcessor
+// exactly like oc-collection-library does it; the version is pinned (a pure oc library has no BOM to
+// take it from) and matches the collection library's pin, so every Lombok module of the repo runs the
+// same generator.
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+//    mavenCentral()
+    maven {
+        url = uri('https://maven.aliyun.com/repository/public')
+    }
+}
+
+dependencies {
+    // The nullable side of the nullability convention (CODE STYLE section 4): JetBrains
+    // org.jetbrains.annotations.Nullable appears on the exported signatures, so the annotations travel
+    // to consumers as an api dependency and the module-info requires it, the same way
+    // oc-collection-library does it.
+    api 'org.jetbrains:annotations:26.0.2'
+
+    compileOnly 'org.projectlombok:lombok:1.18.40'
+    annotationProcessor 'org.projectlombok:lombok:1.18.40'
+
+    // Pure Java 17 on the module path, with no runtime third-party dependencies. The test suite is the
+    // module's single third-party dependency: JUnit 5 (Jupiter), the Spring Boot default framework, per
+    // CODE STYLE section 7. Pure oc libraries pin the Boot-aligned junit-bom instead of importing the
+    // Boot BOM itself, so this module tests against the same JUnit the Spring modules resolve. The
+    // launcher is a runtime-only concern: without it on the test runtime classpath Gradle cannot
+    // discover or execute the tests.
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The tests are a plain JUnit 5 suite running on the classpath rather than the module path: the main
+// module keeps its dependency-free module-info.java, and the test sources must not grow a
+// 'requires org.junit.jupiter.api' that would leak the test framework into the published module.
+test {
+    useJUnitPlatform()
+}
+
+// Comments and descriptions may contain non-ASCII text, so the build must not fall back to the
+// platform encoding, which is GBK on a Chinese Windows install.
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+javadoc {
+    options {
+        encoding = "UTF-8"
+        charSet = "UTF-8"
+        docEncoding = "UTF-8"
+    }
+    options.addBooleanOption('Xdoclint:all,-missing', true)
+    options.addStringOption('Xdoclint:none', '-quiet')
+}

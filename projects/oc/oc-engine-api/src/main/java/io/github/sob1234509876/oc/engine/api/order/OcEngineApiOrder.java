@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.engine.api.order;
 
-import io.github.sob1234509876.oc.googology.NaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
 import lombok.NonNull;
 
 /**
@@ -20,7 +20,7 @@ public interface OcEngineApiOrder {
      * zero and the engine writes the planned path segment count when the order becomes current.
      */
     @NonNull
-    NaturalNumber getTotalWork();
+    OcGggNaturalNumber getTotalWork();
 
     /**
      * Maximum number of ticks the order may run <em>after it became current</em> (queued waiting

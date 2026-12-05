@@ -9,6 +9,27 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Changed
+- The googology rewrite began, owner-driven: the old 45-file library was
+  replaced by an `OcGgg`-prefixed skeleton (`api.OcGggNaturalNumber` with the
+  10^1000 exact-domain boundary, `OcGggHyperOperationNumber` standard towers,
+  `OcGggOrdinal`, `OcGggBigIntegerNumber`, plus `internal` registries and a
+  default big-integer implementation), and the module moved to
+  `projects/oc/oc-googology-library`. oc-server, oc-engine, oc-server-api and
+  oc-client were removed outright (owner call — too many problems to carry
+  forward); oc-engine-api remains the consumer and was migrated to
+  `OcGggNaturalNumber`.
+- The tower comparison algorithm landed per the owner's specification:
+  equal levels compare heights, one-level gaps demote through the plain base
+  (`10{L+1}2 = 10{L}10`) so the heights decide, two-level gaps fold tall towers
+  into instant dominance, three-or-more level gaps win outright, and limit
+  ordinal levels unfold through the fundamental sequence under a depth-64
+  counter — all memoised. `OcGggOrdinal.getPredecessor()` was added for the
+  level-gap tests, `OcGggDefaultBigIntegerNumber.compareTo` got a real exact
+  vs-tower implementation, the `bigInteger` field is final, and the dangling
+  `workbench`/`randomaudit`/`calc` JavaExec tasks (pointing at deleted classes)
+  are gone. 6-test compare suite green.
+
 ### Fixed
 - 71 misused `@NonNull` annotations swept out of every library except
   oc-googology, verified against an IDEA-headless inspection run (same engine
@@ -83,7 +104,7 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ### Added
 - The OrderQueue system, the unified model for every process operation: a new
-  `order` contract package — `OcEngineApiOrder` (issuer, `NaturalNumber` totalWork,
+  `order` contract package — `OcEngineApiOrder` (issuer, `OcGggNaturalNumber` totalWork,
   timeout ticks measured from when the order becomes current, 0 = unlimited) and
   the eight order types covering the full user operation surface (Move with lazy
   A* waypoints written back when the order starts and a 0.75 arrival radius;
@@ -107,7 +128,7 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 - The command channel is pure JSON: `POST /private/command` takes a JSON body
   (no more thirteen form fields), answered with the stamped `OcApiCommand` as
   JSON; new `ATTACK_MOVE`/`TRAIN`/`ACTION` command types and their payload
-  slots; a custom Jackson module round-trips `NaturalNumber` as strings; WS
+  slots; a custom Jackson module round-trips `OcGggNaturalNumber` as strings; WS
   gains throttled `order-update` frames (hand-built JSON-safe maps, current
   changes immediately, progress every N ticks, configurable) and
   `GET /private/orders` returns a queue snapshot. oc-client submits JSON and
@@ -302,7 +323,7 @@ client libraries.
   plus 43 new Queue checks — in 9 test classes; module READMEs restored.
 - oc-engine-api gained the Instruction contract layer modeled on the render
   package: `OcEngineApiInstruction` marker, `OcEngineApiLogisticInstruction`
-  (source/target inventories, item tag white/blacklists, `NaturalNumber` amount,
+  (source/target inventories, item tag white/blacklists, `OcGggNaturalNumber` amount,
   mode), the `OcEngineApiInstructionMode` enum (`TRANSFER` / `KEEP_STOCKED`) and a
   type-safe `OcEngineApiEngine.getInstructions()` default over the registry
   mechanism. Its module-info now exports all packages (a latent defect: none were
@@ -422,8 +443,8 @@ merge and are grouped by theme.
   inaccessible hierarchy, omega values as subscripts of the omega step, recursion-type
   layering.
 - Division, log and level-resolved inverses, ASCII/LaTeX export and the
-  ordinal-rendering register; `NaturalNumber` interface with `BmsOrdinal` implementing
-  `Ordinal`; Cantor normal form removed in favour of Bashicu matrix as the default.
+  ordinal-rendering register; `OcGggNaturalNumber` interface with `BmsOrdinal` implementing
+  `OcGggOrdinal`; Cantor normal form removed in favour of Bashicu matrix as the default.
 - Debugging calculator REPL with a Gradle `calc` task, parentheses in its grammar and
   expression argument slots, the BMS bad-root expansion exposed as the `ordexp` command
   and a sharpened `ordcmp` verdict; hyperInverse tower proofs (structural-base anchoring,

@@ -10,9 +10,9 @@ whole collection is licensed under the GNU General Public License v3.0; see
 
 | Path | What it is |
 |---|---|
-| `projects/oc/oc-googology` | Googology number library: `Natural` (exact up to 4096 bits, structural towers beyond), ordinals, Bashicu matrix system, the ordinal ladder, cardinal register, inaccessible hierarchy, and a private calculator REPL (`calc` task). |
+| `projects/oc/oc-googology-library` | Googology number library: `Natural` (exact up to 4096 bits, structural towers beyond), ordinals, Bashicu matrix system, the ordinal ladder, cardinal register, inaccessible hierarchy, and a private calculator REPL (`calc` task). |
 | `projects/oc/oc-collection-library` | Observable collections (`OccObservableList/Map/Set/Queue/Value`) with decorator implementations, subscription handles and unmodifiable views (factory `Occ`). |
-| `projects/oc/oc-engine-api` | The RTS engine contract: pure interfaces (`OcEngineApi*`), quantities typed as `NaturalNumber`, plus the `OcEngineApiInstruction` standing-policy layer. |
+| `projects/oc/oc-engine-api` | The RTS engine contract: pure interfaces (`OcEngineApi*`), quantities typed as `OcGggNaturalNumber`, plus the `OcEngineApiInstruction` standing-policy layer. |
 | `projects/oc/oc-engine` | The engine implementation: deterministic single-threaded tick pipeline, the one-shot task family, the instruction system, and the algorithms ported from the pre-rewrite oc-rts-engine (A*, noise terrain, steering, combat, production). |
 | `projects/oc/oc-server-api` | The oc-server contract: player/world/entity/command/instruction DTOs and DAOs (`OcApi*` prefix). |
 | `projects/oc/oc-server` | The game server (2.x): Spring Boot on port 8082 hosting oc-engine — REST bootstrap/chunk/entities/command, WebSocket event bus with dimension interest, MongoDB persistence and FTP chunk-tile blobs, OSA JWT authentication (modeled on osc-server). |

@@ -2,7 +2,7 @@ package io.github.sob1234509876.oc.engine.api.gt.production;
 
 import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiInventoryHasEndpoints;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
-import io.github.sob1234509876.oc.googology.NaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
 import lombok.NonNull;
 
 /**
@@ -17,6 +17,6 @@ public interface OcEngineApiProductionOrder extends OcEngineApiOrder,
     OcEngineApiRecipe getRecipe();
 
     @NonNull
-    NaturalNumber getAmount();
+    OcGggNaturalNumber getAmount();
 
 }

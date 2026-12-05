@@ -47,8 +47,12 @@ existing code.
 - Imports are explicit, one type each — no `import something.*` wildcards
   (two legacy files still wildcard Lombok; do not imitate them).
 - One blank line before the class-closing brace (existing repo habit).
-- Comments are English and explain why, not what. oc-googology additionally documents
-  its constants' provenance in javadoc; its user-facing REPL output stays Chinese.
+- Comments are English and explain why, not what.
+- **No javadoc during the current development phase.** The architecture is still
+  settling — javadoc on moving APIs is coupling and churn. Write none in new or
+  modified code, and strip it when touching a file that carries stale javadoc
+  (as done for `common`). Revisit only once designs stabilize, by explicit
+  decision.
 - oc-family modules force `UTF-8` on compile/javadoc in `build.gradle` (Chinese Windows
   GBK fallback); OSLNS modules rely on the toolchain default — the oc-family block is
   the template if you hit encoding trouble elsewhere.

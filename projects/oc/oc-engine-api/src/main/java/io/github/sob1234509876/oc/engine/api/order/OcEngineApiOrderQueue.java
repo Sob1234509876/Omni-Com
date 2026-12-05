@@ -2,9 +2,13 @@ package io.github.sob1234509876.oc.engine.api.order;
 
 import io.github.sob1234509876.oc.collection.OccObservableQueue;
 import io.github.sob1234509876.oc.collection.OccObservableValue;
-import io.github.sob1234509876.oc.googology.NaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
 import lombok.NonNull;
 import org.jetbrains.annotations.Range;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 /**
  * The order queue of one instance: the pending side inherits the Occ observable queue (events,
@@ -40,7 +44,7 @@ public interface OcEngineApiOrderQueue<O extends OcEngineApiOrder> extends OccOb
      * current.
      */
     @NonNull
-    OccObservableValue<@NonNull NaturalNumber> getProgress();
+    OccObservableValue<@NonNull OcGggNaturalNumber> getProgress();
 
     /**
      * Convenience view of the progress: done work over the current order's total work. Returns
@@ -50,16 +54,34 @@ public interface OcEngineApiOrderQueue<O extends OcEngineApiOrder> extends OccOb
      */
     @Range(from = 0, to = 1)
     default double getProgressFraction() {
-        O order = getCurrent().get().orElse(null);
-        if (order == null) {
+        var current = getCurrent().get().orElse(null);
+        if (current == null) {
             return 0d;
         }
-        long total = order.getTotalWork().toLongSaturated();
-        if (total <= 0L) {
+        var total = current.getTotalWork();
+        var done = getProgress().get().orElse(null);
+        if (done == null) {
             return 0d;
         }
-        long done = getProgress().get().map(NaturalNumber::toLongSaturated).orElse(0L);
-        return Math.max(0d, Math.min(1d, done / (double) total));
+        if (total.compareTo(done) <= 0) {
+            return 1d;
+        }
+        var totalExact = total.asBigIntegerNumber()
+                .map(OcGggBigIntegerNumber::getBigInteger)
+                .orElse(null);
+        if (totalExact == null || totalExact.signum() <= 0) {
+            // A beyond-scale total dwarfs any exact done side; the ratio in (0, 1) is unknowable
+            // from the current shapes, so report just-started until an approximation rule exists.
+            return 0d;
+        }
+        var doneExact = done.asBigIntegerNumber()
+                .map(OcGggBigIntegerNumber::getBigInteger)
+                .orElseThrow(() -> new ArithmeticException("done work must be exact while it trails the total"));
+        if (doneExact.signum() <= 0) {
+            return 0d;
+        }
+        var quotient = new BigDecimal(doneExact).divide(new BigDecimal(totalExact), 6, RoundingMode.DOWN);
+        return Math.max(0d, Math.min(1d, quotient.doubleValue()));
     }
 
 }

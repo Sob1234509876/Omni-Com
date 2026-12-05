@@ -17,7 +17,7 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilder;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactory;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
-import io.github.sob1234509876.oc.googology.NaturalNumber;
+import io.github.sob1234509876.oc.googology.api.OcGggNaturalNumber;
 import lombok.NonNull;
 
 public interface OcEngineApiEntity extends OcEngineApiTypeAncestor,
@@ -59,7 +59,7 @@ public interface OcEngineApiEntity extends OcEngineApiTypeAncestor,
     double getRadius();
 
     @NonNull
-    NaturalNumber getSize();
+    OcGggNaturalNumber getSize();
 
     double getAccelerationSpeed();
 
