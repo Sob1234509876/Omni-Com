@@ -18,7 +18,7 @@ public final class OcGggHyperOperationNumbers {
 
     private static final int MAX_RECURSION = 64;
     private static final int CACHE_LIMIT = 1 << 16;
-    private static final Map<CompareKey, Integer> COMPARE_CACHE = new HashMap<>();
+    private static final Map<CompareKey, Integer> cache = new HashMap<>();
 
     private record CompareKey(OcGggHyperOperationNumber left, OcGggHyperOperationNumber right, long depth) {
     }
@@ -54,13 +54,13 @@ public final class OcGggHyperOperationNumbers {
 
     private static int compare(@NonNull OcGggHyperOperationNumber left, @NonNull OcGggHyperOperationNumber right, long depth) {
         var key = new CompareKey(left, right, depth);
-        var cached = COMPARE_CACHE.get(key);
+        var cached = cache.get(key);
         if (cached != null)
             return cached;
-        if (COMPARE_CACHE.size() >= CACHE_LIMIT)
-            COMPARE_CACHE.clear();
+        if (cache.size() >= CACHE_LIMIT)
+            cache.clear();
         var result = uncachedCompare(left, right, depth);
-        COMPARE_CACHE.put(key, result);
+        cache.put(key, result);
         return result;
     }
 

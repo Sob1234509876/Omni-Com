@@ -17,16 +17,16 @@ import java.util.WeakHashMap;
 public class OcGggDefaultBigIntegerNumber implements OcGggBigIntegerNumber {
 
     @NonNull
-    private static final WeakHashMap<@NonNull BigInteger, @NonNull OcGggDefaultBigIntegerNumber> CACHE = new WeakHashMap<>();
+    private static final WeakHashMap<@NonNull BigInteger, @NonNull OcGggDefaultBigIntegerNumber> cache = new WeakHashMap<>();
 
 
     @NonNull
     public static OcGggDefaultBigIntegerNumber of(@NonNull BigInteger bigInteger) {
-        if (CACHE.containsKey(bigInteger))
-            return CACHE.get(bigInteger);
+        if (cache.containsKey(bigInteger))
+            return cache.get(bigInteger);
 
         var t = new OcGggDefaultBigIntegerNumber(bigInteger);
-        CACHE.put(bigInteger, t);
+        cache.put(bigInteger, t);
         return t;
     }
 
