@@ -49,7 +49,13 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   zero-base checks moved ahead of the exponent shortcut so `0^0` no longer
   answers 1, and the magnitude path documents itself as the same log-space
   algebra (level-0 towers scale their height exactly, level >= 1 towers are
-  grid-indistinguishable from their own log).
+  grid-indistinguishable from their own log). Log picked up the owner's
+  base-change formula (`log_a(b) = log10(b) / log10(a)`, result floored): the
+  base-10-only `UnsupportedOperationException` is gone, the default base keeps
+  its exact algebra, other exact bases > 1 run the ratio on a 12-decimal scaled
+  log10 (double mantissa, exact at powers of ten) so `log_2(1024)` answers 10
+  instead of dividing by the grid-floored `log10(2) = 0`, and a tower-shaped
+  log10 absorbs the exact-scale denominator.
 
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)

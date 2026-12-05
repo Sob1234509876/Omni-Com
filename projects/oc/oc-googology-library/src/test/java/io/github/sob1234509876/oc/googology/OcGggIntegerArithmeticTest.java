@@ -334,8 +334,26 @@ class OcGggIntegerArithmeticTest {
         assertThrows(ArithmeticException.class, () -> number(0).log(number(10)));
         assertThrows(ArithmeticException.class, () -> number(-5).log(number(10)));
         assertThrows(ArithmeticException.class, () -> hyper(1, 3).log(number(10)));
-        // Dev simplification: only the default base is implemented.
-        assertThrows(UnsupportedOperationException.class, () -> number(2).log(number(100)));
+    }
+
+    @Test
+    void logChangesBaseThroughTheLog10Ratio() {
+        // log_2(8) = 3, log_2(1024) = 10, log_3(81) = 4: exact integer ratios survive the scaling.
+        assertExactValue(number(2).log(number(8)), 3);
+        assertExactValue(number(2).log(number(1024)), 10);
+        assertExactValue(number(3).log(number(81)), 4);
+        // log_2(100) = 6.64 floors to 6, log_2(1) = 0.
+        assertExactValue(number(2).log(number(100)), 6);
+        assertExactValue(number(2).log(number(1)), 0);
+        // log_2(10{1}3) = log10(10{1}3) / log10(2) = 10^10 / 0.301: the scaled ratio lands exact
+        // and sits between 3 and 4 times 10^10.
+        var ratio = number(2).log(hyper(1, 3));
+        assertTrue(ratio.asBigIntegerNumber().isPresent());
+        var value = ratio.asBigIntegerNumber().orElseThrow().getBigInteger();
+        assertTrue(value.compareTo(BigInteger.TEN.pow(10).multiply(BigInteger.valueOf(3))) > 0);
+        assertTrue(value.compareTo(BigInteger.TEN.pow(10).multiply(BigInteger.valueOf(4))) < 0);
+        // A tower-shaped log10 absorbs the exact-scale denominator: log_2(10{1}5) = 10{1}4.
+        assertEquals(0, number(2).log(hyper(1, 5)).compareTo(hyper(1, 4)));
     }
 
     // ---------------------------------------------------------------- hyperPower

@@ -318,23 +318,56 @@ public final class OcGggHyperOperationNumbers {
         return attachSign(magnitude, signum(a) < 0 && e.testBit(0) ? -1 : 1);
     }
 
-    // floor(log_receiver(number)). Undefined (ArithmeticException) for a receiver <= 1 or a
-    // number <= 0. Only the default base 10 is implemented; any other receiver - including
-    // towers, whose base is not the plain 10 - throws UnsupportedOperationException for now
-    // (base change is deliberately deferred, so the library stays honest about what it computes).
+    // log_a(b) = floor(log10(b) / log10(a)), the owner's base-change formula. Undefined
+    // (ArithmeticException) for a number <= 0 and for a receiver that is not an exact integer
+    // greater than 1 (log_1 divides by zero; tower bases stay unsupported). Base 10 answers with
+    // its exact algebra; every other base runs the ratio on a 12-decimal scaled log10, because
+    // the grid floor would zero out the small bases (log10(2) < 1 would turn log_2(1024) = 10
+    // into a division by zero).
     public static @NonNull OcGggIntegerNumber log(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
         if (signum(b) <= 0)
             throw new ArithmeticException("log of a non-positive value is undefined");
         var baseExact = exactValue(a);
         if (baseExact.isEmpty() || baseExact.get().compareTo(BigInteger.ONE) <= 0)
             throw new ArithmeticException("log receiver must be an exact integer greater than 1");
-        if (!baseExact.get().equals(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT))
-            throw new UnsupportedOperationException("log is only implemented for the default base 10; base change is not supported yet");
         var numberTower = b.asHyperOperationNumber();
-        if (numberTower.isPresent())
-            return logDefaultBaseOfTower(numberTower.get());
-        // Exact number >= 1: floor(log10(b)) is the digit count minus one (b = 1 gives 0).
-        return exact(BigInteger.valueOf(digitCount(exactValue(b).orElseThrow()) - 1L));
+        if (baseExact.get().equals(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT)) {
+            // log10(b) / log10(10) = log10(b): the default base answers with its exact algebra.
+            if (numberTower.isPresent())
+                return logDefaultBaseOfTower(numberTower.get());
+            return exact(BigInteger.valueOf(digitCount(exactValue(b).orElseThrow()) - 1L));
+        }
+        if (numberTower.isPresent()) {
+            var numerator = log10Magnitude(b);
+            var numeratorExact = exactValue(numerator);
+            if (numeratorExact.isEmpty())
+                // A tower-shaped log10 outruns any exact-scale denominator (log10(a) <= 1000)
+                // and absorbs it on the grid.
+                return numerator;
+            // The numerator is the value log10(b) itself; scaled it cancels against the scaled
+            // denominator like any other base change.
+            return exact(numeratorExact.get().multiply(LOG_SCALE).divide(scaledLog10(baseExact.get())));
+        }
+        return exact(scaledLog10(exactValue(b).orElseThrow()).divide(scaledLog10(baseExact.get())));
+    }
+
+    private static final int LOG_SCALE_DIGITS = 12;
+    private static final @NonNull BigInteger LOG_SCALE = BigInteger.TEN.pow(LOG_SCALE_DIGITS);
+
+    // floor(log10(x) * 10^12) for a positive exact x: powers of ten are exact, everything else
+    // takes log10 of the 15-digit leading mantissa in double precision. The truncation at 15
+    // digits perturbs the scaled value by ~1e-4, far inside one unit, and any 15-digit string
+    // parses exactly, so the mantissa stays strictly under 10 and the fraction never carries.
+    private static @NonNull BigInteger scaledLog10(@NonNull BigInteger positive) {
+        var powerOfTen = powerOfTenExponent(positive);
+        if (powerOfTen != null)
+            return BigInteger.valueOf(powerOfTen).multiply(LOG_SCALE);
+        var digits = positive.toString();
+        var leading = digits.substring(0, Math.min(15, digits.length()));
+        var mantissa = Double.parseDouble(leading) / Math.pow(10, leading.length() - 1);
+        var fraction = (long) Math.floor(Math.log10(mantissa) * 1e12);
+        return BigInteger.valueOf(digits.length() - 1L).multiply(LOG_SCALE)
+                .add(BigInteger.valueOf(fraction));
     }
 
     // floor(log10(10{L}h)):
