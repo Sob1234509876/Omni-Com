@@ -92,8 +92,8 @@ final class OcGggDefaultHyperOperationNumber implements OcGggHyperOperationNumbe
     }
 
     @Override
-    public @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height) {
-        return OcGggHyperOperationNumbers.hyperLog(this, level, height);
+    public @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggOrdinal level) {
+        return OcGggHyperOperationNumbers.hyperLog(this, level);
     }
 
     @Override

@@ -400,35 +400,47 @@ class OcGggIntegerArithmeticTest {
     @Test
     void hyperLogRoundTripsHyperPower() {
         var x = number(10).hyperPower(ordinal(1), number(7));
-        assertExactValue(x.hyperLog(ordinal(1), number(7)), 7);
+        assertExactValue(x.hyperLog(ordinal(1)), 7);
         var levelZero = number(10).hyperPower(ordinal(0), number(1500));
-        assertExactValue(levelZero.hyperLog(ordinal(0), number(1500)), 1500);
+        assertExactValue(levelZero.hyperLog(ordinal(0)), 1500);
     }
 
     @Test
-    void hyperLogPlaceholderEchoesHeightWhenBeyond() {
-        // x = 10{2}5 outruns every finite 10{1}k; the owner's "beyond" value is not defined yet,
-        // so the height argument is echoed back (placeholder semantics).
-        assertExactValue(hyper(2, 5).hyperLog(ordinal(1), number(9)), 9);
-        // Below the level base: x < 10{2}1 = 10... 10{1}5 >= 10, so the floor against level 2's
-        // own tower sequence is 0 only when x < 10{2}k for every k >= 0; the simplified contract
-        // answers 0 for level > x's level.
-        assertExactValue(hyper(1, 5).hyperLog(ordinal(2), number(9)), 0);
+    void hyperLogFollowsTheSlogSpec() {
+        // slog(10, a, 10{a}n) = n: the same-level round trip answers the height itself.
+        assertExactValue(hyper(1, 5).hyperLog(ordinal(1)), 5);
+        assertExactValue(hyper(2, 7).hyperLog(ordinal(2)), 7);
+        // slog(10, a, 10{a+1}2) = 10: 10{a+1}2 = 10{a}10, and 10{3}2 folds to 10{2}10 first.
+        assertExactValue(hyper(2, 2).hyperLog(ordinal(1)), 10);
+        assertExactValue(hyper(3, 2).hyperLog(ordinal(2)), 10);
+        // slog(10, a, 10{a+1}b) = 10{a+1}(b - 1): the exact stepped tower.
+        assertEquals(0, hyper(2, 5).hyperLog(ordinal(1)).compareTo(hyper(2, 4)));
+        assertEquals(0, hyper(3, 5).hyperLog(ordinal(2)).compareTo(hyper(3, 4)));
+        // slog(10, a, 10{a+2}b) = itself: the height-scale -1 is invisible on the grid.
+        assertEquals(0, hyper(3, 5).hyperLog(ordinal(1)).compareTo(hyper(3, 5)));
+        assertEquals(0, hyper(4, 3).hyperLog(ordinal(2)).compareTo(hyper(4, 3)));
+        // Below the level: 10^^5 sits between f_2(1) = 10 and f_2(2) = 10^^10, so the floor is 1.
+        assertExactValue(hyper(1, 5).hyperLog(ordinal(2)), 1);
+        // The peel f_L^-1(f_{L-1}(H)) = 1 + f_L^-1(H): 10^^15 = f_1(15) with hyperLog(15, 2) = 1,
+        // and 10^^(10^^15) peels twice: 2 + hyperLog(15, 2) = 3.
+        assertExactValue(hyper(1, 15).hyperLog(ordinal(2)), 2);
+        var peeled = OcGggHyperOperationNumbers.of(ordinal(1), hyper(1, 15));
+        assertExactValue(peeled.hyperLog(ordinal(2)), 3);
     }
 
     @Test
     void hyperLogExactReceiversResolveSmallFloors() {
-        assertExactValue(number(12345).hyperLog(ordinal(0), number(3)), 4);
-        assertExactValue(number(5).hyperLog(ordinal(1), number(3)), 0);
-        assertExactValue(number(12345).hyperLog(ordinal(1), number(3)), 1);
-        assertExactValue(number(BigInteger.TEN.pow(10)).hyperLog(ordinal(1), number(3)), 2);
-        assertExactValue(number(12345).hyperLog(ordinal(3), number(3)), 1);
+        assertExactValue(number(12345).hyperLog(ordinal(0)), 4);
+        assertExactValue(number(5).hyperLog(ordinal(1)), 0);
+        assertExactValue(number(12345).hyperLog(ordinal(1)), 1);
+        assertExactValue(number(BigInteger.TEN.pow(10)).hyperLog(ordinal(1)), 2);
+        assertExactValue(number(12345).hyperLog(ordinal(3)), 1);
     }
 
     @Test
     void hyperLogRejectsNonPositiveReceivers() {
-        assertThrows(ArithmeticException.class, () -> number(0).hyperLog(ordinal(1), number(3)));
-        assertThrows(ArithmeticException.class, () -> number(-3).hyperLog(ordinal(1), number(3)));
-        assertThrows(ArithmeticException.class, () -> negativeHyper(1, 3).hyperLog(ordinal(1), number(3)));
+        assertThrows(ArithmeticException.class, () -> number(0).hyperLog(ordinal(1)));
+        assertThrows(ArithmeticException.class, () -> number(-3).hyperLog(ordinal(1)));
+        assertThrows(ArithmeticException.class, () -> negativeHyper(1, 3).hyperLog(ordinal(1)));
     }
 }

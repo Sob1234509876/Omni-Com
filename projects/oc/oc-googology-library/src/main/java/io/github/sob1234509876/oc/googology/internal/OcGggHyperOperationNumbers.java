@@ -399,40 +399,56 @@ public final class OcGggHyperOperationNumbers {
         return result;
     }
 
-    // Floor hyper-log against 10{level}. Round-trip fast path first: a tower x = 10{L}h answers h
-    // when level == L. Simplified contract (placeholder semantics, still awaiting the owner's
-    // final call): level > L answers 0 (x below 10{level}1 = 10), level < L echoes the height
-    // argument back because x outruns every finite 10{level}k and the owner's "beyond" value is
-    // not defined yet. Exact receivers get the small finite-k answer computed directly: level 0
-    // is the plain digit count, level >= 1 resolves against the candidate towers 10{level}1 = 10
-    // and 10{level}2 (10^10 for levels 1 and 2, beyond the exact domain from level 3 up).
-    public static @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggIntegerNumber x, @NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height) {
+    // The floor hyper-logarithm slog(10, level, x): the h with 10{level}h = x, floored. The
+    // owner's spec: 1 answers 0 and 10 answers 1 at every level, a same-level tower answers its
+    // own height, one level up answers the stepped tower 10{level}(h - 1) (10{level+1}2 =
+    // 10{level}10 lands on the exact 10 through the folds), two or more levels up answer
+    // themselves. Below the level, everything under 10{level}2 answers 1 and anything taller
+    // peels one exponentiation layer per step, f_L^-1(f_{L-1}(H)) = 1 + f_L^-1(H) - exact for
+    // the tower's own height feeding back, grid-scale for deeper shapes.
+    public static @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggIntegerNumber x, @NonNull OcGggOrdinal level) {
         if (signum(x) <= 0)
             throw new ArithmeticException("hyper log of a non-positive value is undefined");
-        var xTower = x.asHyperOperationNumber();
-        if (xTower.isPresent()) {
-            var tower = xTower.get();
-            var order = level.compareTo(tower.getLevel());
-            if (order == 0)
-                return tower.getHeight();
-            if (order > 0)
-                return exact(BigInteger.ZERO);
-            return height;
+        var standardized = standardize(x);
+        var exactX = exactValue(standardized);
+        if (exactX.isPresent()) {
+            var v = exactX.get();
+            if (v.compareTo(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT) < 0)
+                return exact(BigInteger.ZERO); // 10{level}0 = 1: the unit logs to zero
+            if (level.isZero())
+                return exact(BigInteger.valueOf(digitCount(v) - 1L));
+            var predecessor = level.getPredecessor();
+            if (predecessor != null && predecessor.isZero())
+                // level 1: f_1's heights 0, 1 and 2 (1, 10, 10^10) all live in the exact domain.
+                return v.compareTo(BigInteger.TEN.pow(10)) < 0
+                        ? exact(BigInteger.ONE)
+                        : exact(BigInteger.TWO);
+            return exact(BigInteger.ONE); // f_level(2) is beyond the exact domain from level 2 up
         }
-        var xExact = exactValue(x).orElseThrow();
-        if (level.isZero())
-            return exact(BigInteger.valueOf(digitCount(xExact) - 1L));
-        if (!level.isFinite())
-            throw new ArithmeticException("hyper log of an exact value at a non-finite level is not implemented yet");
-        if (xExact.compareTo(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT) < 0)
-            return exact(BigInteger.ZERO);
-        if (xExact.compareTo(BigInteger.TEN.pow(10)) < 0)
-            return exact(BigInteger.ONE);
+        var tower = standardized.asHyperOperationNumber().orElseThrow();
+        var towerLevel = tower.getLevel();
+        var order = level.compareTo(towerLevel);
+        if (order == 0)
+            return tower.getHeight();
+        if (order < 0) {
+            var towerPredecessor = towerLevel.getPredecessor();
+            if (towerPredecessor != null && towerPredecessor.compareTo(level) == 0) {
+                // One level above the queried one: the exact inverse 10{level+1}(h - 1), which
+                // folds to the exact 10 at height 2 and absorbs a tower height into itself.
+                var stepped = exactValue(tower.getHeight())
+                        .<OcGggIntegerNumber>map(value -> OcGggBigIntegerNumber.of(value.subtract(BigInteger.ONE)))
+                        .orElse(tower.getHeight());
+                return standardize(of(towerLevel, stepped));
+            }
+            return standardized; // two or more levels above: the -1 is invisible on the grid
+        }
         var predecessor = level.getPredecessor();
-        var secondPredecessor = predecessor == null ? null : predecessor.getPredecessor();
-        if ((predecessor != null && predecessor.isZero()) || (secondPredecessor != null && secondPredecessor.isZero()))
-            return exact(BigInteger.TWO);
-        return exact(BigInteger.ONE);
+        if (predecessor == null)
+            throw new ArithmeticException("hyper log of a tower below a limit level is not defined by the owner's spec yet");
+        var threshold = standardize(of(level, exact(BigInteger.TWO)));
+        if (compareUnsigned(standardized, threshold) < 0)
+            return exact(BigInteger.ONE); // between f_level(1) = 10 and f_level(2)
+        return add(exact(BigInteger.ONE), hyperLog(hyperLog(x, predecessor), level));
     }
 
     // ---------------------------------------------------------------- magnitude algebra

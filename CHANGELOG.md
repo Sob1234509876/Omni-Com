@@ -67,7 +67,14 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   canonicalises tower heights (stale shapes like `10{1}(10{2}1)` land on their
   plain form) and folds `10{L}0 = 1`, which composes with the level-1 demotion
   to give `log10(10{2}2) = 10^^9`. The parked `10{2}2 * 7` multiply test is
-  re-enabled and green. Terminology unified per the owner: the standardization
+  re-enabled and green. hyperLog left its placeholder behind per the owner's
+  slog spec (`slog(10, a, 1) = 0`, `slog(10, a, 10) = 1`, same-level towers
+  round-trip their height, `slog(10, a, 10{a+1}b) = 10{a+1}(b-1)` exact,
+  `slog(10, a, 10{a+2}b)` answers itself): below the level, values under
+  `10{level}2` answer 1 and taller ones peel one exponentiation layer per step
+  via the exact identity `f_L^-1(f_{L-1}(H)) = 1 + f_L^-1(H)`. The vestigial
+  echo-height parameter left over from the placeholder contract is dropped from
+  the API signature (`hyperLog(level)` now). Terminology unified per the owner: the standardization
   operation is named `standardize` everywhere (the `canonicalize` alias is
   gone), and the code and test prose speaks of standardizing instead of
   folding/canonicalising.
