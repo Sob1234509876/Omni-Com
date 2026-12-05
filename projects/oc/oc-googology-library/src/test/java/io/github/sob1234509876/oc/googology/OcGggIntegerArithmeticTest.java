@@ -96,7 +96,7 @@ class OcGggIntegerArithmeticTest {
 
     @Test
     void exactDomainHoldsSignedMagnitudesWithoutBound() {
-        // |v| <= 10^1000 stays canonical, but the exact domain itself is unbounded in both
+        // |v| <= 10^1000 stays standard, but the exact domain itself is unbounded in both
         // directions: a negative magnitude beyond 10^1000 must still be representable.
         var beyond = number(OcGggIntegerNumber.BIG_INT_LIMIT.negate().subtract(BigInteger.ONE));
         assertTrue(beyond.isNegative());
@@ -319,7 +319,7 @@ class OcGggIntegerArithmeticTest {
         assertEquals(0, number(10).log(hyper(1, 5)).compareTo(hyper(1, 4)));
         // Level >= 2: the height-scale -1 is invisible on the grid, so the log is the tower itself.
         assertEquals(0, number(10).log(hyper(2, 5)).compareTo(hyper(2, 5)));
-        // 10{1}3 = 10^10^10 demotes to 10{1}2 = 10^10, which is non-standard and folds to its
+        // 10{1}3 = 10^10^10 demotes to 10{1}2 = 10^10, which is non-standard and standardizes to its
         // exact value.
         assertExactValue(number(10).log(hyper(1, 3)), BigInteger.TEN.pow(10));
         assertExactValue(number(10).log(hyper(1, 2)), 10);
@@ -330,9 +330,9 @@ class OcGggIntegerArithmeticTest {
         // Level 1 steps one height down: 10^^4 -> 10^^3, and 10^^1 = 10 -> 1.
         assertEquals(0, number(10).log(hyper(1, 4)).compareTo(hyper(1, 3)));
         assertExactValue(number(10).log(hyper(1, 1)), 1);
-        // 10^^^2 = 10^^10 -> 10^^9: the one exact step at level 2, reached through the fold chain.
+        // 10^^^2 = 10^^10 -> 10^^9: the one exact step at level 2, reached through the standardization chain.
         assertEquals(0, number(10).log(hyper(2, 2)).compareTo(hyper(1, 9)));
-        // 10^^^3 and every level >= 3 tower answer themselves; 10{3}2 logs to its canonical
+        // 10^^^3 and every level >= 3 tower answer themselves; 10{3}2 logs to its standard
         // shape 10{2}10, the same value.
         assertEquals(0, number(10).log(hyper(2, 3)).compareTo(hyper(2, 3)));
         assertEquals(0, number(10).log(hyper(3, 2)).compareTo(hyper(2, 10)));

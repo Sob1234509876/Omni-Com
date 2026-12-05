@@ -21,7 +21,7 @@ import java.util.Optional;
 //
 // Domain conventions this code relies on:
 //   - The exact domain holds any BigInteger (sign included, magnitude unlimited). |v| <= 10^1000
-//     is the canonical exact range; a computed magnitude beyond it floors onto the grid as a
+//     is the standard exact range; a computed magnitude beyond it floors onto the grid as a
 //     level-0 tower 10^(digits - 1).
 //   - A tower stores a magnitude; the sign is an independent flag and zero never occurs in the
 //     tower domain.
@@ -52,15 +52,11 @@ public final class OcGggHyperOperationNumbers {
         return new OcGggDefaultHyperOperationNumber(level, height, negative);
     }
 
+    // Standardizes a tower to its standard form: heights of 1 and 2 step down (10{L}1 = 10,
+    // 10{L}2 = 10{L-1}10), the exact height 10^10 steps up to the level-1 tower 10{1}3, and every
+    // other shape is its own standard form. Returns an exact number when the standardized value
+    // leaves the tower domain, so callers comparing magnitudes never see two labels for one value.
     public static @NonNull OcGggIntegerNumber standardize(@NonNull OcGggIntegerNumber number) {
-        return canonicalize(number);
-    }
-
-    // The standard form of a tower: heights of 1 and 2 fold down (10{L}1 = 10, 10{L}2 = 10{L-1}10),
-    // the exact height 10^10 folds up to the level-1 tower 10{1}3, and every other shape is its own
-    // standard form. Returns an exact number when the folded value leaves the tower domain, so
-    // callers comparing magnitudes never see two labels for one value.
-    static @NonNull OcGggIntegerNumber canonicalize(@NonNull OcGggIntegerNumber number) {
         var towerOpt = number.asHyperOperationNumber();
         if (towerOpt.isEmpty())
             return number;
@@ -68,12 +64,12 @@ public final class OcGggHyperOperationNumbers {
         var level = tower.getLevel();
         var height = tower.getHeight();
         if (!level.isZero()) {
-            // The height is itself a value: canonicalising it first lets stale shapes like
-            // 10{1}(10{2}1) land on their plain form through the exact-height folds below.
-            var canonicalHeight = canonicalize(height);
-            if (!canonicalHeight.equals(height))
-                return canonicalize(of(level, canonicalHeight));
-            height = canonicalHeight;
+            // The height is itself a value: standardizing it first lets stale shapes like
+            // 10{1}(10{2}1) land on their plain form through the exact-height steps below.
+            var standardHeight = standardize(height);
+            if (!standardHeight.equals(height))
+                return standardize(of(level, standardHeight));
+            height = standardHeight;
         }
         var exactHeight = exactValue(height);
         if (level.isZero()) {
@@ -82,7 +78,7 @@ public final class OcGggHyperOperationNumbers {
             var h = exactHeight.get();
             // 10^(10^10) = 10{1}3: the one exact height whose grid base coincides with a taller level.
             if (h.equals(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT.pow(10)))
-                return canonicalize(of(OcGggDefaultOrdinal.of(1), exact(BigInteger.valueOf(3))));
+                return standardize(of(OcGggDefaultOrdinal.of(1), exact(BigInteger.valueOf(3))));
             if (h.compareTo(BigInteger.valueOf(OcGggIntegerNumber.MAX_BIG_LOG)) <= 0)
                 return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT.pow(h.intValueExact()));
             return number;
@@ -93,7 +89,7 @@ public final class OcGggHyperOperationNumbers {
         if (exactHeight.isPresent() && exactHeight.get().equals(BigInteger.ONE))
             return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT); // 10{L}1 = 10
         if (exactHeight.isPresent() && exactHeight.get().equals(BigInteger.TWO) && predecessor != null)
-            return canonicalize(of(predecessor, exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT))); // 10{L}2 = 10{L-1}10
+            return standardize(of(predecessor, exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT))); // 10{L}2 = 10{L-1}10
         return number;
     }
 
@@ -142,14 +138,14 @@ public final class OcGggHyperOperationNumbers {
     }
 
     private static int uncachedMagnitudeCompare(@NonNull OcGggIntegerNumber left, @NonNull OcGggIntegerNumber right, long depth) {
-        var leftCanonical = canonicalize(left);
-        var rightCanonical = canonicalize(right);
-        var leftTower = leftCanonical.asHyperOperationNumber();
-        var rightTower = rightCanonical.asHyperOperationNumber();
+        var leftStandardized = standardize(left);
+        var rightStandardized = standardize(right);
+        var leftTower = leftStandardized.asHyperOperationNumber();
+        var rightTower = rightStandardized.asHyperOperationNumber();
         if (leftTower.isEmpty() || rightTower.isEmpty())
-            // The verdict goes through the canonical shapes: re-dispatching the raw arguments
-            // would meet the same foldable tower labels again and never terminate.
-            return compareUnsigned(leftCanonical, rightCanonical);
+            // The verdict goes through the standardized shapes: re-dispatching the raw arguments
+            // would meet the same standardizable tower labels again and never terminate.
+            return compareUnsigned(leftStandardized, rightStandardized);
         var a = leftTower.get();
         var b = rightTower.get();
 
@@ -182,7 +178,7 @@ public final class OcGggHyperOperationNumbers {
         }
         var leftSecondPredecessor = leftPredecessor == null ? null : leftPredecessor.getPredecessor();
         if (leftSecondPredecessor != null && leftSecondPredecessor.compareTo(rightLevel) == 0) {
-            // Levels two apart: a height of 2 folds left to 10{leftPredecessor}10, one level above the
+            // Levels two apart: a height of 2 standardizes down to 10{leftPredecessor}10, one level above
             // right side, and the recursive pass settles it the same way; taller heights win outright.
             if (isTwo(leftHeight)) {
                 return of(leftPredecessor, bigNumber(OcGggIntegerNumber.DEFAULT_BASE)).compareTo(right);
@@ -378,10 +374,10 @@ public final class OcGggHyperOperationNumbers {
     }
 
     // Evaluates 10{level}height: the receiver is ignored, the base is anchored at the default
-    // base (canonical usage has the receiver be 10; this reading still awaits owner confirmation).
+    // base (usage keeps the receiver at the plain 10; this reading still awaits owner confirmation).
     // Level 0: an exact height in int range yields 10^h, exact inside the domain, the matching
     // level-0 tower beyond it; a tower height (or an out-of-int-range exact one) makes the result
-    // unrepresentable in standard form, so it throws (folding rules for such shapes are not
+    // unrepresentable in standard form, so it throws (standardization rules for such shapes are not
     // settled yet). Level >= 1: build the tower and demand standard form.
     public static @NonNull OcGggIntegerNumber hyperPower(@NonNull OcGggOrdinal level, @NonNull OcGggIntegerNumber height) {
         if (level.isZero()) {
@@ -492,7 +488,7 @@ public final class OcGggHyperOperationNumbers {
     }
 
     // Unsigned magnitude addition. Two exacts add truly (grid-fitted when they overflow the
-    // canonical range); any tower involved wins by absorption, with a beyond-limit exact operand
+    // standard range); any tower involved wins by absorption, with a beyond-limit exact operand
     // first floored onto the grid so the larger tower can be picked.
     private static @NonNull OcGggIntegerNumber addMagnitudes(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
         var towerA = a.asHyperOperationNumber();
@@ -555,23 +551,23 @@ public final class OcGggHyperOperationNumbers {
     // floor(log10) of a magnitude, the owner's spec: exact values answer with the floor of the
     // real log10 (the JDK has no big-integer log and Math.log10 cannot hold 1000-digit values,
     // so the digit count is that floor computed exactly); level 0 answers with its own height;
-    // level 1 steps one height down (10^^(H - 1), folding to 1, 10 and 10^10 at the small end);
-    // level 2 answers 10^^9 at height 2 (10^^^2 = 10^^10 reaches the fold chain through the
-    // canonical entry) and itself from height 3 on - the height-scale -1 of the exact identity
+    // level 1 steps one height down (10^^(H - 1), standardizing to 1, 10 and 10^10 at the small
+    // end); level 2 answers 10^^9 at height 2 (10^^^2 = 10^^10 reaches those steps through the
+    // standard entry) and itself from height 3 on - the height-scale -1 of the exact identity
     // is invisible on the grid; level >= 3 always answers itself. Tower heights absorb their -1
     // the same way, so a beyond-height tower logs to itself.
     private static @NonNull OcGggIntegerNumber log10Magnitude(@NonNull OcGggIntegerNumber x) {
-        var canonical = canonicalize(x);
-        var exact = exactValue(canonical);
+        var standardized = standardize(x);
+        var exact = exactValue(standardized);
         if (exact.isPresent())
             return exact(BigInteger.valueOf(digitCount(exact.get().abs()) - 1L));
-        var tower = canonical.asHyperOperationNumber().orElseThrow();
+        var tower = standardized.asHyperOperationNumber().orElseThrow();
         var level = tower.getLevel();
         if (level.isZero())
             return tower.getHeight();
         var exactHeight = exactValue(tower.getHeight());
         if (exactHeight.isEmpty())
-            return canonical; // a tower height absorbs its -1: the log is the tower itself
+            return standardized; // a tower height absorbs its -1: the log is the tower itself
         var h = exactHeight.get();
         if (h.signum() < 0)
             throw new ArithmeticException("log10 of a negative height is undefined");
@@ -579,16 +575,16 @@ public final class OcGggHyperOperationNumbers {
             return exact(BigInteger.ZERO); // 10{L}0 = 1: log10(1) = 0
         var predecessor = level.getPredecessor();
         if (predecessor != null && predecessor.isZero())
-            // level 1: log10(10^^H) = 10^^(H - 1), folded by the canonical re-entry.
-            return canonicalize(of(level, exact(h.subtract(BigInteger.ONE))));
+            // level 1: log10(10^^H) = 10^^(H - 1), standardized on the re-entry.
+            return standardize(of(level, exact(h.subtract(BigInteger.ONE))));
         if (!level.isFinite())
             throw new ArithmeticException("log10 of a limit-level tower is not defined by the owner's spec yet");
         // level >= 2: the -1 lives at tower scale, so the log is the tower itself.
-        return canonical;
+        return standardized;
     }
 
     // 10^c in standard form: exact heights within MAX_BIG_LOG materialise as exact values, exact
-    // heights beyond stay level-0 towers, and a tower-shaped c folds one height step up
+    // heights beyond stay level-0 towers, and a tower-shaped c steps one height up
     // (10^(10{L}H) = 10{L}(H + 1)).
     private static @NonNull OcGggIntegerNumber powerOfTenValue(@NonNull OcGggIntegerNumber c) {
         // A negative exponent names a value under 1; the truncated result is zero.
@@ -606,7 +602,7 @@ public final class OcGggHyperOperationNumbers {
         if (exactHeight.isEmpty())
             // A beyond-height exponent absorbs the +1 height step at tower scale.
             return tower;
-        return canonicalize(of(tower.getLevel(), OcGggBigIntegerNumber.of(exactHeight.get().add(BigInteger.ONE))));
+        return standardize(of(tower.getLevel(), OcGggBigIntegerNumber.of(exactHeight.get().add(BigInteger.ONE))));
     }
 
     // Unsigned magnitude division, the mirror of multiplication: two exacts divide truly

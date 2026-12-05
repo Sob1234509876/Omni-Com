@@ -67,7 +67,10 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   canonicalises tower heights (stale shapes like `10{1}(10{2}1)` land on their
   plain form) and folds `10{L}0 = 1`, which composes with the level-1 demotion
   to give `log10(10{2}2) = 10^^9`. The parked `10{2}2 * 7` multiply test is
-  re-enabled and green.
+  re-enabled and green. Terminology unified per the owner: the standardization
+  operation is named `standardize` everywhere (the `canonicalize` alias is
+  gone), and the code and test prose speaks of standardizing instead of
+  folding/canonicalising.
 
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)

@@ -184,12 +184,12 @@ class OcGggHyperCompareTest {
     }
 
     @Test
-    void nonStandardShapesFoldInsteadOfThrowing() {
-        // (1,1) folds to the plain base 10 and (1,2) to the exact 10^10: comparison runs on the
-        // canonical shapes, so the pair orders as 10 < 10^10.
+    void nonStandardShapesStandardizeInsteadOfThrowing() {
+        // (1,1) standardizes to the plain base 10 and (1,2) to the exact 10^10: comparison runs
+        // on the standardized shapes, so the pair orders as 10 < 10^10.
         assertEquals(-1, OcGggHyperOperationNumbers.compare(hyper(1, 1), hyper(1, 2)));
-        var folded = OcGggHyperOperationNumbers.standardize(hyper(1, 1));
-        assertTrue(folded.asBigIntegerNumber().isPresent());
-        assertEquals(BigInteger.TEN, folded.asBigIntegerNumber().orElseThrow().getBigInteger());
+        var standardized = OcGggHyperOperationNumbers.standardize(hyper(1, 1));
+        assertTrue(standardized.asBigIntegerNumber().isPresent());
+        assertEquals(BigInteger.TEN, standardized.asBigIntegerNumber().orElseThrow().getBigInteger());
     }
 }
