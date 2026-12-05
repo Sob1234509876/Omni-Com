@@ -33,9 +33,20 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   are gone. 6-test compare suite green. Addition and subtraction are now
   implemented over the signed domain (same-sign magnitude addition, opposite-sign
   magnitude difference signed by the dominant side, towers absorbing their
-  exact-scale opponents), with a 39-case signed arithmetic suite
+  exact-scale opponents), with a 40-case signed arithmetic suite. Multiplication
+  followed the owner's spec: exact pairs multiply truly with grid overflow, a
+  small tower that names an exact value (`10{1}1`/`10{1}2`) materialises before
+  multiplying, and true towers live in log space (`c = log10 a + log10 b`,
+  `a*b = 10^c`) — the level >= 2 log descent and the `10{2}2 * 7` case are
+  parked behind a `@Disabled` test until log10 lands.
 
 ### Fixed
+- Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)
+  arguments to `compareUnsigned`, so a pair whose foldable tower labels canonicalise
+  to exacts (`10{1}2` -> `10^10`, grid-fitted overflow towers `10^1000` -> exact)
+  looped `compareUnsigned -> compareMagnitude -> uncachedMagnitudeCompare` forever;
+  the canonical shapes now travel with the dispatch, clearing the
+  add-overflow and subtract-negative-overflow StackOverflowErrors.
 - 71 misused `@NonNull` annotations swept out of every library except
   oc-googology, verified against an IDEA-headless inspection run (same engine
   as the local one): the three client templates' body-reading layers now fail

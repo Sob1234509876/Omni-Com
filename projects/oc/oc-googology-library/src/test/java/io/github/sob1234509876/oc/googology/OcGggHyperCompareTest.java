@@ -14,7 +14,6 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OcGggHyperCompareTest {
@@ -185,9 +184,12 @@ class OcGggHyperCompareTest {
     }
 
     @Test
-    void nonStandardShapesAreRejected() {
-        // A height of 1 at level 1 breaks the standard form threshold of 3.
-        assertThrows(ArithmeticException.class, () -> OcGggHyperOperationNumbers.compare(hyper(1, 1), hyper(1, 2)));
-        assertThrows(UnsupportedOperationException.class, () -> OcGggHyperOperationNumbers.standardize(hyper(1, 1)));
+    void nonStandardShapesFoldInsteadOfThrowing() {
+        // (1,1) folds to the plain base 10 and (1,2) to the exact 10^10: comparison runs on the
+        // canonical shapes, so the pair orders as 10 < 10^10.
+        assertEquals(-1, OcGggHyperOperationNumbers.compare(hyper(1, 1), hyper(1, 2)));
+        var folded = OcGggHyperOperationNumbers.standardize(hyper(1, 1));
+        assertTrue(folded.asBigIntegerNumber().isPresent());
+        assertEquals(BigInteger.TEN, folded.asBigIntegerNumber().orElseThrow().getBigInteger());
     }
 }
