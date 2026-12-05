@@ -24,7 +24,9 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   (`10{L+1}2 = 10{L}10`) so the heights decide, two-level gaps fold tall towers
   into instant dominance, three-or-more level gaps win outright, and limit
   ordinal levels unfold through the fundamental sequence under a depth-64
-  counter — all memoised. `OcGggOrdinal.getPredecessor()` was added for the
+  counter — all memoised. Limits that cannot enumerate a fundamental sequence
+  element fall back to the direct level order by convention.
+  `OcGggOrdinal.getPredecessor()` was added for the
   level-gap tests, `OcGggDefaultBigIntegerNumber.compareTo` got a real exact
   vs-tower implementation, the `bigInteger` field is final, and the dangling
   `workbench`/`randomaudit`/`calc` JavaExec tasks (pointing at deleted classes)

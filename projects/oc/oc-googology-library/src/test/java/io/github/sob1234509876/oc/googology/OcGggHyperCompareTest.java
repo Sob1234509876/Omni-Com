@@ -20,7 +20,8 @@ class OcGggHyperCompareTest {
 
     private static final OcGggOrdinal OMEGA = ordinal(-1);
 
-    // value -1 encodes omega, non-negative values are the finite ordinals.
+    // value -2 encodes a limit ordinal above omega whose fundamental sequence cannot be enumerated;
+    // value -1 encodes omega (omega[n] = n); non-negative values are the finite ordinals.
     private record TestOrdinal(long value) implements OcGggOrdinal {
 
         @Override
@@ -66,9 +67,19 @@ class OcGggHyperCompareTest {
         @Override
         public int compareTo(OcGggOrdinal other) {
             var otherValue = ((TestOrdinal) other).value;
-            var thisKey = value == -1 ? Long.MAX_VALUE : value;
-            var otherKey = otherValue == -1 ? Long.MAX_VALUE : otherValue;
+            var thisKey = orderKey(value);
+            var otherKey = orderKey(otherValue);
             return Long.compare(thisKey, otherKey);
+        }
+
+        private static long orderKey(long value) {
+            if (value == -2) {
+                return Long.MAX_VALUE;
+            }
+            if (value == -1) {
+                return Long.MAX_VALUE - 1;
+            }
+            return value;
         }
     }
 
@@ -113,6 +124,16 @@ class OcGggHyperCompareTest {
     void limitLevelUnfoldsThroughTheFundamentalSequence() {
         // omega[2] = 2, so 10{omega}2 = 10{2}2 exactly.
         assertEquals(0, OcGggHyperOperationNumbers.of(OMEGA, number(2)).compareTo(OcGggHyperOperationNumbers.of(ordinal(2), number(2))));
+    }
+
+    @Test
+    void unenumerableLimitFallsBackToTheLevelOrder() {
+        // The limit above omega cannot enumerate omega's neighbours' neighbourhood at all; the
+        // convention lets the level order speak for both directions.
+        var noFsLimit = ordinal(-2);
+        var expected = Integer.signum(noFsLimit.compareTo(ordinal(2)));
+        assertEquals(expected, OcGggHyperOperationNumbers.of(noFsLimit, number(2)).compareTo(OcGggHyperOperationNumbers.of(ordinal(2), number(2))));
+        assertEquals(-expected, OcGggHyperOperationNumbers.of(ordinal(2), number(2)).compareTo(OcGggHyperOperationNumbers.of(noFsLimit, number(2))));
     }
 
     @Test

@@ -7,6 +7,7 @@ import io.github.sob1234509876.oc.googology.api.OcGggOrdinal;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.util.HashMap;
@@ -110,23 +111,37 @@ public final class OcGggHyperOperationNumbers {
         }
         if (leftPredecessor == null && !leftLevel.isZero()) {
             // Limit ordinal level: left = 10{leftLevel[fundamental index]}leftHeight by the fundamental
-            // sequence, which swaps in a successor level and lets the recursion make progress.
+            // sequence, which swaps in a successor level and lets the recursion make progress. Some
+            // limits cannot enumerate an element for this height (or the index is not an exact int);
+            // for those the level order itself is the verdict, by convention.
             if (depth >= MAX_RECURSION) {
                 return 1;
             }
-            var level = fundamentalSequenceElement(leftLevel, leftHeight);
-            return compare(of(level, leftHeight), right, depth + 1);
+            var index = fundamentalSequenceIndex(leftHeight);
+            if (index != null) {
+                var level = leftLevel.getFsElement(index);
+                if (level.isPresent()) {
+                    return compare(of(level.get(), leftHeight), right, depth + 1);
+                }
+            }
+            return leftLevel.compareTo(rightLevel);
         }
         throw new ArithmeticException("no comparison rule for standard hyper numbers at these levels");
     }
 
-    private static OcGggOrdinal fundamentalSequenceElement(@NonNull OcGggOrdinal level, @NonNull OcGggNaturalNumber height) {
-        var index = height.asBigIntegerNumber()
+    @Nullable
+    private static Integer fundamentalSequenceIndex(@NonNull OcGggNaturalNumber height) {
+        return height.asBigIntegerNumber()
                 .map(OcGggBigIntegerNumber::getBigInteger)
-                .map(BigInteger::intValueExact)
-                .orElseThrow(() -> new ArithmeticException("fundamental sequence index must be an exact int"));
-        return level.getFsElement(index)
-                .orElseThrow(() -> new ArithmeticException("level has no fundamental sequence element " + index));
+                .map(bigInteger -> {
+                    try {
+                        return bigInteger.intValueExact();
+                    } catch (ArithmeticException outOfIntRange) {
+                        // An index this large cannot be named; the enumeration is unavailable.
+                        return null;
+                    }
+                })
+                .orElse(null);
     }
 
     private static boolean isTwo(@NonNull OcGggNaturalNumber number) {
