@@ -255,6 +255,9 @@ class OcGggIntegerArithmeticTest {
         assertExactValue(number(12345).power(number(0)), 1);
         assertExactValue(hyper(1, 3).power(number(0)), 1);
         assertExactValue(number(0).power(number(5)), 0);
+        assertThrows(ArithmeticException.class, () -> number(0).power(number(0)));
+        // 1 to any power is 1, even with a tower exponent shape.
+        assertExactValue(number(1).power(hyper(1, 3)), 1);
     }
 
     @Test

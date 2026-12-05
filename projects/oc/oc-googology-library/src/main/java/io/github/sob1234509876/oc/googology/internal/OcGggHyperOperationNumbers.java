@@ -292,24 +292,30 @@ public final class OcGggHyperOperationNumbers {
         return attachSign(quotient, signA == signB ? 1 : -1);
     }
 
-    // this^number. The exponent must be exact and non-negative: a negative exponent leaves the
-    // integers (reciprocal), and a tower exponent means the result is too large to represent at
-    // all (a "beyond" answer is owed once the owner defines one, not an undefined value).
+    // this^number: 1^b = 1 for any exponent shape, 0^b = 0 with 0^0 undefined, and otherwise the
+    // exponent must be exact and non-negative (a negative exponent leaves the integers; a tower
+    // exponent cannot yield a representable result).
     public static @NonNull OcGggIntegerNumber power(@NonNull OcGggIntegerNumber a, @NonNull OcGggIntegerNumber b) {
+        var exactA = exactValue(a);
+        // 1 to any power is 1, whatever the exponent shape.
+        if (exactA.isPresent() && exactA.get().equals(BigInteger.ONE))
+            return exact(BigInteger.ONE);
         var exponent = exactValue(b);
         if (exponent.isEmpty())
             throw new ArithmeticException("exponent must be an exact integer; a tower exponent cannot yield a representable result");
         var e = exponent.get();
         if (e.signum() < 0)
             throw new ArithmeticException("negative exponent: the power leaves the integers");
+        if (signum(a) == 0) {
+            if (e.signum() == 0)
+                throw new ArithmeticException("0^0 is undefined");
+            return exact(BigInteger.ZERO);
+        }
         if (e.signum() == 0)
             return exact(BigInteger.ONE);
-        var signA = signum(a);
-        if (signA == 0)
-            return exact(BigInteger.ZERO);
         var magnitude = powerMagnitudes(magnitudeOf(a), e);
         // A negative base keeps its sign exactly when the exponent is odd.
-        return attachSign(magnitude, signA < 0 && e.testBit(0) ? -1 : 1);
+        return attachSign(magnitude, signum(a) < 0 && e.testBit(0) ? -1 : 1);
     }
 
     // floor(log_receiver(number)). Undefined (ArithmeticException) for a receiver <= 1 or a
@@ -609,6 +615,10 @@ public final class OcGggHyperOperationNumbers {
         return powerOfTenValue(c);
     }
 
+    // Magnitude power for a > 1, a^b = 10^(b * log10 a): a level-0 tower names its own height as
+    // log10 so the height scales by the exponent exactly, level >= 1 towers are grid-
+    // indistinguishable from their own log and stay, and exact bases compute truly while the
+    // result fits the budget and fall back to b * floor(log10 a) beyond it.
     private static @NonNull OcGggIntegerNumber powerMagnitudes(@NonNull OcGggIntegerNumber magnitude, @NonNull BigInteger exponent) {
         var tower = magnitude.asHyperOperationNumber();
         if (tower.isPresent()) {

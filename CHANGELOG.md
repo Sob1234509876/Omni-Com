@@ -44,6 +44,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   pairs subtract log10s, a negative exponent collapses to zero, and the old
   absorption shortcuts (including `divideTowerByExact`) are gone — level-0
   tower pairs now subtract heights exactly instead of keeping the dividend.
+  Power follows the owner's spec (`a > 1: a^b = 10^(b * log10 a)`, `1^b = 1`
+  for any exponent shape, `0^b = 0`, `0^0` undefined and now throwing): the
+  zero-base checks moved ahead of the exponent shortcut so `0^0` no longer
+  answers 1, and the magnitude path documents itself as the same log-space
+  algebra (level-0 towers scale their height exactly, level >= 1 towers are
+  grid-indistinguishable from their own log).
 
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)
