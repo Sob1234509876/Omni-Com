@@ -20,8 +20,6 @@ import java.util.List;
  */
 public record OcWorldBootstrap(@Nullable OcApiWorld world, @NonNull List<@NonNull OcApiDimension> dimensions) {
 
-    public OcWorldBootstrap {
-        // The server assembles the map by hand; a missing dimensions key must not NPE the caller.
-    }
+    // The server assembles the map by hand; a missing dimensions key must not NPE the caller.
 
 }

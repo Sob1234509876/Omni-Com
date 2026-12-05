@@ -125,11 +125,8 @@ public final class TransfiniteHyperoperation {
                 return Natural.towerAtTransfiniteLevel(base, entry, height);
             }
             Optional<Ordinal> step = level.fundamentalSequence(height);
-            if (step.isEmpty()) {
-                // The notation cannot name the element this index needs, so the value keeps the entry level.
-                return Natural.towerAtTransfiniteLevel(base, entry, height);
-            }
-            return reduce(base, entry, step.get(), height, budget - 1);
+            // The notation cannot name the element this index needs, so the value keeps the entry level.
+            return step.map(ordinal -> reduce(base, entry, ordinal, height, budget - 1)).orElseGet(() -> Natural.towerAtTransfiniteLevel(base, entry, height));
         }
         // level is a transfinite successor: base {α+1} height = base {α} (base {α+1} (height-1))
         Ordinal below = level.predecessor().orElseThrow();

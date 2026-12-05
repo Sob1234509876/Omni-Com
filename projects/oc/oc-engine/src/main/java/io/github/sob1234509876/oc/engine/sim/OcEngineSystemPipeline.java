@@ -14,6 +14,7 @@ import java.util.List;
  * the assembly list, not picking a phase number. Ported from the old {@code oc-rts-engine}
  * {@code SystemPipeline}.
  */
+@SuppressWarnings("ClassCanBeRecord")
 public final class OcEngineSystemPipeline {
 
     @NonNull

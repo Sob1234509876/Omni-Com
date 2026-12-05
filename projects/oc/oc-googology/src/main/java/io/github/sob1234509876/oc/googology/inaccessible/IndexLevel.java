@@ -325,11 +325,10 @@ public final class IndexLevel implements Comparable<IndexLevel> {
     }
 
     private static @NonNull String renderLimit(int nestingLinks) {
-        StringBuilder text = new StringBuilder();
-        text.append("1 @ (".repeat(Math.max(0, nestingLinks - 1)));
-        text.append("1 @ ...");
-        text.append(")".repeat(Math.max(0, nestingLinks - 1)));
-        return text.toString();
+        String text = "1 @ (".repeat(Math.max(0, nestingLinks - 1)) +
+                "1 @ ..." +
+                ")".repeat(Math.max(0, nestingLinks - 1));
+        return text;
     }
 
     // ------------------------------------------------------------------ value semantics

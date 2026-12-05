@@ -19,13 +19,9 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderIns
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiLoadOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiActionOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiBoardOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiDebarkOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiUnloadOrder;
-import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
@@ -40,7 +36,6 @@ import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
 import io.github.sob1234509876.oc.googology.Natural;
-import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.NonNull;
 
 import java.util.ArrayList;
@@ -188,7 +183,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         } else if (current instanceof OcEngineApiUnloadOrder order) {
             advanceUnitWork(engine, queue, () -> executeUnload(engine, order, entity));
         } else if (current instanceof OcEngineApiActionOrder order) {
-            advanceUnitWork(engine, queue, order.getAction()::run);
+            advanceUnitWork(engine, queue, order.getAction());
         } else if (current instanceof OcEngineBoardOrder order) {
             advanceBoard(engine, order, entity);
         } else if (current instanceof OcEngineApiDebarkOrder order) {
@@ -628,8 +623,8 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             return null;
         }
         OcEngineChunk chunk = dimension.loadChunk(chunkX, chunkY);
-        int tileX = (int) Math.floorMod(location.getX(), OcEngineChunk.DEFAULT_WIDTH);
-        int tileY = (int) Math.floorMod(location.getY(), OcEngineChunk.DEFAULT_HEIGHT);
+        int tileX = Math.floorMod(location.getX(), OcEngineChunk.DEFAULT_WIDTH);
+        int tileY = Math.floorMod(location.getY(), OcEngineChunk.DEFAULT_HEIGHT);
         var building = chunk.getTileInstance(tileX, tileY).getBuilding().orElse(null);
         if (building != null) {
             return building;

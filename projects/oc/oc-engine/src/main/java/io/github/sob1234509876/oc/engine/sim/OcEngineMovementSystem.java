@@ -8,7 +8,6 @@ import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.googology.Natural;
@@ -203,7 +202,6 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
      * first, then the two full-length axis slides, then nothing. Shared with the combat system's
      * chase march.
      */
-    @NonNull
     static double[] resolveStep(@NonNull OcEnginePathFinder.OcEnginePassability passability,
             double fromX, double fromY, double stepX, double stepY) {
         double candidateX = fromX + stepX;
@@ -259,7 +257,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         return chunks;
     }
 
-    private static double distance(double fromX, double fromY, @NonNull double[] to) {
+    private static double distance(double fromX, double fromY, double[] to) {
         return distance(fromX, fromY, to[0], to[1]);
     }
 

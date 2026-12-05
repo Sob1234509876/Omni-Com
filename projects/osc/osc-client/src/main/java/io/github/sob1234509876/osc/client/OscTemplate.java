@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Default {@link OscOperations} implementation over spring-web {@link RestClient}, shaped like
@@ -177,9 +178,8 @@ public class OscTemplate implements OscOperations {
         return requestJsonList(HttpMethod.GET, MESSAGE_ENDPOINT, params("chatId", chatId, "roomId", roomId, "before", before, "limit", limit), null, null, OscApiMessage.class);
     }
 
-    @NonNull
     @Override
-    public byte @NonNull [] getResourceFile(long id) {
+    public byte[] getResourceFile(long id) {
         var data = exchange(HttpMethod.GET, RESOURCE_FILE_ENDPOINT, params("id", id), null, null, byte[].class);
         return data == null ? new byte[0] : data;
     }
@@ -285,9 +285,8 @@ public class OscTemplate implements OscOperations {
         return requestJson(HttpMethod.GET, REQUEST_ENDPOINT, params("requestId", requestId), null, null, OscApiRequest.class);
     }
 
-    @NonNull
     @Override
-    public long @NonNull [] getRequests() {
+    public long[] getRequests() {
         return requestJson(HttpMethod.GET, REQUESTS_ENDPOINT, null, null, null, long[].class);
     }
 
@@ -315,21 +314,18 @@ public class OscTemplate implements OscOperations {
         return requestJson(HttpMethod.POST, REJECT_REQUEST_ENDPOINT, null, params("requestId", requestId), null, OscApiRequest.class);
     }
 
-    @NonNull
     @Override
-    public long @NonNull [] getFriends() {
+    public long[] getFriends() {
         return requestJson(HttpMethod.GET, FRIENDS_ENDPOINT, null, null, null, long[].class);
     }
 
-    @NonNull
     @Override
-    public long @NonNull [] getChats() {
+    public long[] getChats() {
         return requestJson(HttpMethod.GET, CHATS_ENDPOINT, null, null, null, long[].class);
     }
 
-    @NonNull
     @Override
-    public long @NonNull [] getRooms() {
+    public long[] getRooms() {
         return requestJson(HttpMethod.GET, ROOMS_ENDPOINT, null, null, null, long[].class);
     }
 
@@ -354,14 +350,20 @@ public class OscTemplate implements OscOperations {
         requestText(method, endpoint, query, body, contentType);
     }
 
-    /** Performs the request and deserializes the JSON body into {@code type} (null on empty body). */
-    @Nullable
+    /**
+     * Performs the request and deserializes the JSON body into {@code type}. Every osc endpoint
+     * behind this helper answers with a JSON document ({@code ResponseEntity<Void>} endpoints go
+     * through {@link #requestEmpty}), so an empty 2xx body is a protocol violation and we fail
+     * fast instead of handing a lying null to the {@code @NonNull} operations above.
+     */
+    @NonNull
     protected <T> T requestJson(@NonNull HttpMethod method, @NonNull String endpoint,
                                 @Nullable MultiValueMap<String, String> query,
                                 @Nullable MultiValueMap<String, ?> body,
                                 @Nullable MediaType contentType,
                                 @NonNull Class<T> type) {
-        return parseJson(requestText(method, endpoint, query, body, contentType), type);
+        return Objects.requireNonNull(parseJson(requestText(method, endpoint, query, body, contentType), type),
+                endpoint + " response body was empty");
     }
 
     /** Performs the request and deserializes the JSON body into a list of {@code elementType}. */

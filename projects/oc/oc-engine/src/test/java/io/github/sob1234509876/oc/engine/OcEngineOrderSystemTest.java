@@ -100,8 +100,7 @@ class OcEngineOrderSystemTest {
         OcEngineLocation rally = new OcEngineLocation(dimension, 8L, 8L);
         // Train orders ride the factory component queue (production/train mix), not the entity's.
         OcEngineApiOrderQueue<OcEngineApiOrder> factoryQueue =
-                ((io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
-                        factory.getFactories().get(0)).getOrderQueue();
+                factory.getFactories().get(0).getOrderQueue();
         OcEngineEntityRecipe recipe = OcEngineTestSupport.entityRecipe("recruit",
                 java.util.List.of(), unitType);
         factoryQueue.offer(new OcEngineTrainOrder("test", Natural.of(2L), 0L, recipe, rally));
@@ -147,8 +146,7 @@ class OcEngineOrderSystemTest {
         OcEngineEntityRecipe recipe = OcEngineTestSupport.entityRecipe("recruit",
                 java.util.List.of(OcEngineTestSupport.stack(ore, 2L)), unitType);
         OcEngineApiOrderQueue<OcEngineApiOrder> factoryQueue =
-                ((io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
-                        factory.getFactories().get(0)).getOrderQueue();
+                factory.getFactories().get(0).getOrderQueue();
         factoryQueue.offer(new OcEngineTrainOrder("test", recipe, null));
 
         // One ore short: the training waits, nothing is consumed and no unit spawns.

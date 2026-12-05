@@ -9,6 +9,20 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Fixed
+- 71 misused `@NonNull` annotations swept out of every library except
+  oc-googology, verified against an IDEA-headless inspection run (same engine
+  as the local one): the three client templates' body-reading layers now fail
+  fast with `Objects.requireNonNull` instead of lying `@NonNull` declarations,
+  `OcApiCommand.type` is honestly `@Nullable` (the service explicitly answers
+  400 on a missing type), 26 annotations on primitive positions and five
+  `Optional<@Nullable>` type arguments were removed, and nullable results of
+  `Map.get`/`Queue.poll` are declared as such. IDEA warning counts after the
+  sweep: NullableProblems 38 → 0, DataFlow 326 → 1 (a documented business call:
+  whether a missing room-member row counts as a member in
+  `OscServerUpdateService`). Repo at 253 tests green with a new fail-fast test
+  for the empty-body path.
+
 ### Added
 - Three new operation pieces for the engine surface: `OcEngineApiEntityRecipe`
   (unit-training recipes mirroring `Recipe` — recipe users, input stacks, the

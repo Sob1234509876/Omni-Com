@@ -42,7 +42,7 @@ public class OcEngineTileInstance implements OcEngineApiTileInstance {
 
     @Override
     @NonNull
-    public Optional<@Nullable OcEngineApiBuildingInstance> getBuilding() {
+    public Optional<OcEngineApiBuildingInstance> getBuilding() {
         return Optional.ofNullable(building);
     }
 

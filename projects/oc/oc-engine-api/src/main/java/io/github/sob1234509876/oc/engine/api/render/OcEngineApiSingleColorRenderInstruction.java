@@ -16,6 +16,7 @@ import java.util.List;
  * "sprites":[],"beforeMainRender":[],"afterMainRender":[],"loops":1}} — clients keyed on
  * {@code type} may ignore the script fields.</p>
  */
+@SuppressWarnings("ClassCanBeRecord")
 @Value
 public class OcEngineApiSingleColorRenderInstruction implements OcEngineApiRenderInstruction {
 

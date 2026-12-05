@@ -35,6 +35,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Default {@link OcOperations} implementation over spring-web {@link RestClient}, shaped like
@@ -55,6 +56,7 @@ import java.util.Map;
  * responses are JSON deserialized into the oc-server-api DTOs, with the two composite payloads
  * carried by the client-side {@link OcWorldBootstrap} and {@link OcChunkView}.
  */
+@SuppressWarnings("unchecked")
 @Slf4j
 @Getter
 @ToString
@@ -123,13 +125,19 @@ public class OcTemplate implements OcOperations {
     @NonNull
     @Override
     public OcWorldBootstrap getWorld() {
-        return requestJson(HttpMethod.GET, BOOTSTRAP_ENDPOINT, null, null, null, OcWorldBootstrap.class);
+        // requestJson is @Nullable only for the empty-2xx-body case (the orders endpoint); the
+        // bootstrap endpoint must always answer with a JSON document, so an empty body is a
+        // protocol violation and we fail fast instead of returning a lying null.
+        return Objects.requireNonNull(requestJson(HttpMethod.GET, BOOTSTRAP_ENDPOINT, null, null, null, OcWorldBootstrap.class),
+                "bootstrap response body was empty");
     }
 
     @NonNull
     @Override
     public OcChunkView getChunk(long dimensionId, long x, long y) {
-        return requestJson(HttpMethod.GET, CHUNK_ENDPOINT, params("dimensionId", dimensionId, "x", x, "y", y), null, null, OcChunkView.class);
+        // See getWorld: a chunk response without a JSON body is a protocol violation.
+        return Objects.requireNonNull(requestJson(HttpMethod.GET, CHUNK_ENDPOINT, params("dimensionId", dimensionId, "x", x, "y", y), null, null, OcChunkView.class),
+                "chunk response body was empty");
     }
 
     @NonNull
@@ -176,8 +184,10 @@ public class OcTemplate implements OcOperations {
         payload.setRallyY(rallyY);
         payload.setLoops(loops);
         payload.setIntervalTicks(intervalTicks);
-        return requestJson(HttpMethod.POST, COMMAND_ENDPOINT, null, payload,
-                MediaType.APPLICATION_JSON, OcApiCommand.class);
+        // See getWorld: the command endpoint must echo the created command, so an empty
+        // response body is a protocol violation and we fail fast.
+        return Objects.requireNonNull(requestJson(HttpMethod.POST, COMMAND_ENDPOINT, null, payload,
+                MediaType.APPLICATION_JSON, OcApiCommand.class), "command response body was empty");
     }
 
     @NonNull
@@ -192,7 +202,9 @@ public class OcTemplate implements OcOperations {
     @NonNull
     @Override
     public OcApiPlayer getPlayer() {
-        return requestJson(HttpMethod.GET, PLAYER_ENDPOINT, null, null, null, OcApiPlayer.class);
+        // See getWorld: the player endpoint must always answer with a JSON document.
+        return Objects.requireNonNull(requestJson(HttpMethod.GET, PLAYER_ENDPOINT, null, null, null, OcApiPlayer.class),
+                "player response body was empty");
     }
 
     @NonNull

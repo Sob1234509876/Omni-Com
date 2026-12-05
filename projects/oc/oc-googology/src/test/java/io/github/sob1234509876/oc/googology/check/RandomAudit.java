@@ -93,7 +93,7 @@ public final class RandomAudit {
                 // crash as a failed check and keep auditing the remaining pairs.
                 failures++;
                 say("    [FAIL] 第 " + index + " 组抛出 " + crash.getClass().getName() + "："
-                        + String.valueOf(crash.getMessage()));
+                        + crash.getMessage());
                 StackTraceElement[] frames = crash.getStackTrace();
                 for (int i = 0; i < Math.min(4, frames.length); i++) {
                     say("      at " + frames[i]);

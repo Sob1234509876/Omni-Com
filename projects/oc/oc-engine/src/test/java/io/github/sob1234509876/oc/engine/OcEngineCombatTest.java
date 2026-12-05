@@ -101,7 +101,7 @@ class OcEngineCombatTest {
         defType.getAntiBullet().add(OcEngineTestSupport.antiBullet(5d, 10L));
         OcEngineEntityInstance defender = OcEngineInstances.spawn(engine, defType, dimension, 13L, 10L);
         OcEngineAntiBulletInstance battery =
-                (OcEngineAntiBulletInstance) defender.getAntiBullet().get(0);
+                defender.getAntiBullet().get(0);
 
         // Tick 5: shot; tick 6: one tile of flight, then the battery intercepts within its range.
         for (int i = 0; i < 6; i++) {

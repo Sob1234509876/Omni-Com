@@ -27,6 +27,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -143,7 +144,10 @@ public class OsaTemplate implements OsaOperations {
     @Override
     public byte @NonNull [] getAvatar(long id) {
         try {
-            return request(client.get().uri(url(PUBLIC_AVATAR, "id", String.valueOf(id)))).getBody();
+            // ResponseEntity#getBody is @Nullable by its own contract; the avatar endpoint must
+            // always carry the PNG bytes, so an absent body is a protocol violation: fail fast.
+            return Objects.requireNonNull(request(client.get().uri(url(PUBLIC_AVATAR, "id", String.valueOf(id)))).getBody(),
+                    "avatar response body was empty");
         } catch (@NonNull Throwable t) {
             throw asRuntime(t);
         }
@@ -329,7 +333,10 @@ public class OsaTemplate implements OsaOperations {
      * @throws OsaClientError on any non-2xx response
      */
     protected String requestText(@NonNull RestClient.RequestHeadersSpec<?> request) {
-        return new String(request(request).getBody(), StandardCharsets.UTF_8);
+        // ResponseEntity#getBody is @Nullable by contract; a missing 2xx body here would NPE
+        // inside the String constructor anyway, so fail fast with a clear message instead.
+        return new String(Objects.requireNonNull(request(request).getBody(), "response body was empty"),
+                StandardCharsets.UTF_8);
     }
 
     /**

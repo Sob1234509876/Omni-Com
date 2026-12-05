@@ -11,6 +11,7 @@ import lombok.Value;
  * coordinates stay long (a chunk cell grid), while everything that walks between cells is precise.
  * Pure value object, so two locations of the same dimension and coordinates are interchangeable.
  */
+@SuppressWarnings("ClassCanBeRecord")
 @Value
 public class OcEnginePreciseLocation implements OcEngineApiPreciseLocation {
 

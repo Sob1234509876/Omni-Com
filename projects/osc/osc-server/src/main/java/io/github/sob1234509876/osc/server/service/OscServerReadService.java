@@ -79,45 +79,37 @@ public class OscServerReadService {
     public ResponseEntity<@Nullable OscApiChatUser> getChatUser(long id) {
         var res = chatUserDao.findById(id);
 
-        if (res.isEmpty())
-            return ResponseEntity.notFound()
-                    .header("description", "Chat user not found")
-                    .build();
+        return res.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound()
+                .header("description", "Chat user not found")
+                .build());
 
-        return ResponseEntity.ok(res.get());
     }
 
     public ResponseEntity<@Nullable OscApiChat> getChat(long id) {
         var res = chatDao.findById(id);
 
-        if (res.isEmpty())
-            return ResponseEntity.notFound()
-                    .header("description", "Chat not found")
-                    .build();
+        return res.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound()
+                .header("description", "Chat not found")
+                .build());
 
-        return ResponseEntity.ok(res.get());
     }
 
     public ResponseEntity<@Nullable OscApiRoom> getRoom(long id) {
         var res = roomDao.findById(id);
 
-        if (res.isEmpty())
-            return ResponseEntity.notFound()
-                    .header("description", "Room not found")
-                    .build();
+        return res.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound()
+                .header("description", "Room not found")
+                .build());
 
-        return ResponseEntity.ok(res.get());
     }
 
     public ResponseEntity<@Nullable OscApiRoomUser> getRoomUser(long roomId, long userId) {
         var res = roomUserDao.findByRoomIdAndUserId(roomId, userId);
 
-        if (res.isEmpty())
-            return ResponseEntity.notFound()
-                    .header("description", "Room user not found")
-                    .build();
+        return res.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound()
+                .header("description", "Room user not found")
+                .build());
 
-        return ResponseEntity.ok(res.get());
     }
 
     public ResponseEntity<@Nullable List<@NonNull OscApiRoomUser>> getRoomUsers(long roomId) {
@@ -155,8 +147,7 @@ public class OscServerReadService {
             for (var user : users) {
                 var chatUser = chatUserDao.findById(user.getId());
 
-                if (chatUser.isPresent())
-                    res.add(chatUser.get());
+                chatUser.ifPresent(res::add);
             }
 
         return ResponseEntity.ok(res);

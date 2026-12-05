@@ -515,7 +515,7 @@ public final class BmsOrdinal implements Ordinal {
         }
         if (other instanceof BmsLargeFinite finite) {
             Optional<Natural> mine = finiteValue();
-            return mine.isPresent() ? mine.get().compareTo(finite.value()) : 1;
+            return mine.map(natural -> natural.compareTo(finite.value())).orElse(1);
         }
         return notation().name().compareTo(other.notation().name());
     }

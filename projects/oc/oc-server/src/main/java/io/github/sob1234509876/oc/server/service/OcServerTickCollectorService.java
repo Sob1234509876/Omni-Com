@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.server.service;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -109,7 +110,8 @@ public class OcServerTickCollectorService {
         var out = new ArrayList<Map<String, Object>>();
 
         while (out.size() < limit) {
-            var line = entityChanges.poll();
+            // Queue#poll is nullable even with a @NonNull element type; null means "drained".
+            @Nullable Map<@NonNull String, @NonNull Object> line = entityChanges.poll();
 
             if (line == null)
                 break;

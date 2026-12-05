@@ -29,7 +29,7 @@ public interface OcEngineApiEngine extends OcEngineApiTypeAncestor {
 
     boolean isInit();
 
-    void init() throws Exception;
+    void init();
 
     long getTick();
 
@@ -55,9 +55,8 @@ public interface OcEngineApiEngine extends OcEngineApiTypeAncestor {
      */
     @NonNull
     default OcEngineApiRegistry<OcEngineApiInstruction> getInstructions() {
+        // unchecked cast is safe: entries keyed by OcEngineApiInstruction.class are instruction registries by contract
         return getRegistries().getByClass(OcEngineApiInstruction.class)
-            // unchecked cast is safe: entries keyed by OcEngineApiInstruction.class are instruction registries by contract
-            .map(registry -> registry)
             .orElseThrow(() -> new IllegalStateException("No instruction registry registered"));
     }
 
@@ -67,7 +66,7 @@ public interface OcEngineApiEngine extends OcEngineApiTypeAncestor {
     interface OcEngineApiRegistries extends OccObservableMap<@NonNull Class<@NonNull ?>, @NonNull OcEngineApiRegistry<@NonNull ?>> {
         @SuppressWarnings("unchecked")
         @NonNull
-        default <C> Optional<@Nullable OcEngineApiRegistry<@NonNull C>> getByClass(@NonNull Class<@NonNull C> clazz) {
+        default <C> Optional<OcEngineApiRegistry<@NonNull C>> getByClass(@NonNull Class<@NonNull C> clazz) {
             var res = get(clazz);
             return Optional.ofNullable((@NonNull OcEngineApiRegistry<@NonNull C>) res);
         }

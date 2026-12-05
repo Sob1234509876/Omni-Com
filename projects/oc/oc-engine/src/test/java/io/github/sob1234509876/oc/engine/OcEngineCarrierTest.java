@@ -45,9 +45,8 @@ class OcEngineCarrierTest {
             long maxSize, long tileX, long tileY) {
         OcEngineEntity type = OcEngineTestSupport.entity("truck");
         type.getCarriers().add(OcEngineTestSupport.carrier(maxSize));
-        OcEngineEntityInstance instance = OcEngineInstances.spawn(engine, type, dimension,
+        return OcEngineInstances.spawn(engine, type, dimension,
                 tileX, tileY);
-        return instance;
     }
 
     @Test

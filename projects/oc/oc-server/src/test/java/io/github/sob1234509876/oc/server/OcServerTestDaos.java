@@ -110,7 +110,9 @@ public final class OcServerTestDaos {
         @Override
         public List<OcApiPlayer> findByCurrentDimensionId(long currentDimensionId) {
             return players.values().stream()
-                    .filter(p -> currentDimensionId == p.getCurrentDimensionId())
+                    // currentDimensionId is @Nullable (players not yet in the world match nothing).
+                    .filter(p -> p.getCurrentDimensionId() != null
+                            && currentDimensionId == p.getCurrentDimensionId())
                     .toList();
         }
 

@@ -58,6 +58,20 @@ class OcTemplateTest {
     }
 
     @Test
+    void worldFailsFastOnEmptyResponseBody() {
+        // requestJson is @Nullable for the empty-2xx case (the orders endpoint relies on it);
+        // getWorld must fail loudly on an empty body instead of returning a lying null.
+        var mock = new MockServerRestClientBuilder();
+        mock.server().expect(requestTo(BASE + "/public/world/bootstrap"))
+                .andRespond(withSuccess());
+
+        var exception = assertThrows(NullPointerException.class, () -> mock.template().getWorld());
+
+        assertTrue(exception.getMessage().contains("bootstrap response body was empty"));
+        mock.server().verify();
+    }
+
+    @Test
     void getChunkParsesPaletteIndicesEntitiesAndBuildings() {
         var mock = new MockServerRestClientBuilder();
         mock.server().expect(requestTo(BASE + "/public/chunk?dimensionId=1&x=2&y=3"))

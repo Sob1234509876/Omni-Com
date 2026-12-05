@@ -9,6 +9,7 @@ import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
+import lombok.Getter;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,7 +54,12 @@ public class OcEngineOrderQueue<O extends OcEngineApiOrder> implements OcEngineA
     @NonNull
     private final OccObservableValue<@NonNull NaturalNumber> progress = Occ.value(Natural.ZERO);
 
-    /** Tick the current order became current; {@code -1} while idle. Engine internal, not API. */
+    /** Tick the current order became current; {@code -1} while idle. Engine internal, not API.
+     * -- GETTER --
+     * The tick the current order became current;
+     * while idle. Engine side only.
+     */
+    @Getter
     private long startedTick = -1L;
 
     // ---------------------------------------------------------------------
@@ -208,11 +214,6 @@ public class OcEngineOrderQueue<O extends OcEngineApiOrder> implements OcEngineA
     @Override
     public OccObservableValue<@NonNull NaturalNumber> getProgress() {
         return progress;
-    }
-
-    /** The tick the current order became current; {@code -1} while idle. Engine side only. */
-    public long getStartedTick() {
-        return startedTick;
     }
 
     /**

@@ -370,7 +370,7 @@ class DefaultOccObservableList<E> implements OccObservableList<E> {
     @SuppressWarnings("EqualsDoesntCheckParameterClass")
     private final class ObservableSubList implements List<E> {
 
-        private int offset;
+        private final int offset;
         private int size;
 
         ObservableSubList(int fromIndex, int toIndex) {

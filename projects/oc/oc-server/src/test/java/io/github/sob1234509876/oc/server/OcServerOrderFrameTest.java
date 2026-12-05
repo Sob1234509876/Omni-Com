@@ -12,7 +12,6 @@ import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
 import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.server.service.OcServerCommandRejected;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
-import io.github.sob1234509876.oc.server.service.OcServerOrderFrameService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +22,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The order-update frame construction: a current change always pushes a frame, an unchanged
@@ -108,7 +106,7 @@ class OcServerOrderFrameTest {
     void progressThrottlesToStride() {
         var fx = OcServerTestSupport.fixture();
         var worker = spawnFactory(fx, 2, 2);
-        ((OcEngineFactoryInstance) worker.getFactories().get(0)).getOrderQueue()
+        worker.getFactories().get(0).getOrderQueue()
                 .offer(new OcEngineTrainOrder("42", Natural.of(50L), 0L,
                         fx.contentService.avatarRecipe(fx.engine), null));
 
@@ -136,7 +134,7 @@ class OcServerOrderFrameTest {
     void clearedOrderWithExhaustedBudgetReportsTimeout() {
         var fx = OcServerTestSupport.fixture();
         var worker = spawnFactory(fx, 2, 2);
-        ((OcEngineFactoryInstance) worker.getFactories().get(0)).getOrderQueue()
+        worker.getFactories().get(0).getOrderQueue()
                 .offer(new OcEngineTrainOrder("42", Natural.of(50L), 2L,
                         fx.contentService.avatarRecipe(fx.engine), null));
 

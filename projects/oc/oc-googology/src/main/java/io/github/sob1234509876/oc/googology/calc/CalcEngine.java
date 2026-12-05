@@ -384,7 +384,7 @@ public final class CalcEngine {
                 depth = Math.max(0, depth - 1);
             }
             if (depth == 0 && Character.isWhitespace(current)) {
-                if (token.length() > 0) {
+                if (!token.isEmpty()) {
                     tokens.add(token.toString());
                     token.setLength(0);
                 }
@@ -392,7 +392,7 @@ public final class CalcEngine {
                 token.append(current);
             }
         }
-        if (token.length() > 0) {
+        if (!token.isEmpty()) {
             tokens.add(token.toString());
         }
         return tokens;
@@ -407,11 +407,10 @@ public final class CalcEngine {
         ComparisonResult proof = left.compareMagnitude(right);
         ComparisonResult lean = left.compareWithLean(right);
         int order = left.compareTo(right);
-        String text = "全序：" + relative(left, right, order) +
+        return "全序：" + relative(left, right, order) +
                 "\n四值证明：" + proof +
                 "\n带倾向：" + lean +
                 "\nlog10 ≈ " + logText(left) + " 与 " + logText(right);
-        return text;
     }
 
     private static @NonNull String relative(@NonNull Natural left, @NonNull Natural right, int order) {
@@ -432,12 +431,9 @@ public final class CalcEngine {
         Natural base = evalOne(parts[0], arrows == 1 ? "log" : "slog");
         Natural value = evalOne(parts[1], "值");
         Optional<Natural> result = arrows == 1 ? value.log(base) : value.superLog(base);
-        if (result.isEmpty()) {
-            return arrows == 1
-                    ? "log_" + base + "(" + value + ") 在这个结构分辨率下不可知"
-                    : "slog_" + base + "(" + value + ") 在这个结构分辨率下不可知";
-        }
-        return formatNatural(result.get());
+        return result.map(this::formatNatural).orElseGet(() -> arrows == 1
+                ? "log_" + base + "(" + value + ") 在这个结构分辨率下不可知"
+                : "slog_" + base + "(" + value + ") 在这个结构分辨率下不可知");
     }
 
     private @NonNull String root(@NonNull String rest) {
@@ -462,10 +458,7 @@ public final class CalcEngine {
         Natural base = evalOne(arguments.get(1), "hyperinv");
         Natural value = evalOne(arguments.get(2), "hyperinv");
         Optional<Natural> result = value.hyperInverse(base, arrows);
-        if (result.isEmpty()) {
-            return "hyperInverse(" + base + ", " + arrows + ") 对 " + value + " 不可证，返回空";
-        }
-        return formatNatural(result.get());
+        return result.map(this::formatNatural).orElseGet(() -> "hyperInverse(" + base + ", " + arrows + ") 对 " + value + " 不可证，返回空");
     }
 
     // ------------------------------------------------------------------ transfinite levels
@@ -511,10 +504,9 @@ public final class CalcEngine {
 
     private @NonNull String rank(@NonNull String rest) {
         Natural value = evalOne(rest, "rank");
-        String text = formatNatural(value) +
+        return formatNatural(value) +
                 "\nrank()：" + value.rank().map(Ordinal::render).orElse("（精确值或 BEYOND 没有级别）") +
                 "\n归约后级别：" + reducedLevelText(value);
-        return text;
     }
 
     // ------------------------------------------------------------------ ordinals
@@ -529,7 +521,7 @@ public final class CalcEngine {
 
     private @NonNull String ordinal(@NonNull String rest) {
         BmsOrdinal value = evalOrdinal(rest);
-        return value.toString() + "（" + value.render() + "）"
+        return value + "（" + value.render() + "）"
                 + (value.finiteValue().isPresent() ? "，有限" : value.isLimit() ? "，极限" : "，后继");
     }
 

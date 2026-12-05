@@ -29,11 +29,10 @@ public class OcEngineChunkAccess {
      * The live entity instances of the chunk, in list order. Bullets and foreign elements are
      * filtered out, so the result is safe to iterate while bullets spawn and die in the same tick.
      */
-    @SuppressWarnings("unchecked")
     @NonNull
     public List<@NonNull OcEngineEntityInstance> entitiesIn(@NonNull OcEngineChunk chunk) {
         List<OcEngineEntityInstance> found = new ArrayList<>();
-        for (Object element : (List<?>) chunk.getEntities()) {
+        for (Object element : chunk.getEntities()) {
             if (element instanceof OcEngineEntityInstance entity) {
                 found.add(entity);
             }
@@ -42,11 +41,10 @@ public class OcEngineChunkAccess {
     }
 
     /** The flying bullets of the chunk, in list order. */
-    @SuppressWarnings("unchecked")
     @NonNull
     public List<@NonNull OcEngineBulletInstance> bulletsIn(@NonNull OcEngineChunk chunk) {
         List<OcEngineBulletInstance> found = new ArrayList<>();
-        for (Object element : (List<?>) chunk.getEntities()) {
+        for (Object element : chunk.getEntities()) {
             if (element instanceof OcEngineBulletInstance bullet) {
                 found.add(bullet);
             }
@@ -80,9 +78,8 @@ public class OcEngineChunkAccess {
     }
 
     /** Removes a bullet from the chunk's entity list; a no-op when the bullet is elsewhere. */
-    @SuppressWarnings("unchecked")
     public void removeBullet(@NonNull OcEngineChunk chunk, @NonNull OcEngineBulletInstance bullet) {
-        ((List<?>) chunk.getEntities()).remove(bullet);
+        chunk.getEntities().remove(bullet);
     }
 
     /** The chunk of the given global tile coordinate; negative coordinates round down. */

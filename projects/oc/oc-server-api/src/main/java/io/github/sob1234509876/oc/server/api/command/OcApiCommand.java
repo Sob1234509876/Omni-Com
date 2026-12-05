@@ -2,8 +2,6 @@ package io.github.sob1234509876.oc.server.api.command;
 
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 
@@ -11,8 +9,10 @@ import java.util.List;
 
 /**
  * A player-issued command consumed by the game engine. {@code id},
- * {@code playerId}, {@code type} and {@code createTime} are always present;
- * every other field is a nullable payload slot, and a command is valid only
+ * {@code playerId} and {@code createTime} are always present; {@code type} is
+ * {@code null} only while the raw JSON omitted it (the server answers 400 for
+ * such commands — see {@code OcServerCommandService#submit}); every other field
+ * is a nullable payload slot, and a command is valid only
  * when exactly the slots its type requires are set:
  * <ul>
  *     <li>{@code MOVE}: {@code entityId} + {@code dimensionId} + {@code x} + {@code y} — move the entity to the position.</li>
@@ -35,7 +35,6 @@ import java.util.List;
  */
 @Data
 @NoArgsConstructor
-@RequiredArgsConstructor
 public class OcApiCommand {
 
     public static final String ID_FIELD = "id";
@@ -65,7 +64,12 @@ public class OcApiCommand {
     @Id
     private long id;
     private long playerId;
-    @NonNull
+    /**
+     * {@code null} while the raw JSON omitted {@code type}: the command still binds (the DTO must
+     * accept the payload to answer 400 per the public contract — see
+     * {@code OcServerCommandService#submit}); only validated commands carry a type.
+     */
+    @Nullable
     private OcApiCommandType type;
     private long createTime;
     @Nullable

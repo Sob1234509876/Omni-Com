@@ -76,10 +76,10 @@ import java.util.concurrent.atomic.AtomicLong;
 public class OcEngine implements OcEngineApiEngine {
 
     @NonNull
-    private String name;
+    private final String name;
 
     @NonNull
-    private String description;
+    private final String description;
 
     private final long creationTime;
 

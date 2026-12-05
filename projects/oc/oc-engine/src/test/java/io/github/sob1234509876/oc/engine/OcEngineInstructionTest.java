@@ -263,9 +263,9 @@ class OcEngineInstructionTest {
         OcEngineTransferTask filtered = findIssuedTask(engine, "no-wood");
         assertNotNull(filtered, "the ore still passes the black list");
         assertEquals("ore", filtered.getStack().getType().getName(), "wood is blacklisted");
-        assertTrue(system.itemMatches(ore, blacklisted.getEntityWhiteList(),
+        assertTrue(OcEngineInstructionSystem.itemMatches(ore, blacklisted.getEntityWhiteList(),
                 blacklisted.getEntityBlackList()));
-        assertFalse(system.itemMatches(wood, blacklisted.getEntityWhiteList(),
+        assertFalse(OcEngineInstructionSystem.itemMatches(wood, blacklisted.getEntityWhiteList(),
                 blacklisted.getEntityBlackList()));
     }
 

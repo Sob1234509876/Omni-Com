@@ -508,11 +508,11 @@ public final class InaccessibleCardinal implements Comparable<InaccessibleCardin
     }
 
     private @NonNull String renderSelfNesting() {
-        StringBuilder text = new StringBuilder("I(");
-        text.append("1 @ (".repeat(Math.max(0, nestingDepth - 1)));
-        text.append("1 @ ...");
-        text.append(")".repeat(Math.max(0, nestingDepth - 1)));
-        return text.append(')').toString();
+        String text = "I(" + "1 @ (".repeat(Math.max(0, nestingDepth - 1)) +
+                "1 @ ..." +
+                ")".repeat(Math.max(0, nestingDepth - 1)) +
+                ')';
+        return text;
     }
 
     private static @NonNull String subscript(@NonNull String text) {

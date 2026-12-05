@@ -188,10 +188,8 @@ public record OcEngineFormationPlanner(double spacingScale) {
                     canonical.add(new double[]{(i >> 1) * spacing, (i % 2 == 0 ? -1 : 1) * spacing / 2d});
                 }
             }
-            case NONE -> {
-                // Unreachable (handled above), kept for the exhaustiveness of the switch.
-                throw new IllegalStateException("NONE is handled before slot generation");
-            }
+            case NONE -> // Unreachable (handled above), kept for the exhaustiveness of the switch.
+                    throw new IllegalStateException("NONE is handled before slot generation");
         }
         if (facingRadians == 0d) {
             return canonical;

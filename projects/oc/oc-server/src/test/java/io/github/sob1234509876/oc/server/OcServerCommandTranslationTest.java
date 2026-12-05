@@ -40,12 +40,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Command to engine order translation over a real engine with the default content set: each order
@@ -388,7 +383,7 @@ class OcServerCommandTranslationTest {
                 fx.engine.getInstructions().get("flow"));
         assertEquals(3, instruction.getLoops());
         assertEquals(50L, instruction.getIntervalTicks());
-        assertEquals(true, fx.instructionDao.existsById("flow"));
+        assertTrue(fx.instructionDao.existsById("flow"));
 
         var doc = fx.instructionDao.findById("flow").orElseThrow();
         assertEquals("KEEP_STOCKED", doc.getMode());
@@ -415,7 +410,7 @@ class OcServerCommandTranslationTest {
 
         fx.engineService.submitCommand(set);
         fx.engine.tick();
-        assertEquals(true, fx.engine.getInstructions().containsKey("flow"));
+        assertTrue(fx.engine.getInstructions().containsKey("flow"));
 
         var cancel = fx.command(OcApiCommandType.INSTRUCTION_CANCEL);
         cancel.setInstructionName("flow");
@@ -423,8 +418,8 @@ class OcServerCommandTranslationTest {
         fx.engineService.submitCommand(cancel);
         fx.engine.tick();
 
-        assertEquals(false, fx.engine.getInstructions().containsKey("flow"));
-        assertEquals(false, fx.instructionDao.existsById("flow"));
+        assertFalse(fx.engine.getInstructions().containsKey("flow"));
+        assertFalse(fx.instructionDao.existsById("flow"));
     }
 
     @Test

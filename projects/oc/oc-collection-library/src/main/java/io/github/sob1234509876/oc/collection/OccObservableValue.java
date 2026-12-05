@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 public interface OccObservableValue<V> {
 
     @NonNull
-    Optional<@Nullable V> get();
+    Optional<V> get();
 
     void set(@Nullable V v);
 

@@ -13,6 +13,7 @@ import org.jetbrains.annotations.Nullable;
  * milestone ships the type and the mounting on entity and building types only — no engine command
  * decodes client calls yet.
  */
+@SuppressWarnings("ClassCanBeRecord")
 @Getter
 @RequiredArgsConstructor
 public class OcEngineAction implements OcEngineApiAction {

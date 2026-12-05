@@ -35,8 +35,7 @@ public class OcServerChunkCodec {
     public static final int FORMAT_VERSION = 1;
 
     /** Serializes the tile index grid into the format above. */
-    @NonNull
-    public byte[] encode(int width, int height, @NonNull int[] tileIndices) {
+    public byte[] encode(int width, int height, int[] tileIndices) {
         if (tileIndices.length != width * height)
             throw new IllegalArgumentException("tile index count " + tileIndices.length
                     + " does not fill a " + width + "x" + height + " chunk");
@@ -61,8 +60,7 @@ public class OcServerChunkCodec {
      * mismatches and truncated payloads with {@link IllegalArgumentException} so corrupt FTP files
      * surface loudly instead of silently generating a wrong world.
      */
-    @NonNull
-    public int[] decode(int width, int height, @NonNull byte[] bytes) {
+    public int[] decode(int width, int height, byte[] bytes) {
         try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
             var version = in.readInt();
 
@@ -87,7 +85,6 @@ public class OcServerChunkCodec {
     }
 
     /** Maps a chunk tile grid into tile table indices; unknown tile names fail fast. */
-    @NonNull
     public int[] indicesOf(@NonNull OcEngineApiTile[] tiles,
             @NonNull List<@NonNull String> tileTable) {
         var indices = new int[tiles.length];
@@ -105,7 +102,7 @@ public class OcServerChunkCodec {
 
     /** Maps tile table indices back into tile objects; unknown indices fail fast. */
     @NonNull
-    public List<@NonNull OcEngineApiTile> tilesOf(@NonNull int[] indices,
+    public List<@NonNull OcEngineApiTile> tilesOf(int[] indices,
             @NonNull List<? extends @NonNull OcEngineApiTile> tileTable) {
         var tiles = new ArrayList<OcEngineApiTile>(indices.length);
         for (int index : indices) {

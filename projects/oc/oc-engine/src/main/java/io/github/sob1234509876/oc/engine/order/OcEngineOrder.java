@@ -1,7 +1,6 @@
 package io.github.sob1234509876.oc.engine.order;
 
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
-import io.github.sob1234509876.oc.googology.Natural;
 import io.github.sob1234509876.oc.googology.NaturalNumber;
 import lombok.Data;
 import lombok.NonNull;

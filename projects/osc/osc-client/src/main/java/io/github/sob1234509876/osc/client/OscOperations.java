@@ -116,8 +116,7 @@ public interface OscOperations extends InitializingBean, DisposableBean {
     OscApiRequest getRequest(long requestId);
 
     /** Ids of the requests the signed-in user can see (sent, received, or targeting their rooms). */
-    @NonNull
-    long @NonNull [] getRequests();
+    long[] getRequests();
 
     @NonNull
     OscApiRequest requestBeFriends(long userId);
@@ -131,14 +130,11 @@ public interface OscOperations extends InitializingBean, DisposableBean {
     @NonNull
     OscApiRequest rejectRequest(long requestId);
 
-    @NonNull
-    long @NonNull [] getFriends();
+    long[] getFriends();
 
-    @NonNull
-    long @NonNull [] getChats();
+    long[] getChats();
 
-    @NonNull
-    long @NonNull [] getRooms();
+    long[] getRooms();
 
     /**
      * Inject the OSA-issued JWT (OSC authenticates with OSA tokens; it never issues its own).

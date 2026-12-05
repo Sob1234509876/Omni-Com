@@ -7,12 +7,9 @@ import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
-import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiAction;
-import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
-import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
@@ -22,16 +19,8 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityReci
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiActionOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackMoveOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiBoardOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiDebarkOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiTrainOrder;
-import io.github.sob1234509876.oc.engine.api.order.OcEngineApiUnloadOrder;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
@@ -633,12 +622,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         if (owner instanceof OcEngineEntityInstance entity) {
             var location = entity.getLocation();
-            return new OcEngineLocation((OcEngineDimension) location.getDimension(),
+            return new OcEngineLocation(location.getDimension(),
                     (long) Math.floor(location.getX()), (long) Math.floor(location.getY()));
         }
         if (owner instanceof OcEngineBuildingInstance building) {
             var location = building.getLocation();
-            return new OcEngineLocation((OcEngineDimension) location.getDimension(),
+            return new OcEngineLocation(location.getDimension(),
                     location.getX(), location.getY());
         }
 
@@ -703,7 +692,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         if (!engine.getInstructions().containsKey(name))
             throw OcServerCommandRejected.notFound("instruction '" + name + "' is not registered");
 
-        var owner = instructionOwners.get(name);
+        // Map.get is nullable even with a @NonNull value type; the owner is resolved (possibly
+        // from the persisted instruction) before the permission check below.
+        @Nullable Long owner = instructionOwners.get(name);
 
         if (owner == null) {
             // Restart lost the in-memory owner: fall back to the persisted source inventory's owner.

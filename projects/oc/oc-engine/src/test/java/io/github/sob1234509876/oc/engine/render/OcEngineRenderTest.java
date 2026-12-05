@@ -83,6 +83,6 @@ class OcEngineRenderTest {
                 OcEngineTestSupport.dimension(twin), 4L, 4L);
         List<OcEngineApiRenderInstruction> twinSnapshot = twin.snapshot();
         assertEquals(snapshot.toString(), twinSnapshot.toString());
-        assertTrue(engine.getPipeline().describe().size() > 0);
+        assertTrue(!engine.getPipeline().describe().isEmpty());
     }
 }

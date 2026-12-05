@@ -153,10 +153,7 @@ final class BmsLargeFinite implements Ordinal {
         }
         if (other instanceof BmsOrdinal matrix) {
             Optional<Natural> matrixValue = matrix.finiteValue();
-            if (matrixValue.isPresent()) {
-                return value.compareTo(matrixValue.get());
-            }
-            return -1;
+            return matrixValue.map(value::compareTo).orElse(-1);
         }
         if (other instanceof BmsEpsilonZero) {
             return -1;
