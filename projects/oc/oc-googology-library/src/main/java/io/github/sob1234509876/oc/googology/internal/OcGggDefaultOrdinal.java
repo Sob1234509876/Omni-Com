@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.googology.internal;
 
 import io.github.sob1234509876.oc.googology.api.OcGggOrdinal;
+import io.github.sob1234509876.oc.googology.internal.bms.OcGggBmsOrdinal;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -61,9 +62,14 @@ public record OcGggDefaultOrdinal(long value) implements OcGggOrdinal {
 
     @Override
     public int compareTo(@NonNull OcGggOrdinal other) {
-        if (!(other instanceof OcGggDefaultOrdinal that))
-            // Finite ordinals sit below every infinite one; a same-type comparison falls through.
-            return other.isFinite() ? Long.compare(value, ((OcGggDefaultOrdinal) other).value) : -1;
-        return Long.compare(value, that.value);
+        if (other instanceof OcGggDefaultOrdinal that)
+            return Long.compare(value, that.value);
+        if (other instanceof OcGggBmsOrdinal bms)
+            // Delegate to the matrix notation's own order; the finite branch there compares the
+            // column count against this value, so negating gives this side's answer.
+            return -bms.compareTo(this);
+        // Finite ordinals sit below every infinite one; an unknown finite notation is treated as
+        // above (its own compareTo decides the direction when it knows this type).
+        return other.isFinite() ? 1 : -1;
     }
 }

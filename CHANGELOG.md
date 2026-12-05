@@ -105,6 +105,30 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   gone), and the code and test prose speaks of standardizing instead of
   folding/canonicalising.
 
+### Added
+- Bashicu matrix ordinals are back, rebuilt for the OcGgg skeleton in the new
+  `internal.bms` package (algorithms ported line-for-line from the Alpha 2.1
+  implementation, which the reference's three expansion examples verify; the
+  shell follows the current CODE STYLE - OcGgg prefixes, plain comments instead
+  of javadoc, `of(...)` factories, Lombok `@RequiredArgsConstructor(PRIVATE)`):
+  `OcGggBmsMatrix` (immutable columns, canonical trailing-zero form, strict
+  `of` / loose `canonical` / `parse` / builder), `OcGggBmsAnalysis` (parent,
+  ancestors, LNZ, bad root, ascension vector, bad-root ancestor exception,
+  expansion), `OcGggBmsOrder` (the shared lexicographic order), and
+  `OcGggNonRecursiveExpansion` (the non-recursive tail as a record). Both
+  notations now implement the new `api.OcGggOrdinal`: `OcGggBmsOrdinal` and
+  `OcGggNonRecursiveBms` answer the zero/finite/countable/aleph/regular/
+  successor questions, expose `@Nullable` predecessors and the fundamental
+  sequence under the 0-based `S[n]` convention (omega[n] = n is a test),
+  refuse cross-notation comparison with a description (the roadmap's register
+  mechanism will own it later), and `OcGggDefaultOrdinal.compareTo` delegates
+  to BMS finite matrices instead of casting. Acceptance: the reference's three
+  expansion examples pass column by column (including the ancestor-exception
+  columns (11,5,0,0) and (18,8,0,0)), the NRBMS article's two non-recursive
+  expansions render verbatim, and the strength-table spot checks
+  (epsilon_0 = (0,0)(1,1) > omega^omega = (0)(1)(2)) hold. The roadmap's
+  TBMS/TNRBMS/projection/PTO segments stay out of scope; cross-notation
+  comparison waits for the register.
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)
   arguments to `compareUnsigned`, so a pair whose foldable tower labels canonicalise
