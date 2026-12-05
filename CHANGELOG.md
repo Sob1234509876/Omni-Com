@@ -55,7 +55,19 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   its exact algebra, other exact bases > 1 run the ratio on a 12-decimal scaled
   log10 (double mantissa, exact at powers of ten) so `log_2(1024)` answers 10
   instead of dividing by the grid-floored `log10(2) = 0`, and a tower-shaped
-  log10 absorbs the exact-scale denominator.
+  log10 absorbs the exact-scale denominator. log10 itself landed per the
+  owner's spec: exact values answer the exact floor of the real log10 (the JDK
+  has no big-integer log and `Math.log10` cannot hold 1000-digit values, so the
+  digit count is that floor computed exactly), level 0 answers its height,
+  level 1 steps one height down with the small folds, level 2 answers `10^^9`
+  at height 2 and itself from height 3 on, level >= 3 always answers itself,
+  and tower heights absorb their `-1` (the log of a beyond-height tower is the
+  tower). The old L >= 2 demotion `10{L}(h - 1)` was wrong by a tower step and
+  is gone along with `logDefaultBaseOfTower`; `canonicalize` now also
+  canonicalises tower heights (stale shapes like `10{1}(10{2}1)` land on their
+  plain form) and folds `10{L}0 = 1`, which composes with the level-1 demotion
+  to give `log10(10{2}2) = 10^^9`. The parked `10{2}2 * 7` multiply test is
+  re-enabled and green.
 
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)

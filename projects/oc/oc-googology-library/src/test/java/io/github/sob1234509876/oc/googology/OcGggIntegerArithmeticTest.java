@@ -6,7 +6,6 @@ import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggOrdinal;
 import io.github.sob1234509876.oc.googology.internal.OcGggDefaultOrdinal;
 import io.github.sob1234509876.oc.googology.internal.OcGggHyperOperationNumbers;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
@@ -166,7 +165,6 @@ class OcGggIntegerArithmeticTest {
     }
 
     @Test
-    @Disabled("log10 的塔层下降后面实现：10{2}2 的乘法走 log 空间，先搁置")
     void multiplyDeeperTowerRoutesThroughLogSpace() {
         // 10{2}2 demotes to 10{1}10, which absorbs the exact multiplier.
         assertEquals(0, hyper(2, 2).multiply(number(7)).compareTo(hyper(1, 10)), () -> "got " + hyper(2, 2).multiply(number(7)));
@@ -319,11 +317,27 @@ class OcGggIntegerArithmeticTest {
     @Test
     void logDemotesTowers() {
         assertEquals(0, number(10).log(hyper(1, 5)).compareTo(hyper(1, 4)));
-        assertEquals(0, number(10).log(hyper(2, 5)).compareTo(hyper(2, 4)));
+        // Level >= 2: the height-scale -1 is invisible on the grid, so the log is the tower itself.
+        assertEquals(0, number(10).log(hyper(2, 5)).compareTo(hyper(2, 5)));
         // 10{1}3 = 10^10^10 demotes to 10{1}2 = 10^10, which is non-standard and folds to its
         // exact value.
         assertExactValue(number(10).log(hyper(1, 3)), BigInteger.TEN.pow(10));
         assertExactValue(number(10).log(hyper(1, 2)), 10);
+    }
+
+    @Test
+    void log10FollowsTheOwnerSpec() {
+        // Level 1 steps one height down: 10^^4 -> 10^^3, and 10^^1 = 10 -> 1.
+        assertEquals(0, number(10).log(hyper(1, 4)).compareTo(hyper(1, 3)));
+        assertExactValue(number(10).log(hyper(1, 1)), 1);
+        // 10^^^2 = 10^^10 -> 10^^9: the one exact step at level 2, reached through the fold chain.
+        assertEquals(0, number(10).log(hyper(2, 2)).compareTo(hyper(1, 9)));
+        // 10^^^3 and every level >= 3 tower answer themselves; 10{3}2 logs to its canonical
+        // shape 10{2}10, the same value.
+        assertEquals(0, number(10).log(hyper(2, 3)).compareTo(hyper(2, 3)));
+        assertEquals(0, number(10).log(hyper(3, 2)).compareTo(hyper(2, 10)));
+        assertEquals(0, number(10).log(hyper(3, 5)).compareTo(hyper(3, 5)));
+        assertEquals(0, number(10).log(hyper(2, 10)).compareTo(hyper(2, 10)));
     }
 
     @Test

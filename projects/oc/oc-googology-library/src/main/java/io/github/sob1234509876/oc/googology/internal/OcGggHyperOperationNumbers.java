@@ -67,6 +67,14 @@ public final class OcGggHyperOperationNumbers {
         var tower = towerOpt.get();
         var level = tower.getLevel();
         var height = tower.getHeight();
+        if (!level.isZero()) {
+            // The height is itself a value: canonicalising it first lets stale shapes like
+            // 10{1}(10{2}1) land on their plain form through the exact-height folds below.
+            var canonicalHeight = canonicalize(height);
+            if (!canonicalHeight.equals(height))
+                return canonicalize(of(level, canonicalHeight));
+            height = canonicalHeight;
+        }
         var exactHeight = exactValue(height);
         if (level.isZero()) {
             if (exactHeight.isEmpty())
@@ -80,6 +88,8 @@ public final class OcGggHyperOperationNumbers {
             return number;
         }
         var predecessor = level.getPredecessor();
+        if (exactHeight.isPresent() && exactHeight.get().equals(BigInteger.ZERO))
+            return exact(BigInteger.ONE); // 10{L}0 = 1
         if (exactHeight.isPresent() && exactHeight.get().equals(BigInteger.ONE))
             return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT); // 10{L}1 = 10
         if (exactHeight.isPresent() && exactHeight.get().equals(BigInteger.TWO) && predecessor != null)
@@ -331,12 +341,9 @@ public final class OcGggHyperOperationNumbers {
         if (baseExact.isEmpty() || baseExact.get().compareTo(BigInteger.ONE) <= 0)
             throw new ArithmeticException("log receiver must be an exact integer greater than 1");
         var numberTower = b.asHyperOperationNumber();
-        if (baseExact.get().equals(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT)) {
-            // log10(b) / log10(10) = log10(b): the default base answers with its exact algebra.
-            if (numberTower.isPresent())
-                return logDefaultBaseOfTower(numberTower.get());
-            return exact(BigInteger.valueOf(digitCount(exactValue(b).orElseThrow()) - 1L));
-        }
+        if (baseExact.get().equals(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT))
+            // log10(b) / log10(10) = log10(b): the default base answers with the owner's log10 spec.
+            return log10Magnitude(b);
         if (numberTower.isPresent()) {
             var numerator = log10Magnitude(b);
             var numeratorExact = exactValue(numerator);
@@ -368,32 +375,6 @@ public final class OcGggHyperOperationNumbers {
         var fraction = (long) Math.floor(Math.log10(mantissa) * 1e12);
         return BigInteger.valueOf(digits.length() - 1L).multiply(LOG_SCALE)
                 .add(BigInteger.valueOf(fraction));
-    }
-
-    // floor(log10(10{L}h)):
-    //   L == 0 -> the answer is exactly h (log10(10^h) = h, no approximation).
-    //   L >= 1 -> one demotion: log10(10{L}h) = 10{L}(h - 1). Tiny heights fold to exact values
-    //             (10{L}1 = 10 -> log 1, 10{L}0 = 1 -> log 0, and the demoted 10{1}2 = 10^10 is
-    //             non-standard on the tower grid, so its exact value is returned); every other
-    //             demotion (10{1}h' with h' >= 3, 10{L'}h' with L' >= 2, h' >= 2) is standard.
-    private static @NonNull OcGggIntegerNumber logDefaultBaseOfTower(@NonNull OcGggHyperOperationNumber tower) {
-        var level = tower.getLevel();
-        if (level.isZero())
-            return tower.getHeight();
-        var height = exactValue(tower.getHeight());
-        if (height.isEmpty())
-            throw new ArithmeticException("log demotion requires an exact height; a tower height cannot be demoted precisely");
-        var h = height.get();
-        if (h.signum() <= 0)
-            return exact(BigInteger.ZERO);
-        if (h.equals(BigInteger.ONE))
-            return exact(BigInteger.ONE);
-        if (h.equals(BigInteger.TWO))
-            return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT);
-        var predecessor = level.getPredecessor();
-        if (h.equals(BigInteger.valueOf(3)) && predecessor != null && predecessor.isZero())
-            return exact(BigInteger.TEN.pow(10));
-        return of(level, exact(h.subtract(BigInteger.ONE)));
     }
 
     // Evaluates 10{level}height: the receiver is ignored, the base is anchored at the default
@@ -571,40 +552,39 @@ public final class OcGggHyperOperationNumbers {
         return Optional.empty();
     }
 
-    // floor(log10) of a magnitude: exact values count digits, level-0 towers answer with their own
-    // height, level-1 towers step one height down (log10(10^^H) = 10^^(H - 1), folding down to
-    // exacts at the small end), and level >= 2 towers descend a level carrying the stepped tower
-    // as the height of the answer (the -1 of the exact identity is absorbed at tower scale).
+    // floor(log10) of a magnitude, the owner's spec: exact values answer with the floor of the
+    // real log10 (the JDK has no big-integer log and Math.log10 cannot hold 1000-digit values,
+    // so the digit count is that floor computed exactly); level 0 answers with its own height;
+    // level 1 steps one height down (10^^(H - 1), folding to 1, 10 and 10^10 at the small end);
+    // level 2 answers 10^^9 at height 2 (10^^^2 = 10^^10 reaches the fold chain through the
+    // canonical entry) and itself from height 3 on - the height-scale -1 of the exact identity
+    // is invisible on the grid; level >= 3 always answers itself. Tower heights absorb their -1
+    // the same way, so a beyond-height tower logs to itself.
     private static @NonNull OcGggIntegerNumber log10Magnitude(@NonNull OcGggIntegerNumber x) {
-        var exact = exactValue(x);
+        var canonical = canonicalize(x);
+        var exact = exactValue(canonical);
         if (exact.isPresent())
             return exact(BigInteger.valueOf(digitCount(exact.get().abs()) - 1L));
-        var tower = x.asHyperOperationNumber().orElseThrow();
+        var tower = canonical.asHyperOperationNumber().orElseThrow();
         var level = tower.getLevel();
-        var height = tower.getHeight();
         if (level.isZero())
-            return height;
-        var previousHeight = exactValue(height)
-                .map(value -> value.subtract(BigInteger.ONE))
-                .orElseThrow(() -> new ArithmeticException("log10 of a beyond-height tower is not implemented yet"));
-        if (previousHeight.signum() <= 0)
-            return exact(BigInteger.ONE); // 10{L}1 = 10: log10(10) = 1
+            return tower.getHeight();
+        var exactHeight = exactValue(tower.getHeight());
+        if (exactHeight.isEmpty())
+            return canonical; // a tower height absorbs its -1: the log is the tower itself
+        var h = exactHeight.get();
+        if (h.signum() < 0)
+            throw new ArithmeticException("log10 of a negative height is undefined");
+        if (h.signum() == 0)
+            return exact(BigInteger.ZERO); // 10{L}0 = 1: log10(1) = 0
         var predecessor = level.getPredecessor();
-        if (previousHeight.equals(BigInteger.ONE)) {
-            // H == 2: the log is 10 for a level-1 tower (10^^2 = 10^10), or a level-1 tower of the
-            // stepped height for level >= 2.
-            if (predecessor == null || predecessor.isZero())
-                return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT);
-            return of(predecessor, of(level, exact(previousHeight)));
-        }
-        if (predecessor == null || predecessor.isZero()) {
-            // level 1: 10^^3 -> 10^10 exact; taller stays a level-1 tower one step down.
-            if (previousHeight.equals(BigInteger.TWO))
-                return exact(OcGggIntegerNumber.DEFAULT_BASE_BIG_INT.pow(10));
-            return of(level, exact(previousHeight));
-        }
-        // level >= 2: log10(10{L}H) = 10{L-1}(10{L}(H - 1) - 1); the -1 is absorbed at tower scale.
-        return of(predecessor, of(level, exact(previousHeight)));
+        if (predecessor != null && predecessor.isZero())
+            // level 1: log10(10^^H) = 10^^(H - 1), folded by the canonical re-entry.
+            return canonicalize(of(level, exact(h.subtract(BigInteger.ONE))));
+        if (!level.isFinite())
+            throw new ArithmeticException("log10 of a limit-level tower is not defined by the owner's spec yet");
+        // level >= 2: the -1 lives at tower scale, so the log is the tower itself.
+        return canonical;
     }
 
     // 10^c in standard form: exact heights within MAX_BIG_LOG materialise as exact values, exact
