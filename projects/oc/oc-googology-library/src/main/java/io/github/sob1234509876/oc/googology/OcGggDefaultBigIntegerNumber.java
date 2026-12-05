@@ -107,6 +107,11 @@ public class OcGggDefaultBigIntegerNumber implements OcGggBigIntegerNumber {
     }
 
     @Override
+    public @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggIntegerNumber base, @NonNull OcGggOrdinal level) {
+        return OcGggHyperOperationNumbers.hyperLog(this, base, level);
+    }
+
+    @Override
     public int compareTo(@NotNull @NonNull OcGggIntegerNumber o) {
         // A negative tower sits below every exact value: its magnitude tops the exact domain, so
         // with the sign applied nothing exact can be greater. Positive towers keep the sentinel

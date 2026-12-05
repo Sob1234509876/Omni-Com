@@ -58,4 +58,7 @@ public interface OcGggIntegerNumber extends Comparable<@NonNull OcGggIntegerNumb
 
     @NonNull
     OcGggIntegerNumber hyperLog(@NonNull OcGggOrdinal level);
+
+    @NonNull
+    OcGggIntegerNumber hyperLog(@NonNull OcGggIntegerNumber base, @NonNull OcGggOrdinal level);
 }

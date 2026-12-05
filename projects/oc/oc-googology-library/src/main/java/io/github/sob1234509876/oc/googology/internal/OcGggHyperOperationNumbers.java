@@ -451,6 +451,32 @@ public final class OcGggHyperOperationNumbers {
         return add(exact(BigInteger.ONE), hyperLog(hyperLog(x, predecessor), level));
     }
 
+    // The general-base floor hyper-logarithm slog(a, level, c): the h with a{level}h = c,
+    // floored. Level 0 is the multiplicative regime and delegates to the base-change log
+    // (log_a(c) = log10(c)/log10(a)). Level >= 1 is the additive regime and shifts by the
+    // base's own height, slog(a, level, c) = slog(10, level, c) - slog(10, level, a) + 1 - the
+    // inverse of the owner's normalization a{level}h ~= 10{level}(h + k - 1) with k the base's
+    // height - so the base itself answers 1 and the degenerate bases 0 and 1 (whose towers
+    // never leave the unit) answer 0.
+    public static @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggIntegerNumber c, @NonNull OcGggIntegerNumber base, @NonNull OcGggOrdinal level) {
+        if (signum(c) <= 0)
+            throw new ArithmeticException("hyper log of a non-positive value is undefined");
+        if (signum(base) < 0)
+            throw new ArithmeticException("hyper log base must not be negative");
+        if (level.isZero()) {
+            if (compareUnsigned(base, exact(BigInteger.TWO)) < 0)
+                throw new ArithmeticException("log base must be an exact integer greater than 1");
+            return log(base, c);
+        }
+        if (compareUnsigned(base, exact(BigInteger.ONE)) <= 0)
+            return exact(BigInteger.ZERO); // 0{level}h and 1{level}h never leave the unit
+        if (compareUnsigned(c, base) < 0)
+            return exact(BigInteger.ZERO); // below a{level}1 = a
+        if (compareUnsigned(c, base) == 0)
+            return exact(BigInteger.ONE); // a{level}1 = a: the base itself answers 1
+        return subtract(add(hyperLog(c, level), exact(BigInteger.ONE)), hyperLog(base, level));
+    }
+
     // ---------------------------------------------------------------- magnitude algebra
 
     // -1/0/+1 sign of any domain value; towers are never zero.

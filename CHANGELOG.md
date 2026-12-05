@@ -74,7 +74,14 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   `10{level}2` answer 1 and taller ones peel one exponentiation layer per step
   via the exact identity `f_L^-1(f_{L-1}(H)) = 1 + f_L^-1(H)`. The vestigial
   echo-height parameter left over from the placeholder contract is dropped from
-  the API signature (`hyperLog(level)` now). Terminology unified per the owner: the standardization
+  the API signature (`hyperLog(level)` now). The general-base slog landed as
+  `hyperLog(base, level)`: level 0 delegates to the multiplicative base-change
+  log, level >= 1 shifts by the base's own height per the owner's spec
+  (`slog(a, k, c) = slog(10, k, c) - slog(10, k, a) + 1` - the inverse of the
+  owner's `a{n}b ~= 10{n}(b + c - 1)` normalization), with `slog(a, k, a) = 1`,
+  `slog(a, k, 1) = 0` and the degenerate bases 0 and 1 answering 0; the
+  limit-ordinal-base case reduces to base 10 and cannot arise for integer-domain
+  bases. Terminology unified per the owner: the standardization
   operation is named `standardize` everywhere (the `canonicalize` alias is
   gone), and the code and test prose speaks of standardizing instead of
   folding/canonicalising.

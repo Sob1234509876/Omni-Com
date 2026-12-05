@@ -443,4 +443,30 @@ class OcGggIntegerArithmeticTest {
         assertThrows(ArithmeticException.class, () -> number(-3).hyperLog(ordinal(1)));
         assertThrows(ArithmeticException.class, () -> negativeHyper(1, 3).hyperLog(ordinal(1)));
     }
+
+    // ---------------------------------------------------------------- general-base slog
+
+    @Test
+    void generalBaseSlogShiftsByTheBaseHeight() {
+        // slog(a, L, a) = 1: the base is the height-1 tower, exact or tower shaped.
+        assertExactValue(number(7).hyperLog(number(7), ordinal(1)), 1);
+        assertEquals(0, hyper(1, 5).hyperLog(hyper(1, 5), ordinal(2)).compareTo(number(1)));
+        // slog(a, L, 1) = 0, values under the base answer 0, and the degenerate bases 0 and 1
+        // (whose towers never leave the unit) answer 0 everywhere.
+        assertExactValue(number(1).hyperLog(number(7), ordinal(1)), 0);
+        assertExactValue(number(5).hyperLog(number(7), ordinal(1)), 0);
+        assertExactValue(number(3).hyperLog(number(1), ordinal(1)), 0);
+        assertExactValue(number(3).hyperLog(number(0), ordinal(1)), 0);
+        // The base shift slog(a, L, c) = slog(10, L, c) - slog(10, L, a) + 1: base 2 answers
+        // one above the base-10 slog because hyperLog(2, 1) = 0; base 10 is the identity. The
+        // shift is the tower-scale identity, so 10^10 answers 3 where the true floor is 4 -
+        // the intermediate 2-tower layer 2^^4 = 65536 is invisible on the 10-grid.
+        assertExactValue(number(10).hyperLog(number(2), ordinal(1)), 2);
+        assertExactValue(number(BigInteger.TEN.pow(10)).hyperLog(number(2), ordinal(1)), 3);
+        assertEquals(0, hyper(2, 5).hyperLog(number(10), ordinal(1)).compareTo(hyper(2, 4)));
+        assertEquals(0, hyper(1, 7).hyperLog(number(10), ordinal(1)).compareTo(number(7)));
+        // Level 0 is the multiplicative regime: slog(2, 0, 8) = log_2(8) = 3 through the
+        // scaled base-change log.
+        assertExactValue(number(8).hyperLog(number(2), ordinal(0)), 3);
+    }
 }

@@ -97,6 +97,11 @@ final class OcGggDefaultHyperOperationNumber implements OcGggHyperOperationNumbe
     }
 
     @Override
+    public @NonNull OcGggIntegerNumber hyperLog(@NonNull OcGggIntegerNumber base, @NonNull OcGggOrdinal level) {
+        return OcGggHyperOperationNumbers.hyperLog(this, base, level);
+    }
+
+    @Override
     public int compareTo(@NonNull OcGggIntegerNumber number) {
         if (!(number instanceof OcGggHyperOperationNumber that)) {
             // A standard tower's magnitude lives above the exact big integer domain by definition.
