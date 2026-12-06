@@ -96,20 +96,20 @@ public final class OcServerTestSupport {
             engineService.afterPropertiesSet();
         }
 
-        // Spawns one avatar-type instance and claims it for the player, test thread = engine thread.
-        public OcEngineEntityInstance spawnAvatar(long tileX, long tileY) {
+        // Spawns one player-type instance and claims it for the player, test thread = engine thread.
+        public OcEngineEntityInstance spawnPlayer(long tileX, long tileY) {
             var type = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                    .get(OcServerEngineService.AVATAR_ENTITY_NAME);
+                    .get(OcServerEngineService.PLAYER_ENTITY_NAME);
             var instance = OcEngineInstances.spawn(engine, type,
                     engine.dimensions().get(0), tileX, tileY);
             engineService.claim(OcServerEngineService.apiId(instance.getId()), PLAYER);
             return instance;
         }
 
-        // The training recipe that produces the avatar entity type (TRAIN's test content recipe).
-        public OcEngineEntityRecipe avatarRecipe() {
+        // The training recipe that produces the player entity type (TRAIN's test content recipe).
+        public OcEngineEntityRecipe playerRecipe() {
             return (OcEngineEntityRecipe) engine.registryOf(OcEngineApiEntityRecipe.class)
-                    .get(OcServerTestContent.AVATAR_RECIPE_NAME);
+                    .get(OcServerTestContent.PLAYER_RECIPE_NAME);
         }
 
         // One command skeleton with the player and type filled in.
@@ -123,13 +123,13 @@ public final class OcServerTestSupport {
         }
     }
 
-    // The standard fixture: content plugin registered, avatar available.
+    // The standard fixture: content plugin registered, player available.
     public static Fixture fixture() {
         return new Fixture(42L, true);
     }
 
     // The bare fixture: no content plugin, the engine registries stay empty — the graceful
-    // degradation path (avatar provisioning skips, terrain reads still work).
+    // degradation path (player provisioning skips, terrain reads still work).
     public static Fixture bareFixture() {
         return new Fixture(42L, false);
     }

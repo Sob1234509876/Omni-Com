@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.plugin.test;
 
+import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.gt.EntityType;
@@ -24,6 +25,8 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
+import io.github.sob1234509876.oc.plugin.test.render.OcTestTankRender;
+import java.math.BigInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -85,46 +88,52 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("entities：四个键都在；avatar 数值逐字对齐旧服务器且为绝对盟友")
+    @DisplayName("entities：五个键都在；player 兼职工程师且为绝对盟友")
     void entitiesAreRegistered() {
         OcEngine engine = OcTestSupport.engine(4L);
         var registry = engine.registryOf(OcEngineApiEntity.class);
-        assertEquals(4, registry.size());
-        assertTrue(registry.containsKey(OcTestContentFactory.AVATAR_ENTITY_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.HAULER_ENTITY_NAME));
+        assertEquals(5, registry.size());
+        assertTrue(registry.containsKey(OcTestContentFactory.PLAYER_ENTITY_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.BASE_TRUCK_ENTITY_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.SOLDIER_ENTITY_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.TANK_ENTITY_NAME));
 
-        OcEngineEntity avatar = OcTestSupport.entity(engine, OcTestContentFactory.AVATAR_ENTITY_NAME);
-        assertEquals(2d, avatar.getMaxSpeed());
-        assertEquals(0.3d, avatar.getRadius());
-        OcTestSupport.assertAmount(100L, avatar.getMaxHealth());
-        OcTestSupport.assertAmount(0L, avatar.getMaxShield());
-        assertEquals(OcEngineTeams.ALLY, avatar.getTeam());
-        assertEquals(1, avatar.getActions().size());
-        assertEquals(OcTestContentFactory.SALVAGE_ACTION_NAME, avatar.getActions().get(0).getName());
-        assertEquals(1, avatar.getInventories().size());
-        assertEquals("avatar-bag", avatar.getInventories().get(0).getName());
-        OcTestSupport.assertAmount(1000L, avatar.getInventories().get(0).getSize());
-        assertTrue(avatar.getInventories().get(0).isInputBus());
-        assertTrue(avatar.getInventories().get(0).isOutputBus());
+        OcEngineEntity player = OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME);
+        assertEquals(2d, player.getMaxSpeed());
+        assertEquals(0.3d, player.getRadius());
+        OcTestSupport.assertAmount(100L, player.getMaxHealth());
+        OcTestSupport.assertAmount(0L, player.getMaxShield());
+        assertEquals(OcEngineTeams.ALLY, player.getTeam());
+        assertEquals(1, player.getActions().size());
+        assertEquals(OcTestContentFactory.RECYCLE_ACTION_NAME, player.getActions().get(0).getName());
+        // The player is also an engineer: the builder arm rides the same unit.
+        assertEquals(1, player.getBuilders().size());
+        assertEquals("builder-arm", player.getBuilders().get(0).getName());
+        assertEquals(1, player.getInventories().size());
+        assertEquals("player-bag", player.getInventories().get(0).getName());
+        OcTestSupport.assertAmount(1000L, player.getInventories().get(0).getSize());
+        assertTrue(player.getInventories().get(0).isInputBus());
+        assertTrue(player.getInventories().get(0).isOutputBus());
     }
 
     @Test
-    @DisplayName("extension units：hauler 带过滤 carrier、builder-unit 带建造臂、soldier 是 SOLDIER 型带炮塔")
+    @DisplayName("extension units：base-truck 带过滤 carrier、builder-unit 带建造臂、soldier 是 SOLDIER 型带炮塔")
     void extensionUnitsCarryTheirComponents() {
         OcEngine engine = OcTestSupport.engine(5L);
 
-        OcEngineEntity hauler = OcTestSupport.entity(engine, OcTestContentFactory.HAULER_ENTITY_NAME);
-        assertEquals(EntityType.PASSIVE, hauler.getEntityType());
-        assertEquals(1, hauler.getCarriers().size());
-        var bay = (io.github.sob1234509876.oc.engine.gt.OcEngineCarrier) hauler.getCarriers().get(0);
-        OcTestSupport.assertAmount(100L, bay.getMaxSize());
-        assertEquals(1, bay.getEntityWhiteList().size());
-        assertEquals(OcTestContentFactory.HAULER_TAG_NAME,
-                bay.getEntityWhiteList().get(0).getName());
-        assertEquals(1, hauler.getTags().size());
-        assertEquals(OcTestContentFactory.HAULER_TAG_NAME, hauler.getTags().get(0).getName());
+        OcEngineEntity truck = OcTestSupport.entity(engine,
+                OcTestContentFactory.BASE_TRUCK_ENTITY_NAME);
+        assertEquals(EntityType.PASSIVE, truck.getEntityType());
+        assertEquals(1, truck.getCarriers().size());
+        var bed = (io.github.sob1234509876.oc.engine.gt.OcEngineCarrier) truck.getCarriers().get(0);
+        assertEquals("truck-bed", bed.getName());
+        OcTestSupport.assertAmount(100L, bed.getMaxSize());
+        assertEquals(1, bed.getEntityWhiteList().size());
+        assertEquals(OcTestContentFactory.CREW_TAG_NAME,
+                bed.getEntityWhiteList().get(0).getName());
+        assertEquals(1, truck.getTags().size());
+        assertEquals(OcTestContentFactory.CREW_TAG_NAME, truck.getTags().get(0).getName());
 
         OcEngineEntity builder = OcTestSupport.entity(engine,
                 OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME);
@@ -141,11 +150,27 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("buildings：warehouse/turret-post/smelter 三个键都在，footprint 与血量对齐")
-    void buildingsAreRegistered() {
+    @DisplayName("tank：SOLDIER 型、HP 500、速度 1、半径 0.5，挂 tank-cannon 且渲染为插件 Render")
+    void tankCarriesItsCombatPartsAndPluginRender() {
         OcEngine engine = OcTestSupport.engine(6L);
+        OcEngineEntity tank = OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_NAME);
+        assertEquals(EntityType.SOLDIER, tank.getEntityType());
+        assertEquals(1d, tank.getMaxSpeed());
+        assertEquals(0.5d, tank.getRadius());
+        OcTestSupport.assertAmount(500L, tank.getMaxHealth());
+        assertEquals(1, tank.getTurrets().size());
+        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_NAME),
+                tank.getTurrets().get(0));
+        assertSame(OcTestTankRender.getInstance(), tank.getRender(),
+                "the tank renders through the plugin's own render form");
+    }
+
+    @Test
+    @DisplayName("buildings：warehouse/turret-post/iron-mine/smelter 四个键都在，footprint 与血量对齐")
+    void buildingsAreRegistered() {
+        OcEngine engine = OcTestSupport.engine(7L);
         var registry = engine.registryOf(OcEngineApiBuilding.class);
-        assertEquals(3, registry.size());
+        assertEquals(4, registry.size());
 
         OcEngineBuilding warehouse = OcTestSupport.building(engine,
                 OcTestContentFactory.WAREHOUSE_BUILDING_NAME);
@@ -168,6 +193,17 @@ class OcTestContentRegistrationTest {
         assertEquals(1, turretPost.getTurrets().size());
         assertEquals(1, turretPost.getAntiBullet().size());
 
+        OcEngineBuilding ironMine = OcTestSupport.building(engine,
+                OcTestContentFactory.IRON_MINE_BUILDING_NAME);
+        assertEquals(1, ironMine.getWidth());
+        assertEquals(1, ironMine.getHeight());
+        OcTestSupport.assertAmount(200L, ironMine.getMaxHealth());
+        assertEquals(1, ironMine.getInventories().size());
+        assertEquals("mine-stock", ironMine.getInventories().get(0).getName());
+        OcTestSupport.assertAmount(500L, ironMine.getInventories().get(0).getSize());
+        assertTrue(ironMine.getInventories().get(0).isInputBus());
+        assertTrue(ironMine.getInventories().get(0).isOutputBus());
+
         OcEngineBuilding smelter = OcTestSupport.building(engine,
                 OcTestContentFactory.SMELTER_BUILDING_NAME);
         assertEquals(2, smelter.getWidth());
@@ -178,9 +214,9 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("build 与 train recipe：build-warehouse 2 ore → warehouse；train-avatar 免费 → avatar")
+    @DisplayName("build 与 train recipe：build-warehouse 2 ore → warehouse；train-player 免费 → player")
     void buildAndTrainRecipesAreRegistered() {
-        OcEngine engine = OcTestSupport.engine(7L);
+        OcEngine engine = OcTestSupport.engine(8L);
         var buildRecipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
                 OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_NAME);
         assertEquals(1, buildRecipe.getInput().size());
@@ -188,64 +224,82 @@ class OcTestContentRegistrationTest {
         assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME),
                 buildRecipe.getOutput());
 
-        var trainAvatar = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
-                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_AVATAR_RECIPE_NAME);
-        assertTrue(trainAvatar.getInput().isEmpty(), "the classic training recipe is free");
-        assertSame(OcTestSupport.entity(engine, OcTestContentFactory.AVATAR_ENTITY_NAME),
-                trainAvatar.getUnit());
+        var trainPlayer = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
+                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_PLAYER_RECIPE_NAME);
+        assertTrue(trainPlayer.getInput().isEmpty(), "the classic training recipe is free");
+        assertSame(OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
+                trainPlayer.getUnit());
         assertEquals(1, engine.registryOf(OcEngineApiBuildRecipe.class).size());
         assertEquals(1, engine.registryOf(OcEngineApiEntityRecipe.class).size());
     }
 
     @Test
-    @DisplayName("weather：rain 与 storm 两个键都在")
+    @DisplayName("weather：rain、storm 与 sun 三个键都在")
     void weatherIsRegistered() {
-        OcEngine engine = OcTestSupport.engine(8L);
+        OcEngine engine = OcTestSupport.engine(9L);
         var registry = engine.registryOf(OcEngineApiWeather.class);
-        assertEquals(2, registry.size());
+        assertEquals(3, registry.size());
         assertTrue(registry.containsKey(OcTestContentFactory.RAIN_WEATHER_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.STORM_WEATHER_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.SUN_WEATHER_NAME));
     }
 
     @Test
-    @DisplayName("tile 与 tile tag：插件自建 registry，road 挂 walkable/buildable 且颜色 #808080")
+    @DisplayName("tile 与 tile tag：road/grass/water 三块，land/water/buildable 三个标签")
     void tilesAndTileTagsAreRegistered() {
-        OcEngine engine = OcTestSupport.engine(9L);
+        OcEngine engine = OcTestSupport.engine(10L);
         var tileRegistry = engine.registryOf(OcEngineApiTile.class);
-        assertEquals(1, tileRegistry.size());
+        assertEquals(3, tileRegistry.size());
+
         var road = OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_NAME);
-        assertEquals("#808080", road.getColor());
-        assertEquals(List.of(OcTestContentFactory.WALKABLE_TILE_TAG_NAME,
-                        OcTestContentFactory.BUILDABLE_TILE_TAG_NAME),
+        assertEquals("#8b6f47", road.getColor());
+        assertEquals(List.of(OcTestContentFactory.LAND_TILE_TAG_NAME),
                 road.getTags().stream().map(tag -> tag.getName()).toList());
 
+        var grass = OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME);
+        assertEquals("#7cb342", grass.getColor());
+        assertEquals(List.of(OcTestContentFactory.LAND_TILE_TAG_NAME,
+                        OcTestContentFactory.BUILDABLE_TILE_TAG_NAME),
+                grass.getTags().stream().map(tag -> tag.getName()).toList());
+
+        var water = OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_NAME);
+        assertEquals("#2196f3", water.getColor());
+        assertEquals(List.of(OcTestContentFactory.WATER_TILE_TAG_NAME),
+                water.getTags().stream().map(tag -> tag.getName()).toList());
+
         var tagRegistry = engine.registryOf(io.github.sob1234509876.oc.engine.api.OcEngineApiTileTag.class);
-        assertEquals(2, tagRegistry.size());
-        assertTrue(tagRegistry.containsKey(OcTestContentFactory.WALKABLE_TILE_TAG_NAME));
+        assertEquals(3, tagRegistry.size());
+        assertTrue(tagRegistry.containsKey(OcTestContentFactory.LAND_TILE_TAG_NAME));
+        assertTrue(tagRegistry.containsKey(OcTestContentFactory.WATER_TILE_TAG_NAME));
         assertTrue(tagRegistry.containsKey(OcTestContentFactory.BUILDABLE_TILE_TAG_NAME));
     }
 
     @Test
-    @DisplayName("entity tag：hauler 键在 registry 且 hauler 单位引用同一标签对象")
+    @DisplayName("entity tag：crew 键在 registry 且 base-truck 单位引用同一标签对象")
     void entityTagIsRegistered() {
-        OcEngine engine = OcTestSupport.engine(10L);
+        OcEngine engine = OcTestSupport.engine(11L);
         var registry = engine.registryOf(OcEngineApiEntityTag.class);
         assertEquals(1, registry.size());
-        var tag = registry.get(OcTestContentFactory.HAULER_TAG_NAME);
-        assertEquals(OcTestContentFactory.HAULER_TAG_NAME, tag.getName());
+        var tag = registry.get(OcTestContentFactory.CREW_TAG_NAME);
+        assertEquals(OcTestContentFactory.CREW_TAG_NAME, tag.getName());
     }
 
     @Test
-    @DisplayName("combat 组件：cannon-turret/cannon-shell/point-defense 三个键都在且数值对齐")
+    @DisplayName("combat 组件：cannon/tank-cannon 两对炮塔，tank-shell 搅带 1/2 溅射，laser-defense 在册")
     void combatComponentsAreRegistered() {
-        OcEngine engine = OcTestSupport.engine(11L);
+        OcEngine engine = OcTestSupport.engine(12L);
 
         var turret = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
                 OcTestSupport.turret(engine, OcTestContentFactory.CANNON_TURRET_NAME);
         assertEquals(5, turret.getTicksPerAttack());
-        assertEquals(1, engine.registryOf(OcEngineApiTurret.class).size());
+        var tankCannon = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
+                OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_NAME);
+        assertEquals(10, tankCannon.getTicksPerAttack());
+        assertEquals(2, engine.registryOf(OcEngineApiTurret.class).size());
         assertSame(turret.getBullet(), OcTestSupport.bullet(engine,
                 OcTestContentFactory.CANNON_SHELL_BULLET_NAME));
+        assertSame(tankCannon.getBullet(), OcTestSupport.bullet(engine,
+                OcTestContentFactory.TANK_SHELL_BULLET_NAME));
 
         var shell = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
                 OcTestSupport.bullet(engine, OcTestContentFactory.CANNON_SHELL_BULLET_NAME);
@@ -253,10 +307,22 @@ class OcTestContentRegistrationTest {
         assertEquals(5d, shell.getSpeed());
         OcTestSupport.assertAmount(10L, shell.getPowerNeededToDestroy());
         assertEquals(100L, shell.getLifespan());
-        assertEquals(1, engine.registryOf(OcEngineApiBullet.class).size());
+        // The plain shell never configured a splash: the field defaults to the zero rational.
+        assertTrue(shell.getSplashDamage().isZero(),
+                "no splash on the classic shell");
+
+        var tankShell = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
+                OcTestSupport.bullet(engine, OcTestContentFactory.TANK_SHELL_BULLET_NAME);
+        OcTestSupport.assertAmount(60L, tankShell.getDamage());
+        assertEquals(4d, tankShell.getSpeed());
+        OcTestSupport.assertAmount(20L, tankShell.getPowerNeededToDestroy());
+        assertEquals(120L, tankShell.getLifespan());
+        assertEquals(0, tankShell.getSplashDamage().compareTo(OcGggBigIntegerNumber.of(BigInteger.TWO)),
+                "the tank shell splashes half its damage");
+        assertEquals(2, engine.registryOf(OcEngineApiBullet.class).size());
 
         var defense = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBullet)
-                OcTestSupport.antiBullet(engine, OcTestContentFactory.POINT_DEFENSE_ANTIBULLET_NAME);
+                OcTestSupport.antiBullet(engine, OcTestContentFactory.LASER_DEFENSE_ANTIBULLET_NAME);
         assertEquals(6d, defense.getRange());
         OcTestSupport.assertAmount(50L, defense.getMaxPower());
         OcTestSupport.assertAmount(5L, defense.getPowerRegenerateRate());
@@ -264,9 +330,9 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("logistic 组件：iron-pipe 与 gate portal 数值对齐，gate 白名单只放 hauler")
+    @DisplayName("logistic 组件：iron-pipe 与 gate portal 数值对齐，gate 白名单只放 crew")
     void logisticComponentsAreRegistered() {
-        OcEngine engine = OcTestSupport.engine(12L);
+        OcEngine engine = OcTestSupport.engine(13L);
 
         var pipe = (io.github.sob1234509876.oc.engine.gt.logistic.OcEnginePipe)
                 OcTestSupport.pipe(engine, OcTestContentFactory.IRON_PIPE_NAME);
@@ -280,7 +346,7 @@ class OcTestContentRegistrationTest {
         OcTestSupport.assertAmount(20L, gate.getMaxFlow());
         OcTestSupport.assertAmount(5L, gate.getFlowRegenerationRate());
         assertEquals(1, gate.getEntityWhiteList().size());
-        assertEquals(OcTestContentFactory.HAULER_TAG_NAME,
+        assertEquals(OcTestContentFactory.CREW_TAG_NAME,
                 gate.getEntityWhiteList().get(0).getName());
         assertEquals(1, engine.registryOf(OcEngineApiPortal.class).size());
     }
@@ -288,7 +354,7 @@ class OcTestContentRegistrationTest {
     @Test
     @DisplayName("团队注册表：引擎预置的 team registry 保持空（绝对团队不需要注册）")
     void teamRegistryStaysEmpty() {
-        OcEngine engine = OcTestSupport.engine(13L);
+        OcEngine engine = OcTestSupport.engine(14L);
         assertEquals(0, engine.registryOf(OcEngineApiTeam.class).size(),
                 "the absolute teams are constants, not registry content");
     }

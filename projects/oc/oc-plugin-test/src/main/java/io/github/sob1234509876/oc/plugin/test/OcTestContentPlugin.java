@@ -9,9 +9,9 @@ import lombok.NonNull;
 import java.util.concurrent.atomic.AtomicLong;
 
 // The test game-content plugin: the classic content set (ported verbatim from the old
-// oc-server default content) plus extension content so every engine content path gets a
-// carrier and a test. Loaded by the server through OcEnginePlugins.install and runnable
-// standalone through OcEnginePlugins.run.
+// oc-server default content, renamed to the current vocabulary) plus extension content so
+// every engine content path gets a carrier and a test. Loaded by the server through
+// OcEnginePlugins.install and runnable standalone through OcEnginePlugins.run.
 //
 // Two lives:
 // - content plugin: the server loads this jar through OcEnginePlugins.install, which
@@ -21,16 +21,18 @@ import java.util.concurrent.atomic.AtomicLong;
 //   below inside a child classloader over this plugin's own code source, which is the
 //   smoke-test entry for the plugin mechanism.
 //
-// The salvage counter is instance state on purpose: the content factory wires the salvage
+// The recycle counter is instance state on purpose: the content factory wires the recycle
 // action's logic to this plugin's counter, so a test can observe the action run() effect
-// through the plugin instance it registered the content with.
+// through the plugin instance it registered the content with. onRegister also starts the
+// iron mine's self-continuing production task, the plugin's answer to the engine having no
+// building production system yet.
 @NoArgsConstructor
 public class OcTestContentPlugin implements OcEnginePlugin {
 
-    // How many times the registered salvage action ran (through the ACTION order path).
+    // How many times the registered recycle action ran (through the ACTION order path).
     @Getter
     @NonNull
-    private final AtomicLong salvageRuns = new AtomicLong();
+    private final AtomicLong recycleRuns = new AtomicLong();
 
     @Override
     public @NonNull String getName() {
@@ -41,7 +43,10 @@ public class OcTestContentPlugin implements OcEnginePlugin {
     // several engines without sharing mutable types between them.
     @Override
     public void onRegister(@NonNull OcEngine engine) {
-        OcTestContentFactory.register(engine, salvageRuns::incrementAndGet);
+        OcTestContentFactory.register(engine, recycleRuns::incrementAndGet);
+        // The iron mine ticker is a foreign task (a bare Runnable contract), so it rides the
+        // engine's own drain phase and keeps resubmitting itself every tick.
+        engine.submit(new OcTestIronMineTask(engine));
     }
 
     // The OcEnginePlugins.run entry point: a smoke test that proves the plugin class loaded

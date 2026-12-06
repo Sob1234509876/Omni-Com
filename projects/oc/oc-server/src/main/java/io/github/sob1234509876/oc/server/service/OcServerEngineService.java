@@ -99,7 +99,7 @@ import java.util.concurrent.TimeUnit;
 // REST threads only touch the handoff surface: engine.submit/engine.register/engine
 // .cancelInstruction stage into concurrent queues the next tick drains, and reading the observable
 // collections is safe everywhere. The two deliberate engine-thread staging points reachable from
-// REST are foreign Runnable tasks: avatar spawn and the FTP-restored tile application, both
+// REST are foreign Runnable tasks: player spawn and the FTP-restored tile application, both
 // scheduled through engine.submit so they run at a well defined point.
 //
 // Data flow. REST command → ownership/payload validation → engine task or instruction via handoff
@@ -126,10 +126,10 @@ import java.util.concurrent.TimeUnit;
 // dimension list of the default map — stable for the single-map server.
 //
 // Content. The server ships no content of its own: the entity/building/recipe/item types (and
-// the "avatar" entity type every player's instance spawns from) come from the content plugins the
+// the "player" entity type every player's instance spawns from) come from the content plugins the
 // property component lists. Only the terrain palette is server-owned (OcServerTilePaletteService,
 // the codec and chunk view contract), so a server without plugins still boots, still simulates
-// terrain, and skips avatar provisioning gracefully.
+// terrain, and skips player provisioning gracefully.
 @Slf4j
 @Data
 @NoArgsConstructor
@@ -137,8 +137,8 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class OcServerEngineService implements InitializingBean, DisposableBean, OcServerDirtyTrackerService.OcServerEntityConverter {
 
-    // The entity type name every player's avatar instantiates from; provided by a content plugin.
-    public static final String AVATAR_ENTITY_NAME = "avatar";
+    // The entity type name every player's unit instantiates from; provided by a content plugin.
+    public static final String PLAYER_ENTITY_NAME = "player";
 
     @NonNull
     private OcEngine engine;
@@ -176,7 +176,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private OcServerPropertyComponent ocServerPropertyComponent;
 
-    // Engine instance api id to owning player id; populated at avatar spawn.
+    // Engine instance api id to owning player id; populated at player spawn.
     @NonNull
     private Map<@NonNull Long, @NonNull Long> entityOwners = new ConcurrentHashMap<>();
 
@@ -184,7 +184,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private Map<@NonNull String, @NonNull Long> instructionOwners = new ConcurrentHashMap<>();
 
-    // Players with an avatar spawn task already staged, so double calls do not double spawn.
+    // Players with a player spawn task already staged, so double calls do not double spawn.
     @NonNull
     private Set<@NonNull Long> avatarProvisioning = ConcurrentHashMap.newKeySet();
 
@@ -712,11 +712,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         tickCollector.instructionChanged(name, "cancelled");
     }
 
-    // Stages an avatar spawn for the player (engine thread, next tick): the "avatar" entity type a
+    // Stages an player spawn for the player (engine thread, next tick): the "player" entity type a
     // content plugin registered spawns with one inventory component at the pinned grass origin and
-    // the instance is claimed in entityOwners. Without an owned avatar every entity-referencing
+    // the instance is claimed in entityOwners. Without an owned player every entity-referencing
     // command would fail the ownership check, so this is called when a player enters the private
-    // surface. No plugin, no avatar: the spawn is skipped gracefully (log + return) — the server
+    // surface. No plugin, no player: the spawn is skipped gracefully (log + return) — the server
     // without content plugins still serves terrain reads.
     public void ensureAvatar(long playerId) {
         if (hasAvatar(playerId))
@@ -731,10 +731,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     if (hasAvatar(playerId))
                         return;
 
-                    var type = engine.registryOf(OcEngineApiEntity.class).get(AVATAR_ENTITY_NAME);
+                    var type = engine.registryOf(OcEngineApiEntity.class).get(PLAYER_ENTITY_NAME);
 
                     if (!(type instanceof OcEngineEntity entityType)) {
-                        log.info("没有内容插件提供 avatar，跳过生成");
+                        log.info("没有内容插件提供 player，跳过生成");
                         return;
                     }
 
@@ -742,9 +742,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     var instance = OcEngineInstances.spawn(engine, entityType, dimension, 2, 2);
 
                     entityOwners.put(apiId(instance.getId()), playerId);
-                    log.info("Spawned the avatar {} for player {}", instance.getId(), playerId);
+                    log.info("Spawned the player unit {} for player {}", instance.getId(), playerId);
                 } catch (@NonNull RuntimeException e) {
-                    log.warn("Avatar spawn failed for player {}", playerId, e);
+                    log.warn("Player spawn failed for player {}", playerId, e);
                 } finally {
                     avatarProvisioning.remove(playerId);
                 }
@@ -755,7 +755,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         }
     }
 
-    // Wraps one foreign runnable (avatar spawn, FTP tile application) into the engine task form:
+    // Wraps one foreign runnable (player spawn, FTP tile application) into the engine task form:
     // OcEngineApiTask gained the explicit cancel, so a bare lambda no longer qualifies. The
     // staging work is one shot and nothing to cancel.
     @NonNull
@@ -778,7 +778,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return entityOwners.containsValue(playerId);
     }
 
-    // Registers an instance claim; used by the avatar spawn task and available to tests.
+    // Registers an instance claim; used by the player spawn task and available to tests.
     public void claim(long apiEntityId, long playerId) {
         entityOwners.put(apiEntityId, playerId);
     }

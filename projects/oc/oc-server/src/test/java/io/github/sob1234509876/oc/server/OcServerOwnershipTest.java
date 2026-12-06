@@ -17,11 +17,11 @@ class OcServerOwnershipTest {
     @DisplayName("非属主玩家下达 MOVE 拒绝（403）")
     void nonOwnerMoveRejected() {
         var fx = OcServerTestSupport.fixture();
-        var avatar = fx.spawnAvatar(2, 2);
+        var player = fx.spawnPlayer(2, 2);
 
         var command = fx.command(OcApiCommandType.MOVE);
         command.setPlayerId(OcServerTestSupport.PLAYER + 1);
-        command.setEntityId(OcServerEngineService.apiId(avatar.getId()));
+        command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(5d);
         command.setY(5d);
@@ -34,11 +34,11 @@ class OcServerOwnershipTest {
     @DisplayName("未被任何玩家领取的实体拒绝（403）")
     void unclaimedEntityRejected() {
         var fx = OcServerTestSupport.fixture();
-        var avatar = fx.spawnAvatar(2, 2);
+        var player = fx.spawnPlayer(2, 2);
         fx.engineService.getEntityOwners().clear();
 
         var command = fx.command(OcApiCommandType.MOVE);
-        command.setEntityId(OcServerEngineService.apiId(avatar.getId()));
+        command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(5d);
         command.setY(5d);
@@ -51,8 +51,8 @@ class OcServerOwnershipTest {
     @DisplayName("非属主玩家的库存作为 TRANSFER 来源拒绝（403）")
     void nonOwnerSourceInventoryRejected() {
         var fx = OcServerTestSupport.fixture();
-        var giver = fx.spawnAvatar(2, 2);
-        var taker = fx.spawnAvatar(3, 3);
+        var giver = fx.spawnPlayer(2, 2);
+        var taker = fx.spawnPlayer(3, 3);
 
         var command = fx.command(OcApiCommandType.TRANSFER);
         command.setPlayerId(OcServerTestSupport.PLAYER + 1);

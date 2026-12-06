@@ -191,6 +191,32 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   tests drive a real engine tick pipeline through every path and assert the
   content registration key by key; the full content/path/test matrix ships in
   the delivery report.
+### Changed
+- The test content plugin renamed its units per the owner: `avatar` -> `player`
+  (player and engineer in one - it now also carries a builder component, so
+  players can issue BUILD orders), `hauler` -> `base-truck` (the versatile base
+  truck; its bay is `truck-bed`, its boarding whitelist tag is `crew`),
+  `salvage` -> `recycle`, and the recipes follow (`train-player`). The server's
+  per-player spawn lookup follows the rename (`OcServerEngineService` now looks
+  up the "player" entity). New content: the `iron-mine` building auto-mines
+  iron ore into its stock through a self-resubmitting engine task (one ore per
+  20 ticks per loaded mine, capacity-clamped), the `sun` weather joins rain and
+  storm, the plugin tiles split into `road` (dirt road, land), `grass` (land +
+  buildable) and `water` (water only) under the `land`/`water`/`buildable` tile
+  tags, `point-defense` became the Rust-style `laser-defense`, and the `tank`
+  arrives with a turret that actually renders: its plugin render walks the
+  turret instance's rotation into a set-environment command (the soldier's
+  turret stays unrendered). Splash damage joined the bullet contract as an
+  integer (`OcEngineApiBullet.getSplashDamage()`, zero = no splash; the
+  tank-shell carries 2) - the owner corrected the earlier rational-number
+  reading, so the drafted `OcGggRationalNumber` type never landed.
+
+### Fixed
+- The combat system no longer rotates an entity toward its attack target:
+  entity rotation follows movement only (the movement system), while the
+  turret instance's rotation tracks the target - an entity now faces the enemy
+  only when it moves toward it. A new combat test pins the split (turret
+  turns 0.25 revolutions north while the hull keeps its heading).
 ### Fixed
 - Comparison SOE: `uncachedMagnitudeCompare` re-dispatched the raw (uncanonicalised)
   arguments to `compareUnsigned`, so a pair whose foldable tower labels canonicalise

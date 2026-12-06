@@ -4,6 +4,7 @@ import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiTypeAncestor;
 import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasRender;
 import io.github.sob1234509876.oc.engine.api.common.field.OcEngineApiHasTexture;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
+
 import lombok.NonNull;
 
 public interface OcEngineApiBullet extends OcEngineApiTypeAncestor,
@@ -16,6 +17,11 @@ public interface OcEngineApiBullet extends OcEngineApiTypeAncestor,
 
     @NonNull
     OcGggIntegerNumber getDamage();
+
+    // Area damage around the impact point, as a fraction of the direct damage; zero means the
+    // shell carries no splash at all.
+    @NonNull
+    OcGggIntegerNumber getSplashDamage();
 
     @NonNull
     OcGggIntegerNumber getPowerNeededToDestroy();

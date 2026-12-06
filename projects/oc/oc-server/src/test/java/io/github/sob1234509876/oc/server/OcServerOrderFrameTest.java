@@ -36,8 +36,8 @@ class OcServerOrderFrameTest {
     @DisplayName("current 变化触发 entity 帧帧：running、进度与 fraction 摘要齐全")
     void currentChangeEmitsRunningEntityFrame() {
         var fx = OcServerTestSupport.fixture();
-        var avatar = spawnActor(fx, 2, 2);
-        avatar.getOrderQueue().offer(new OcEngineActionOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)), 0L,
+        var player = spawnActor(fx, 2, 2);
+        player.getOrderQueue().offer(new OcEngineActionOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)), 0L,
                 new OcEngineAction("scout", "test action", 0L, () -> {
                 })));
 
@@ -50,7 +50,7 @@ class OcServerOrderFrameTest {
         assertEquals(0L, frame.dimensionId());
         assertEquals("order-update", frame.frame().get("event"));
         assertEquals("entity", frame.frame().get("hostKind"));
-        assertEquals(OcServerEngineService.apiId(avatar.getId()), frame.frame().get("hostId"));
+        assertEquals(OcServerEngineService.apiId(player.getId()), frame.frame().get("hostId"));
         assertEquals("running", frame.frame().get("state"));
         assertEquals("1", frame.frame().get("progress"));
 
@@ -74,7 +74,7 @@ class OcServerOrderFrameTest {
         var worker = spawnFactory(fx, 2, 2);
         var factory = (OcEngineFactoryInstance) worker.getFactories().get(0);
         factory.getOrderQueue().offer(new OcEngineTrainOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)),
-                0L, fx.avatarRecipe(), null));
+                0L, fx.playerRecipe(), null));
 
         fx.engine.tick();
         fx.orderFrameService.afterTick(fx.engine);
@@ -106,7 +106,7 @@ class OcServerOrderFrameTest {
         var worker = spawnFactory(fx, 2, 2);
         worker.getFactories().get(0).getOrderQueue()
                 .offer(new OcEngineTrainOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(50L)), 0L,
-                        fx.avatarRecipe(), null));
+                        fx.playerRecipe(), null));
 
         // Tick 1: the current change frame. Ticks 2..10: progress moved, stride did not fire.
         fx.engine.tick();
@@ -134,7 +134,7 @@ class OcServerOrderFrameTest {
         var worker = spawnFactory(fx, 2, 2);
         worker.getFactories().get(0).getOrderQueue()
                 .offer(new OcEngineTrainOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(50L)), 2L,
-                        fx.avatarRecipe(), null));
+                        fx.playerRecipe(), null));
 
         fx.engine.tick();
         fx.orderFrameService.afterTick(fx.engine);
@@ -159,11 +159,11 @@ class OcServerOrderFrameTest {
     @DisplayName("GET /private/orders 快照：current、progress、pending 摘要与属主校验")
     void orderSnapshotCarriesPendingAndChecksOwnership() {
         var fx = OcServerTestSupport.fixture();
-        var avatar = spawnActor(fx, 2, 2);
-        avatar.getOrderQueue().offer(new OcEngineActionOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)),
+        var player = spawnActor(fx, 2, 2);
+        player.getOrderQueue().offer(new OcEngineActionOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)),
                 0L, new OcEngineAction("scout", "test action", 0L, () -> {
         })));
-        avatar.getOrderQueue().offer(new OcEngineActionOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)),
+        player.getOrderQueue().offer(new OcEngineActionOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)),
                 0L, new OcEngineAction("scout", "test action", 0L, () -> {
         })));
 
@@ -171,7 +171,7 @@ class OcServerOrderFrameTest {
         fx.engine.tick();
 
         var snapshot = fx.engineService.orderSnapshot(OcServerTestSupport.PLAYER,
-                OcServerEngineService.apiId(avatar.getId()));
+                OcServerEngineService.apiId(player.getId()));
         assertEquals("running", snapshot.get("state"));
         assertEquals("1", snapshot.get("progress"));
         assertEquals(0.2, snapshot.get("fraction"));
@@ -187,7 +187,7 @@ class OcServerOrderFrameTest {
 
         var rejected = assertThrows(OcServerCommandRejected.class,
                 () -> fx.engineService.orderSnapshot(OcServerTestSupport.PLAYER + 1,
-                        OcServerEngineService.apiId(avatar.getId())));
+                        OcServerEngineService.apiId(player.getId())));
         assertEquals(403, rejected.getStatus());
     }
 

@@ -1,15 +1,19 @@
 package io.github.sob1234509876.oc.engine;
 
+import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.math.BigInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -204,5 +208,35 @@ class OcEngineCombatTest {
                 "the building was lifted off the anchor TileInstance");
         assertTrue(ram.getOrderQueue().getCurrent().get().isEmpty(),
                 "building death completed the attack order");
+    }
+
+    @Test
+    @DisplayName("朝向归属：实体保持移动朝向不动，炮塔转向目标")
+    void entityKeepsItsHeadingWhileTheTurretTracksTheTarget() {
+        OcEngine engine = OcEngineTestSupport.engine(7L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance attacker = gunner(engine, 10L, 10L);
+        // The target stands due north: the barrel has to take a quarter turn, while the body
+        // stays where its heading is because combat never writes entity rotation.
+        OcEngineInstances.spawn(engine, OcEngineTestSupport.entity("target"), dimension,
+                10L, 13L);
+        OcEngineTurretInstance turret = (OcEngineTurretInstance) attacker.getTurrets().get(0);
+
+        for (int i = 0; i < 5; i++) {
+            engine.tick();
+        }
+        assertEquals(0.25d, turret.getRotation(), 1e-9d, "the turret tracks the target");
+        assertEquals(0d, attacker.getRotation(), 1e-9d, "the body keeps its movement heading");
+    }
+
+    @Test
+    @DisplayName("溅射伤害：默认零有理数，可按弹种配置")
+    void splashDamageDefaultsToZeroAndIsConfigurable() {
+        OcEngineBullet shell = OcEngineTestSupport.bullet(3L, 20L, 1d, 4L);
+        assertTrue(shell.getSplashDamage().isZero(),
+                "no splash unless the shell is configured for it");
+        shell.setSplashDamage(OcGggBigIntegerNumber.of(BigInteger.TWO));
+        assertEquals(0, shell.getSplashDamage().compareTo(OcGggBigIntegerNumber.of(BigInteger.TWO)),
+                "the configured splash fraction sticks");
     }
 }

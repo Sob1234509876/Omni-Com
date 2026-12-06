@@ -24,8 +24,8 @@ class OcServerInstructionRestoreTest {
     @DisplayName("文档还原为 KEEP_STOCKED 指令，数量与白名单正确")
     void restoresKeepStockedInstruction() {
         var fx = OcServerTestSupport.fixture();
-        var giver = fx.spawnAvatar(2, 2);
-        var taker = fx.spawnAvatar(3, 3);
+        var giver = fx.spawnPlayer(2, 2);
+        var taker = fx.spawnPlayer(3, 3);
 
         var doc = new OcApiInstruction();
         doc.setName("flow");
@@ -55,8 +55,8 @@ class OcServerInstructionRestoreTest {
     @DisplayName("TRANSFER 模式文档还原；库存未加载时拒绝")
     void restoresTransferModeAndRejectsMissingInventories() {
         var fx = OcServerTestSupport.fixture();
-        var giver = fx.spawnAvatar(2, 2);
-        var taker = fx.spawnAvatar(3, 3);
+        var giver = fx.spawnPlayer(2, 2);
+        var taker = fx.spawnPlayer(3, 3);
 
         var doc = new OcApiInstruction();
         doc.setName("flow");

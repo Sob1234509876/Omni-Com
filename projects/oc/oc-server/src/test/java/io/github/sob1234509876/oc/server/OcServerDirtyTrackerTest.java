@@ -31,17 +31,17 @@ class OcServerDirtyTrackerTest {
     @DisplayName("首次扫描回填现有实体并发出 chunk 帧，新实体在下一 tick 进入脏表")
     void subscriptionBackfillsAndTracks() {
         var fx = OcServerTestSupport.fixture();
-        var first = fx.spawnAvatar(2, 2);
+        var first = fx.spawnPlayer(2, 2);
 
         fx.dirtyTracker.afterTick(fx.engine);
 
         var dirty = fx.dirtyTracker.drainDirty();
         var payload = (OcApiEntity) dirty.get("entity:" + OcServerEngineService.apiId(first.getId()));
         assertNotNull(payload);
-        assertEquals("avatar", payload.getTypeName());
+        assertEquals("player", payload.getTypeName());
         assertEquals(2.5, payload.getX());
         // The quantity fields travel as decimal strings (the exact spelling, no scientific
-        // shorthand) — the avatar spawns with 100 health and 0 shield.
+        // shorthand) — the player spawns with 100 health and 0 shield.
         assertEquals("100", payload.getHealth());
         assertEquals("0", payload.getShield());
 
@@ -53,7 +53,7 @@ class OcServerDirtyTrackerTest {
         assertTrue(changes.stream().anyMatch(line -> "add".equals(line.get("kind"))
                 && line.get("id").equals(OcServerEngineService.apiId(first.getId()))));
 
-        var second = fx.spawnAvatar(3, 3);
+        var second = fx.spawnPlayer(3, 3);
         fx.dirtyTracker.afterTick(fx.engine);
 
         var added = (OcApiEntity) fx.dirtyTracker.drainDirty()
@@ -65,7 +65,7 @@ class OcServerDirtyTrackerTest {
     @DisplayName("子弹增删不进脏表也不进推送行")
     void bulletsFilteredOut() {
         var fx = OcServerTestSupport.fixture();
-        fx.spawnAvatar(2, 2);
+        fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
         fx.tickCollector.drainEntityChanges(128);
@@ -93,44 +93,44 @@ class OcServerDirtyTrackerTest {
     @DisplayName("实体移除标记为待删除并发出 remove 变更行")
     void removalDetectedThroughDiff() {
         var fx = OcServerTestSupport.fixture();
-        var avatar = fx.spawnAvatar(2, 2);
+        var player = fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
 
         var chunk = fx.engine.dimensions().get(0).loadChunk(0, 0);
-        chunk.getEntities().remove(avatar);
+        chunk.getEntities().remove(player);
         fx.dirtyTracker.afterTick(fx.engine);
 
         assertTrue(fx.dirtyTracker.drainRemovals()
-                .contains("entity:" + OcServerEngineService.apiId(avatar.getId())));
+                .contains("entity:" + OcServerEngineService.apiId(player.getId())));
         assertTrue(fx.dirtyTracker.drainDirty().isEmpty());
 
         var changes = fx.tickCollector.drainEntityChanges(128);
         assertTrue(changes.stream().anyMatch(line -> "remove".equals(line.get("kind"))
-                && line.get("id").equals(OcServerEngineService.apiId(avatar.getId()))));
+                && line.get("id").equals(OcServerEngineService.apiId(player.getId()))));
     }
 
     @Test
     @DisplayName("同一 tick 内的区块间移动：删除与新增同时产生")
     void chunkCrossingProducesRemoveAndAdd() {
         var fx = OcServerTestSupport.fixture();
-        var avatar = fx.spawnAvatar(2, 2);
+        var player = fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
         fx.tickCollector.drainEntityChanges(128);
 
         var from = fx.engine.dimensions().get(0).loadChunk(0, 0);
         var to = fx.engine.dimensions().get(0).loadChunk(1, 0);
-        from.getEntities().remove(avatar);
-        avatar.setChunk(to);
-        to.getEntities().add(avatar);
+        from.getEntities().remove(player);
+        player.setChunk(to);
+        to.getEntities().add(player);
 
         fx.dirtyTracker.afterTick(fx.engine);
 
         assertTrue(fx.dirtyTracker.drainRemovals()
-                .contains("entity:" + OcServerEngineService.apiId(avatar.getId())));
+                .contains("entity:" + OcServerEngineService.apiId(player.getId())));
         assertTrue(fx.dirtyTracker.drainDirty()
-                .containsKey("entity:" + OcServerEngineService.apiId(avatar.getId())));
+                .containsKey("entity:" + OcServerEngineService.apiId(player.getId())));
     }
 
     @Test

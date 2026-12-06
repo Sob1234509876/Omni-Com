@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 // The read side the controllers delegate to: world bootstrap, chunk views, chunk entities, the
-// private player endpoint (which also stages avatar provisioning) and the player's instructions.
+// private player endpoint (which also stages player provisioning) and the player's instructions.
 // Errors follow the shared contract: status code plus description header, no JSON body.
 @Data
 @NoArgsConstructor
@@ -47,7 +47,7 @@ public class OcServerReadService {
         }
     }
 
-    // Returns the caller and stages the avatar spawn so the private surface is playable at once.
+    // Returns the caller and stages the player spawn so the private surface is playable at once.
     public ResponseEntity<@NonNull OcApiPlayer> getPlayer(@NonNull OcApiPlayer me) {
         ocServerEngineService.ensureAvatar(me.getId());
         return ResponseEntity.ok(me);

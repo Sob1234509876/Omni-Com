@@ -26,6 +26,11 @@ import java.util.List;
 // instant damage but spawns a bullet instance that flies with its own lifespan, and an anti
 // bullet battery intercepts bullets within its range by spending power.
 //
+// Facing ownership: the combat system never writes an entity body rotation — entity heading is
+// the movement system's business (it writes the direction of the actual step). Only turret
+// instances rotate on combat business, tracking their resolved target, and bullets fly along
+// the firing direction.
+//
 // The step is ordered: attack orders march first (the chaser steps towards its target before the
 // shots of this tick fly), then the bullets fly (so a hit lands on the position the target
 // actually occupies), then the batteries intercept, then the turrets cool down and fire. Turrets
@@ -112,9 +117,9 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         double dx = target.getLocation().getX() - fromX;
         double dy = target.getLocation().getY() - fromY;
         double distance = Math.sqrt(dx * dx + dy * dy);
-        if (dx * dx + dy * dy > 1e-12d) {
-            entity.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
-        }
+        // The entity body never turns towards the target here: facing belongs to the movement
+        // system alone (it writes the heading of the actual step). The turret aiming below is
+        // the only combat-side rotation.
         if (distance <= CHASE_CLOSE_RADIUS) {
             // In striking distance: hold position, the turrets do the rest.
             return;
@@ -161,9 +166,8 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         double fromY = entity.getLocation().getY();
         double dx = centerX - fromX;
         double dy = centerY - fromY;
-        if (dx * dx + dy * dy > 1e-12d) {
-            entity.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
-        }
+        // Same facing rule as the entity chase: the body keeps its movement heading, only the
+        // turrets rotate (they aim in their own step below).
         boolean inContact = Math.abs(fromX - centerX)
                 <= building.getType().getWidth() / 2d + CHASE_CLOSE_RADIUS
                 && Math.abs(fromY - centerY)
@@ -420,6 +424,8 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         }
         double dx = target.getLocation().getX() - centerX;
         double dy = target.getLocation().getY() - centerY;
+        // Turret instances are the only thing combat turns: the barrel tracks the target even
+        // while the carrier body keeps its movement heading.
         if (dx * dx + dy * dy > 1e-12d) {
             turret.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
         }

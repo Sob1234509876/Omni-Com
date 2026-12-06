@@ -59,10 +59,10 @@ class OcServerCommandTranslationTest {
     @DisplayName("MOVE 产成 OcEngineMoveOrder 入实体队列，目标坐标格取整、玩家超时为 0")
     void moveTranslatesToMoveOrder() {
         var fx = fixture();
-        var avatar = fx.spawnAvatar(2, 2);
+        var player = fx.spawnPlayer(2, 2);
 
         var command = fx.command(OcApiCommandType.MOVE);
-        command.setEntityId(OcServerEngineService.apiId(avatar.getId()));
+        command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(5.5);
         command.setY(6.9);
@@ -75,17 +75,17 @@ class OcServerCommandTranslationTest {
         assertEquals("42", order.getIssuer());
         assertEquals(0L, order.getTimeoutTicks());
         // The order sits in the entity's mixed queue, not executed yet.
-        assertSame(order, avatar.getOrderQueue().peek());
+        assertSame(order, player.getOrderQueue().peek());
     }
 
     @Test
     @DisplayName("ATTACK_MOVE 产成 OcEngineAttackMoveOrder，沿用引擎默认 600 tick 超时")
     void attackMoveTranslatesToAttackMoveOrder() {
         var fx = fixture();
-        var avatar = fx.spawnAvatar(2, 2);
+        var player = fx.spawnPlayer(2, 2);
 
         var command = fx.command(OcApiCommandType.ATTACK_MOVE);
-        command.setEntityId(OcServerEngineService.apiId(avatar.getId()));
+        command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(7d);
         command.setY(8d);
@@ -100,8 +100,8 @@ class OcServerCommandTranslationTest {
     @DisplayName("ATTACK 产成 OcEngineAttackOrder，目标取自位置附近的实体实例")
     void attackTranslatesToAttackOrder() {
         var fx = fixture();
-        var attacker = fx.spawnAvatar(2, 2);
-        var target = fx.spawnAvatar(5, 5);
+        var attacker = fx.spawnPlayer(2, 2);
+        var target = fx.spawnPlayer(5, 5);
 
         var command = fx.command(OcApiCommandType.ATTACK);
         command.setEntityId(OcServerEngineService.apiId(attacker.getId()));
@@ -118,7 +118,7 @@ class OcServerCommandTranslationTest {
     @DisplayName("ATTACK 打建筑：位置落在 footprint 内解析为 OcEngineBuildingInstance，空地拒绝 404")
     void attackResolvesBuildingTargets() {
         var fx = fixture();
-        var attacker = fx.spawnAvatar(2, 2);
+        var attacker = fx.spawnPlayer(2, 2);
         var building = spawnWarehouse(fx, 4, 4);
 
         var command = fx.command(OcApiCommandType.ATTACK);
@@ -148,14 +148,14 @@ class OcServerCommandTranslationTest {
 
         var command = fx.command(OcApiCommandType.TRAIN);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
-        command.setRecipeName("train-avatar");
+        command.setRecipeName("train-player");
         command.setRallyDimensionId(0L);
         command.setRallyX(6.5);
         command.setRallyY(4.2);
 
         var order = assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(command));
-        assertEquals("train-avatar", order.getRecipe().getName());
-        assertEquals("avatar", order.getRecipe().getUnit().getName());
+        assertEquals("train-player", order.getRecipe().getName());
+        assertEquals("player", order.getRecipe().getUnit().getName());
         assertEquals(fx.engine.dimensions().get(0), order.getRally().getDimension());
         assertEquals(6L, order.getRally().getX());
         assertEquals(4L, order.getRally().getY());
@@ -170,7 +170,7 @@ class OcServerCommandTranslationTest {
 
         var command = fx.command(OcApiCommandType.TRAIN);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
-        command.setRecipeName("train-avatar");
+        command.setRecipeName("train-player");
 
         var order = assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(command));
         assertNull(order.getRally());
@@ -228,7 +228,7 @@ class OcServerCommandTranslationTest {
     void loadTranslatesToLoadOrder() {
         var fx = fixture();
         var carrier = spawnCarrier(fx, 2, 2);
-        var giver = fx.spawnAvatar(4, 4);
+        var giver = fx.spawnPlayer(4, 4);
 
         var command = fx.command(OcApiCommandType.LOAD);
         command.setEntityId(OcServerEngineService.apiId(carrier.getId()));
@@ -247,7 +247,7 @@ class OcServerCommandTranslationTest {
     void unloadTranslatesToUnloadOrder() {
         var fx = fixture();
         var carrier = spawnCarrier(fx, 2, 2);
-        var taker = fx.spawnAvatar(6, 3);
+        var taker = fx.spawnPlayer(6, 3);
 
         var command = fx.command(OcApiCommandType.UNLOAD);
         command.setEntityId(OcServerEngineService.apiId(carrier.getId()));
@@ -284,7 +284,7 @@ class OcServerCommandTranslationTest {
     @DisplayName("BOARD 产成 OcEngineBoardOrder 入进舱实体队列，carrier 按组件 id 解析")
     void boardTranslatesToBoardOrder() {
         var fx = fixture();
-        var boarder = fx.spawnAvatar(2, 2);
+        var boarder = fx.spawnPlayer(2, 2);
         var vehicle = spawnCarrierVehicle(fx, 6, 6);
         var carrier = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
 
@@ -330,8 +330,8 @@ class OcServerCommandTranslationTest {
     @DisplayName("TRANSFER 保持 staged task 路径，物品与数量正确")
     void transferKeepsTaskPath() {
         var fx = fixture();
-        var giver = fx.spawnAvatar(2, 2);
-        var taker = fx.spawnAvatar(3, 3);
+        var giver = fx.spawnPlayer(2, 2);
+        var taker = fx.spawnPlayer(3, 3);
 
         var command = fx.command(OcApiCommandType.TRANSFER);
         command.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
@@ -362,8 +362,8 @@ class OcServerCommandTranslationTest {
     @DisplayName("INSTRUCTION_SET 注册常驻指令并持久化文档，tick 后进入指令注册表")
     void instructionSetRegistersAndPersists() {
         var fx = fixture();
-        var giver = fx.spawnAvatar(2, 2);
-        var taker = fx.spawnAvatar(3, 3);
+        var giver = fx.spawnPlayer(2, 2);
+        var taker = fx.spawnPlayer(3, 3);
 
         var command = fx.command(OcApiCommandType.INSTRUCTION_SET);
         command.setInstructionName("flow");
@@ -397,8 +397,8 @@ class OcServerCommandTranslationTest {
     @DisplayName("INSTRUCTION_CANCEL 注销指令并删除持久化文档")
     void instructionCancelRemovesInstruction() {
         var fx = fixture();
-        var giver = fx.spawnAvatar(2, 2);
-        var taker = fx.spawnAvatar(3, 3);
+        var giver = fx.spawnPlayer(2, 2);
+        var taker = fx.spawnPlayer(3, 3);
 
         var set = fx.command(OcApiCommandType.INSTRUCTION_SET);
         set.setInstructionName("flow");
@@ -448,8 +448,8 @@ class OcServerCommandTranslationTest {
     @DisplayName("指令名被其他玩家占用拒绝（403）")
     void instructionNameOwnedByAnotherPlayerRejected() {
         var fx = fixture();
-        var giver = fx.spawnAvatar(2, 2);
-        var taker = fx.spawnAvatar(3, 3);
+        var giver = fx.spawnPlayer(2, 2);
+        var taker = fx.spawnPlayer(3, 3);
 
         var first = fx.command(OcApiCommandType.INSTRUCTION_SET);
         first.setInstructionName("flow");
@@ -475,8 +475,8 @@ class OcServerCommandTranslationTest {
     @DisplayName("amount 槽非法拼写拒绝（400）：负数与非整数都进不了引擎")
     void invalidAmountSpellingsRejected() {
         var fx = fixture();
-        var giver = fx.spawnAvatar(2, 2);
-        var taker = fx.spawnAvatar(3, 3);
+        var giver = fx.spawnPlayer(2, 2);
+        var taker = fx.spawnPlayer(3, 3);
 
         var negative = fx.command(OcApiCommandType.TRANSFER);
         negative.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));

@@ -12,7 +12,7 @@ import java.util.List;
 // The server's fixed tile palette: the six noise tiles in generator field order, with the
 // generator's fixed render colors so an FTP-restored chunk renders exactly like the noise preview
 // that produced it. Content no longer ships inside the server (a plugin provides entities,
-// buildings, recipes and the avatar); the terrain palette, though, is part of the codec and chunk
+// buildings, recipes and the player); the terrain palette, though, is part of the codec and chunk
 // view contract — the archive stores palette indices and the client renders from the palette — so
 // it stays here, deterministic (creation time fixed at 0, no texture; the flat color goes through
 // the single color render pipeline).

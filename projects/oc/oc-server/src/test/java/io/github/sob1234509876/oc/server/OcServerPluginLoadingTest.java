@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // The plugin seam from the server side: a content plugin loads from the test classpath directory
 // through the real OcEnginePlugins path (load and install), registers its content into the engine
 // registries, and an engine without plugins degrades gracefully — the engine service stages no
-// avatar and keeps serving terrain. The loaded content set itself (2 tags, 2 items, 1 recipe,
+// player and keeps serving terrain. The loaded content set itself (2 tags, 2 items, 1 recipe,
 // 1 entity, 1 building, 1 build recipe, 1 entity recipe, 1 weather) mirrors the former server
 // default content contract.
 class OcServerPluginLoadingTest {
@@ -83,7 +83,7 @@ class OcServerPluginLoadingTest {
     }
 
     @Test
-    @DisplayName("有插件时 ensureAvatar 生成 avatar 并登记属主；health/shield 为十进制字符串")
+    @DisplayName("有插件时 ensureAvatar 生成 player 并登记属主；health/shield 为十进制字符串")
     void ensureAvatarSpawnsPluginAvatarWithDecimalQuantities() {
         var fx = OcServerTestSupport.fixture();
 
@@ -97,7 +97,7 @@ class OcServerPluginLoadingTest {
         fx.dirtyTracker.afterTick(fx.engine);
         var payload = fx.dirtyTracker.drainDirty().values().iterator().next();
         var entity = assertInstanceOf(io.github.sob1234509876.oc.server.api.entity.OcApiEntity.class, payload);
-        assertEquals("avatar", entity.getTypeName());
+        assertEquals("player", entity.getTypeName());
         assertTrue(entity.getHealth().matches("\\d+"), "health must be a decimal string: "
                 + entity.getHealth());
         assertTrue(entity.getShield().matches("\\d+"), "shield must be a decimal string: "
@@ -123,13 +123,13 @@ class OcServerPluginLoadingTest {
         assertEquals(1, engine.registryOf(OcEngineApiRecipe.class).size());
         assertTrue(engine.registryOf(OcEngineApiRecipe.class).containsKey("smelt-iron"));
 
-        var avatar = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                .get(OcServerTestContent.AVATAR_ENTITY_NAME);
-        assertNotNull(avatar);
-        assertEquals(1, avatar.getInventories().size());
-        assertEquals(0L, avatar.getCreationTime());
-        assertEquals(OcEngineTeams.ALLY, avatar.getTeam(),
-                "the avatar is the player's own unit: absolute ally");
+        var player = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
+                .get(OcServerTestContent.PLAYER_ENTITY_NAME);
+        assertNotNull(player);
+        assertEquals(1, player.getInventories().size());
+        assertEquals(0L, player.getCreationTime());
+        assertEquals(OcEngineTeams.ALLY, player.getTeam(),
+                "the player is the player's own unit: absolute ally");
 
         var warehouseType = engine.registryOf(OcEngineApiBuilding.class)
                 .get(OcServerTestContent.WAREHOUSE_BUILDING_NAME);
@@ -141,9 +141,9 @@ class OcServerPluginLoadingTest {
         assertEquals("warehouse", buildRecipe.getOutput().getName());
 
         var entityRecipe = (OcEngineEntityRecipe) engine.registryOf(OcEngineApiEntityRecipe.class)
-                .get(OcServerTestContent.AVATAR_RECIPE_NAME);
+                .get(OcServerTestContent.PLAYER_RECIPE_NAME);
         assertNotNull(entityRecipe);
-        assertEquals("avatar", entityRecipe.getUnit().getName());
+        assertEquals("player", entityRecipe.getUnit().getName());
 
         assertTrue(engine.registryOf(OcEngineApiWeather.class).containsKey("rain"));
     }

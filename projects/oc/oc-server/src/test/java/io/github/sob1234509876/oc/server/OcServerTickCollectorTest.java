@@ -17,7 +17,7 @@ class OcServerTickCollectorTest {
         var collector = new OcServerTickCollectorService();
 
         for (int i = 0; i < 3; i++) {
-            collector.entityChange(0, i, "avatar", "add", i, i, 0, "100", "0");
+            collector.entityChange(0, i, "player", "add", i, i, 0, "100", "0");
         }
 
         var first = collector.drainEntityChanges(2);
@@ -27,7 +27,7 @@ class OcServerTickCollectorTest {
         var second = collector.drainEntityChanges(128);
         assertEquals(1, second.size());
         assertEquals(2L, second.get(0).get("id"));
-        assertEquals("avatar", second.get(0).get("typeName"));
+        assertEquals("player", second.get(0).get("typeName"));
     }
 
     @Test
@@ -35,7 +35,7 @@ class OcServerTickCollectorTest {
     void broadcastFramesDrainInOrder() {
         var collector = new OcServerTickCollectorService();
 
-        collector.entityChange(0, 1, "avatar", "add", 1, 1, 0, "100", "0");
+        collector.entityChange(0, 1, "player", "add", 1, 1, 0, "100", "0");
         collector.chunkLoaded(0, 0, 0);
         collector.instructionChanged("flow", "registered");
         collector.buildingChange(0, 9, "warehouse", "set", 3, 3, 2, 2, "500", "0");

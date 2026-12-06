@@ -12,9 +12,12 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.render.OcEngineTileRender;
 import io.github.sob1234509876.oc.plugin.test.render.OcTestAnimatedRender;
 import io.github.sob1234509876.oc.plugin.test.render.OcTestAnimationFrameInstruction;
+import io.github.sob1234509876.oc.plugin.test.render.OcTestSetEnvironmentRenderCommand;
 import io.github.sob1234509876.oc.plugin.test.render.OcTestSetFrameRenderCommand;
 import io.github.sob1234509876.oc.plugin.test.render.OcTestSingleColorRender;
 import io.github.sob1234509876.oc.plugin.test.render.OcTestSleepRenderCommand;
+import io.github.sob1234509876.oc.plugin.test.render.OcTestTankInstruction;
+import io.github.sob1234509876.oc.plugin.test.render.OcTestTankRender;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -26,9 +29,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Render form coverage: every render shape the content set carries — the engine's default
-// text render (most types), the engine's per color tile render (the road) and the two
-// plugin written forms (flat colored smelter, keyframe scripted soldier). One form per
-// @Test.
+// text render (most types), the engine's per color tile render (the road) and the three
+// plugin written forms (flat colored smelter, keyframe scripted soldier, tank with the live
+// turret layer). One form per @Test.
 class OcTestContentRenderTest {
 
     @Test
@@ -36,13 +39,13 @@ class OcTestContentRenderTest {
     void roadTileRendersThroughTheEngineSingleColorPath() {
         OcEngine engine = OcTestSupport.engine(1L);
         var road = OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_NAME);
-        assertSame(OcEngineTileRender.of("#808080"), road.getRender(),
+        assertSame(OcEngineTileRender.of("#8b6f47"), road.getRender(),
                 "the engine's shared per color render, not a plugin type");
 
         OcEngineApiRenderInstruction instruction = road.getRender().getInstruction(0d, 0d, null);
         var singleColor = assertInstanceOf(OcEngineApiSingleColorRenderInstruction.class,
                 instruction);
-        assertEquals("#808080", singleColor.getColor());
+        assertEquals("#8b6f47", singleColor.getColor());
         assertEquals("single-color", singleColor.getType());
         assertTrue(singleColor.getSprites().isEmpty(), "a flat fill has no sprites");
         assertEquals(1, singleColor.getLoops());
@@ -101,18 +104,18 @@ class OcTestContentRenderTest {
     void textRenderedTypesKeepTheTextInstructionContract() {
         OcEngine engine = OcTestSupport.engine(4L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
-        OcEngineEntityInstance avatar = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.AVATAR_ENTITY_NAME),
+        OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
                 dimension, 4L, 4L);
-        assertEquals("entity:" + avatar.getId() + ":4.5:4.5",
-                avatar.getType().getRender().getInstruction(4.5d, 4.5d, avatar).toString(),
+        assertEquals("entity:" + player.getId() + ":4.5:4.5",
+                player.getType().getRender().getInstruction(4.5d, 4.5d, player).toString(),
                 "the default entity render stays the text instruction");
 
-        OcEngineEntityInstance hauler = OcEngineInstances.instantiate(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.HAULER_ENTITY_NAME));
-        assertTrue(hauler.getType().getRender().getInstruction(1d, 1d, hauler).toString()
-                        .startsWith("entity:" + hauler.getId() + ":"),
-                "the hauler keeps the entity kind with its instance id");
+        OcEngineEntityInstance truck = OcEngineInstances.instantiate(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME));
+        assertTrue(truck.getType().getRender().getInstruction(1d, 1d, truck).toString()
+                        .startsWith("entity:" + truck.getId() + ":"),
+                "the base truck keeps the entity kind with its instance id");
 
         OcEngineEntityInstance builder = OcEngineInstances.instantiate(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME));
@@ -124,5 +127,45 @@ class OcTestContentRenderTest {
         assertEquals("weather:-:0.0:0.0",
                 rain.getRender().getInstruction(0d, 0d, null).toString(),
                 "a weather type is no instance, so the id placeholder stays");
+    }
+
+    @Test
+    @DisplayName("tank 用插件渲染：主 sprites 为 hull+turret，set-environment 命令携带炮塔实例的 rotation")
+    void tankRendersItsTurretLayerFromTheTurretInstance() {
+        OcEngine engine = OcTestSupport.engine(5L);
+        OcEngineDimension dimension = OcTestSupport.dimension(engine);
+        OcEngineEntityInstance tank = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_NAME),
+                dimension, 4L, 4L);
+        var render = assertInstanceOf(OcTestTankRender.class, tank.getType().getRender());
+
+        // Park the turret at a distinctive heading before the draw, the way the combat
+        // system's aiming would.
+        tank.getTurrets().get(0).setRotation(0.25d);
+        var instruction = assertInstanceOf(OcTestTankInstruction.class,
+                render.getInstruction(4.5d, 4.5d, tank));
+        assertEquals(List.of(OcTestTankRender.HULL_SPRITE, OcTestTankRender.TURRET_SPRITE),
+                instruction.getSprites(), "hull and turret are both named on the main render");
+        assertEquals(1, instruction.getLoops(), "a static draw loops once");
+        assertTrue(instruction.getAfterMainRender().isEmpty(), "no trailing commands");
+
+        // The set-environment command in front carries the turret rotation read from the
+        // turret instance, plus the turret texture name.
+        assertEquals(1, instruction.getBeforeMainRender().size());
+        OcEngineApiRenderCommand command = instruction.getBeforeMainRender().get(0);
+        assertEquals("set-environment", command.getType());
+        var environment = assertInstanceOf(OcTestSetEnvironmentRenderCommand.class, command);
+        assertEquals(0.25d, environment.getRotation(), 1e-9d,
+                "the rotation comes from the turret instance");
+        assertEquals(OcTestTankRender.TURRET_SPRITE, environment.getTextureName(),
+                "the command names the turret texture");
+        assertTrue(environment.getTexture().isEmpty(),
+                "no real texture asset behind the test content");
+
+        // A foreign payload still draws: the turret parks at rotation zero.
+        var bare = assertInstanceOf(OcTestTankInstruction.class,
+                render.getInstruction(0d, 0d, null));
+        assertEquals(0d, ((OcTestSetEnvironmentRenderCommand) bare.getBeforeMainRender().get(0))
+                .getRotation(), 1e-9d, "unknown payloads draw the turret parked");
     }
 }

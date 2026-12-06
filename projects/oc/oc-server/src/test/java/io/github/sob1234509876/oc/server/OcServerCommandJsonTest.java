@@ -29,7 +29,7 @@ class OcServerCommandJsonTest {
         var json = """
                 {"entityId":5,"componentId":7,"sourceInventoryId":9,"targetInventoryId":11,
                  "recipeName":"smelt-iron","amount":"12","dimensionId":1,"x":3.5,"y":4.5,
-                 "unitName":"avatar","actionName":"scout","rallyDimensionId":0,"rallyX":6.5,"rallyY":7.5,
+                 "unitName":"player","actionName":"scout","rallyDimensionId":0,"rallyX":6.5,"rallyY":7.5,
                  "instructionName":"flow","instructionMode":"TRANSFER","itemTags":["metal","raw"],
                  "type":"TRAIN"}
                 """;
@@ -46,7 +46,7 @@ class OcServerCommandJsonTest {
         assertEquals(1L, command.getDimensionId());
         assertEquals(3.5, command.getX());
         assertEquals(4.5, command.getY());
-        assertEquals("avatar", command.getUnitName());
+        assertEquals("player", command.getUnitName());
         assertEquals("scout", command.getActionName());
         assertEquals(0L, command.getRallyDimensionId());
         assertEquals(6.5, command.getRallyX());
@@ -96,12 +96,12 @@ class OcServerCommandJsonTest {
     @DisplayName("submit 服务端盖 id/playerId/createTime，回显 JSON 全字段")
     void submitStampsServerSideFieldsAndEchoes() {
         var fx = OcServerTestSupport.fixture();
-        var avatar = fx.spawnAvatar(2, 2);
+        var player = fx.spawnPlayer(2, 2);
         var service = new OcServerCommandService(fx.engineService, new OcServerTestDaos.MapCommandDao());
 
         var body = new OcApiCommand();
         body.setType(OcApiCommandType.MOVE);
-        body.setEntityId(OcServerEngineService.apiId(avatar.getId()));
+        body.setEntityId(OcServerEngineService.apiId(player.getId()));
         body.setDimensionId(0L);
         body.setX(3d);
         body.setY(4d);
@@ -144,12 +144,12 @@ class OcServerCommandJsonTest {
     @DisplayName("回显可整体序列化为 JSON（响应仍是 JSON 的 OcApiCommand）")
     void echoSerializesRoundTrip() throws Exception {
         var fx = OcServerTestSupport.fixture();
-        var avatar = fx.spawnAvatar(2, 2);
+        var player = fx.spawnPlayer(2, 2);
         var service = new OcServerCommandService(fx.engineService, new OcServerTestDaos.MapCommandDao());
 
         var body = mapper.readValue("""
                 {"type":"ATTACK_MOVE","entityId":%d,"dimensionId":0,"x":8.5,"y":9.5}
-                """.formatted(OcServerEngineService.apiId(avatar.getId())), OcApiCommand.class);
+                """.formatted(OcServerEngineService.apiId(player.getId())), OcApiCommand.class);
 
         var me = new OcApiPlayer();
         me.setId(OcServerTestSupport.PLAYER);

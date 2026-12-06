@@ -48,7 +48,7 @@ public class OcTestSupport {
         return engine(new OcTestContentPlugin(), seed);
     }
 
-    // The same, but the caller keeps the plugin instance (the salvage counter accessor).
+    // The same, but the caller keeps the plugin instance (the recycle counter accessor).
     @NonNull
     public OcEngine engine(@NonNull OcTestContentPlugin plugin, long seed) {
         OcEngine engine = new OcEngine(seed);

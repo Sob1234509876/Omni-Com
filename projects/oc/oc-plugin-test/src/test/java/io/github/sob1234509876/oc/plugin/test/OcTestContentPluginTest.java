@@ -68,7 +68,7 @@ class OcTestContentPluginTest {
             assertInstanceOf(OcEnginePlugin.class, bean);
             assertEquals("test-content", ((OcEnginePlugin) bean).getName());
             assertNotNull(engine.registryOf(OcEngineApiEntity.class)
-                            .get(OcTestContentFactory.AVATAR_ENTITY_NAME),
+                            .get(OcTestContentFactory.PLAYER_ENTITY_NAME),
                     "the classic content landed through the install path");
             assertNotNull(engine.registryOf(OcEngineApiEntity.class)
                             .get(OcTestContentFactory.SOLDIER_ENTITY_NAME),
@@ -83,12 +83,12 @@ class OcTestContentPluginTest {
         OcEngine first = OcTestSupport.engine(plugin, 2L);
         OcEngine second = OcTestSupport.engine(plugin, 3L);
         assertNotSame(
-                OcTestSupport.entity(first, OcTestContentFactory.AVATAR_ENTITY_NAME),
-                OcTestSupport.entity(second, OcTestContentFactory.AVATAR_ENTITY_NAME),
+                OcTestSupport.entity(first, OcTestContentFactory.PLAYER_ENTITY_NAME),
+                OcTestSupport.entity(second, OcTestContentFactory.PLAYER_ENTITY_NAME),
                 "each engine registered its own mutable content graph");
-        assertSame(OcTestSupport.entity(first, OcTestContentFactory.AVATAR_ENTITY_NAME),
+        assertSame(OcTestSupport.entity(first, OcTestContentFactory.PLAYER_ENTITY_NAME),
                 first.registryOf(OcEngineApiEntity.class)
-                        .get(OcTestContentFactory.AVATAR_ENTITY_NAME));
+                        .get(OcTestContentFactory.PLAYER_ENTITY_NAME));
     }
 
     @Test

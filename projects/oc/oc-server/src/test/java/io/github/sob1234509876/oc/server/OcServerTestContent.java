@@ -37,9 +37,9 @@ public final class OcServerTestContent {
     public static final String PLUGIN_NAME = "oc-test-content";
     public static final String PLUGIN_CLASS = "io.github.sob1234509876.oc.server.OcServerTestContent$TestContentPlugin";
 
-    public static final String AVATAR_ENTITY_NAME = "avatar";
+    public static final String PLAYER_ENTITY_NAME = "player";
     public static final String WAREHOUSE_BUILDING_NAME = "warehouse";
-    public static final String AVATAR_RECIPE_NAME = "train-avatar";
+    public static final String PLAYER_RECIPE_NAME = "train-player";
 
     private OcServerTestContent() {
     }
@@ -69,17 +69,17 @@ public final class OcServerTestContent {
             smeltIron.getInput().add(OcEngineItemStack.of(ironOre, OcGggBigIntegerNumber.of(BigInteger.valueOf(2L))));
             smeltIron.getOutput().add(OcEngineItemStack.of(ironIngot, OcGggBigIntegerNumber.of(BigInteger.ONE)));
 
-            var avatar = new OcEngineEntity(AVATAR_ENTITY_NAME, "The player's controllable avatar.", 0L);
-            avatar.setMaxSpeed(2d);
-            avatar.setRadius(0.3d);
-            avatar.setMaxHealth(OcGggBigIntegerNumber.of(BigInteger.valueOf(100L)));
-            avatar.setMaxShield(OcGggBigIntegerNumber.of(BigInteger.ZERO));
-            avatar.setTeam(OcEngineTeams.ALLY);
-            var avatarBag = new OcEngineInventory("avatar-bag", "Everything the avatar carries.", 0L);
-            avatarBag.setInputBus(true);
-            avatarBag.setOutputBus(true);
-            avatarBag.setSize(OcGggBigIntegerNumber.of(BigInteger.valueOf(1000L)));
-            avatar.getInventories().add(avatarBag);
+            var player = new OcEngineEntity(PLAYER_ENTITY_NAME, "The player's controllable unit.", 0L);
+            player.setMaxSpeed(2d);
+            player.setRadius(0.3d);
+            player.setMaxHealth(OcGggBigIntegerNumber.of(BigInteger.valueOf(100L)));
+            player.setMaxShield(OcGggBigIntegerNumber.of(BigInteger.ZERO));
+            player.setTeam(OcEngineTeams.ALLY);
+            var playerBag = new OcEngineInventory("player-bag", "Everything the player carries.", 0L);
+            playerBag.setInputBus(true);
+            playerBag.setOutputBus(true);
+            playerBag.setSize(OcGggBigIntegerNumber.of(BigInteger.valueOf(1000L)));
+            player.getInventories().add(playerBag);
 
             var warehouse = new OcEngineBuilding(WAREHOUSE_BUILDING_NAME, "A two by two storage and assembly hall.", 0L);
             warehouse.setWidth(2);
@@ -100,8 +100,8 @@ public final class OcServerTestContent {
             var buildWarehouse = new OcEngineBuildRecipe("build-warehouse", "Two ore raise one warehouse.", 0L, warehouse);
             buildWarehouse.getInput().add(OcEngineItemStack.of(ironOre, OcGggBigIntegerNumber.of(BigInteger.valueOf(2L))));
 
-            // The TRAIN recipe slot resolves entity recipes: free training (no inputs) of one avatar.
-            var trainAvatar = new OcEngineEntityRecipe(AVATAR_RECIPE_NAME, "Trains one avatar unit.", 0L, avatar);
+            // The TRAIN recipe slot resolves entity recipes: free training (no inputs) of one player.
+            var trainPlayer = new OcEngineEntityRecipe(PLAYER_RECIPE_NAME, "Trains one player unit.", 0L, player);
 
             var rain = new OcEngineWeather("rain", "Rain wetens the land.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
 
@@ -110,10 +110,10 @@ public final class OcServerTestContent {
             engine.registryOf(OcEngineApiItem.class).put(ironOre.getName(), ironOre);
             engine.registryOf(OcEngineApiItem.class).put(ironIngot.getName(), ironIngot);
             engine.registryOf(OcEngineApiRecipe.class).put(smeltIron.getName(), smeltIron);
-            engine.registryOf(OcEngineApiEntity.class).put(avatar.getName(), avatar);
+            engine.registryOf(OcEngineApiEntity.class).put(player.getName(), player);
             engine.registryOf(OcEngineApiBuilding.class).put(warehouse.getName(), warehouse);
             engine.registryOf(OcEngineApiBuildRecipe.class).put(buildWarehouse.getName(), buildWarehouse);
-            engine.registryOf(OcEngineApiEntityRecipe.class).put(trainAvatar.getName(), trainAvatar);
+            engine.registryOf(OcEngineApiEntityRecipe.class).put(trainPlayer.getName(), trainPlayer);
             engine.registryOf(OcEngineApiWeather.class).put(rain.getName(), rain);
         }
 
