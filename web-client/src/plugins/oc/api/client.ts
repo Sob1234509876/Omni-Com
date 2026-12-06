@@ -1,6 +1,7 @@
 /**
- * OC 请求层：借 osc 的 request/requestJson 形状。固定走 /oc-api 同源前缀（Vite 代理
- * 去前缀转 :8082，ws:true 覆盖 event-bus 升级请求），无独立 baseUrl 配置。
+ * OC 请求层：借 osc 的 request/requestJson 形状。baseUrl 缺省空 = 当前站点同源 + /oc-api
+ * 前缀（Vite 代理去前缀转 :8082，ws:true 覆盖 event-bus 升级请求），配置了绝对 baseUrl
+ * （如 http://localhost:8082）则按 http(s)→ws(s) 直连。
  * 错误形状与 osa/osc 同款：业务错误 = 状态码 + description 响应头 + 空 body；
  * 框架错误 = /error JSON（{timestamp,status,error,path}）。
  * private 请求自动带 Authorization: Bearer（jwt 由插件 setup 注入的访问器惰性读取）。
@@ -28,8 +29,25 @@ export function configureJwtAccessor(accessor: () => string): void {
   getJwt = accessor;
 }
 
-/** HTTP 路径解析：/oc-api 前缀 + query 串 */
+let getBaseUrl: () => string = () => "";
+
+/** 插件 setup 期注入 baseUrl 访问器；请求时刻才调用（设置页改地址后立即生效） */
+export function configureBaseUrlAccessor(accessor: () => string): void {
+  getBaseUrl = accessor;
+}
+
+/** HTTP 路径解析：配置了绝对 baseUrl 直连，否则走 /oc-api 同源代理前缀 + query 串 */
 export function resolveHttpPath(path: string, query?: Query): string {
+  const base = getBaseUrl();
+  if (base !== "") {
+    const url = new URL(path, base);
+    if (query !== undefined) {
+      for (const [key, value] of Object.entries(query)) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+    return url.toString();
+  }
   const params = new URLSearchParams();
   if (query !== undefined) {
     for (const [key, value] of Object.entries(query)) {
@@ -40,11 +58,16 @@ export function resolveHttpPath(path: string, query?: Query): string {
   return `/oc-api${path}${suffix}`;
 }
 
-/** WS 地址：同源 /oc-api 前缀（http(s) → ws(s)），token 走 ?token= 供握手验签 */
+/** WS 地址：配置了绝对 baseUrl 按 http(s)→ws(s) 直连，否则同源 /oc-api 前缀；token 走 ?token= */
 export function resolveWsUrl(path: string, query: Query): string {
+  const base = getBaseUrl();
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     params.set(key, String(value));
+  }
+  if (base !== "") {
+    const wsBase = base.replace(/^https:\/\//, "wss://").replace(/^http:\/\//, "ws://");
+    return `${wsBase}${path}?${params.toString()}`;
   }
   const protocol = window.location.protocol === "https:" ? "wss://" : "ws://";
   return `${protocol}${window.location.host}/oc-api${path}?${params.toString()}`;

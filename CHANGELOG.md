@@ -230,7 +230,11 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   webfont set); OSA/OSC/OC rail icons are `fa-user`, `fa-comments` and
   `fa-chess-rook` per the owner's picks. 15 files touched, `pnpm build`
   (vue-tsc + vite) green and the three user-center states verified in a
-  browser.
+  browser. All three services now have a user-settable server address in the
+  settings page: the OC plugin joined with `oc.base-url` (empty = the same
+  -origin `/oc-api` proxy prefix, set = direct http(s)/ws(s) connection for
+  both HTTP and the event-bus WebSocket, effective immediately - the oc store
+  exposes the base url through the same accessor pattern as OSA/OSC).
 ### Added
 - The web client's settings placeholder became the real settings page: plugins
   declare their settings on the ClientPlugin contract

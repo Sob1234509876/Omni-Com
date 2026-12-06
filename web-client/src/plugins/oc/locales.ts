@@ -2,6 +2,7 @@
 export const ocMessages: Record<"zh-CN" | "en-US", object> = {
   "zh-CN": {
     nav: { world: "OC 世界" },
+    settings: { "server-address": "服务器地址" },
     temp: {
       title: "临时调试插件",
       note: "临时调试插件——正式测试插件待设计。仅用于调试 oc-server 接口与事件流，界面从简。",
@@ -152,6 +153,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
   },
   "en-US": {
     nav: { world: "OC World" },
+    settings: { "server-address": "Server address" },
     temp: {
       title: "Temporary debug plugin",
       note: "Temporary debug plugin — the official test plugin is yet to be designed. For probing oc-server APIs and event streams only; UI kept minimal.",

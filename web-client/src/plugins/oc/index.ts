@@ -1,6 +1,6 @@
 import type { ClientPlugin } from "../../registry/types";
 import { i18n } from "../../i18n";
-import { configureJwtAccessor } from "./api/client";
+import { configureBaseUrlAccessor, configureJwtAccessor } from "./api/client";
 import { ocMessages } from "./locales";
 import { useOcSessionStore } from "./stores/session";
 
@@ -24,6 +24,7 @@ const plugin: ClientPlugin = {
       meta: { requiresAuth: true },
     },
   ],
+  settings: [{ key: "oc.base-url", labelKey: "oc.settings.server-address" }],
   nav: [
     {
       labelKey: "oc.nav.world",
@@ -35,6 +36,7 @@ const plugin: ClientPlugin = {
   setup(router) {
     // private 请求自动带 Bearer：请求时刻才读 store（pinia 届时已激活）
     configureJwtAccessor(() => useOcSessionStore().jwt);
+    configureBaseUrlAccessor(() => useOcSessionStore().baseUrl);
     // 自带 requiresAuth 守卫（与 osa 的全局守卫同款语义，插件自身可独立成立）
     router.beforeEach((to) => {
       if (to.meta.requiresAuth === true && !useOcSessionStore().isLoggedIn) {

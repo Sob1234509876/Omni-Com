@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Omni Com 贴图草案预览</title>
+<style>
+  body { background: #1a1d21; color: #d5dae0; font-family: "JetBrains Mono", Consolas, monospace; margin: 24px; }
+  h1 { font-size: 20px; color: #8080ff; }
+  h2 { font-size: 15px; color: #9aa2ac; margin: 28px 0 12px; border-bottom: 1px solid #3a3f4a; padding-bottom: 6px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 20px; }
+  figure { margin: 0; text-align: center; }
+  .cell { background: #2a2e34; border: 1px solid #3a3f4a; border-radius: 6px; padding: 10px; display: inline-block; }
+  .cell img, .cell svg { image-rendering: pixelated; display: block; }
+  figcaption { font-size: 12px; margin-top: 8px; color: #9aa2ac; }
+  .tile img, .tile svg { width: 96px; height: 96px; }
+  .unit img, .unit svg { width: 96px; height: 96px; }
+  .building img, .building svg { width: 128px; height: 128px; }
+  .proj img, .proj svg { width: 48px; height: 64px; background: #3b6ea5; }
+  .item img, .item svg { width: 64px; height: 64px; }
+  .note { font-size: 12px; color: #7d828c; margin-top: 4px; }
+  /* 坦克合成预览：车体 + 炮塔层叠 */
+  .composite { position: relative; width: 96px; height: 96px; background: #2a2e34; border: 1px solid #3a3f4a; border-radius: 6px; }
+  .composite img { position: absolute; width: 96px; height: 96px; left: 0; top: 0; }
+  .composite .turret { transform: rotate(35deg); }
+  .composite .turret-post { transform: rotate(140deg); }
+</style>
+</head>
+<body>
+<h1>Omni Com 游戏内容贴图草案（draft）</h1>
+<p class="note">批准后移入正式资产位（web-client/public/textures/ 或插件 jar 的 resources）；tile 尺寸 64×64，建筑按占格 128×128，单位 64×64 俯视。</p>
+
+<h2>地形 Tile（引擎六色对齐 + 插件土路）</h2>
+<div class="grid">
+  <figure class="tile"><span class="cell"><img src="tiles/water.svg" alt="water"></span><figcaption>water #3b6ea5</figcaption></figure>
+  <figure class="tile"><span class="cell"><img src="tiles/sand.svg" alt="sand"></span><figcaption>sand #d8c690</figcaption></figure>
+  <figure class="tile"><span class="cell"><img src="tiles/grass.svg" alt="grass"></span><figcaption>grass #5a9e4b</figcaption></figure>
+  <figure class="tile"><span class="cell"><img src="tiles/forest.svg" alt="forest"></span><figcaption>forest #2e7d32</figcaption></figure>
+  <figure class="tile"><span class="cell"><img src="tiles/hill.svg" alt="hill"></span><figcaption>hill #8a8f98</figcaption></figure>
+  <figure class="tile"><span class="cell"><img src="tiles/rock.svg" alt="rock"></span><figcaption>rock #6b6f76</figcaption></figure>
+  <figure class="tile"><span class="cell"><img src="tiles/road.svg" alt="road"></span><figcaption>road 土路 #8b6f47</figcaption></figure>
+</div>
+
+<h2>单位 Entity（俯视，朝向 = 移动方向）</h2>
+<div class="grid">
+  <figure class="unit"><span class="cell"><img src="entities/player.svg" alt="player"></span><figcaption>player（玩家兼工程师）</figcaption></figure>
+  <figure class="unit"><span class="cell"><img src="entities/base-truck.svg" alt="base-truck"></span><figcaption>base-truck（基地卡车）</figcaption></figure>
+  <figure class="unit"><span class="cell"><img src="entities/builder-unit.svg" alt="builder-unit"></span><figcaption>builder-unit（建造单位）</figcaption></figure>
+  <figure class="unit"><span class="cell"><img src="entities/soldier.svg" alt="soldier"></span><figcaption>soldier（士兵，炮塔不渲染）</figcaption></figure>
+</div>
+
+<h2>坦克（车体 + 独立炮塔层，炮塔随目标旋转）</h2>
+<div class="grid">
+  <figure class="unit"><span class="cell"><img src="entities/tank-hull.svg" alt="tank-hull"></span><figcaption>tank-hull（车体层）</figcaption></figure>
+  <figure class="unit"><span class="cell"><img src="entities/tank-turret.svg" alt="tank-turret"></span><figcaption>tank-turret（炮塔层，朝向 0）</figcaption></figure>
+  <figure class="unit">
+    <span class="composite">
+      <img src="entities/tank-hull.svg" alt="tank">
+      <img class="turret" src="entities/tank-turret.svg" alt="tank turret">
+    </span>
+    <figcaption>合成效果预览（炮塔旋转 35°）</figcaption>
+  </figure>
+</div>
+
+<h2>建筑 Building</h2>
+<div class="grid">
+  <figure class="building"><span class="cell"><img src="buildings/warehouse.svg" alt="warehouse"></span><figcaption>warehouse（2×2）</figcaption></figure>
+  <figure class="building"><span class="cell"><img src="buildings/smelter.svg" alt="smelter"></span><figcaption>smelter（2×2，单色渲染 #8a4b20 对应）</figcaption></figure>
+  <figure class="building"><span class="cell"><img src="buildings/turret-post-base.svg" alt="turret-post base"></span><figcaption>turret-post 底座（1×1）</figcaption></figure>
+  <figure class="building"><span class="cell"><img src="buildings/turret-post-turret.svg" alt="turret"></span><figcaption>turret-post 炮塔层（随目标旋转）</figcaption></figure>
+  <figure class="building">
+    <span class="composite">
+      <img src="buildings/turret-post-base.svg" alt="turret-post composite">
+      <img class="turret" style="transform: rotate(140deg)" src="buildings/turret-post-turret.svg" alt="turret-post turret">
+    </span>
+    <figcaption>合成效果预览（炮塔旋转 140°）</figcaption>
+  </figure>
+  <figure class="building"><span class="cell"><img src="buildings/iron-mine.svg" alt="iron-mine"></span><figcaption>iron-mine（1×1，自动产矿）</figcaption></figure>
+</div>
+
+<h2>子弹 / 防御 / 物流</h2>
+<div class="grid">
+  <figure class="proj"><span class="cell"><img src="projectiles/cannon-shell.svg" alt="cannon-shell"></span><figcaption>cannon-shell</figcaption></figure>
+  <figure class="proj"><span class="cell"><img src="projectiles/tank-shell.svg" alt="tank-shell"></span><figcaption>tank-shell（溅射 2）</figcaption></figure>
+  <figure class="proj"><span class="cell"><img src="projectiles/laser-defense.svg" alt="laser-defense"></span><figcaption>laser-defense</figcaption></figure>
+  <figure class="proj"><span class="cell"><img src="projectiles/iron-pipe.svg" alt="iron-pipe"></span><figcaption>iron-pipe</figcaption></figure>
+</div>
+
+<h2>传送门 Portal</h2>
+<div class="grid">
+  <figure class="unit"><span class="cell"><img src="projectiles/gate-portal.svg" alt="gate"></span><figcaption>gate（crew 白名单）</figcaption></figure>
+</div>
+
+<h2>物品图标 Item（带 icon 的 tags 同风格）</h2>
+<div class="grid">
+  <figure class="item"><span class="cell"><img src="items/iron-ore.svg" alt="iron-ore"></span><figcaption>iron-ore</figcaption></figure>
+  <figure class="item"><span class="cell"><img src="items/iron-ingot.svg" alt="iron-ingot"></span><figcaption>iron-ingot</figcaption></figure>
+</div>
+
+<p class="note">gate-portal 生成于 projectiles 目录（属于防御/物流组），样式为环形传送门。</p>
+</body>
+</html>
