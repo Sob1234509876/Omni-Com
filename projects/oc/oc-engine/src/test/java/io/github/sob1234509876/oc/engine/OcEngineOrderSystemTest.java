@@ -5,9 +5,15 @@ import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
+import io.github.sob1234509876.oc.engine.gt.OcEngineTileTag;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineLoadOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineActionOrder;
@@ -31,8 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // The order progress system's completion effects, one order family at a time: attack move pauses
 // for engagements and resumes on death, training spawns next to the factory with an optional
 // rally move, goods pickup and delivery follow the bus pack priority (output/input bus first,
-// plain packs next, list order inside a class), and actions run on completion. One behaviour
-// group per @Test.
+// plain packs next, list order inside a class), actions run on completion, and a freshly
+// promoted build order on ground the recipe output forbids is dropped before its inputs are
+// paid. One behaviour group per @Test.
 class OcEngineOrderSystemTest {
 
     // Stamps the tiles up to the given coordinate walkable, so walks stay on open ground.
@@ -301,5 +308,106 @@ class OcEngineOrderSystemTest {
         engine.tick();
         assertTrue(ran.get(), "the action ran on completion");
         assertTrue(worker.getOrderQueue().getCurrent().get().isEmpty());
+    }
+
+    // The ground for the build gate tests: a buildable tagged plot stamped onto one cell of the
+    // tagless grass baseline, and the hut recipe that only accepts that tag (two ore per build).
+    private static OcEngineBuildRecipe hutSetup(OcEngineDimension dimension, long plotX,
+            long plotY) {
+        OcEngineTileTag buildable = new OcEngineTileTag("buildable", "test tag", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
+        OcEngineTile plot = new OcEngineTile("plot", "test plot", 0L, "#7cb342");
+        plot.getTags().add(buildable);
+        dimension.loadChunk(0L, 0L).setTile((int) plotX, (int) plotY, plot);
+
+        var ore = OcEngineTestSupport.item("ore");
+        OcEngineBuilding hut = OcEngineTestSupport.building("hut", 1, 1);
+        hut.getTilesCanBeOn().add(buildable);
+        return OcEngineTestSupport.buildRecipe("raise-hut",
+                List.of(OcEngineTestSupport.stack(ore, 2L)), hut);
+    }
+
+    // Offers the hut recipe at the given anchor tile on a fresh builder's component queue with
+    // the recipe inputs in its bag; returns the builder instance.
+    private static OcEngineEntityInstance offerHut(OcEngine engine, OcEngineBuildRecipe recipe,
+            long tileX, long tileY) {
+        OcEngineEntityInstance builder = OcEngineTestSupport.builder(engine, 10L, 4L, 4L);
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) builder.getInventories().get(0);
+        OcEngineInventoryAccess.put(bag, (OcEngineItem) recipe.getInput().get(0).getType(),
+                OcEngineAmounts.natural(2L));
+        OcEngineInstances.offerBuild(engine,
+                (OcEngineBuilderInstance) builder.getBuilders().get(0), recipe, tileX, tileY);
+        return builder;
+    }
+
+    @Test
+    @DisplayName("BuildOrder tilesCanBeOn：锚点 tile 缺要求的 tag，订单晋升首 tick 被丢弃且原料未扣")
+    void buildOrderOnAForbiddenTileIsDroppedBeforeAnyInputIsPaid() {
+        OcEngine engine = OcEngineTestSupport.engine(8L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 20L, 10L);
+        OcEngineBuildRecipe recipe = hutSetup(dimension, 6L, 6L);
+        OcEngineEntityInstance builder = offerHut(engine, recipe, 4L, 4L);
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) builder.getInventories().get(0);
+        OcEngineApiOrderQueue<OcEngineApiOrder> queue =
+                builder.getBuilders().get(0).getOrderQueue();
+
+        engine.tick();
+        assertTrue(queue.getCurrent().get().isEmpty(), "the mismatched order was dropped");
+        OcEngineTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(bag, "ore"),
+                "the drop happened before any input was consumed");
+        assertTrue(OcEngineChunkAccess.buildingsIn(dimension.loadChunk(0L, 0L)).isEmpty(),
+                "nothing was placed on the forbidden ground");
+    }
+
+    @Test
+    @DisplayName("BuildOrder tilesCanBeOn：锚点 tile 带要求的 tag，正常建成并扣一次原料")
+    void buildOrderOnAMatchingTileBuildsThrough() {
+        OcEngine engine = OcEngineTestSupport.engine(9L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 20L, 10L);
+        OcEngineBuildRecipe recipe = hutSetup(dimension, 6L, 6L);
+        OcEngineEntityInstance builder = offerHut(engine, recipe, 6L, 6L);
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) builder.getInventories().get(0);
+        OcEngineApiOrderQueue<OcEngineApiOrder> queue =
+                builder.getBuilders().get(0).getOrderQueue();
+
+        engine.tick();
+        List<OcEngineBuildingInstance> buildings =
+                OcEngineChunkAccess.buildingsIn(dimension.loadChunk(0L, 0L));
+        assertEquals(1, buildings.size(), "the hut was built on the tagged ground");
+        assertEquals(6L, buildings.get(0).getLocation().getX());
+        assertEquals(6L, buildings.get(0).getLocation().getY());
+        OcEngineTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(bag, "ore"),
+                "the recipe inputs were paid exactly once");
+        assertTrue(queue.getCurrent().get().isEmpty(), "the build order completed");
+    }
+
+    @Test
+    @DisplayName("BuildOrder tilesCanBeOn：违例订单丢弃后，队列里的下一个订单同一 tick 照常晋升并建成")
+    void theNextQueuedOrderTakesOverAfterADroppedBuild() {
+        OcEngine engine = OcEngineTestSupport.engine(10L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 20L, 10L);
+        OcEngineBuildRecipe recipe = hutSetup(dimension, 6L, 6L);
+        OcEngineEntityInstance builder = OcEngineTestSupport.builder(engine, 10L, 4L, 4L);
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) builder.getInventories().get(0);
+        OcEngineInventoryAccess.put(bag, (OcEngineItem) recipe.getInput().get(0).getType(),
+                OcEngineAmounts.natural(4L));
+        OcEngineBuilderInstance builderComponent =
+                (OcEngineBuilderInstance) builder.getBuilders().get(0);
+        OcEngineInstances.offerBuild(engine, builderComponent, recipe, 4L, 4L);
+        OcEngineInstances.offerBuild(engine, builderComponent, recipe, 6L, 6L);
+
+        engine.tick();
+        List<OcEngineBuildingInstance> buildings =
+                OcEngineChunkAccess.buildingsIn(dimension.loadChunk(0L, 0L));
+        assertEquals(1, buildings.size(), "only the order on the tagged ground was built");
+        assertEquals(6L, buildings.get(0).getLocation().getX());
+        assertEquals(6L, buildings.get(0).getLocation().getY());
+        OcEngineTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(bag, "ore"),
+                "the promoted order paid its own inputs, the dropped one never did");
+        assertTrue(builderComponent.getOrderQueue().getCurrent().get().isEmpty(),
+                "the takeover order completed the same tick");
     }
 }

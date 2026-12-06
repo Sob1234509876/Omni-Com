@@ -14,8 +14,9 @@ import java.net.URL;
 
 // Implementation of OcEngineApiBullet: the type half of the bullet pair. lifespan counts ticks of
 // flight, speed is tiles per tick; the power needed to destroy is what an anti bullet spends per
-// interception. splashDamage is the area share dealt around the impact point (zero = no splash);
-// the field stays mutable so content plugins can raise it on a per-shell basis.
+// interception. splashDamage is the area share dealt around the impact point (zero = no splash)
+// inside the splashRadius circle (zero radius disables the share even when the damage is set);
+// both fields stay mutable so content plugins can raise them on a per-shell basis.
 @Data
 public class OcEngineBullet
         implements OcEngineApiBullet {
@@ -43,6 +44,8 @@ public class OcEngineBullet
 
     @NonNull
     private OcGggIntegerNumber splashDamage = OcEngineAmounts.ZERO;
+
+    private double splashRadius = 0d;
 
     @NonNull
     private OcGggIntegerNumber powerNeededToDestroy = OcEngineAmounts.ONE;

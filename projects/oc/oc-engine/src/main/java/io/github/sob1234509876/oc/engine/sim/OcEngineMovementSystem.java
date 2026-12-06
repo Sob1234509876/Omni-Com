@@ -22,13 +22,14 @@ import java.util.Map;
 // an attack move) one tick along the route the order carries — the route was planned lazily by
 // the order progress system when the order became current, so this system only follows it: it
 // steers towards the next waypoint, adds one work unit per finished segment to the queue
-// progress, applies the acceleration and arrival ramps, keeps the step out of impassable terrain
-// by sliding along it, writes the 0..1 rotation facing and re-buckets the entity when the step
-// crosses a chunk border (the location write itself re-buckets). Within the arrival radius of the
-// final waypoint the order completes (the entity snaps to the tile centre) and the queue goes
-// idle for the order progress system to promote the next one. An attack move order hands its tick
-// over to combat whenever an enemy stands inside weapon range; a plain move order never pauses
-// (free fire stays decoupled).
+// progress, applies the acceleration ramp on top of the kinematic arrival braking and clamps the
+// step to the remaining distance, keeps the step out of impassable terrain by sliding along it,
+// writes the 0..1 rotation facing and re-buckets the entity when the step crosses a chunk border
+// (the location write itself re-buckets). Within the arrival radius of the final waypoint the
+// order completes (the entity snaps to the tile centre) and the queue goes idle for the order
+// progress system to promote the next one. An attack move order hands its tick over to combat
+// whenever an enemy stands inside weapon range; a plain move order never pauses (free fire stays
+// decoupled).
 //
 // All speeds are tiles per tick; one tick is the whole integration step, so no delta time rides
 // along. A move order always targets a tile centre; a destination in another dimension is skipped
@@ -38,17 +39,8 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     // A waypoint this close counts as consumed, so the entity never circles it.
     private static final double WAYPOINT_RADIUS = 0.25d;
 
-    // Standstill distance for the speed ramp: well inside the waypoint consumption radius, so the
-    // ramp cannot zero the speed before the last-but-one waypoint is consumed (the order's
-    // arrival radius is deliberately not used here — it is bigger than the consumption radius and
-    // would deadlock the walk short of the final segment).
-    private static final double RAMP_STANDSTILL_RADIUS = 0.05d;
-
     // Movement below this many tiles in a tick is not even worth writing back.
     private static final double MOVEMENT_EPSILON = 1e-4d;
-
-    // Distance to the goal where braking starts, in tiles.
-    private static final double ARRIVAL_SLOWDOWN_DISTANCE = 1.5d;
 
     // Per entity walk state: only the speed ramp lives here, the route rides on the order.
     private static final class Walk {
@@ -148,19 +140,23 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             return;
         }
 
-        // Desired speed with the arrival ramp, then the acceleration/deceleration ramp on top.
+        // Desired speed is the kinematic arrival brake: vApproach is the highest speed the
+        // entity can still brake out of before the waypoint, because braking distance is
+        // v^2 / (2 * deceleration). The acceleration/deceleration ramp then eases the current
+        // speed onto that curve, so the speed decays into every waypoint instead of stepping
+        // over it (the former ARRIVAL_SLOWDOWN_DISTANCE linear ramp is superseded — the
+        // kinematic model brakes from any maxSpeed and its step clamp guarantees convergence).
         double maxSpeed = entity.getType().getMaxSpeed();
-        double desired = Math.min(maxSpeed, distance / Math.max(1.0d, ARRIVAL_SLOWDOWN_DISTANCE)
-                * maxSpeed);
-        if (distance <= RAMP_STANDSTILL_RADIUS) {
-            desired = 0d;
-        }
+        double deceleration = entity.getType().getDecelerationSpeed();
+        double desired = deceleration > 0d
+                ? Math.min(maxSpeed, Math.sqrt(2d * deceleration * distance))
+                : maxSpeed;
         if (walk.currentSpeed < desired) {
             walk.currentSpeed = Math.min(desired,
                     walk.currentSpeed + entity.getType().getAccelerationSpeed());
         } else {
             walk.currentSpeed = Math.max(desired,
-                    walk.currentSpeed - entity.getType().getDecelerationSpeed());
+                    walk.currentSpeed - deceleration);
         }
         if (walk.currentSpeed <= MOVEMENT_EPSILON) {
             walk.currentSpeed = 0d;
@@ -172,7 +168,12 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             entity.setRotation(rotationOf(dx, dy));
         }
 
-        double stepLength = walk.currentSpeed;
+        // The step clamp is the second half of the brake: a step never runs past the waypoint,
+        // so the final step lands exactly on the waypoint centre — inside the consumption
+        // radius (and the arrival radius for the goal) — and the walk converges for any
+        // maxSpeed. Degenerate content data (decelerationSpeed <= 0) carries no braking
+        // information; there desired stays maxSpeed and this clamp alone does the arrival.
+        double stepLength = Math.min(walk.currentSpeed, distance);
         if (stepLength <= MOVEMENT_EPSILON) {
             return;
         }

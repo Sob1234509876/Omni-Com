@@ -11,6 +11,7 @@ import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
@@ -52,6 +53,9 @@ import java.util.Optional;
 //   predecessor routes from the predecessor's endpoint);
 // - enforces the timeout budget: an order whose startedTick + timeoutTicks fell behind the engine
 //   tick is dropped and the next pending order takes over;
+// - gates build orders on their ground: a freshly promoted build order whose anchor tile carries
+//   none of the recipe output's tilesCanBeOn tags (matched by name) is dropped before any input
+//   is paid and the next pending order takes over;
 // - advances the progress of the orders it owns — production and train by the factory batch
 //   capacity, build by the builder speed, load/unload/action one unit per tick — and runs the
 //   completion effects (outputs pushed, building placed, unit spawned plus rally move, goods
@@ -144,7 +148,9 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         }
     }
 
-    // Build orders advance by the builder speed; completion places the building.
+    // Build orders advance by the builder speed; completion places the building. A freshly
+    // promoted order whose anchor tile forbids the recipe output is dropped before anything is
+    // paid and the next pending order takes over.
     private void tickBuilderQueue(@NonNull OcEngine engine,
             @NonNull OcEngineApiBuilderInstance builder, @NonNull Object owner) {
         OcEngineOrderQueue<OcEngineApiOrder> queue =
@@ -154,10 +160,57 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             queue.clearCurrent();
             promote(engine, queue, owner);
         }
+        if (dropBuildOnForbiddenTile(queue)) {
+            promote(engine, queue, owner);
+        }
         OcEngineApiOrder current = currentOf(queue);
         if (current instanceof OcEngineBuildOrder order) {
             advanceBuild(engine, builder, order, owner, queue);
         }
+    }
+
+    // The build order tile gate, run every tick while the current order has not paid its inputs
+    // yet (started is still false) — so the check lands on the promotion tick, before any
+    // material is consumed, and a dropped order needs no refund semantics. The anchor tile, the
+    // type of the TileInstance at order.getLocation(), must carry at least one tag of the recipe
+    // output's tilesCanBeOn list, matched by name like the instruction system's item matching; an
+    // empty list means any ground. A mismatch drops the order (clearCurrent) and the caller
+    // promotes the next pending one the same tick. Only the anchor tile is inspected — the
+    // footprint wide sweep for multi tile buildings is future work. Ground the world cannot
+    // resolve (the location's chunk is not loaded) stays unrestricted, like the other lookups
+    // here.
+    private boolean dropBuildOnForbiddenTile(@NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        OcEngineApiOrder current = currentOf(queue);
+        if (!(current instanceof OcEngineBuildOrder order) || order.isStarted()) {
+            return false;
+        }
+        var allowedTags = order.getRecipe().getOutput().getTilesCanBeOn();
+        if (allowedTags.isEmpty()) {
+            return false;
+        }
+        if (!(order.getLocation().getDimension() instanceof OcEngineDimension dimension)) {
+            return false;
+        }
+        long chunkX = Math.floorDiv(order.getLocation().getX(), OcEngineChunk.DEFAULT_WIDTH);
+        long chunkY = Math.floorDiv(order.getLocation().getY(), OcEngineChunk.DEFAULT_HEIGHT);
+        if (!dimension.isLoadedChunk(chunkX, chunkY)) {
+            return false;
+        }
+        OcEngineChunk chunk = dimension.loadChunk(chunkX, chunkY);
+        OcEngineApiTile anchor = chunk.getTileInstance(
+                Math.floorMod(order.getLocation().getX(), OcEngineChunk.DEFAULT_WIDTH),
+                Math.floorMod(order.getLocation().getY(), OcEngineChunk.DEFAULT_HEIGHT)).getType();
+        List<String> anchorTagNames = new ArrayList<>();
+        for (var tag : anchor.getTags()) {
+            anchorTagNames.add(tag.getName());
+        }
+        for (var allowed : allowedTags) {
+            if (anchorTagNames.contains(allowed.getName())) {
+                return false;
+            }
+        }
+        queue.clearCurrent();
+        return true;
     }
 
     // The entity's own mixed queue: promotion with lazy move planning, timeout, and the orders

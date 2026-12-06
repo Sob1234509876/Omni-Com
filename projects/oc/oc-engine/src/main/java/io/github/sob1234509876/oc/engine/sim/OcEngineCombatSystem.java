@@ -16,15 +16,20 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
+import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
 // Fourth in the pipeline, right after movement: runs one combat step. A turret no longer deals
 // instant damage but spawns a bullet instance that flies with its own lifespan, and an anti
-// bullet battery intercepts bullets within its range by spending power.
+// bullet battery intercepts bullets within its range by spending power. A shell configured with
+// a splash radius deals its direct hit first and then splashes the area around the impact onto
+// entities of the strike target's camp, falling off with the squared relative distance.
 //
 // Facing ownership: the combat system never writes an entity body rotation — entity heading is
 // the movement system's business (it writes the direction of the actual step). Only turret
@@ -250,12 +255,14 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
     // Damage application: the shield absorbs first, the remainder hits health with saturating
     // subtraction, and a target at zero health is removed from its chunk. Entities and buildings
-    // are both legitimate targets.
+    // are both legitimate targets. After a consumed hit the shell's splash share resolves around
+    // the impact point.
     private void hit(@NonNull OcEngineChunk chunk, @NonNull OcEngineBulletInstance bullet) {
         OcGggIntegerNumber damage = OcEngineAmounts.natural(bullet.getType().getDamage());
         OcEngineEntityInstance entityTarget = nearestEntityTarget(chunk, bullet);
         if (entityTarget != null) {
             applyDamage(entityTarget, damage);
+            applySplash(chunk, bullet, entityTarget);
             OcEngineChunkAccess.removeBullet(chunk, bullet);
             return;
         }
@@ -263,7 +270,61 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 bullet.getShooterId());
         if (buildingTarget != null) {
             applyDamage(buildingTarget, damage);
+            applySplash(chunk, bullet, null);
             OcEngineChunkAccess.removeBullet(chunk, bullet);
+        }
+    }
+
+    // The splash share of a shell, resolved once per consumed hit: around the impact point
+    // (the bullet's x/y), entities of the strike target's camp within the splash radius take
+    // floor(splash * (1 - (d/r)^2)) damage — the squared relative distance is the physical
+    // falloff of a radial burst (full damage at the centre, zero at the rim), clamped at zero.
+    // Camp affiliation: the bullet itself carries no team, so it is judged through its target
+    // (HasTarget) — victim.getType().getTeam().isAlly(target camp): under the absolute team
+    // model the target's camp is the shooter's enemy side, so splash only strikes enemies; the
+    // shooter's own camp and neutral bystanders never match, and the shooter id is excluded
+    // outright like the direct hit. The directly struck entity is skipped — it already took the
+    // direct hit and must not take the splash on top. Splash victims are entities only, never
+    // buildings; the sweep is chunk scoped like every other combat query, and a shot with no
+    // camp anchor at all (free fire that hit a building) cannot judge a camp and splashes
+    // nothing.
+    private void applySplash(@NonNull OcEngineChunk chunk, @NonNull OcEngineBulletInstance bullet,
+            @Nullable OcEngineEntityInstance struck) {
+        double radius = bullet.getType().getSplashRadius();
+        if (radius <= 0d || bullet.getType().getSplashDamage().isZero()) {
+            return;
+        }
+        OcEngineEntityInstance anchor = bullet.getTarget() instanceof OcEngineEntityInstance aimed
+                ? aimed : struck;
+        if (anchor == null) {
+            return;
+        }
+        double splash = bullet.getType().getSplashDamage().asBigIntegerNumber()
+                .map(OcGggBigIntegerNumber::getBigInteger)
+                .orElse(BigInteger.ZERO)
+                .doubleValue();
+        if (splash <= 0d) {
+            return;
+        }
+        for (OcEngineEntityInstance victim : OcEngineChunkAccess.entitiesIn(chunk)) {
+            if (victim == struck || victim.getId().equals(bullet.getShooterId())) {
+                continue;
+            }
+            if (!victim.getType().getTeam().isAlly(anchor.getType().getTeam())) {
+                continue;
+            }
+            double dx = victim.getLocation().getX() - bullet.getX();
+            double dy = victim.getLocation().getY() - bullet.getY();
+            double distance = Math.sqrt(dx * dx + dy * dy);
+            if (distance > radius) {
+                continue;
+            }
+            long amount = (long) Math.floor(splash * Math.max(0d,
+                    1d - (distance / radius) * (distance / radius)));
+            if (amount <= 0L) {
+                continue;
+            }
+            applyDamage(victim, OcEngineAmounts.natural(amount));
         }
     }
 

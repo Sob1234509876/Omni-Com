@@ -23,6 +23,11 @@ public interface OcEngineApiBullet extends OcEngineApiTypeAncestor,
     @NonNull
     OcGggIntegerNumber getSplashDamage();
 
+    // The splash radius around the impact point in tiles, zero = no splash; pairs with
+    // getSplashDamage — the share lands only on entities of the strike target's camp and falls
+    // off with the squared relative distance.
+    double getSplashRadius();
+
     @NonNull
     OcGggIntegerNumber getPowerNeededToDestroy();
 

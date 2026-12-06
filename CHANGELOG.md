@@ -243,6 +243,28 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   base-url convention). The stores snapshot base-url at startup, so a save
   toasts "reload the page to apply changes" instead of pretending instant
   effect; i18n keys ship in both zh-CN and en-US.
+### Changed
+- Movement arrival is now a kinematic brake: the approach speed into every
+  waypoint is capped at `min(maxSpeed, sqrt(2 * decelerationSpeed *
+  remaining))` (the highest speed the entity can still brake out of before the
+  point) and the step is clamped to the remaining distance, so the last step
+  lands on the waypoint and units of any maxSpeed converge instead of
+  oscillating (the old ARRIVAL_SLOWDOWN_DISTANCE linear ramp is superseded;
+  a non-positive deceleration degrades to the plain clamp). The engine gained
+  tile and tile-tag registries (22 registry kinds now), and the build order
+  checks `tilesCanBeOn` when a build order is promoted - before any inputs are
+  paid, an anchor tile whose tags do not match the building's list (by name,
+  empty list = unrestricted, anchor tile only) drops the order; the test
+  content plugin migrated its tiles and tile tags into the engine registries
+  and its warehouse scenarios now stamp buildable grass first. Bullets gained
+  `getSplashRadius()` and the combat system resolves splash on impact: enemies
+  of the struck anchor's alliance within the radius take
+  `floor(splash * (1 - (d/r)^2))` (quadratic falloff, clamped non-negative,
+  entities only, the direct target keeps eating only the direct hit, the
+  shooter's own side and neutrals are immune, chunk-scoped like the other
+  combat queries); tank-shell carries radius 2 with splash 2. The soldier
+  movement test walked back to a single direct move - the livelock workaround
+  is retired.
 ### Fixed
 - The combat system no longer rotates an entity toward its attack target:
   entity rotation follows movement only (the movement system), while the

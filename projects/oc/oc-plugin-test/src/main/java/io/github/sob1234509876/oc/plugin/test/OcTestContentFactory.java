@@ -2,7 +2,6 @@ package io.github.sob1234509876.oc.plugin.test;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
-import io.github.sob1234509876.oc.engine.OcEngineRegistry;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
 import io.github.sob1234509876.oc.engine.OcEngineWeather;
@@ -51,13 +50,12 @@ import lombok.experimental.UtilityClass;
 // The test content set builder: classic values ported verbatim from the old oc-server
 // default content under the current naming (the player is engineer and fighter alike, the
 // base truck hauls, the crew tag filters), plus extension content so every engine content
-// path has a carrier: tiles, entity tags, carriers, builders, turrets, anti bullets, pipes,
-// portals, actions, weathers and the three plugin written render forms.
+// path has a carrier: tiles, tile tags, entity tags, carriers, builders, turrets, anti
+// bullets, pipes, portals, actions, weathers and the three plugin written render forms.
 //
-// The engine seeds an empty registry per content kind except tiles and tile tags (its six
-// noise tiles are generator internals, not registry content), so this factory adds those
-// two registries itself before filling them — the registries map is the observable
-// registry-of-registries plugins may extend.
+// The engine seeds an empty registry per content kind — tiles and tile tags included, so
+// this factory fills them through registryOf like every other kind and the build order
+// ground check resolves the tags from the engine registries.
 //
 // Every call builds a fresh content graph with no shared objects, so several engines can
 // register from one plugin instance without leaking mutable types across runs.
@@ -109,9 +107,6 @@ public class OcTestContentFactory {
     // the recycle action's effect; the plugin passes its own counter increment so a test
     // can observe the ACTION order completion through the plugin instance.
     public void register(@NonNull OcEngine engine, @NonNull Runnable recycleLogic) {
-        engine.getRegistries().put(OcEngineApiTile.class, new OcEngineRegistry<>());
-        engine.getRegistries().put(OcEngineApiTileTag.class, new OcEngineRegistry<>());
-
         // Item tags: the classic filter vocabulary.
         var metalTag = new OcEngineItemTag(METAL_TAG_NAME, "Refined metal goods.", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
@@ -171,8 +166,9 @@ public class OcTestContentFactory {
         assembler.setBatchSize(OcEngineAmounts.ONE);
         assembler.setSpeedMultiplier(OcEngineAmounts.ONE);
         warehouse.getFactories().add(assembler);
-        // Tile surface semantics as content data: the warehouse wants buildable ground (the
-        // engine records the list but does not enforce it yet).
+        // Tile surface semantics as content data: the warehouse wants buildable ground — the
+        // engine's order progress system drops any of its build orders whose anchor tile
+        // carries none of these tags.
         var landTag = new OcTestTileTag(LAND_TILE_TAG_NAME,
                 "Ground units may stand here.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
         var waterTag = new OcTestTileTag(WATER_TILE_TAG_NAME,
@@ -229,12 +225,15 @@ public class OcTestContentFactory {
                 "A cannon firing heavy shells.", 0L, cannonShell);
         cannonTurret.setTicksPerAttack(5);
         // The tank shell carries an area share around the impact: half the direct damage
-        // splashes onto whatever stands near the hit point.
+        // splashes onto the strike target's camp within a two tile radius of the hit point,
+        // falling off with the squared relative distance (engine splash semantics — enemies
+        // only).
         var tankShell = new OcEngineBullet(TANK_SHELL_BULLET_NAME,
                 "A tank shell with a splash payload.", 0L);
         tankShell.setDamage(OcEngineAmounts.natural(60L));
         tankShell.setSpeed(4d);
         tankShell.setSplashDamage(OcEngineAmounts.natural(2L));
+        tankShell.setSplashRadius(2d);
         tankShell.setPowerNeededToDestroy(OcEngineAmounts.natural(20L));
         tankShell.setLifespan(120L);
         var tankCannon = new OcEngineTurret(TANK_CANNON_TURRET_NAME,

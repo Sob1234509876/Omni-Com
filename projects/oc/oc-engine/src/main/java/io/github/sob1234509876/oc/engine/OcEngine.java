@@ -8,6 +8,8 @@ import io.github.sob1234509876.oc.engine.api.OcEngineApiDimension;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiEngine;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiMap;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiRegistry;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiTileTag;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityTag;
@@ -194,7 +196,11 @@ public class OcEngine implements OcEngineApiEngine {
 
     // Registers one empty registry per content kind; callers (and plugins, through
     // OcEnginePlugin#onRegister) fill them via registryOf(...) or getByClass(...). The instruction
-    // registry under OcEngineApiInstruction.class is what getInstructions() resolves.
+    // registry under OcEngineApiInstruction.class is what getInstructions() resolves. Tiles and
+    // tile tags are content too: plugins register them under their names, and the build order
+    // ground check and the palette resolution work from these registries — init() pre-registers
+    // no tile, the generator's six noise tiles stay engine internal constants outside any
+    // registry.
     private void registerContentRegistries() {
         Class<?>[] kinds = {OcEngineApiEntity.class, OcEngineApiBuilding.class, OcEngineApiCarrier.class,
                 OcEngineApiInventory.class, OcEngineApiItem.class, OcEngineApiItemTag.class,
@@ -203,7 +209,7 @@ public class OcEngine implements OcEngineApiEngine {
                 OcEngineApiRecipe.class, OcEngineApiEntityRecipe.class, OcEngineApiBuildRecipe.class,
                 OcEngineApiTurret.class,
                 OcEngineApiBullet.class, OcEngineAntiBullet.class, OcEngineApiInstruction.class,
-                OcEngineApiTeam.class};
+                OcEngineApiTeam.class, OcEngineApiTile.class, OcEngineApiTileTag.class};
         for (Class<?> kind : kinds) {
             registries.put(kind, new OcEngineRegistry<>());
         }

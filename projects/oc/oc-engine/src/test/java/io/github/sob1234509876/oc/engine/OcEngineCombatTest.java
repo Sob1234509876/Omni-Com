@@ -8,6 +8,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
+import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +31,15 @@ class OcEngineCombatTest {
         OcEngineEntity type = OcEngineTestSupport.entity("gunner");
         type.getTurrets().add(OcEngineTestSupport.turret(OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
         return OcEngineInstances.spawn(engine, type, OcEngineTestSupport.dimension(engine), tileX, tileY);
+    }
+
+    // A shell with a splash share: direct damage on the struck entity, splash inside the radius
+    // around the impact point (radius 0 keeps the splash off entirely).
+    private static OcEngineBullet splashShell(long direct, long splash, double radius) {
+        OcEngineBullet shell = OcEngineTestSupport.bullet(direct, 20L, 1d, 4L);
+        shell.setSplashDamage(OcEngineAmounts.natural(splash));
+        shell.setSplashRadius(radius);
+        return shell;
     }
 
     // Stamps the tiles up to the given coordinate walkable, so chases stay on open ground.
@@ -238,5 +248,118 @@ class OcEngineCombatTest {
         shell.setSplashDamage(OcGggBigIntegerNumber.of(BigInteger.TWO));
         assertEquals(0, shell.getSplashDamage().compareTo(OcGggBigIntegerNumber.of(BigInteger.TWO)),
                 "the configured splash fraction sticks");
+    }
+
+    // The splash shell flight: cooldown 5 means exactly one shell — fired on tick 5, four
+    // ticks of flight from the turret centre to the strike target centre, struck on tick 9.
+    private static final int SPLASH_FLIGHT_TICKS = 9;
+
+    @Test
+    @DisplayName("溅射结算：命中点周围同阵营实体按 floor(splash·(1−(d/r)²)) 掉血，直击目标不重复吃溅射")
+    void splashStrikesTheTargetCampAroundTheImpactWithSquaredFalloff() {
+        OcEngine engine = OcEngineTestSupport.engine(8L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        // Ally shooter, enemy strike target with two enemy bystanders inside the splash radius
+        // (exactly d = 0.5 and d = 1.5 of the impact point) and one outside it (d = 2.5 > r = 2).
+        // The shell: direct 3, splash 8 — expected shares floor(8 * 0.9375) = 7 and
+        // floor(8 * 0.4375) = 3.
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("howitzer");
+        shooterType.setTeam(OcEngineTeams.ALLY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(splashShell(3L, 8L, 2d), 5));
+        OcEngineEntityInstance shooter = OcEngineInstances.spawn(engine, shooterType, dimension,
+                10L, 10L);
+        OcEngineEntity enemyType = OcEngineTestSupport.entity("enemy");
+        enemyType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine, enemyType, dimension,
+                14L, 10L);
+        OcEngineEntityInstance close = OcEngineInstances.spawn(engine, enemyType, dimension,
+                15L, 10L);
+        close.setLocation(new OcEnginePreciseLocation(dimension, 15.0d, 10.5d));
+        OcEngineEntityInstance mid = OcEngineInstances.spawn(engine, enemyType, dimension,
+                16L, 10L);
+        mid.setLocation(new OcEnginePreciseLocation(dimension, 16.0d, 10.5d));
+        OcEngineEntityInstance beyond = OcEngineInstances.spawn(engine, enemyType, dimension,
+                17L, 10L);
+        beyond.setLocation(new OcEnginePreciseLocation(dimension, 17.0d, 10.5d));
+
+        for (int i = 0; i < SPLASH_FLIGHT_TICKS; i++) {
+            engine.tick();
+        }
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine), "the shell was consumed");
+        OcEngineTestSupport.assertAmount(7L, target.getHealth(),
+                "direct 3 only: the struck entity takes no splash on top (d=0 would add 8)");
+        OcEngineTestSupport.assertAmount(3L, close.getHealth(),
+                "floor(8 * (1 - (0.5/2)^2)) = floor(7.5) = 7 splash");
+        OcEngineTestSupport.assertAmount(7L, mid.getHealth(),
+                "floor(8 * (1 - (1.5/2)^2)) = floor(3.5) = 3 splash");
+        OcEngineTestSupport.assertAmount(10L, beyond.getHealth(),
+                "d = 2.5 sits outside the radius 2: untouched");
+        OcEngineTestSupport.assertAmount(10L, shooter.getHealth(),
+                "the shooter never splashes itself");
+    }
+
+    @Test
+    @DisplayName("溅射口径：只打打击目标阵营——与目标敌对的 shooter 附近单位不受伤害")
+    void splashOnlyStrikesTheStrikeTargetCamp() {
+        OcEngine engine = OcEngineTestSupport.engine(9L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        // The mirrored rig: the shooter fires from the enemy side at an ally strike target; the
+        // enemy bystander inside the splash radius stands on the shooter's side — hostile to
+        // the target — so the camp check (victim's team allied with the target's camp) rejects
+        // it and only the direct hit lands.
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("raider");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(splashShell(3L, 8L, 2d), 5));
+        OcEngineEntityInstance shooter = OcEngineInstances.spawn(engine, shooterType, dimension,
+                10L, 10L);
+        OcEngineEntity officerType = OcEngineTestSupport.entity("officer");
+        officerType.setTeam(OcEngineTeams.ALLY);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine, officerType, dimension,
+                14L, 10L);
+        OcEngineEntity wingmanType = OcEngineTestSupport.entity("wingman");
+        wingmanType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineEntityInstance bystander = OcEngineInstances.spawn(engine, wingmanType, dimension,
+                15L, 10L);
+        bystander.setLocation(new OcEnginePreciseLocation(dimension, 15.0d, 10.5d));
+
+        for (int i = 0; i < 9; i++) {
+            engine.tick();
+        }
+        OcEngineTestSupport.assertAmount(7L, target.getHealth(),
+                "the strike target took the direct damage");
+        OcEngineTestSupport.assertAmount(10L, bystander.getHealth(),
+                "the shooter camp bystander inside the radius took no splash");
+        OcEngineTestSupport.assertAmount(10L, shooter.getHealth(),
+                "the shooter never splashes itself");
+    }
+
+    @Test
+    @DisplayName("splashRadius=0：即使配置了 splashDamage 也不产生溅射")
+    void zeroSplashRadiusDisablesTheSplashShare() {
+        OcEngine engine = OcEngineTestSupport.engine(10L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        // The falloff rig's shell with radius 0: the splash damage value alone never resolves.
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("howitzer");
+        shooterType.setTeam(OcEngineTeams.ALLY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(splashShell(3L, 8L, 0d), 5));
+        OcEngineInstances.spawn(engine, shooterType, dimension, 10L, 10L);
+        OcEngineEntity enemyType = OcEngineTestSupport.entity("enemy");
+        enemyType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine, enemyType, dimension,
+                14L, 10L);
+        OcEngineEntityInstance close = OcEngineInstances.spawn(engine, enemyType, dimension,
+                15L, 10L);
+        close.setLocation(new OcEnginePreciseLocation(dimension, 15.0d, 10.5d));
+        OcEngineEntityInstance mid = OcEngineInstances.spawn(engine, enemyType, dimension,
+                16L, 10L);
+        mid.setLocation(new OcEnginePreciseLocation(dimension, 16.0d, 10.5d));
+
+        for (int i = 0; i < SPLASH_FLIGHT_TICKS; i++) {
+            engine.tick();
+        }
+        OcEngineTestSupport.assertAmount(7L, target.getHealth(), "direct hit only");
+        OcEngineTestSupport.assertAmount(10L, close.getHealth(),
+                "same camp and inside where a radius would reach: still no splash");
+        OcEngineTestSupport.assertAmount(10L, mid.getHealth(), "no splash without a radius");
     }
 }

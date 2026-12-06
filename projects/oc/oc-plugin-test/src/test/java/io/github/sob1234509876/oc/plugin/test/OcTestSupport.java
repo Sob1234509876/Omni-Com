@@ -162,6 +162,23 @@ public class OcTestSupport {
         }
     }
 
+    // The same sweep with the grass tile: the land plus buildable ground the build order tile
+    // gate needs when a test raises a building outside the noise generator's tagless palette.
+    public void stampGrass(@NonNull OcEngine engine, long maxTileX, long maxTileY) {
+        OcEngineTile grass = tile(engine, OcTestContentFactory.GRASS_TILE_NAME);
+        OcEngineDimension dimension = dimension(engine);
+        for (long cx = 0L; cx <= Math.floorDiv(maxTileX, OcEngineChunk.DEFAULT_WIDTH); cx++) {
+            for (long cy = 0L; cy <= Math.floorDiv(maxTileY, OcEngineChunk.DEFAULT_HEIGHT); cy++) {
+                OcEngineChunk stamped = dimension.loadChunk(cx, cy);
+                for (int ty = 0; ty < OcEngineChunk.DEFAULT_HEIGHT; ty++) {
+                    for (int tx = 0; tx < OcEngineChunk.DEFAULT_WIDTH; tx++) {
+                        stamped.setTile(tx, ty, grass);
+                    }
+                }
+            }
+        }
+    }
+
     // Total number of flying bullets over all loaded chunks.
     public int bulletCount(@NonNull OcEngine engine) {
         int total = 0;

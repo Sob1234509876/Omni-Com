@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class OcTestContentMechanicsTest {
 
     @Test
-    @DisplayName("soldier 的 MOVE 订单：两段单格行军沿路推进到格心，队列清空")
+    @DisplayName("soldier 的 MOVE 订单：一次直接行军到终点格心，队列清空")
     void soldierMoveOrderMarchesToTheDestination() {
         OcEngine engine = OcTestSupport.engine(1L);
         OcTestSupport.stampRoad(engine, 8L, 8L);
@@ -49,20 +49,19 @@ class OcTestContentMechanicsTest {
         OcEngineEntityInstance soldier = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_NAME),
                 dimension, 4L, 4L);
-        // Two single tile hops: the movement system consumes one tile spaced waypoints with
-        // a 0.25 radius, so a three tile per tick sprint would skip them and livelock — the
-        // chained short hops are what the engine supports for speed 3 content today.
+        // One direct move to the far tile: the movement system's kinematic arrival brake clamps
+        // every step to the remaining distance, so the speed 3 soldier consumes the one tile
+        // spaced waypoints exactly instead of oscillating across them — the former chained
+        // single hop workaround is obsolete since the livelock fix.
         soldier.getOrderQueue().offer(new OcEngineMoveOrder("test",
-                new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension, 5L, 4L)));
-        soldier.getOrderQueue().offer(new OcEngineMoveOrder("second",
                 new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension, 5L, 5L)));
 
         OcTestSupport.runUntilIdle(engine, soldier, 20);
         assertEquals(5.5d, soldier.getLocation().getX(),
-                "the soldier ended on the second hop's tile centre, at "
+                "the soldier ended on the destination tile centre, at "
                         + soldier.getLocation().getX());
         assertEquals(5.5d, soldier.getLocation().getY());
-        assertTrue(soldier.getOrderQueue().isEmpty(), "both move orders completed");
+        assertTrue(soldier.getOrderQueue().isEmpty(), "the move order completed");
     }
 
     @Test
@@ -282,10 +281,13 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("builder-unit 建造：build-warehouse 累计工时后 warehouse 落地并消耗 2 ore")
+    @DisplayName("builder-unit 建造：build-warehouse 累计工时后 warehouse 落在 buildable 草地并消耗 2 ore")
     void builderUnitRaisesAWarehouse() {
         OcEngine engine = OcTestSupport.engine(8L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
+        // The warehouse only accepts buildable ground: the tile gate checks the anchor tile at
+        // promotion, so the build site is stamped with the grass tile (land plus buildable).
+        OcTestSupport.stampGrass(engine, 30L, 30L);
         OcEngineEntityInstance builder = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
                 dimension, 6L, 8L);
@@ -417,24 +419,57 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("tilesCanBeOn：内容数据在册（引擎当前不强制该过滤——已知行为）")
-    void tilesCanBeOnListsAreRegisteredButNotEnforced() {
+    @DisplayName("tilesCanBeOn：warehouse 订单落 water 锚点被丢弃（原料未扣），落 buildable 草地建成")
+    void tilesCanBeOnGateRefusesWaterAndAcceptsBuildableGround() {
         OcEngine engine = OcTestSupport.engine(13L);
-        OcTestSupport.stampRoad(engine, 8L, 8L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        // Two anchor cells of the noise baseline get real content tiles: water (no buildable)
+        // and grass (land plus buildable).
+        chunk.setTile(3, 3, OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_NAME));
+        chunk.setTile(6, 6, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
 
         var warehouseType = OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME);
         assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_NAME,
                 warehouseType.getTilesCanBeOn().get(0).getName());
+        var recipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
+                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_NAME);
+        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_NAME);
 
-        // The engine places the warehouse on any ground today: the tilesCanBeOn filter is
-        // recorded data, no system reads it yet, so even non buildable ground accepts it.
-        OcEngineBuildingInstance warehouse = OcEngineInstances.instantiate(engine, warehouseType);
-        warehouse.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
-                3L, 3L));
-        dimension.loadChunk(0L, 0L).placeBuilding(warehouse);
-        assertEquals(1, OcEngineChunkAccess.buildingsIn(dimension.loadChunk(0L, 0L)).size(),
-                "the engine does not enforce tilesCanBeOn (content data only)");
+        // The build order onto water is dropped on its promotion tick, before anything is paid.
+        OcEngineEntityInstance waterBuilder = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
+                dimension, 9L, 4L);
+        OcEngineInventoryInstance waterBag = OcTestSupport.bag(waterBuilder);
+        OcEngineInventoryAccess.put(waterBag, ore, OcEngineAmounts.natural(2L));
+        OcEngineInstances.offerBuild(engine,
+                (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                        waterBuilder.getBuilders().get(0), recipe, 3L, 3L);
+        engine.tick();
+        assertTrue(waterBuilder.getBuilders().get(0).getOrderQueue().getCurrent().get().isEmpty(),
+                "the water anchored order was dropped");
+        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(waterBag, "iron-ore"),
+                "nothing was paid for the dropped order");
+        assertEquals(0, OcEngineChunkAccess.buildingsIn(chunk).size(), "nothing was placed");
+
+        // The same order onto the buildable grass builds through and pays its inputs once.
+        OcEngineEntityInstance grassBuilder = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
+                dimension, 9L, 4L);
+        OcEngineInventoryInstance grassBag = OcTestSupport.bag(grassBuilder);
+        OcEngineInventoryAccess.put(grassBag, ore, OcEngineAmounts.natural(2L));
+        OcEngineInstances.offerBuild(engine,
+                (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                        grassBuilder.getBuilders().get(0), recipe, 6L, 6L);
+        OcTestSupport.runUntilIdle(engine, grassBuilder.getBuilders().get(0).getOrderQueue(), 20);
+        var buildings = OcEngineChunkAccess.buildingsIn(chunk);
+        assertEquals(1, buildings.size(), "the warehouse was built on the buildable ground");
+        assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME),
+                buildings.get(0).getType());
+        assertEquals(6L, buildings.get(0).getLocation().getX());
+        assertEquals(6L, buildings.get(0).getLocation().getY());
+        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(grassBag, "iron-ore"),
+                "the recipe inputs were paid exactly once");
     }
 
     @Test

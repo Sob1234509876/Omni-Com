@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.engine;
 
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
@@ -186,5 +187,74 @@ class OcEngineMovementTest {
         assertTrue(chained, "the second order took over after the first completed");
         assertTrue(near(entity.getLocation().getX(), entity.getLocation().getY(), 6.5d, 6.5d),
                 "and the entity finally reached the second destination");
+    }
+
+    @Test
+    @DisplayName("运动学减速：多 waypoint 拐角路，maxSpeed 3、deceleration 1 逐 tick 步长不超 sqrt(2·decel·剩余)，恰好落点收敛")
+    void arrivalBrakingDecaysIntoTheGoalWithoutOvershoot() {
+        OcEngine engine = OcEngineTestSupport.engine(6L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 12L, 8L);
+        // A rock wall across the straight east line forces a corner route: the planner's
+        // smoothing keeps only the corners, so the walk really consumes multiple waypoints —
+        // the shape that made a speed 3 sprint oscillate before the step clamp.
+        OcEngineTile rock = new OcEngineTile("rock", "test rock", 0L, "#6b6f76");
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        for (int ty = 0; ty <= 5; ty++) {
+            chunk.setTile(6, ty, rock);
+        }
+        OcEngineEntity type = OcEngineTestSupport.entity("braker");
+        type.setMaxSpeed(3d);
+        type.setDecelerationSpeed(1d);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine, type, dimension, 4L, 4L);
+        entity.getOrderQueue().offer(new OcEngineMoveOrder("test",
+                new OcEngineLocation(dimension, 9L, 4L)));
+
+        // The brake anchors on the next waypoint of the current route: every tick's step may
+        // not exceed the braking curve sqrt(2 * decel * remaining) nor the remaining distance
+        // itself — no tick ever crosses a waypoint centre, so the walk decays into every
+        // waypoint and converges for any maxSpeed.
+        StringBuilder curve = new StringBuilder();
+        boolean arrived = false;
+        for (int i = 0; i < 40 && !arrived; i++) {
+            double beforeX = entity.getLocation().getX();
+            double beforeY = entity.getLocation().getY();
+            double remaining = remainingToNextWaypoint(entity);
+            engine.tick();
+            double stepX = entity.getLocation().getX() - beforeX;
+            double stepY = entity.getLocation().getY() - beforeY;
+            double step = Math.sqrt(stepX * stepX + stepY * stepY);
+            arrived = entity.getOrderQueue().getCurrent().get().isEmpty();
+            curve.append("tick ").append(i + 1).append(": remaining=").append(remaining)
+                    .append(" step=").append(step).append('\n');
+            if (!arrived && step > 0d && remaining > 0.25d + 1e-9d) {
+                // Ticks that start inside the consumption radius (or exactly on the waypoint)
+                // spend their step on the segment after the consumption, so the invariant only
+                // reads on genuine walking segments.
+                assertTrue(step <= Math.sqrt(2d * 1d * remaining) + 1e-9d,
+                        "the step exceeded the braking curve at remaining " + remaining
+                                + '\n' + curve);
+                assertTrue(step <= remaining + 1e-9d,
+                        "a step overshot the next waypoint\n" + curve);
+            }
+        }
+        assertTrue(arrived, "the speed 3 walk converged instead of oscillating\n" + curve);
+        assertTrue(near(entity.getLocation().getX(), entity.getLocation().getY(), 9.5d, 4.5d),
+                "the walk ended on the goal tile centre, at "
+                        + entity.getLocation().getX() + "," + entity.getLocation().getY());
+        assertTrue(entity.getOrderQueue().isEmpty(), "the order completed on arrival");
+    }
+
+    // Distance to the current route's next waypoint — the anchor the arrival brake clamps
+    // against; MAX_VALUE while no move order is current and planned.
+    private static double remainingToNextWaypoint(OcEngineEntityInstance entity) {
+        OcEngineMoveOrder move = entity.getOrderQueue().getCurrent().get().orElse(null)
+                instanceof OcEngineMoveOrder order ? order : null;
+        if (move == null || move.getWaypoints().isEmpty()) {
+            return Double.MAX_VALUE;
+        }
+        double dx = move.getWaypoints().get(0).getX() - entity.getLocation().getX();
+        double dy = move.getWaypoints().get(0).getY() - entity.getLocation().getY();
+        return Math.sqrt(dx * dx + dy * dy);
     }
 }

@@ -36,9 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Registration completeness: after onRegister every content key is present in its registry
-// with the values the content set promises, and the plugin added the tile and tile tag
-// registries the engine does not seed. One content family per @Test.
+// Registration completeness: after onRegister every content key is present in its engine
+// seeded registry with the values the content set promises — tiles and tile tags included,
+// keyed by name. One content family per @Test.
 class OcTestContentRegistrationTest {
 
     @Test
