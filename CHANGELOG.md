@@ -211,6 +211,26 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   tank-shell carries 2) - the owner corrected the earlier rational-number
   reading, so the drafted `OcGggRationalNumber` type never landed.
 
+### Added
+- The web client grew the owner's navigation framework: a fixed top navigator
+  with left/center/right insertion zones (the Omni Com brand - the owner's own
+  favicon art - lives left), a rebuilt side navigator as a 56px icon rail with
+  top/bottom insertion whose plugins pop a child panel of sub-page buttons and
+  groups to their right (collapses on re-click, outside click and navigation),
+  a default settings entry at the rail's bottom (`fa-gear`) opening the
+  shell-provided `/settings` placeholder, and the user-center element pinned to
+  the top right - a circle that crops the user's avatar, falls back to a
+  cropped `fa-user` icon when there is none, right-clicks to the personal
+  center when logged in and to the login page otherwise, and on hover drops the
+  personal-center/logout/delete-account menu (all i18n keys reuse the existing
+  osa locale pairs). The user center is pluggable: `ClientPlugin.userCenter`
+  (page paths, login state, avatar URL) with the OSA plugin as the default
+  implementation over its existing session store, avatar endpoint and pages.
+  Font Awesome arrived as `@fortawesome/fontawesome-free` 7.3.1 (full free
+  webfont set); OSA/OSC/OC rail icons are `fa-user`, `fa-comments` and
+  `fa-chess-rook` per the owner's picks. 15 files touched, `pnpm build`
+  (vue-tsc + vite) green and the three user-center states verified in a
+  browser.
 ### Fixed
 - The combat system no longer rotates an entity toward its attack target:
   entity rotation follows movement only (the movement system), while the

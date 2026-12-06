@@ -1,12 +1,41 @@
 import type { RouteRecordRaw, Router } from "vue-router";
 
-/** 导航栏条目：labelKey 为 i18n 键；visible/badge 在渲染期调用，闭包读 store 即保持响应性 */
+/**
+ * 导航栏条目：labelKey 为 i18n 键；visible/badge 在渲染期调用，闭包读 store 即保持响应性。
+ * icon 为 Font Awesome 类名（如 "fa-solid fa-comments"），side 子面板内展示。
+ */
 export interface PluginNavItem {
   labelKey: string;
   path: string;
+  /** Font Awesome 类名（如 "fa-solid fa-user"），缺省时不渲染图标 */
+  icon?: string;
   visible: () => boolean;
   /** 徽标计数（如未处理请求数），≥1 时显示 */
   badge?: () => number;
+}
+
+/** 分组条目：同组按钮渲染在同一个 caption 之下（labelKey 为 i18n 键） */
+export interface PluginNavGroup {
+  labelKey: string;
+  items: PluginNavItem[];
+}
+
+/** 用户中心 API：壳层（TopNav）消费注册表中第一个提供此实现的插件 */
+export interface UserCenterApi {
+  /** 用户中心相关页面路径（登录 / 注册 / 个人中心 / 登出 / 注销账号） */
+  pages: {
+    login: string;
+    register: string;
+    me: string;
+    logout: string;
+    deleteAccount: string;
+  };
+  /** 登录态（闭包读 store 保持响应性） */
+  isLoggedIn: () => boolean;
+  /** 头像地址；未登录或无法确定用户时返回 null（壳层用 fa-user 占位） */
+  avatarUrl: () => string | null;
+  /** 可选：会话存在但资料未加载时拉取资料（刷新页面后恢复头像用） */
+  refresh?: () => Promise<void>;
 }
 
 /**
@@ -23,6 +52,14 @@ export interface ClientPlugin {
   routes: RouteRecordRaw[];
   /** 导航栏条目；缺省时不渲染（测试期兼容用，正式插件都应提供） */
   nav?: PluginNavItem[];
+  /** side 导航分组（渲染在插件常规条目之后的成组条目） */
+  navGroups?: PluginNavGroup[];
+  /** side 导航轨道图标（fa 类名）；缺省时取首个带 icon 的 nav 条目 */
+  icon?: string;
+  /** side 导航条目插入方向：top（默认，自上而下）或 bottom（设置入口上方） */
+  sideSlot?: "top" | "bottom";
+  /** 用户中心实现；壳层取注册表中第一个提供的插件 */
+  userCenter?: UserCenterApi;
   /** 注册期回调：装路由守卫、请求层依赖注入等（此刻 pinia 已装、尚未挂载） */
   setup?: (router: Router) => void;
 }

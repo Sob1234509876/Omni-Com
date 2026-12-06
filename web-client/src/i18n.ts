@@ -17,6 +17,12 @@ export const i18n = createI18n({
           confirm: "确认",
           cancel: "取消",
         },
+        nav: {
+          settings: "设置",
+        },
+        settings: {
+          placeholder: "设置页占位：内容与样式后续研究。",
+        },
       },
     },
     "en-US": {
@@ -24,6 +30,12 @@ export const i18n = createI18n({
         dialog: {
           confirm: "Confirm",
           cancel: "Cancel",
+        },
+        nav: {
+          settings: "Settings",
+        },
+        settings: {
+          placeholder: "Settings placeholder: content and styling to be designed later.",
         },
       },
     },

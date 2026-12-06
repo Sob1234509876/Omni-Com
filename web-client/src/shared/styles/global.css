@@ -31,12 +31,20 @@ input:focus-visible {
   box-shadow: 0 0 0 3px var(--oc-accent-soft);
 }
 
-/* 壳布局：左侧导航栏（Spec §2 的 10% 列，加 160px 下限保证 brand 完整显示）、右侧内容区 */
+/* 壳布局：顶部固定条（TopNav）在上，下方一行 = 左侧 side 导航 + 右侧内容区 */
 .app-shell {
   width: 100vw;
   height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* TopNav 之下：side 导航（窄图标轨道）+ 内容区 */
+.app-body {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: max(160px, 10%) 1fr;
+  grid-template-columns: 56px 1fr;
 }
 
 /* 页面容器：内容双居中（对应 Spec §3.2 的 div.xxx-div 模式） */

@@ -16,6 +16,7 @@ const plugin: ClientPlugin = {
   id: "oc",
   name: "Omni Com",
   home: "/oc/world",
+  icon: "fa-solid fa-chess-rook",
   routes: [
     {
       path: "/oc/world",
@@ -27,6 +28,7 @@ const plugin: ClientPlugin = {
     {
       labelKey: "oc.nav.world",
       path: "/oc/world",
+      icon: "fa-solid fa-chess-rook",
       visible: () => useOcSessionStore().isLoggedIn,
     },
   ],

@@ -13,6 +13,7 @@ const plugin: ClientPlugin = {
   id: "osc",
   name: "OSC",
   home: "/osc",
+  icon: "fa-solid fa-comments",
   routes: [
     {
       path: "/osc",
@@ -28,14 +29,25 @@ const plugin: ClientPlugin = {
     },
   ],
   nav: [
-    { labelKey: "osc.nav.chat", path: "/osc", visible: () => true },
+    {
+      labelKey: "osc.nav.chat",
+      path: "/osc",
+      icon: "fa-solid fa-comments",
+      visible: () => true,
+    },
     {
       labelKey: "osc.nav.requests",
       path: "/osc/requests",
+      icon: "fa-solid fa-inbox",
       visible: () => true,
       badge: () => pendingRequestsRef().value,
     },
-    { labelKey: "osc.nav.profile", path: "/osc/profile", visible: () => true },
+    {
+      labelKey: "osc.nav.profile",
+      path: "/osc/profile",
+      icon: "fa-solid fa-address-card",
+      visible: () => true,
+    },
   ],
   setup() {
     configureBaseUrlAccessor(() => useOscSessionStore().baseUrl);

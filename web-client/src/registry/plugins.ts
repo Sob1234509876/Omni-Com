@@ -1,4 +1,4 @@
-import type { ClientPlugin } from "./types";
+import type { ClientPlugin, UserCenterApi } from "./types";
 import osaPlugin from "../plugins/osa";
 import oscPlugin from "../plugins/osc";
 import ocPlugin from "../plugins/oc";
@@ -13,3 +13,8 @@ export const plugins: ClientPlugin[] = [
   oscPlugin,
   ocPlugin, // 临时调试插件：接入 oc-server，正式测试插件待设计（届时移除）
 ];
+
+/** 用户中心默认取注册表中第一个提供 userCenter 的插件（当前即 OSA） */
+export function getShellUserCenter(): UserCenterApi | null {
+  return plugins.find((plugin) => plugin.userCenter !== undefined)?.userCenter ?? null;
+}

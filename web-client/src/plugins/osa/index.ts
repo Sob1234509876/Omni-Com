@@ -12,6 +12,28 @@ const plugin: ClientPlugin = {
   id: "osa",
   name: "OSA",
   home: "/osa/login",
+  /* side 导航轨道图标：OSA 主功能是用户管理 */
+  icon: "fa-solid fa-user",
+  /* 用户中心实现：壳层 TopNav 右侧的用户中心元素默认用 OSA */
+  userCenter: {
+    pages: {
+      login: "/osa/login",
+      register: "/osa/register",
+      me: "/osa/me",
+      logout: "/osa/logout",
+      deleteAccount: "/osa/delete",
+    },
+    isLoggedIn: () => useSessionStore().isLoggedIn,
+    avatarUrl: () => {
+      const session = useSessionStore();
+      if (!session.isLoggedIn || session.user === null) return null;
+      const base = session.baseUrl || window.location.origin;
+      return `${base}/public/avatar?id=${session.user.id}`;
+    },
+    refresh: async () => {
+      await useSessionStore().refreshUser();
+    },
+  },
   routes: [
     {
       path: "/osa/login",
@@ -59,41 +81,49 @@ const plugin: ClientPlugin = {
     {
       labelKey: "osa.nav.login",
       path: "/osa/login",
+      icon: "fa-solid fa-arrow-right-to-bracket",
       visible: () => !useSessionStore().isLoggedIn,
     },
     {
       labelKey: "osa.nav.register",
       path: "/osa/register",
+      icon: "fa-solid fa-user-plus",
       visible: () => !useSessionStore().isLoggedIn,
     },
     {
       labelKey: "osa.nav.search",
       path: "/osa/search",
+      icon: "fa-solid fa-magnifying-glass",
       visible: () => true,
     },
     {
       labelKey: "osa.nav.me",
       path: "/osa/me",
+      icon: "fa-solid fa-user",
       visible: () => useSessionStore().isLoggedIn,
     },
     {
       labelKey: "osa.nav.profileEdit",
       path: "/osa/profile",
+      icon: "fa-solid fa-user-pen",
       visible: () => useSessionStore().isLoggedIn,
     },
     {
       labelKey: "osa.nav.avatar",
       path: "/osa/avatar",
+      icon: "fa-solid fa-image",
       visible: () => useSessionStore().isLoggedIn,
     },
     {
       labelKey: "osa.nav.logout",
       path: "/osa/logout",
+      icon: "fa-solid fa-arrow-right-from-bracket",
       visible: () => useSessionStore().isLoggedIn,
     },
     {
       labelKey: "osa.nav.delete",
       path: "/osa/delete",
+      icon: "fa-solid fa-user-minus",
       visible: () => useSessionStore().isLoggedIn,
     },
   ],
