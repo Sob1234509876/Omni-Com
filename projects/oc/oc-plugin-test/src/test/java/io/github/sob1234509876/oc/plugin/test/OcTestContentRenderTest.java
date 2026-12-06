@@ -42,7 +42,7 @@ class OcTestContentRenderTest {
         assertSame(OcEngineTileRender.of("#8b6f47"), road.getRender(),
                 "the engine's shared per color render, not a plugin type");
 
-        OcEngineApiRenderInstruction instruction = road.getRender().getInstruction(0d, 0d, null);
+        OcEngineApiRenderInstruction instruction = road.getRender().getInstruction(null);
         var singleColor = assertInstanceOf(OcEngineApiSingleColorRenderInstruction.class,
                 instruction);
         assertEquals("#8b6f47", singleColor.getColor());
@@ -60,7 +60,7 @@ class OcTestContentRenderTest {
         assertEquals(OcTestContentFactory.SMELTER_COLOR, render.getColor());
 
         var instruction = assertInstanceOf(OcEngineApiSingleColorRenderInstruction.class,
-                render.getInstruction(1d, 2d, smelter));
+                render.getInstruction(smelter));
         assertEquals(OcTestContentFactory.SMELTER_COLOR, instruction.getColor());
     }
 
@@ -75,7 +75,7 @@ class OcTestContentRenderTest {
         var render = assertInstanceOf(OcTestAnimatedRender.class, soldier.getType().getRender());
 
         var instruction = assertInstanceOf(OcTestAnimationFrameInstruction.class,
-                render.getInstruction(4.5d, 4.5d, soldier));
+                render.getInstruction(soldier));
         assertEquals(List.of(OcTestAnimatedRender.FRAME_ONE, OcTestAnimatedRender.FRAME_TWO),
                 instruction.getSprites(), "the script names both frames");
         assertEquals(2, instruction.getLoops(), "the script loops more than once");
@@ -100,32 +100,32 @@ class OcTestContentRenderTest {
     }
 
     @Test
-    @DisplayName("文本渲染保持 kind:id:x:y 契约：实体带实例 id，天气带占位符")
+    @DisplayName("文本渲染保持 kind:id 契约：实体带实例 id，天气带占位符")
     void textRenderedTypesKeepTheTextInstructionContract() {
         OcEngine engine = OcTestSupport.engine(4L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
                 dimension, 4L, 4L);
-        assertEquals("entity:" + player.getId() + ":4.5:4.5",
-                player.getType().getRender().getInstruction(4.5d, 4.5d, player).toString(),
+        assertEquals("entity:" + player.getId(),
+                player.getType().getRender().getInstruction(player).toString(),
                 "the default entity render stays the text instruction");
 
         OcEngineEntityInstance truck = OcEngineInstances.instantiate(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME));
-        assertTrue(truck.getType().getRender().getInstruction(1d, 1d, truck).toString()
-                        .startsWith("entity:" + truck.getId() + ":"),
+        assertTrue(truck.getType().getRender().getInstruction(truck).toString()
+                        .startsWith("entity:" + truck.getId()),
                 "the base truck keeps the entity kind with its instance id");
 
         OcEngineEntityInstance builder = OcEngineInstances.instantiate(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME));
-        assertTrue(builder.getType().getRender().getInstruction(0d, 0d, builder).toString()
-                        .contains(":" + builder.getId() + ":"),
+        assertEquals("entity:" + builder.getId(),
+                builder.getType().getRender().getInstruction(builder).toString(),
                 "kind:id contract holds");
 
         var rain = OcTestSupport.weather(engine, OcTestContentFactory.RAIN_WEATHER_NAME);
-        assertEquals("weather:-:0.0:0.0",
-                rain.getRender().getInstruction(0d, 0d, null).toString(),
+        assertEquals("weather:-",
+                rain.getRender().getInstruction(null).toString(),
                 "a weather type is no instance, so the id placeholder stays");
     }
 
@@ -143,7 +143,7 @@ class OcTestContentRenderTest {
         // system's aiming would.
         tank.getTurrets().get(0).setRotation(0.25d);
         var instruction = assertInstanceOf(OcTestTankInstruction.class,
-                render.getInstruction(4.5d, 4.5d, tank));
+                render.getInstruction(tank));
         assertEquals(List.of(OcTestTankRender.HULL_SPRITE, OcTestTankRender.TURRET_SPRITE),
                 instruction.getSprites(), "hull and turret are both named on the main render");
         assertEquals(1, instruction.getLoops(), "a static draw loops once");
@@ -164,7 +164,7 @@ class OcTestContentRenderTest {
 
         // A foreign payload still draws: the turret parks at rotation zero.
         var bare = assertInstanceOf(OcTestTankInstruction.class,
-                render.getInstruction(0d, 0d, null));
+                render.getInstruction(null));
         assertEquals(0d, ((OcTestSetEnvironmentRenderCommand) bare.getBeforeMainRender().get(0))
                 .getRotation(), 1e-9d, "unknown payloads draw the turret parked");
     }

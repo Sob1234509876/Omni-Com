@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -88,16 +89,19 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("entities：五个键都在；player 兼职工程师且为绝对盟友")
+    @DisplayName("entities：八个键都在；player 兼职工程师且为绝对盟友")
     void entitiesAreRegistered() {
         OcEngine engine = OcTestSupport.engine(4L);
         var registry = engine.registryOf(OcEngineApiEntity.class);
-        assertEquals(5, registry.size());
+        assertEquals(8, registry.size());
         assertTrue(registry.containsKey(OcTestContentFactory.PLAYER_ENTITY_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.BASE_TRUCK_ENTITY_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.SOLDIER_ENTITY_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.TANK_ENTITY_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.ZOMBIE_ENTITY_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.DEMON_ENTITY_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.HELLHOUND_ENTITY_NAME));
 
         OcEngineEntity player = OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME);
         assertEquals(2d, player.getMaxSpeed());
@@ -234,14 +238,15 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("weather：rain、storm 与 sun 三个键都在")
+    @DisplayName("weather：rain、storm、sun 与 inferno 四个键都在")
     void weatherIsRegistered() {
         OcEngine engine = OcTestSupport.engine(9L);
         var registry = engine.registryOf(OcEngineApiWeather.class);
-        assertEquals(3, registry.size());
+        assertEquals(4, registry.size());
         assertTrue(registry.containsKey(OcTestContentFactory.RAIN_WEATHER_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.STORM_WEATHER_NAME));
         assertTrue(registry.containsKey(OcTestContentFactory.SUN_WEATHER_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.INFERNO_WEATHER_NAME));
     }
 
     @Test
@@ -285,7 +290,7 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("combat 组件：cannon/tank-cannon 两对炮塔，tank-shell 搅带 1/2 溅射，laser-defense 在册")
+    @DisplayName("combat 组件：cannon/tank-cannon/hellfire 三对炮塔，tank-shell 搅带 1/2 溅射，laser-defense 在册")
     void combatComponentsAreRegistered() {
         OcEngine engine = OcTestSupport.engine(12L);
 
@@ -295,7 +300,7 @@ class OcTestContentRegistrationTest {
         var tankCannon = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
                 OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_NAME);
         assertEquals(10, tankCannon.getTicksPerAttack());
-        assertEquals(2, engine.registryOf(OcEngineApiTurret.class).size());
+        assertEquals(3, engine.registryOf(OcEngineApiTurret.class).size());
         assertSame(turret.getBullet(), OcTestSupport.bullet(engine,
                 OcTestContentFactory.CANNON_SHELL_BULLET_NAME));
         assertSame(tankCannon.getBullet(), OcTestSupport.bullet(engine,
@@ -319,7 +324,18 @@ class OcTestContentRegistrationTest {
         assertEquals(120L, tankShell.getLifespan());
         assertEquals(0, tankShell.getSplashDamage().compareTo(OcGggBigIntegerNumber.of(BigInteger.TWO)),
                 "the tank shell splashes half its damage");
-        assertEquals(2, engine.registryOf(OcEngineApiBullet.class).size());
+
+        var hellfire = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
+                OcTestSupport.bullet(engine, OcTestContentFactory.HELLFIRE_BULLET_NAME);
+        OcTestSupport.assertAmount(40L, hellfire.getDamage());
+        assertEquals(6d, hellfire.getSpeed());
+        assertEquals(0d, hellfire.getSplashRadius(), "the hellfire burn hits one body only");
+        assertEquals(80L, hellfire.getLifespan());
+        var hellfireTurret = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
+                OcTestSupport.turret(engine, OcTestContentFactory.HELLFIRE_TURRET_NAME);
+        assertSame(hellfire, hellfireTurret.getBullet(),
+                "the demon's turret fires the hellfire bullet");
+        assertEquals(3, engine.registryOf(OcEngineApiBullet.class).size());
 
         var defense = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBullet)
                 OcTestSupport.antiBullet(engine, OcTestContentFactory.LASER_DEFENSE_ANTIBULLET_NAME);
@@ -352,10 +368,57 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("团队注册表：引擎预置的 team registry 保持空（绝对团队不需要注册）")
-    void teamRegistryStaysEmpty() {
+    @DisplayName("undead 阵营：绝对敌对语义，暗紫色，三具敌对身体都挂它")
+    void undeadTeamIsRegistered() {
         OcEngine engine = OcTestSupport.engine(14L);
-        assertEquals(0, engine.registryOf(OcEngineApiTeam.class).size(),
-                "the absolute teams are constants, not registry content");
+        var registry = engine.registryOf(OcEngineApiTeam.class);
+        assertEquals(1, registry.size(), "the content's own enemy team is registry content");
+
+        var undead = (io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiAbsoluteEnemyTeam)
+                OcTestSupport.team(engine, OcTestContentFactory.UNDEAD_TEAM_NAME);
+        assertEquals(0xff8a2be2, undead.getColor(), "the dark purple hostile color");
+        assertTrue(undead.isEnemy(OcEngineTeams.ALLY), "hostile to the living ally team");
+        assertTrue(undead.isEnemy(OcEngineTeams.NEUTRAL), "hostile to neutrals");
+        assertFalse(undead.isEnemy(undead), "allied with itself");
+        assertTrue(undead.isAlly(undead));
+
+        for (String name : List.of(OcTestContentFactory.ZOMBIE_ENTITY_NAME,
+                OcTestContentFactory.DEMON_ENTITY_NAME,
+                OcTestContentFactory.HELLHOUND_ENTITY_NAME)) {
+            assertSame(undead, OcTestSupport.entity(engine, name).getTeam(),
+                    name + " fights for the undead");
+        }
+    }
+
+    @Test
+    @DisplayName("敌对身体：zombie/demon/hellhound 数值对齐（速度、血量、半径、组件）")
+    void hostileBodiesCarryTheirNumbers() {
+        OcEngine engine = OcTestSupport.engine(15L);
+
+        OcEngineEntity zombie = OcTestSupport.entity(engine,
+                OcTestContentFactory.ZOMBIE_ENTITY_NAME);
+        assertEquals(EntityType.SOLDIER, zombie.getEntityType());
+        assertEquals(1d, zombie.getMaxSpeed());
+        assertEquals(0.3d, zombie.getRadius());
+        OcTestSupport.assertAmount(50L, zombie.getMaxHealth());
+        OcTestSupport.assertAmount(0L, zombie.getMaxShield());
+        assertEquals(0, zombie.getTurrets().size(), "the zombie fights with hands only");
+
+        OcEngineEntity demon = OcTestSupport.entity(engine, OcTestContentFactory.DEMON_ENTITY_NAME);
+        assertEquals(EntityType.SOLDIER, demon.getEntityType());
+        assertEquals(2d, demon.getMaxSpeed());
+        assertEquals(0.5d, demon.getRadius());
+        OcTestSupport.assertAmount(300L, demon.getMaxHealth());
+        assertEquals(1, demon.getTurrets().size());
+        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.HELLFIRE_TURRET_NAME),
+                demon.getTurrets().get(0));
+
+        OcEngineEntity hellhound = OcTestSupport.entity(engine,
+                OcTestContentFactory.HELLHOUND_ENTITY_NAME);
+        assertEquals(EntityType.SOLDIER, hellhound.getEntityType());
+        assertEquals(4d, hellhound.getMaxSpeed());
+        assertEquals(0.4d, hellhound.getRadius());
+        OcTestSupport.assertAmount(80L, hellhound.getMaxHealth());
+        assertEquals(0, hellhound.getTurrets().size(), "the hound bites, it does not shoot");
     }
 }

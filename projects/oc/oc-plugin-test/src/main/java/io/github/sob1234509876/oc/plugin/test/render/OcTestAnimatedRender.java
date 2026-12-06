@@ -30,8 +30,7 @@ public final class OcTestAnimatedRender implements OcEngineApiRender {
     }
 
     @Override
-    public @NonNull OcEngineApiRenderInstruction getInstruction(double x, double y,
-            @Nullable Object payload) {
+    public @NonNull OcEngineApiRenderInstruction getInstruction(@Nullable Object payload) {
         List<OcEngineApiRenderCommand> before = List.of(
                 OcTestSetFrameRenderCommand.of(FRAME_ONE),
                 OcTestSleepRenderCommand.of(FRAME_ONE, 0.4d));

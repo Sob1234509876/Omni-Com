@@ -2,6 +2,8 @@ package io.github.sob1234509876.oc.plugin.test;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEngineMap;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
 import io.github.sob1234509876.oc.engine.OcEngineWeather;
@@ -19,8 +21,12 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
+import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiAbsoluteEnemyTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBullet;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
+import io.github.sob1234509876.oc.engine.sim.OcEngineDeterministicRandom;
+import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrier;
@@ -99,6 +105,20 @@ public class OcTestContentFactory {
     public static final String IRON_PIPE_NAME = "iron-pipe";
     public static final String GATE_PORTAL_NAME = "gate";
     public static final String STORM_WEATHER_NAME = "storm";
+
+    // Hostile life registry keys: the undead faction and its three soldier bodies, the demon's
+    // fire hurler pair and the underworld weather.
+    public static final String UNDEAD_TEAM_NAME = "undead";
+    public static final String ZOMBIE_ENTITY_NAME = "zombie";
+    public static final String DEMON_ENTITY_NAME = "demon";
+    public static final String HELLHOUND_ENTITY_NAME = "hellhound";
+    public static final String HELLFIRE_TURRET_NAME = "hellfire-turret";
+    public static final String HELLFIRE_BULLET_NAME = "hellfire";
+    public static final String INFERNO_WEATHER_NAME = "inferno";
+
+    // The underworld registry keys: the second map the plugin hangs its hell dimension on.
+    public static final String HELL_MAP_NAME = "hell";
+    public static final String HELL_DIMENSION_NAME = "hell";
 
     // The smelter's flat fill look (the plugin written single color render form).
     public static final String SMELTER_COLOR = "#8a4b20";
@@ -364,6 +384,54 @@ public class OcTestContentFactory {
         gate.setRate(5);
         gate.getEntityWhiteList().add(crewTag);
 
+        // The undead faction: an absolute enemy team of its own (hostile to every non undead
+        // team, allied with itself), colored the dark purple the client keys hostile bodies on.
+        var undead = new OcEngineApiAbsoluteEnemyTeam(UNDEAD_TEAM_NAME,
+                "The undead: hostile to every team that is not one of them.");
+        undead.setColor(0xff8a2be2);
+        undead.setCreationTime(0L);
+
+        // The hostile bodies: the night zombie (the cheap main force), the hellhound (the fast
+        // one) and the demon (the slow heavyweight with the hellfire turret). All three are
+        // SOLDIER bodies of the undead team with no components beyond the demon's turret.
+        var hellfire = new OcEngineBullet(HELLFIRE_BULLET_NAME,
+                "A gout of hellfire with a long flight budget.", 0L);
+        hellfire.setDamage(OcEngineAmounts.natural(40L));
+        hellfire.setSpeed(6d);
+        hellfire.setSplashRadius(0d);
+        hellfire.setLifespan(80L);
+        var hellfireTurret = new OcEngineTurret(HELLFIRE_TURRET_NAME,
+                "The demon's fire hurler.", 0L, hellfire);
+        var zombie = new OcEngineEntity(ZOMBIE_ENTITY_NAME,
+                "A shuffling night spawn that never tires.", 0L);
+        zombie.setEntityType(EntityType.SOLDIER);
+        zombie.setMaxSpeed(1d);
+        zombie.setRadius(0.3d);
+        zombie.setMaxHealth(OcEngineAmounts.natural(50L));
+        zombie.setMaxShield(OcEngineAmounts.ZERO);
+        zombie.setTeam(undead);
+        var demon = new OcEngineEntity(DEMON_ENTITY_NAME,
+                "A burning heavyweight that hurls hellfire.", 0L);
+        demon.setEntityType(EntityType.SOLDIER);
+        demon.setMaxSpeed(2d);
+        demon.setRadius(0.5d);
+        demon.setMaxHealth(OcEngineAmounts.natural(300L));
+        demon.setMaxShield(OcEngineAmounts.ZERO);
+        demon.getTurrets().add(hellfireTurret);
+        demon.setTeam(undead);
+        var hellhound = new OcEngineEntity(HELLHOUND_ENTITY_NAME,
+                "A fast hound straight out of the underworld.", 0L);
+        hellhound.setEntityType(EntityType.SOLDIER);
+        hellhound.setMaxSpeed(4d);
+        hellhound.setRadius(0.4d);
+        hellhound.setMaxHealth(OcEngineAmounts.natural(80L));
+        hellhound.setMaxShield(OcEngineAmounts.ZERO);
+        hellhound.setTeam(undead);
+
+        // The underworld weather: the hell dimension's burning sky.
+        var inferno = new OcEngineWeather(INFERNO_WEATHER_NAME,
+                "Ash falls over a burning sky.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+
         // Every entry under its own name, the registry key contract.
         engine.registryOf(OcEngineApiItemTag.class).put(metalTag.getName(), metalTag);
         engine.registryOf(OcEngineApiItemTag.class).put(rawTag.getName(), rawTag);
@@ -400,5 +468,30 @@ public class OcTestContentFactory {
                 .put(laserDefense.getName(), laserDefense);
         engine.registryOf(OcEngineApiPipe.class).put(ironPipe.getName(), ironPipe);
         engine.registryOf(OcEngineApiPortal.class).put(gate.getName(), gate);
+        engine.registryOf(OcEngineApiTeam.class).put(undead.getName(), undead);
+        engine.registryOf(OcEngineApiEntity.class).put(zombie.getName(), zombie);
+        engine.registryOf(OcEngineApiEntity.class).put(demon.getName(), demon);
+        engine.registryOf(OcEngineApiEntity.class).put(hellhound.getName(), hellhound);
+        engine.registryOf(OcEngineApiTurret.class).put(hellfireTurret.getName(), hellfireTurret);
+        engine.registryOf(OcEngineApiBullet.class).put(hellfire.getName(), hellfire);
+        engine.registryOf(OcEngineApiWeather.class).put(inferno.getName(), inferno);
+    }
+
+    // The second map: the hell dimension under its own "hell" map, so the engine's flattened
+    // dimension list reads surface = 0, hell = 1. The dimension reuses the registered inferno
+    // weather as its sky and derives its noise generator seed from the world seed through a
+    // named deterministic stream, so the underworld terrain is replayable from the world seed
+    // alone. Determinism: creation times stay zero like every other content entry.
+    public static void registerHellWorld(@NonNull OcEngine engine) {
+        var inferno = (OcEngineWeather) engine.registryOf(OcEngineApiWeather.class)
+                .get(INFERNO_WEATHER_NAME);
+        long hellSeed = OcEngineDeterministicRandom
+                .forStream(engine.getSeed(), "hell-generator").nextLong();
+        var hellDimension = new OcEngineDimension(HELL_DIMENSION_NAME,
+                "The burning underworld beneath the surface.", 0L, inferno,
+                new OcEngineNoiseChunkGenerator(hellSeed));
+        var hellMap = new OcEngineMap(HELL_MAP_NAME, "The underworld.", 0L);
+        hellMap.getDimensions().add(hellDimension);
+        engine.getMaps().add(hellMap);
     }
 }

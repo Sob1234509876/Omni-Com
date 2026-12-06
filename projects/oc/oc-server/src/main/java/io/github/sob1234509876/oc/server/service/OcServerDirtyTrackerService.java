@@ -184,7 +184,7 @@ public class OcServerDirtyTrackerService {
             dirty.put("entity:" + payload.getId(), payload);
 
         tickCollector.entityChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
-                kind, payload.getX(), payload.getY(), payload.getRotation(),
+                kind, payload.getX(), payload.getY(), payload.getRotation(), payload.getRadius(),
                 payload.getHealth(), payload.getShield());
     }
 

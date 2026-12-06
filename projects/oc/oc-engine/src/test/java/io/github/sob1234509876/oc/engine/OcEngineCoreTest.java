@@ -145,7 +145,7 @@ class OcEngineCoreTest {
 
         assertNull(tile.getTexture(), "tiles carry no texture by default");
         var instruction = assertInstanceOf(OcEngineApiSingleColorRenderInstruction.class,
-                tile.getRender().getInstruction(0d, 0d, null));
+                tile.getRender().getInstruction(null));
         assertEquals(OcEngineApiSingleColorRenderInstruction.TYPE, instruction.getType());
         assertEquals("#7a5230", instruction.getColor());
         assertSame(tile.getRender(), tile.getRender(), "the per color render is shared");

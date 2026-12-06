@@ -5,7 +5,9 @@ import org.jetbrains.annotations.Nullable;
 
 public interface OcEngineApiRender {
 
+    // Position is payload business: the snapshot hands the rendered instance itself in, so a
+    // render reads live state (turret rotation, location) straight off it.
     @NonNull
-    OcEngineApiRenderInstruction getInstruction(double x, double y, @Nullable Object payload);
+    OcEngineApiRenderInstruction getInstruction(@Nullable Object payload);
 
 }

@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -29,6 +30,14 @@ public class OcServerReadService {
 
     public ResponseEntity<@NonNull Map<@NonNull String, @NonNull Object>> bootstrap() {
         return ResponseEntity.ok(ocServerEngineService.bootstrap());
+    }
+
+    // The latency probe: one wall clock stamp so the client can measure RTT against it and align
+    // its own clock with the server's.
+    public ResponseEntity<@NonNull Map<@NonNull String, @NonNull Object>> ping() {
+        var out = new LinkedHashMap<String, Object>();
+        out.put("serverTime", System.currentTimeMillis());
+        return ResponseEntity.ok(out);
     }
 
     public ResponseEntity<@Nullable OcServerChunkView> getChunk(long dimensionId, long x, long y) {

@@ -31,10 +31,10 @@ public final class OcTestTankRender implements OcEngineApiRender {
     }
 
     // The payload is the tank entity instance from the snapshot; a foreign payload still
-    // renders, with the turret parked at rotation zero.
+    // renders, with the turret parked at rotation zero. The tank's position rides the payload
+    // too (the instance's live location), so the render reads everything off it.
     @Override
-    public @NonNull OcEngineApiRenderInstruction getInstruction(double x, double y,
-            @Nullable Object payload) {
+    public @NonNull OcEngineApiRenderInstruction getInstruction(@Nullable Object payload) {
         double turretRotation = 0d;
         if (payload instanceof OcEngineEntityInstance entity) {
             if (!entity.getTurrets().isEmpty()) {

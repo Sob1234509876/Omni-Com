@@ -44,9 +44,15 @@ public class OcTestContentPlugin implements OcEnginePlugin {
     @Override
     public void onRegister(@NonNull OcEngine engine) {
         OcTestContentFactory.register(engine, recycleRuns::incrementAndGet);
+        // The second map: the hell dimension rides the flattened dimension list behind surface.
+        OcTestContentFactory.registerHellWorld(engine);
         // The iron mine ticker is a foreign task (a bare Runnable contract), so it rides the
         // engine's own drain phase and keeps resubmitting itself every tick.
         engine.submit(new OcTestIronMineTask(engine));
+        // Hostile life: the random invasion rolls a first-seen chunk every 20 ticks, the night
+        // zombies press the surface world after dark. Same self-continuing pattern.
+        engine.submit(new OcTestEnemySpawnTask(engine));
+        engine.submit(new OcTestNightZombieTask(engine));
     }
 
     // The OcEnginePlugins.run entry point: a smoke test that proves the plugin class loaded

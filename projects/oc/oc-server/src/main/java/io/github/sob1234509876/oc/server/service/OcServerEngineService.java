@@ -785,7 +785,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // ---------- world / chunk reads ----------
 
-    // The bootstrap payload: the world document plus every dimension as its DTO.
+    // The bootstrap payload: the world document plus every dimension as its DTO, with the engine
+    // and first map names so the client can label the session it joined (engineName is the
+    // engine instance's own name, mapName the name of the map a new player lands on).
     @NonNull
     public Map<@NonNull String, @NonNull Object> bootstrap() {
         var dimensions = new ArrayList<OcApiDimension>();
@@ -801,6 +803,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         }
 
         var out = new LinkedHashMap<String, Object>();
+        out.put("engineName", engine.getName());
+        out.put("mapName", engine.getMaps().iterator().next().getName());
         out.put("world", worldDao.findById(ocServerPropertyComponent.getWorldId()).orElse(null));
         out.put("dimensions", dimensions);
         return out;
@@ -884,18 +888,17 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // One single color render instruction per tile table entry, index aligned with the palette: the
     // instruction describes the tile type's look, the position rides the codec indices grid, and
-    // the client instantiates per cell from the palette position. The render call passes 0, 0
-    // because tile rendering is type level and ignores the coordinates. The cast is the tile render
-    // contract: tiles emit single color instructions, anything else is a broken render and fails
-    // loudly here.
+    // the client instantiates per cell from the palette position. The render call passes a null
+    // payload because tile rendering is type level and ignores the payload. The cast is the tile
+    // render contract: tiles emit single color instructions, anything else is a broken render and
+    // fails loudly here.
     @NonNull
     private List<@NonNull OcEngineApiSingleColorRenderInstruction> rendersOf(
             @NonNull List<@NonNull ? extends @NonNull OcEngineApiTile> tiles) {
         var out = new ArrayList<@NonNull OcEngineApiSingleColorRenderInstruction>(tiles.size());
 
         for (var tile : tiles) {
-            out.add((OcEngineApiSingleColorRenderInstruction) tile.getRender()
-                    .getInstruction(0d, 0d, null));
+            out.add((OcEngineApiSingleColorRenderInstruction) tile.getRender().getInstruction(null));
         }
 
         return out;
@@ -1372,7 +1375,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // The entity payload straight off the instance's precise location (getLocation()): the
     // dimension id is the location dimension's ordinal, x/y the double tile coordinates. The
     // location is the single source of truth — an instance standing in a chunk always carries one,
-    // so no caller-supplied dimension bookkeeping is needed. health/shield render as decimal
+    // so no caller-supplied dimension bookkeeping is needed. radius comes off the type (the web
+    // client draws selection circles with it). health/shield render as decimal
     // strings (the server only deals in exact quantities).
     @Override
     public @NonNull OcApiEntity entity(@NonNull OcEngineEntityInstance instance) {
@@ -1384,6 +1388,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setX(location.getX());
         dto.setY(location.getY());
         dto.setRotation(instance.getRotation());
+        dto.setRadius(instance.getType().getRadius());
         dto.setHealth(decimal(instance.getHealth()));
         dto.setShield(decimal(instance.getShield()));
         return dto;

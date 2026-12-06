@@ -18,8 +18,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 // lifecycle frames), drained by the scheduler thread — hence the concurrent queues.
 //
 // Entity change line shape: {"id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
-// "x":..,"y":..,"rotation":..,"health":"..","shield":".."} (buildings carry x/y/width/height as
-// tile integers and no rotation). Frame shapes are documented on OcServerEngineService.
+// "x":..,"y":..,"rotation":..,"radius":..,"health":"..","shield":".."} (buildings carry
+// x/y/width/height as tile integers and no rotation). Frame shapes are documented on
+// OcServerEngineService.
 @Data
 @NoArgsConstructor
 @Service
@@ -37,9 +38,11 @@ public class OcServerTickCollectorService {
     private ConcurrentLinkedQueue<@NonNull Map<@NonNull String, @NonNull Object>> broadcastFrames = new ConcurrentLinkedQueue<>();
 
     // Records one entity (or bullet-free) change; health/shield are the decimal strings the DTO
-    // carries so the client never re-derives them.
+    // carries so the client never re-derives them, radius rides along so the client draws
+    // selection circles without a type lookup.
     public void entityChange(long dimensionId, long id, @NonNull String typeName, @NonNull String kind,
-            double x, double y, double rotation, @NonNull String health, @NonNull String shield) {
+            double x, double y, double rotation, double radius, @NonNull String health,
+            @NonNull String shield) {
         var line = new LinkedHashMap<String, Object>();
 
         line.put("id", id);
@@ -49,6 +52,7 @@ public class OcServerTickCollectorService {
         line.put("x", x);
         line.put("y", y);
         line.put("rotation", rotation);
+        line.put("radius", radius);
         line.put("health", health);
         line.put("shield", shield);
 

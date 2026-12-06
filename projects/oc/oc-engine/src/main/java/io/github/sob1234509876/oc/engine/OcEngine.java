@@ -329,35 +329,32 @@ public class OcEngine implements OcEngineApiEngine {
 
     // Renders every loaded world element into one instruction list, in deterministic order
     // (dimensions, weather, chunks, buildings, entities and bullets, pipes). The server hands this
-    // to its renderer; the payload of each instruction is the rendered instance itself.
+    // to its renderer; the payload of each render call is the rendered instance itself, whose
+    // own state carries the position — the render call passes no coordinates, weather and pipes
+    // included (their old 0, 0 stand-in was redundant noise).
     @NonNull
     public List<@NonNull OcEngineApiRenderInstruction> snapshot() {
         requireInitialised();
         List<OcEngineApiRenderInstruction> out = new ArrayList<>();
         for (OcEngineDimension dimension : dimensions()) {
             var weather = dimension.getWeather();
-            out.add(weather.getRender().getInstruction(0d, 0d, weather));
+            out.add(weather.getRender().getInstruction(weather));
             for (OcEngineApiChunk rawChunk : dimension.getLoadedChunks()) {
                 if (!(rawChunk instanceof OcEngineChunk chunk)) {
                     continue;
                 }
                 for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
-                    out.add(building.getType().getRender().getInstruction(
-                            building.getLocation().getX(), building.getLocation().getY(), building));
+                    out.add(building.getType().getRender().getInstruction(building));
                 }
                 for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                    out.add(entity.getType().getRender().getInstruction(
-                            entity.getLocation().getX(), entity.getLocation().getY(), entity));
+                    out.add(entity.getType().getRender().getInstruction(entity));
                 }
                 for (OcEngineBulletInstance bullet : OcEngineChunkAccess.bulletsIn(chunk)) {
-                    out.add(bullet.getType().getRender().getInstruction(bullet.getX(), bullet.getY(),
-                            bullet));
+                    out.add(bullet.getType().getRender().getInstruction(bullet));
                 }
-                double pipeX = chunk.getX() * OcEngineChunk.DEFAULT_WIDTH;
-                double pipeY = chunk.getY() * OcEngineChunk.DEFAULT_HEIGHT;
                 for (var pipe : chunk.getPipes()) {
                     out.add(io.github.sob1234509876.oc.engine.render.OcEnginePipeRender.getInstance()
-                            .getInstruction(pipeX, pipeY, pipe));
+                            .getInstruction(pipe));
                 }
             }
         }

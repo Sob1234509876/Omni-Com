@@ -19,15 +19,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class OcEngineRenderTest {
 
     @Test
-    @DisplayName("文本渲染指令 toString 输出 kind:id:x:y 格式")
+    @DisplayName("文本渲染指令 toString 输出 kind:id 格式（位置由 payload 实例自带）")
     void textInstructionFormat() {
         OcEngineTextRenderInstruction instruction =
-                new OcEngineTextRenderInstruction("entity", "i7", 1.5d, 2.5d);
-        assertEquals("entity:i7:1.5:2.5", instruction.toString());
+                new OcEngineTextRenderInstruction("entity", "i7");
+        assertEquals("entity:i7", instruction.toString());
         assertEquals("entity", instruction.kind());
         assertEquals("i7", instruction.id());
-        assertEquals(1.5d, instruction.x());
-        assertEquals(2.5d, instruction.y());
     }
 
     @Test
@@ -37,29 +35,29 @@ class OcEngineRenderTest {
         OcEngineEntityInstance instance = OcEngineInstances.instantiate(engine,
                 OcEngineTestSupport.entity("shown"));
 
-        assertEquals("entity:" + instance.getId() + ":3.0:4.0",
-                OcEngineEntityRender.getInstance().getInstruction(3d, 4d, instance).toString());
-        assertEquals("entity:" + instance.getId() + ":3.0:4.0", instance.getType().getRender()
-                .getInstruction(3d, 4d, instance).toString());
-        assertEquals("weather:-:0.0:0.0",
-                OcEngineWeatherRender.getInstance().getInstruction(0d, 0d, null).toString(),
+        assertEquals("entity:" + instance.getId(),
+                OcEngineEntityRender.getInstance().getInstruction(instance).toString());
+        assertEquals("entity:" + instance.getId(), instance.getType().getRender()
+                .getInstruction(instance).toString());
+        assertEquals("weather:-",
+                OcEngineWeatherRender.getInstance().getInstruction(null).toString(),
                 "a weather type is not an instance ancestor, so the id placeholder stays");
-        assertEquals("building:-:1.0:2.0",
-                OcEngineBuildingRender.getInstance().getInstruction(1d, 2d, "foreign").toString());
-        assertEquals("turret:-:0.0:0.0", OcEngineTurretRender.getInstance()
-                .getInstruction(0d, 0d, null).toString());
-        assertEquals("bullet:-:0.0:0.0", OcEngineBulletRender.getInstance()
-                .getInstruction(0d, 0d, null).toString());
-        assertEquals("pipe:-:0.0:0.0", OcEnginePipeRender.getInstance()
-                .getInstruction(0d, 0d, null).toString());
-        assertEquals("factory:-:0.0:0.0", OcEngineFactoryRender.getInstance()
-                .getInstruction(0d, 0d, null).toString());
-        assertEquals("builder:-:0.0:0.0", OcEngineBuilderRender.getInstance()
-                .getInstruction(0d, 0d, null).toString());
-        assertEquals("antibullet:-:0.0:0.0", OcEngineAntiBulletRender.getInstance()
-                .getInstruction(0d, 0d, null).toString());
-        assertEquals("portal:-:0.0:0.0", OcEnginePortalRender.getInstance()
-                .getInstruction(0d, 0d, null).toString());
+        assertEquals("building:-",
+                OcEngineBuildingRender.getInstance().getInstruction("foreign").toString());
+        assertEquals("turret:-",
+                OcEngineTurretRender.getInstance().getInstruction(null).toString());
+        assertEquals("bullet:-",
+                OcEngineBulletRender.getInstance().getInstruction(null).toString());
+        assertEquals("pipe:-",
+                OcEnginePipeRender.getInstance().getInstruction(null).toString());
+        assertEquals("factory:-",
+                OcEngineFactoryRender.getInstance().getInstruction(null).toString());
+        assertEquals("builder:-",
+                OcEngineBuilderRender.getInstance().getInstruction(null).toString());
+        assertEquals("antibullet:-",
+                OcEngineAntiBulletRender.getInstance().getInstruction(null).toString());
+        assertEquals("portal:-",
+                OcEnginePortalRender.getInstance().getInstruction(null).toString());
     }
 
     @Test
@@ -72,8 +70,8 @@ class OcEngineRenderTest {
 
         List<OcEngineApiRenderInstruction> snapshot = engine.snapshot();
         assertEquals(2, snapshot.size(), "one weather instruction plus one entity instruction");
-        assertEquals("weather:-:0.0:0.0", snapshot.get(0).toString());
-        assertEquals("entity:" + shown.getId() + ":4.5:4.5", snapshot.get(1).toString());
+        assertEquals("weather:-", snapshot.get(0).toString());
+        assertEquals("entity:" + shown.getId(), snapshot.get(1).toString());
 
         // A second engine with the same seed produces the identical stream (determinism contract).
         OcEngine twin = OcEngineTestSupport.engine(2L);

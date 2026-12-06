@@ -20,6 +20,7 @@ public class OcApiEntity {
     public static final String X_FIELD = "x";
     public static final String Y_FIELD = "y";
     public static final String ROTATION_FIELD = "rotation";
+    public static final String RADIUS_FIELD = "radius";
     public static final String HEALTH_FIELD = "health";
     public static final String SHIELD_FIELD = "shield";
 
@@ -31,6 +32,7 @@ public class OcApiEntity {
     private double x;
     private double y;
     private double rotation;
+    private double radius;
     @NonNull
     private String health;
     @NonNull

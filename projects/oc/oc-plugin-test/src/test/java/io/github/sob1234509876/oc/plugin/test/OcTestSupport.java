@@ -13,6 +13,7 @@ import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet;
 import io.github.sob1234509876.oc.engine.api.gt.logistic.OcEngineApiPipe;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
@@ -137,6 +138,11 @@ public class OcTestSupport {
     @NonNull
     public OcEngineWeather weather(@NonNull OcEngine engine, @NonNull String name) {
         return (OcEngineWeather) engine.registryOf(OcEngineApiWeather.class).get(name);
+    }
+
+    @NonNull
+    public OcEngineApiTeam team(@NonNull OcEngine engine, @NonNull String name) {
+        return engine.registryOf(OcEngineApiTeam.class).get(name);
     }
 
     // The first inventory instance of an entity, cast for the mutation helpers.

@@ -269,6 +269,23 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   combat queries); tank-shell carries radius 2 with splash 2. The soldier
   movement test walked back to a single direct move - the livelock workaround
   is retired.
+### Changed
+- Server-side support batch for the game client: `OcEngineApiRender.getInstruction`
+  dropped its x/y parameters (position travels with the payload instance; the
+  text instruction shrank to `kind:id`, pipes are chunk-scoped so the client
+  places them by their chunk), `OcApiEntity` gained `radius` (selection rings
+  draw with the server-side radius, the tick-collector rows carry it), the
+  server gained `GET /public/ping` (serverTime for RTT and clock alignment)
+  and a richer bootstrap (`engineName`, `mapName`). The test content plugin
+  turned hostile: an `undead` absolute-enemy team, the entities `zombie`
+  / `demon` / `hellhound` (plus the `hellfire` bullet and `inferno` weather),
+  a second `hell` map with its own dimension (deterministic derived seed), a
+  1%-per-new-chunk hostile spawn roll (deterministic per chunk coordinates,
+  world cap 64), and night zombie spawns under the fixed convention
+  `time % 24000 in [13000, 23000)` (cap 32) - the engine dimension clock has
+  no day/night semantics, so the content layer owns this convention and every
+  consumer reads it through one gate. All spawns go through the engine handoff
+  on the engine thread with per-event deterministic seeds.
 ### Fixed
 - The combat system no longer rotates an entity toward its attack target:
   entity rotation follows movement only (the movement system), while the

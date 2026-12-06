@@ -33,6 +33,12 @@ public class OcServerReadController {
         return ocServerReadService.bootstrap();
     }
 
+    // The latency probe: {"serverTime": epoch millis} for RTT measurement and clock alignment.
+    @GetMapping("/public/ping")
+    public ResponseEntity<@NonNull Map<@NonNull String, @NonNull Object>> ping() {
+        return ocServerReadService.ping();
+    }
+
     // One chunk: tile palette and grid plus the live entities and buildings. x/y are chunk
     // coordinates (tile/64), not tile coordinates.
     @GetMapping("/public/chunk")

@@ -34,11 +34,10 @@ public final class OcTestSingleColorRender implements OcEngineApiRender {
         return SHARES.computeIfAbsent(color, OcTestSingleColorRender::new);
     }
 
-    // The type level instruction: coordinates and payload are ignored, a solid fill has no
-    // per instance state.
+    // The type level instruction: the payload is ignored, a solid fill has no per instance
+    // state.
     @Override
-    public @NonNull OcEngineApiRenderInstruction getInstruction(double x, double y,
-            @Nullable Object payload) {
+    public @NonNull OcEngineApiRenderInstruction getInstruction(@Nullable Object payload) {
         return OcEngineApiSingleColorRenderInstruction.of(color);
     }
 }
