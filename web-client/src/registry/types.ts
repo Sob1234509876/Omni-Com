@@ -38,6 +38,13 @@ export interface UserCenterApi {
   refresh?: () => Promise<void>;
 }
 
+/** 设置页条目定义：key 即 localStorage 存储键（插件自读自写），labelKey 为 i18n 键 */
+export interface PluginSettingDef {
+  key: string;
+  labelKey: string;
+  placeholder?: string;
+}
+
 /**
  * 客户端插件注册协议：每个插件一个独立目录，导出一份本接口的实现，
  * 在 registry/plugins.ts 的 plugins 数组里登记一项即完成接入，壳零改动。
@@ -60,6 +67,8 @@ export interface ClientPlugin {
   sideSlot?: "top" | "bottom";
   /** 用户中心实现；壳层取注册表中第一个提供的插件 */
   userCenter?: UserCenterApi;
+  /** 设置页条目；声明后壳层设置页按插件分节渲染，保存时统一写回 localStorage */
+  settings?: PluginSettingDef[];
   /** 注册期回调：装路由守卫、请求层依赖注入等（此刻 pinia 已装、尚未挂载） */
   setup?: (router: Router) => void;
 }

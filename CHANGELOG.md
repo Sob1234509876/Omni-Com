@@ -231,6 +231,18 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   `fa-chess-rook` per the owner's picks. 15 files touched, `pnpm build`
   (vue-tsc + vite) green and the three user-center states verified in a
   browser.
+### Added
+- The web client's settings placeholder became the real settings page: plugins
+  declare their settings on the ClientPlugin contract
+  (`PluginSettingDef`: localStorage key, i18n label, placeholder) and the page
+  renders one section per declaring plugin (OSA and OSC each expose their
+  server address under `osa.base-url` / `osc.base-url`; OC declares none and
+  does not appear), with every input pre-filled from the current localStorage
+  value and a single save button at the bottom writing all changes back
+  (empty values are removed from storage, matching the stores' own
+  base-url convention). The stores snapshot base-url at startup, so a save
+  toasts "reload the page to apply changes" instead of pretending instant
+  effect; i18n keys ship in both zh-CN and en-US.
 ### Fixed
 - The combat system no longer rotates an entity toward its attack target:
   entity rotation follows movement only (the movement system), while the

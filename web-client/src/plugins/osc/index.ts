@@ -14,6 +14,8 @@ const plugin: ClientPlugin = {
   name: "OSC",
   home: "/osc",
   icon: "fa-solid fa-comments",
+  /* 设置页分节：osc.base-url 与 stores/session.ts 的 BASE_URL_KEY 同键 */
+  settings: [{ key: "osc.base-url", labelKey: "osc.settings.server-address" }],
   routes: [
     {
       path: "/osc",

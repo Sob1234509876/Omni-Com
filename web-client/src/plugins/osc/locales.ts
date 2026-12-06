@@ -3,6 +3,7 @@ export const oscMessages: Record<"zh-CN" | "en-US", object> = {
   "zh-CN": {
     nav: { chat: "聊天", requests: "请求", profile: "我的资料" },
       common: { loading: "加载中…", empty: "暂无内容" },
+      settings: { "server-address": "服务器地址" },
       login: {
         required: "OSC 身份来自 OSA 登录态",
         hint: "请先在左侧 OSA 分组里登录，再回到本页。",
@@ -116,6 +117,7 @@ export const oscMessages: Record<"zh-CN" | "en-US", object> = {
   "en-US": {
     nav: { chat: "Chat", requests: "Requests", profile: "My Profile" },
     common: { loading: "Loading…", empty: "Nothing here" },
+    settings: { "server-address": "Server address" },
     login: {
       required: "OSC identity comes from the OSA login",
       hint: "Please log in under the OSA group in the sidebar first, then come back.",

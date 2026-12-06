@@ -34,6 +34,8 @@ const plugin: ClientPlugin = {
       await useSessionStore().refreshUser();
     },
   },
+  /* 设置页分节：osa.base-url 与 stores/session.ts 的 BASE_URL_KEY 同键 */
+  settings: [{ key: "osa.base-url", labelKey: "osa.settings.server-address" }],
   routes: [
     {
       path: "/osa/login",

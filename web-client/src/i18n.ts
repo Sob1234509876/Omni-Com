@@ -21,7 +21,10 @@ export const i18n = createI18n({
           settings: "设置",
         },
         settings: {
-          placeholder: "设置页占位：内容与样式后续研究。",
+          save: "保存设置",
+          saved: "设置已保存",
+          /* baseUrl 在插件 store 创建时快照，直接写 localStorage 需刷新才生效 */
+          refreshHint: "刷新页面后生效",
         },
       },
     },
@@ -35,7 +38,9 @@ export const i18n = createI18n({
           settings: "Settings",
         },
         settings: {
-          placeholder: "Settings placeholder: content and styling to be designed later.",
+          save: "Save settings",
+          saved: "Settings saved",
+          refreshHint: "Reload the page to apply changes",
         },
       },
     },

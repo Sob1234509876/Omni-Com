@@ -14,6 +14,9 @@ export const osaMessages: Record<"zh-CN" | "en-US", object> = {
     common: {
       loading: "加载中…",
     },
+    settings: {
+      "server-address": "服务器地址",
+    },
     login: {
       title: "登录 OSA",
       id: "用户 ID",
@@ -138,6 +141,9 @@ export const osaMessages: Record<"zh-CN" | "en-US", object> = {
     },
     common: {
       loading: "Loading…",
+    },
+    settings: {
+      "server-address": "Server address",
     },
     login: {
       title: "Login to OSA",
