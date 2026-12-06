@@ -1,0 +1,472 @@
+<script setup lang="ts">
+import { computed, reactive, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import RecipePicker from "./RecipePicker.vue";
+import {
+  buildPlacing,
+  entityDetails,
+  orderSnapshots,
+  pendingTransfer,
+  selectedIds,
+  uiVersion,
+  entities,
+  buildings,
+} from "../game/state";
+import { capsOfType } from "../game/registry";
+import {
+  commandProduce,
+  commandTrain,
+  commandUnload,
+} from "../game/commands";
+import { PANEL_SHRINK_PREFIX } from "../game/constants";
+
+/**
+ * 底部选择面板：每个选中的类型一条目（多选同型只渲染代表性单位详情，命令对
+ * 全部可执行者逐个发送）。条目内容按实时实例详情 / 类型能力提示渲染：
+ * Factory → 生产/训练；Carrier → 载货 + 卸下；Inventory → 物品（可拖拽到画布
+ * 单位上发 TRANSFER）；Building → 建造放置。每条目左上角 +/− 收缩，按类型名
+ * 持久化到 localStorage（键 oc.panel-shrink.<typeName>）。
+ */
+const { t } = useI18n();
+
+interface SelectionEntry {
+  typeName: string;
+  representativeId: number;
+  count: number;
+  isBuilding: boolean;
+}
+
+const selection = computed<SelectionEntry[]>(() => {
+  void uiVersion.value;
+  const seen = new Map<string, SelectionEntry>();
+  for (const id of selectedIds.value) {
+    const live = entities.get(id) ?? buildings.get(id);
+    if (live === undefined) continue;
+    const existing = seen.get(live.typeName);
+    if (existing === undefined) {
+      seen.set(live.typeName, {
+        typeName: live.typeName,
+        representativeId: id,
+        count: 1,
+        isBuilding: buildings.has(id),
+      });
+    } else {
+      existing.count++;
+    }
+  }
+  return Array.from(seen.values());
+});
+
+/* ---------- 收缩（按类型持久化） ---------- */
+const shrunk = reactive<Record<string, boolean>>({});
+
+function isShrunk(typeName: string): boolean {
+  if (shrunk[typeName] === undefined) {
+    shrunk[typeName] = localStorage.getItem(PANEL_SHRINK_PREFIX + typeName) === "1";
+  }
+  return shrunk[typeName] ?? false;
+}
+
+function toggleShrink(typeName: string): void {
+  const next = !isShrunk(typeName);
+  shrunk[typeName] = next;
+  if (next) localStorage.setItem(PANEL_SHRINK_PREFIX + typeName, "1");
+  else localStorage.removeItem(PANEL_SHRINK_PREFIX + typeName);
+}
+
+/* ---------- 生产 / 训练 ---------- */
+const amountDraft = reactive<Record<string, string>>({});
+const produceRecipe = reactive<Record<string, string>>({});
+const trainRecipe = reactive<Record<string, string>>({});
+const buildRecipe = ref<string | null>(null);
+
+function factoryInfo(typeName: string, representativeId: number) {
+  const details = entityDetails.get(representativeId)?.factory;
+  if (details !== undefined) return details;
+  return capsOfType(typeName).factory ?? null;
+}
+
+function batchSizeOf(typeName: string, representativeId: number): string {
+  return (
+    factoryInfo(typeName, representativeId)?.batchSize ??
+    entityDetails.get(representativeId)?.factory?.batchSize ??
+    "1"
+  );
+}
+
+function amountOf(entry: SelectionEntry): string {
+  return amountDraft[entry.typeName] ?? batchSizeOf(entry.typeName, entry.representativeId);
+}
+
+function setAmount(entry: SelectionEntry, value: string): void {
+  amountDraft[entry.typeName] = value;
+}
+
+function onProduce(entry: SelectionEntry, recipeName: string | null): void {
+  if (recipeName === null) return;
+  commandProduce(entry.representativeId, recipeName, amountOf(entry) || "1");
+}
+
+function onTrain(entry: SelectionEntry, recipeName: string | null): void {
+  if (recipeName === null) return;
+  commandTrain(entry.representativeId, recipeName);
+}
+
+/* ---------- 载货 / 卸下 ---------- */
+function cargoOf(representativeId: number): Array<{ typeName: string; count: number }> {
+  return entityDetails.get(representativeId)?.carrier?.cargo ?? [];
+}
+
+/* ---------- 库存（可拖拽转移） ---------- */
+function inventoriesOf(representativeId: number) {
+  return entityDetails.get(representativeId)?.inventories ?? [];
+}
+
+function onDragStart(
+  entry: SelectionEntry,
+  item: { name: string; amount: string },
+  event: DragEvent,
+  inventoryId: number,
+): void {
+  pendingTransfer.value = {
+    sourceEntityId: entry.representativeId,
+    sourceInventoryId: inventoryId,
+    itemName: item.name,
+    amount: item.amount,
+  };
+  if (event.dataTransfer !== null) {
+    event.dataTransfer.setData("text/plain", item.name);
+    event.dataTransfer.effectAllowed = "move";
+  }
+}
+
+/* ---------- 建造放置 ---------- */
+function startBuild(recipeName: string | null): void {
+  if (recipeName === null) return;
+  buildPlacing.value = recipeName;
+  buildRecipe.value = recipeName;
+}
+
+/* ---------- 订单状态 ---------- */
+function orderState(representativeId: number): string {
+  return orderSnapshots.get(representativeId)?.state ?? "none";
+}
+</script>
+
+<template>
+  <div v-if="selection.length > 0" class="selection-panel">
+    <div
+      v-for="entry in selection"
+      :key="entry.typeName"
+      class="panel-entry"
+    >
+      <button
+        type="button"
+        class="entry-shrink"
+        :title="isShrunk(entry.typeName) ? t('oc.game.panel.expand') : t('oc.game.panel.shrink')"
+        @click="toggleShrink(entry.typeName)"
+      >
+        <i :class="isShrunk(entry.typeName) ? 'fa-solid fa-plus' : 'fa-solid fa-minus'"></i>
+      </button>
+
+      <!-- 条目头：类型名 / 血量护盾 / 订单状态 -->
+      <p class="entry-header">
+        <span class="entry-type">{{ entry.typeName }}</span>
+        <span v-if="entry.count > 1" class="entry-count">×{{ entry.count }}</span>
+        <span class="entry-hp">
+          <i class="fa-solid fa-heart entry-icon"></i>
+          {{ (entities.get(entry.representativeId) ?? buildings.get(entry.representativeId))?.health ?? "-" }}
+        </span>
+        <span class="entry-hp">
+          <i class="fa-solid fa-shield-halved entry-icon"></i>
+          {{ (entities.get(entry.representativeId) ?? buildings.get(entry.representativeId))?.shield ?? "-" }}
+        </span>
+        <span class="entry-order">
+          {{ t("oc.game.panel.order") }}: {{ t(`oc.game.orderState.${orderState(entry.representativeId)}`) }}
+        </span>
+      </p>
+
+      <template v-if="!isShrunk(entry.typeName)">
+        <!-- Factory：详情 + 生产 / 训练 -->
+        <div v-if="factoryInfo(entry.typeName, entry.representativeId) !== null" class="entry-section">
+          <p class="entry-caption">{{ t("oc.game.panel.factory") }}</p>
+          <p class="entry-kv">
+            batchSize: {{ factoryInfo(entry.typeName, entry.representativeId)?.batchSize ?? "-" }}
+            · speedMultiplier: {{ factoryInfo(entry.typeName, entry.representativeId)?.speedMultiplier ?? "-" }}
+          </p>
+          <div class="entry-row">
+            <RecipePicker
+              category="produce"
+              kind="item"
+              @pick="produceRecipe[entry.typeName] = $event"
+            />
+            <input
+              class="entry-amount"
+              :value="amountOf(entry)"
+              @input="setAmount(entry, ($event.target as HTMLInputElement).value)"
+            />
+            <button
+              type="button"
+              class="entry-button"
+              :disabled="produceRecipe[entry.typeName] === undefined"
+              @click="onProduce(entry, produceRecipe[entry.typeName] ?? null)"
+            >
+              {{ t("oc.game.panel.produce") }}
+            </button>
+          </div>
+          <div class="entry-row">
+            <RecipePicker
+              category="train"
+              kind="entity"
+              @pick="trainRecipe[entry.typeName] = $event"
+            />
+            <button
+              type="button"
+              class="entry-button"
+              :disabled="trainRecipe[entry.typeName] === undefined"
+              @click="onTrain(entry, trainRecipe[entry.typeName] ?? null)"
+            >
+              {{ t("oc.game.panel.train") }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Carrier：载货聚合 + 卸下 -->
+        <div v-if="cargoOf(entry.representativeId).length > 0" class="entry-section">
+          <p class="entry-caption">{{ t("oc.game.panel.carrier") }}</p>
+          <p
+            v-for="cargo in cargoOf(entry.representativeId)"
+            :key="cargo.typeName"
+            class="entry-kv"
+          >
+            {{ cargo.typeName }} ×{{ cargo.count }}
+          </p>
+          <button
+            type="button"
+            class="entry-button"
+            @click="commandUnload(entry.representativeId)"
+          >
+            {{ t("oc.game.panel.unload") }}
+          </button>
+        </div>
+
+        <!-- Inventory：物品条目（拖拽到画布单位 = TRANSFER） -->
+        <div
+          v-for="inventory in inventoriesOf(entry.representativeId)"
+          :key="inventory.id"
+          class="entry-section"
+        >
+          <p class="entry-caption">{{ t("oc.game.panel.inventory") }} #{{ inventory.id }}</p>
+          <p
+            v-for="item in inventory.items ?? []"
+            :key="item.name"
+            class="entry-kv entry-item"
+            draggable="true"
+            :title="t('oc.game.panel.transferHint')"
+            @dragstart="onDragStart(entry, item, $event, inventory.id)"
+            @dragend="pendingTransfer = null"
+          >
+            <i class="fa-solid fa-up-right-from-square entry-icon"></i>
+            {{ item.name }} ×{{ item.amount }}
+          </p>
+          <p
+            v-if="(inventory.items ?? []).length === 0"
+            class="entry-kv entry-kv-dim"
+          >
+            {{ t("oc.game.panel.inventoryEmpty") }}
+          </p>
+        </div>
+
+        <!-- Building：占地 + 建造放置 -->
+        <div v-if="entry.isBuilding" class="entry-section">
+          <p class="entry-caption">{{ t("oc.game.panel.building") }}</p>
+          <p class="entry-kv">
+            {{ buildings.get(entry.representativeId)?.width }}×{{ buildings.get(entry.representativeId)?.height }}
+          </p>
+          <div class="entry-row">
+            <RecipePicker
+              category="build"
+              kind="building"
+              @pick="startBuild($event)"
+            />
+            <span v-if="buildPlacing !== null" class="entry-place-hint">
+              {{ t("oc.game.panel.placeHint", { recipe: buildPlacing }) }}
+            </span>
+          </div>
+        </div>
+      </template>
+
+      <p v-if="entry.count > 1 && !isShrunk(entry.typeName)" class="entry-batch-note">
+        {{ t("oc.game.panel.batchNote", { count: entry.count }) }}
+      </p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.selection-panel {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  right: 200px;
+  z-index: 22;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  overflow-x: auto;
+  pointer-events: none;
+}
+
+.panel-entry {
+  position: relative;
+  min-width: 230px;
+  max-width: 280px;
+  padding: 8px 10px 8px 26px;
+  border: 1px solid var(--oc-border);
+  border-radius: 10px;
+  background-color: rgb(26 26 26 / 92%);
+  box-shadow: var(--oc-shadow-1);
+  pointer-events: auto;
+}
+
+.entry-shrink {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--oc-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--oc-text-dim);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.entry-shrink:hover {
+  color: var(--oc-accent);
+  border-color: var(--oc-accent);
+}
+
+.entry-header {
+  margin: 0 0 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: 12px;
+}
+
+.entry-type {
+  font-weight: bold;
+  color: var(--oc-accent);
+}
+
+.entry-count {
+  color: var(--oc-text-dim);
+}
+
+.entry-hp {
+  color: var(--oc-text);
+}
+
+.entry-icon {
+  color: var(--oc-text-dim);
+  font-size: 10px;
+  margin-right: 2px;
+}
+
+.entry-order {
+  color: var(--oc-warn-text);
+  font-size: 11px;
+}
+
+.entry-section {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--oc-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.entry-caption {
+  margin: 0;
+  font-size: 11px;
+  color: var(--oc-text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.entry-kv {
+  margin: 0;
+  font-size: 12px;
+}
+
+.entry-kv-dim {
+  color: var(--oc-text-dim);
+}
+
+.entry-item {
+  cursor: grab;
+  color: var(--oc-text);
+}
+
+.entry-item:active {
+  cursor: grabbing;
+}
+
+.entry-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.entry-row > :first-child {
+  flex: 1;
+}
+
+.entry-amount {
+  width: 56px;
+  height: 28px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.entry-button {
+  padding: 5px 10px;
+  border: 1px solid var(--oc-accent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--oc-accent);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.entry-button:hover:enabled {
+  background-color: var(--oc-accent-soft);
+}
+
+.entry-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.entry-place-hint {
+  font-size: 11px;
+  color: var(--oc-warn-text);
+}
+
+.entry-batch-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--oc-text-dim);
+}
+</style>

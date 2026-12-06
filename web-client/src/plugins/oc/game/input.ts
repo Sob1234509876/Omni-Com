@@ -1,0 +1,340 @@
+import type { Camera } from "./camera";
+import { DRAG_THRESHOLD_PX, HOSTILE_TYPES } from "./constants";
+import {
+  buildPlacing,
+  clearSelection,
+  currentDimensionId,
+  entities,
+  buildings,
+  pendingTransfer,
+  selectOnly,
+  selectedIds,
+  toggleSelected,
+} from "./state";
+import { commandAttack, commandAttackMove, commandBuild, commandMove, hasMoveableSelection, firstInventoryId, commandTransfer } from "./commands";
+import { mouseScreen } from "./debug";
+import { i18n } from "../../../i18n";
+import { showInfo } from "../errors";
+
+/**
+ * 画布输入：左键点击命中选择（shift 加选）、左键拖拽框选、右键 MOVE/ATTACK、
+ * 左键双击空地 ATTACK_MOVE、滚轮以鼠标为中心缩放、边缘滚动状态采集、
+ * 建造放置模式（下一左键发 BUILD）、库存条目 HTML5 拖放到画布单位 → TRANSFER。
+ * 方向键滚动相机由 window 级 keydown/keyup 采集（pressKeys），渲染循环消费。
+ */
+
+export interface DragBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface GameInput {
+  /** 鼠标屏幕坐标与是否在画布内（边缘滚动依据） */
+  mouseX: number;
+  mouseY: number;
+  inside: boolean;
+  /** 左键框选（拖动进行中），null = 无 */
+  dragBox: DragBox | null;
+  /** 方向键按住集合（渲染循环换算相机平移） */
+  keys: Set<string>;
+  detach: () => void;
+}
+
+export function attachGameInput(
+  canvas: HTMLCanvasElement,
+  camera: Camera,
+  view: () => { width: number; height: number },
+): GameInput {
+  const input: GameInput = {
+    mouseX: 0,
+    mouseY: 0,
+    inside: false,
+    dragBox: null,
+    keys: new Set(),
+    detach: () => undefined,
+  };
+  let pressing = false;
+  let pressMoved = false;
+  let pressX = 0;
+  let pressY = 0;
+  /** 延迟清空（点空地先不立刻清，给双击 ATTACK_MOVE 留窗口） */
+  let pendingClear: { timer: number } | null = null;
+
+  function cancelPendingClear(): void {
+    if (pendingClear === null) return;
+    window.clearTimeout(pendingClear.timer);
+    pendingClear = null;
+  }
+
+  const worldOf = (sx: number, sy: number): { x: number; y: number } => {
+    const { width, height } = view();
+    return {
+      x: camera.screenToWorldX(sx, width),
+      y: camera.screenToWorldY(sy, height),
+    };
+  };
+
+  /** 实体命中：距离 ≤ radius + 0.2，取最近者（仅当前维度） */
+  function hitEntity(wx: number, wy: number): number | null {
+    let bestId: number | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    const dimension = currentDimensionId.value;
+    for (const entity of entities.values()) {
+      if (entity.dimensionId !== dimension) continue;
+      const dist = Math.hypot(entity.x - wx, entity.y - wy);
+      if (dist <= entity.radius + 0.2 && dist < bestDist) {
+        bestId = entity.id;
+        bestDist = dist;
+      }
+    }
+    return bestId;
+  }
+
+  /** 建筑占地命中（整数瓦片 footprint） */
+  function hitBuilding(wx: number, wy: number): number | null {
+    const dimension = currentDimensionId.value;
+    const tx = Math.floor(wx);
+    const ty = Math.floor(wy);
+    for (const building of buildings.values()) {
+      if (building.dimensionId !== dimension) continue;
+      if (
+        tx >= building.x &&
+        tx < building.x + building.width &&
+        ty >= building.y &&
+        ty < building.y + building.height
+      ) {
+        return building.id;
+      }
+    }
+    return null;
+  }
+
+  /** 框选：矩形覆盖的实体 + 建筑（矩形按屏幕坐标反算世界包围盒） */
+  function boxSelect(box: DragBox): void {
+    const { width, height } = view();
+    const minX = Math.min(box.x0, box.x1);
+    const maxX = Math.max(box.x0, box.x1);
+    const minY = Math.min(box.y0, box.y1);
+    const maxY = Math.max(box.y0, box.y1);
+    const wx0 = camera.screenToWorldX(minX, width);
+    const wx1 = camera.screenToWorldX(maxX, width);
+    const wy0 = camera.screenToWorldY(minY, height);
+    const wy1 = camera.screenToWorldY(maxY, height);
+    const dimension = currentDimensionId.value;
+    const hits: number[] = [];
+    for (const entity of entities.values()) {
+      if (entity.dimensionId !== dimension) continue;
+      if (entity.x >= wx0 && entity.x <= wx1 && entity.y >= wy0 && entity.y <= wy1) {
+        hits.push(entity.id);
+      }
+    }
+    for (const building of buildings.values()) {
+      if (building.dimensionId !== dimension) continue;
+      const bx1 = building.x + building.width;
+      const by1 = building.y + building.height;
+      if (building.x <= wx1 && bx1 >= wx0 && building.y <= wy1 && by1 >= wy0) {
+        hits.push(building.id);
+      }
+    }
+    selectOnly(hits);
+  }
+
+  function onMouseDown(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    const world = worldOf(event.offsetX, event.offsetY);
+    // 建造放置模式：下一左键 = BUILD（对所有选中建造者逐个发），随即退出模式
+    const recipe = buildPlacing.value;
+    if (recipe !== null) {
+      commandBuild(recipe, Math.floor(world.x), Math.floor(world.y));
+      buildPlacing.value = null;
+      return;
+    }
+    pressing = true;
+    pressMoved = false;
+    pressX = event.offsetX;
+    pressY = event.offsetY;
+  }
+
+  function onMouseMove(event: MouseEvent): void {
+    input.mouseX = event.offsetX;
+    input.mouseY = event.offsetY;
+    input.inside = true;
+    mouseScreen.value = { x: event.offsetX, y: event.offsetY, inside: true };
+    if (!pressing) return;
+    const dx = event.offsetX - pressX;
+    const dy = event.offsetY - pressY;
+    if (!pressMoved && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) pressMoved = true;
+    if (pressMoved) {
+      input.dragBox = { x0: pressX, y0: pressY, x1: event.offsetX, y1: event.offsetY };
+    }
+  }
+
+  function onMouseUp(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    const wasPressing = pressing;
+    pressing = false;
+    if (!wasPressing) return;
+    const box = input.dragBox;
+    input.dragBox = null;
+    if (box !== null) {
+      boxSelect(box);
+      return;
+    }
+    const world = worldOf(event.offsetX, event.offsetY);
+    const entityId = hitEntity(world.x, world.y);
+    if (entityId !== null) {
+      if (event.shiftKey) toggleSelected(entityId);
+      else selectOnly([entityId]);
+      return;
+    }
+    const buildingId = hitBuilding(world.x, world.y);
+    if (buildingId !== null) {
+      if (event.shiftKey) toggleSelected(buildingId);
+      else selectOnly([buildingId]);
+      return;
+    }
+    // 点空地（非 shift）：清空选择（延迟 350ms，若随后双击则保留并发 ATTACK_MOVE）；
+    // shift 点空地保持选择不变
+    if (!event.shiftKey && selectedIds.value.length > 0) {
+      cancelPendingClear();
+      pendingClear = {
+        timer: window.setTimeout(() => {
+          clearSelection();
+          pendingClear = null;
+        }, 350),
+      };
+    }
+  }
+
+  function onContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    if (!hasMoveableSelection()) return;
+    const world = worldOf(event.offsetX, event.offsetY);
+    const entityId = hitEntity(world.x, world.y);
+    if (entityId !== null) {
+      const target = entities.get(entityId);
+      // 点敌方实体 → 全体对它 ATTACK；点己方/其他实体 → 视作移动到该点
+      if (target !== undefined && HOSTILE_TYPES.has(target.typeName)) {
+        commandAttack(entityId);
+        return;
+      }
+    }
+    commandMove(world.x, world.y);
+  }
+
+  function onDblClick(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    if (selectedIds.value.length === 0) return;
+    cancelPendingClear(); // 双击成立：保留选择，不执行单击的清空
+    const world = worldOf(event.offsetX, event.offsetY);
+    // 双击实体 = 命中实体（单击已处理选择），双击空地 = ATTACK_MOVE
+    if (hitEntity(world.x, world.y) !== null || hitBuilding(world.x, world.y) !== null) return;
+    commandAttackMove(world.x, world.y);
+  }
+
+  function onWheel(event: WheelEvent): void {
+    event.preventDefault();
+    const { width, height } = view();
+    camera.zoomAt(event.offsetX, event.offsetY, width, height, event.deltaY);
+  }
+
+  function onMouseLeave(): void {
+    input.inside = false;
+    mouseScreen.value = { x: input.mouseX, y: input.mouseY, inside: false };
+    pressing = false;
+    input.dragBox = null;
+  }
+
+  /** 库存条目拖放到画布：命中友好单位（≠ 源实体）→ TRANSFER */
+  function onDragOver(event: DragEvent): void {
+    if (pendingTransfer.value === null) return;
+    event.preventDefault();
+    if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "move";
+  }
+
+  function onDrop(event: DragEvent): void {
+    const pending = pendingTransfer.value;
+    if (pending === null) return;
+    event.preventDefault();
+    const world = worldOf(event.offsetX, event.offsetY);
+    const entityId = hitEntity(world.x, world.y);
+    const target = entityId !== null ? entities.get(entityId) : undefined;
+    if (
+      entityId === null ||
+      target === undefined ||
+      entityId === pending.sourceEntityId ||
+      HOSTILE_TYPES.has(target.typeName)
+    ) {
+      showInfo(i18n.global.t("oc.game.panel.transferDropMiss"));
+      return;
+    }
+    const targetInventoryId = firstInventoryId(entityId);
+    if (targetInventoryId === null) {
+      showInfo(i18n.global.t("oc.game.panel.transferNoTarget"));
+      return;
+    }
+    commandTransfer(pending.sourceInventoryId, targetInventoryId, pending.itemName, pending.amount);
+    pendingTransfer.value = null;
+  }
+
+  /** 方向键滚动（渲染循环消费）；Escape 撤销放置模式并清选择 */
+  function onKeyDown(event: KeyboardEvent): void {
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+    if (event.key.startsWith("Arrow")) {
+      input.keys.add(event.key);
+      event.preventDefault();
+      return;
+    }
+    if (event.key === "Escape") {
+      cancelPendingClear();
+      if (buildPlacing.value !== null) {
+        buildPlacing.value = null;
+        return;
+      }
+      clearSelection();
+    }
+  }
+
+  function onKeyUp(event: KeyboardEvent): void {
+    input.keys.delete(event.key);
+  }
+
+  canvas.addEventListener("mousedown", onMouseDown);
+  canvas.addEventListener("mousemove", onMouseMove);
+  canvas.addEventListener("mouseup", onMouseUp);
+  canvas.addEventListener("contextmenu", onContextMenu);
+  canvas.addEventListener("dblclick", onDblClick);
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  canvas.addEventListener("mouseleave", onMouseLeave);
+  canvas.addEventListener("dragover", onDragOver);
+  canvas.addEventListener("drop", onDrop);
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+
+  input.detach = () => {
+    canvas.removeEventListener("mousedown", onMouseDown);
+    canvas.removeEventListener("mousemove", onMouseMove);
+    canvas.removeEventListener("mouseup", onMouseUp);
+    canvas.removeEventListener("contextmenu", onContextMenu);
+    canvas.removeEventListener("dblclick", onDblClick);
+    canvas.removeEventListener("wheel", onWheel);
+    canvas.removeEventListener("mouseleave", onMouseLeave);
+    canvas.removeEventListener("dragover", onDragOver);
+    canvas.removeEventListener("drop", onDrop);
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
+  };
+
+  return input;
+}
+
+/** 鼠标悬停的 tile 世界坐标（整瓦片，建造 ghost 对齐用） */
+export function tileOf(worldX: number, worldY: number): { x: number; y: number } {
+  return { x: Math.floor(worldX), y: Math.floor(worldY) };
+}
+
+/** 建造 ghost 的默认占地（footprint 提示缺席时） */
+export const DEFAULT_FOOTPRINT = { width: 1, height: 1 };

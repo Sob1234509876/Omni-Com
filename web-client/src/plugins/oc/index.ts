@@ -9,8 +9,9 @@ for (const [locale, messages] of Object.entries(ocMessages)) {
 }
 
 /**
- * OC 调试插件（临时）：接入 oc-server（:8082，经 /oc-api 代理）。
- * 身份复用 OSA 登录态（osa.jwt），正式测试插件待设计后再替换。
+ * OC 游戏插件：接入 oc-server（:8082，经 /oc-api 代理），/oc/world 为 Canvas
+ * 实时游戏视图（世界渲染 / 命令 / 订单 / 调试浮层）。
+ * 身份复用 OSA 登录态（osa.jwt），oc-server 用 OSA JWKS 验签、按 sub 懒创建玩家。
  */
 const plugin: ClientPlugin = {
   id: "oc",

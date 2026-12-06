@@ -10,13 +10,27 @@ import type {
   OcInstruction,
   OcOrderSnapshot,
   OcPlayer,
+  OcRegistryKind,
+  OcRegistryEntry,
+  OcServerTime,
 } from "./types";
 
 /** oc-server REST 封装：公共读开放，private 依赖 client.ts 自动注入的 Bearer */
 
-/** 世界引导：world + 全部维度（公开端点，无需登录） */
+/** 世界引导：world + 全部维度 + 引擎/地图名（公开端点，无需登录） */
 export function getBootstrap(): Promise<OcBootstrap> {
   return requestJson<OcBootstrap>(endpoints.worldBootstrap);
+}
+
+/** 服务器时间戳（测 RTT + 客户端时钟对齐） */
+export function getPing(): Promise<OcServerTime> {
+  return requestJson<OcServerTime>(endpoints.ping);
+}
+
+/** 内容注册表读取（服务端并行实现中）：按 kind 拉条目列表 */
+export function getRegistry(kind: OcRegistryKind): Promise<OcRegistryEntry[]> {
+  const query: Query = { kind };
+  return requestJson<OcRegistryEntry[]>(endpoints.registry, { query });
 }
 
 /** 单区块视图（x/y 是区块坐标，瓦片坐标 = 区块 × 64） */

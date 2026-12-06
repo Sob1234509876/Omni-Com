@@ -1,0 +1,63 @@
+import { ref } from "vue";
+import { getPing } from "../api/oc";
+import { resolveHttpPath } from "../api/client";
+import { useOcSessionStore } from "../stores/session";
+import { PING_INTERVAL_MS } from "./constants";
+
+/**
+ * F3 调试浮层数据源：
+ * - Server 行：默认打码（***），悬浮显示真实地址 = oc.base-url 设置值（空 = 同源
+ *   /oc-api 代理说明），取值经 resolveHttpPath 的 baseUrl 逻辑换算；
+ * - Ping：每 5s GET /public/ping 取 RTT（粗时钟对齐：offset = serverTime - 本地时刻）；
+ * - Engine/Map：bootstrap 的 engineName/mapName；Dimension/Position 由面板直接读 state。
+ */
+
+/** 最近一次 RTT（毫秒），-1 = 尚未测到 / 失败 */
+export const pingMs = ref(-1);
+
+/** 粗时钟偏移（服务端 - 本地，毫秒），对齐参考用 */
+export const clockOffsetMs = ref(0);
+
+/** 鼠标悬停的画布屏幕坐标（画布内标志）——输入模块写入 */
+export const mouseScreen = ref({ x: 0, y: 0, inside: false });
+
+/** 鼠标悬停的世界坐标（瓦片）——DebugOverlay 按相机换算 */
+export const mouseWorld = ref({ x: 0, y: 0 });
+
+let timer: number | null = null;
+
+async function samplePing(): Promise<void> {
+  const started = performance.now();
+  try {
+    const { serverTime } = await getPing();
+    pingMs.value = Math.round(performance.now() - started);
+    clockOffsetMs.value = serverTime - (started + (performance.now() - started)) / 2;
+  } catch {
+    pingMs.value = -1;
+  }
+}
+
+/** 页面激活期间启动 5s 周期采样（重复调用安全） */
+export function startPingLoop(): void {
+  if (timer !== null) return;
+  void samplePing();
+  timer = window.setInterval(() => void samplePing(), PING_INTERVAL_MS);
+}
+
+export function stopPingLoop(): void {
+  if (timer === null) return;
+  window.clearInterval(timer);
+  timer = null;
+}
+
+/** Server 行真实地址：配置 baseUrl → 完整 ping 端点 URL；空 → 同源代理说明 */
+export function serverAddress(): string {
+  const session = useOcSessionStore();
+  if (session.baseUrl === "") {
+    return "same-origin proxy: /oc-api → :8082";
+  }
+  return resolveHttpPath("/public/ping");
+}
+
+/** Server 行打码形态 */
+export const SERVER_MASKED = "***";

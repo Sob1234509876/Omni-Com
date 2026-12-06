@@ -1,0 +1,79 @@
+/**
+ * 游戏客户端常量：世界坐标以瓦片为单位（1 tile = 1 世界单位），屏幕像素 = 瓦片 ×
+ * tileSize（tileSize = zoom × BASE_TILE_PX）。类型集合对齐 oc-plugin-test 的内容注册名。
+ */
+
+/** 单区块边长（瓦片），与服务端 OcServerChunkView 一致 */
+export const CHUNK_TILES = 64;
+
+/** zoom=1 时每瓦片屏幕像素（缩放范围 0.5~3 → 12~72 px/瓦片） */
+export const BASE_TILE_PX = 24;
+
+export const ZOOM_MIN = 0.5;
+export const ZOOM_MAX = 3;
+
+/** 相机边缘滚动：触发边距（屏幕 px）与平移速度（瓦片/秒，zoom=1 基准） */
+export const EDGE_MARGIN_PX = 24;
+export const PAN_SPEED_TILES_PER_SEC = 14;
+
+/** 实体半径缺省兜底（服务端 radius 字段缺席时） */
+export const DEFAULT_ENTITY_RADIUS = 0.3;
+
+/** 敌对类型集合 → 红色系渲染（oc-plugin-test 敌对单位） */
+export const HOSTILE_TYPES: ReadonlySet<string> = new Set([
+  "zombie",
+  "demon",
+  "hellhound",
+]);
+
+/** 可攻击单位（右侧面板分组优先级最高） */
+export const COMBAT_TYPES: ReadonlySet<string> = new Set([
+  "soldier",
+  "tank",
+]);
+
+/** 工程师类单位（次优先级） */
+export const ENGINEER_TYPES: ReadonlySet<string> = new Set([
+  "player",
+  "builder-unit",
+]);
+
+/** 带独立炮塔的类型（炮塔朝向客户端独立维护） */
+export const TURRET_TYPES: ReadonlySet<string> = new Set(["tank"]);
+
+/** 循环两帧动画的类型（客户端帧动画表现：轻微上下浮动） */
+export const ANIMATED_TYPES: ReadonlySet<string> = new Set([
+  "zombie",
+  "demon",
+  "hellhound",
+]);
+
+/** 敌对系渲染主色（--oc 主题外的游戏内容色，同 tiles 兜底色表逻辑） */
+export const HOSTILE_COLOR = "#d04040";
+
+/** 建筑/面板缩写名字的最大字符数 */
+export const LABEL_MAX_CHARS = 6;
+
+/** 框选拖动的最小位移（屏幕 px），低于此视为点击 */
+export const DRAG_THRESHOLD_PX = 4;
+
+/** 鼠标滚轮缩放的每格因子指数 */
+export const WHEEL_ZOOM_FACTOR = 0.0015;
+
+/** 订单快照缓存 TTL（毫秒）：选中实体的订单详情拉取节流 */
+export const ORDERS_TTL_MS = 1500;
+
+/** F3 调试浮层的 ping 采样周期（毫秒） */
+export const PING_INTERVAL_MS = 5000;
+
+/** 未生成区块（404）负缓存重试间隔（毫秒）；WS chunk 就绪帧会提前清掉 */
+export const CHUNK_MISS_RETRY_MS = 5000;
+
+/** 同时在途的区块请求数上限 */
+export const CHUNK_FETCH_CONCURRENCY = 6;
+
+/** 视野外多少个区块距离内的缓存保留（LRU 释放阈值） */
+export const CHUNK_KEEP_RANGE = 8;
+
+/** 面板收缩状态的 localStorage 键前缀（键 oc.panel-shrink.<typeName>） */
+export const PANEL_SHRINK_PREFIX = "oc.panel-shrink.";

@@ -286,6 +286,31 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   no day/night semantics, so the content layer owns this convention and every
   consumer reads it through one gate. All spawns go through the engine handoff
   on the engine thread with per-event deterministic seeds.
+### Added
+- The OC plugin's temporary debug page became the real game client: a canvas
+  world view (tile palette layer with per-chunk offscreen caching, vector
+  sprites ported from the texture drafts for player/base-truck/builder-unit
+  /soldier/zombie/demon/hellhound, buildings by footprint, tank hull plus an
+  independently rotating turret layer, selection rings at the server radius,
+  dashed order waypoints) inside a single rAF loop with frame-rate-independent
+  interpolation (server positions are discrete; display positions exponentially
+  approach an extrapolated target so movement looks continuous), camera zoom
+  and edge/arrow-key panning, and a TopNav-integrated shell. Input: left click
+  selects, drag box mass-selects, right click moves (or attacks a clicked
+  enemy), double click attack-moves, empty click clears. The bottom selection
+  panel lists type/health/shield/order state, factory details with produce and
+  trainable recipe search, carrier contents with unload, inventory entries
+  that drag onto friendly units to issue transfers, building entries with a
+  searchable build placement mode; entries shrink per unit type (persisted);
+  multi-select renders one representative and batch-dispatches commands to
+  every capable unit. The right panel classifies the selection (combat ->
+  engineer -> buildings), F3 opens the debug overlay (Server masked until
+  hovered, Ping from the new /public/ping, Engine/Map from the enriched
+  bootstrap, Dimension, and the mouse position in world coordinates), a radar
+  minimap sits top right, and the left rail gained dimension-switcher, codex
+  (searchable registries with creation-time-as-date) and local help panels.
+  The event bus connects on login, subscribes per dimension, reconnects after
+  3 s and re-subscribes automatically.
 ### Fixed
 - The combat system no longer rotates an entity toward its attack target:
   entity rotation follows movement only (the movement system), while the

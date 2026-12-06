@@ -122,6 +122,18 @@ export function connectEventBus(accessor: () => string | null): void {
   open();
 }
 
+/**
+ * 幂等接入：已有连接（含断线重连计时器挂起）时只换 accessor，不重复 open，
+ * 供游戏页挂载期反复调用而不产生第二条 socket。
+ */
+export function ensureEventBus(accessor: () => string | null): void {
+  if (status.value === "idle") {
+    connectEventBus(accessor);
+    return;
+  }
+  urlAccessor = accessor;
+}
+
 export function disconnectEventBus(): void {
   urlAccessor = null;
   clearReconnect();

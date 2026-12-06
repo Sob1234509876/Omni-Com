@@ -18,10 +18,31 @@ export interface OcDimension {
   seed: number;
 }
 
-/** GET /public/world/bootstrap 响应 */
+/** GET /public/world/bootstrap 响应（engineName/mapName 为新增字段，旧服务端缺席按未知展示） */
 export interface OcBootstrap {
   world: OcWorld | null;
   dimensions: OcDimension[];
+  engineName?: string;
+  mapName?: string;
+}
+
+/** GET /public/ping 响应（测 RTT + 客户端时钟对齐基准） */
+export interface OcServerTime {
+  serverTime: number;
+}
+
+/** GET /public/registry 的 kind 查询值（引擎按内容接口分注册表） */
+export type OcRegistryKind = "item" | "entity" | "building" | "recipe";
+
+/**
+ * GET /public/registry?kind=<kind> 响应条目（OcEngineApiRegistry 值的最小投影：
+ * name/description/creationTime）。服务端并行实现中；其余字段（组件能力提示等）
+ * 由 game/registry.ts 以宽松方式嗅探，缺席时相应 UI 区块不渲染。
+ */
+export interface OcRegistryEntry {
+  name: string;
+  description: string;
+  creationTime: number;
 }
 
 /** GET /private/player（OcApiPlayer，首次调用触发服务端生成 avatar 实体） */
@@ -31,7 +52,7 @@ export interface OcPlayer {
   currentDimensionId: number | null;
 }
 
-/** GET /public/chunk 的实体条目（OcApiEntity） */
+/** GET /public/chunk 的实体条目（OcApiEntity；radius 为新增字段，缺席按 0.3 兜底） */
 export interface OcEntity {
   id: number;
   typeName: string;
@@ -41,6 +62,7 @@ export interface OcEntity {
   rotation: number;
   health: string;
   shield: string;
+  radius?: number;
 }
 
 /** GET /public/chunk 的建筑条目（OcApiBuilding，x/y 是瓦片整数坐标） */
@@ -233,6 +255,8 @@ export interface OcEntityChangeLine {
   rotation?: number;
   width?: number;
   height?: number;
+  /** 半径（瓦片单位）；缺席按 0.3 兜底 */
+  radius?: number;
   health: string;
   shield: string;
 }
