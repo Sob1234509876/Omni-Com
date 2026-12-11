@@ -37,6 +37,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   `osl.projects.osa.api`.
 
 ### Added
+- New bilingual document `documents/Human/Set Theory/Layered Labels System`
+  (English + `_zh_CN`) on an extension of ZFC, the Layered Labels System: a
+  class predicate `x ∈ Set_α`, the definitions of rank and the ordinal-level
+  function `Ord_α`, the Pseudo Absolute Infinites (indexed by ordinals, the
+  one with index α being `Ord_α`) and 13 axioms. The README's `documents/`
+  category note now lists set theory.
 - OSA profiles grew rich content: a Markdown bio and a background image,
   both stored on the FTP server (`osa-bio/<id>.md`, `osa-background/<id>`)
   behind `GET /public/osa/profile/bio` / `GET /public/osa/profile/background`

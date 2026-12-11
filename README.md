@@ -62,8 +62,8 @@ to `localhost:8081`).
   details live here).
 - [CODE STYLE.md](<CODE STYLE.md>) — the repo-wide Java and client style rules, including
   the client design tokens (formerly `Client-Style-Spec.md`).
-- `documents/` — bilingual design documents (`Human/` for the cardinals, ordinals and
-  the vanilla plugin; `AI/bms/` for the pinned Bashicu matrix reference).
+- `documents/` — bilingual design documents (`Human/` for the cardinals, ordinals,
+  set theory and the vanilla plugin; `AI/bms/` for the pinned Bashicu matrix reference).
 - `documents/Human/Ordinals.md` — the reference that `RelativePath` resolves against.
 
 ## 历史（中文摘要）
