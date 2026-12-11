@@ -40,6 +40,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   dialog overlay so an error raised behind an open dialog is visible.
 
 ### Fixed
+- Every `pnpm install` / `add` / `remove` in `web-client` exited with
+  `ERR_PNPM_IGNORED_BUILDS` because `pnpm-workspace.yaml` still carried the
+  unfilled `allowBuilds.esbuild` placeholder ("set this to true or false").
+  It is `true` now - esbuild is Vite's transform / minify engine and its
+  postinstall only swaps in the native binary for faster startup - so the
+  install is clean again and that optimisation actually runs.
 - Logging in and then navigating in app was bounced back to the login page.
   The OC plugin's `requiresAuth` guard reads its own session store, which
   snapshots the `osa.jwt` localStorage key once at creation - and the
