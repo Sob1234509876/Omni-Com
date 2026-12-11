@@ -80,8 +80,11 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   vs the subject-attribute fallback) landed in the read service. The read
   service also gained its first test class (Mockito against the DAO, no Spring
   context): `userById` answers empty for unknown ids and non-numeric
-  usernames. spring-security-core resolves as the automatic module
-  `spring.security.core` (documented in module-info).
+  usernames. The UserDetails
+  implementation was rolled back per the owner's correction: user extensions
+  carry only the OSA user id field (no UserDetails contract, no
+  spring-security-core dependency on the API module) - extensions are located
+  by the OSA user id alone.
 ### Fixed
 - The merged single-process deployment's whoami NPE: `/private/whoami` is an
   OSA endpoint whose principal is an `OsaServerUser`, but in the shared context

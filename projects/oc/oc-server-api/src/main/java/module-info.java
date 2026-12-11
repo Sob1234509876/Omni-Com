@@ -7,7 +7,6 @@ module oc.projects.oc.server.api {
     // OcApiPlayer implements UserDetails, a real runtime supertype of this module's own class
     // (the module name is the jar's actual Automatic-Module-Name, not the org.springframework.*
     // guess).
-    requires spring.security.core;
     requires static lombok;
     requires org.jetbrains.annotations;
 
