@@ -3,7 +3,6 @@ package io.github.sob1234509876.osa.server.service;
 import io.github.sob1234509876.osa.api.OsaApiAvatarDao;
 import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.github.sob1234509876.osa.api.OsaApiUserDao;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -27,12 +26,6 @@ import java.util.Optional;
 public class OsaServerReadService {
 
     public static final int SEARCH_RESULT_LIMIT = 50;
-
-    // The single-process merged deployment: the OC JwtFilter leaves the JWT subject (the OSA
-    // user id string) in this request attribute, and /private/osa/whoami reads it back when the
-    // principal carries no OSA identity. The name is a duplicated literal on the OC side - no
-    // cross-module dependency.
-    public static final String SUBJECT_ATTRIBUTE = "osa.jwt.subject";
 
     @NonNull
     private OsaApiUserDao userDao;
@@ -79,17 +72,6 @@ public class OsaServerReadService {
                 .body(img);
     }
 
-    // Resolves the caller's OSA user id for the private write endpoints, same two forms as
-    // whoami: the principal's username carries the id, or the principal is absent entirely
-    // (the merged single-process chain authenticates with the OC player extension, which is
-    // not a UserDetails, so @AuthenticationPrincipal injects null) and the JWT subject
-    // request attribute stands in. Empty means no OSA identity at all on the request.
-    public @NonNull Optional<@NonNull String> currentUserId(@Nullable UserDetails user, @NonNull HttpServletRequest request) {
-        var subject = user != null ? user.getUsername() : (String) request.getAttribute(SUBJECT_ATTRIBUTE);
-
-        return Optional.ofNullable(subject);
-    }
-
     // username is the OSA user id string: OSA logs in by id and the JWT subject carries the id,
     // so the principal's username always resolves back to the full user this way.
     public @NonNull Optional<@NonNull OsaApiUser> userById(@NonNull String usernameAsId) {
@@ -104,36 +86,22 @@ public class OsaServerReadService {
         return userDao.findById(id);
     }
 
-    // Two forms: the principal either is the full OSA user (standalone chain) or only satisfies
-    // UserDetails (merged chain, the OC player extension whose username is the id string) -- and
-    // it can be absent entirely, in which case the JWT subject attribute falls back to whoamiById.
-    public ResponseEntity<@Nullable OsaApiUser> whoami(@Nullable UserDetails user, @NonNull HttpServletRequest request) {
-        if (user instanceof OsaApiUser u) {
-            var tmp = new OsaApiUser(u);
+    // username is the OSA user id string on both deployment chains (the merged OC filter and
+    // the standalone OSA filter both authenticate with it as the UserDetails username), so
+    // whoami resolves the caller through the same back lookup the private write endpoints use.
+    public ResponseEntity<@Nullable OsaApiUser> whoami(@NonNull UserDetails user) {
+        var full = userById(user.getUsername());
 
-            osaServerUtilityService.toSecureUser(tmp);
-
-            return ResponseEntity.ok(tmp);
-        }
-
-        var subject = user != null ? user.getUsername() : (String) request.getAttribute(SUBJECT_ATTRIBUTE);
-
-        if (subject == null)
-            return ResponseEntity.status(401)
-                    .header("description", "No OSA identity on the request")
-                    .build();
-
-        long id;
-
-        try {
-            id = Long.parseLong(subject);
-        } catch (@NonNull NumberFormatException e) {
+        if (full.isEmpty())
             return ResponseEntity.notFound()
                     .header("description", "User not found")
                     .build();
-        }
 
-        return whoamiById(id);
+        var tmp = new OsaApiUser(full.get());
+
+        osaServerUtilityService.toSecureUser(tmp);
+
+        return ResponseEntity.ok(tmp);
     }
 
     public ResponseEntity<@Nullable OsaApiUser> whoamiById(long id) {

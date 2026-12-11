@@ -1,11 +1,13 @@
 package io.github.sob1234509876.osc.server.controller;
 
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.github.sob1234509876.osc.api.social.OscApiChat;
 import io.github.sob1234509876.osc.api.social.OscApiChatUser;
 import io.github.sob1234509876.osc.api.resource.OscApiMessage;
 import io.github.sob1234509876.osc.api.request.OscApiRequest;
 import io.github.sob1234509876.osc.api.social.OscApiRoom;
 import io.github.sob1234509876.osc.api.social.OscApiRoomUser;
+import io.github.sob1234509876.osc.server.service.OscServerChatUserService;
 import io.github.sob1234509876.osc.server.service.OscServerReadService;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -29,6 +31,9 @@ public class OscServerReadController {
 
     @NonNull
     private OscServerReadService oscServerReadService;
+
+    @NonNull
+    private OscServerChatUserService oscServerChatUserService;
 
     @GetMapping("/public/chat-user")
     public ResponseEntity<@Nullable OscApiChatUser> getChatUser(@RequestParam("id") long id) {
@@ -79,29 +84,39 @@ public class OscServerReadController {
     }
 
     @GetMapping("/private/request")
-    public ResponseEntity<@Nullable OscApiRequest> getRequest(@AuthenticationPrincipal @NonNull OscApiChatUser me,
+    public ResponseEntity<@Nullable OscApiRequest> getRequest(@AuthenticationPrincipal @NonNull OsaApiUser me,
                                                     @RequestParam("requestId") long requestId) {
-        return oscServerReadService.getRequest(me, requestId);
+        var chatUser = oscServerChatUserService.currentChatUser(me);
+
+        return oscServerReadService.getRequest(chatUser, requestId);
     }
 
     @GetMapping("/private/request/requests")
-    public ResponseEntity<@NonNull List<@NonNull Long>> getRequests(@AuthenticationPrincipal @NonNull OscApiChatUser me) {
-        return oscServerReadService.getRequests(me);
+    public ResponseEntity<@NonNull List<@NonNull Long>> getRequests(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+        var chatUser = oscServerChatUserService.currentChatUser(me);
+
+        return oscServerReadService.getRequests(chatUser);
     }
 
     @GetMapping("/private/friends")
-    public ResponseEntity<@NonNull List<@NonNull Long>> getFriends(@AuthenticationPrincipal @NonNull OscApiChatUser me) {
-        return oscServerReadService.getFriends(me);
+    public ResponseEntity<@NonNull List<@NonNull Long>> getFriends(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+        var chatUser = oscServerChatUserService.currentChatUser(me);
+
+        return oscServerReadService.getFriends(chatUser);
     }
 
     @GetMapping("/private/chats")
-    public ResponseEntity<@NonNull List<@NonNull Long>> getChats(@AuthenticationPrincipal @NonNull OscApiChatUser me) {
-        return oscServerReadService.getChats(me);
+    public ResponseEntity<@NonNull List<@NonNull Long>> getChats(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+        var chatUser = oscServerChatUserService.currentChatUser(me);
+
+        return oscServerReadService.getChats(chatUser);
     }
 
     @GetMapping("/private/rooms")
-    public ResponseEntity<@NonNull List<@NonNull Long>> getRooms(@AuthenticationPrincipal @NonNull OscApiChatUser me) {
-        return oscServerReadService.getRooms(me);
+    public ResponseEntity<@NonNull List<@NonNull Long>> getRooms(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+        var chatUser = oscServerChatUserService.currentChatUser(me);
+
+        return oscServerReadService.getRooms(chatUser);
     }
 
 }

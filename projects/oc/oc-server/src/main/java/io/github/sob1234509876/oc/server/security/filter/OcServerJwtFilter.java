@@ -1,8 +1,7 @@
 package io.github.sob1234509876.oc.server.security.filter;
 
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayerDao;
 import io.github.sob1234509876.oc.server.service.OcServerOsaJwksService;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import jakarta.servlet.FilterChain;
@@ -25,9 +24,9 @@ import java.util.Date;
 import java.util.List;
 
 // Verifies the OSA-signed bearer token (header or ?token= query parameter, the latter keeps the
-// websocket handshake simple) and resolves the player the token belongs to. The subject claim
-// carries the OSA user id; a player seeing the id for the first time is lazily created and saved,
-// so the rest of the server can treat OcApiPlayer as always present for authenticated requests.
+// websocket handshake simple) and authenticates only: the principal is the lightweight OsaApiUser
+// carrying just the OSA user id (username = the id string). The player-side extension (OcApiPlayer)
+// is resolved from the database on demand by OcServerPlayerService, never built here.
 @Slf4j
 @EqualsAndHashCode(callSuper = true)
 @Data
@@ -39,16 +38,8 @@ public class OcServerJwtFilter extends OncePerRequestFilter {
     public static final String BEARER_PREFIX = "Bearer ";
     public static final String TOKEN_QUERY_PARAMETER = "token";
 
-    // The single-process merged deployment: OSA's /private/osa/whoami looks its user up by this
-    // request attribute (the two-form principal fallback channel; the attribute name is a
-    // duplicated literal on the OSA side - no cross-module dependency).
-    public static final String SUBJECT_ATTRIBUTE = "osa.jwt.subject";
-
     @NonNull
     private OcServerOsaJwksService osaJwksService;
-
-    @NonNull
-    private OcApiPlayerDao playerDao;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
@@ -113,31 +104,16 @@ public class OcServerJwtFilter extends OncePerRequestFilter {
             return;
         }
 
-        // The single-process merged deployment: OSA's /private/osa/whoami looks its user up by
-        // this request attribute (the two-form principal fallback channel).
-        request.setAttribute(SUBJECT_ATTRIBUTE, subject);
-
-        OcApiPlayer player;
+        OsaApiUser principal;
         try {
-            var id = Long.parseLong(subject);
-            var res = playerDao.findById(id);
-
-            if (res.isEmpty()) {
-                var newPlayer = new OcApiPlayer();
-
-                newPlayer.setId(id);
-                newPlayer.setJoinTime(System.currentTimeMillis());
-                player = playerDao.save(newPlayer);
-            } else
-                player = res.get();
-
-        } catch (@NonNull Throwable t) {
-            log.warn("OC player resolution failed", t);
+            principal = new OsaApiUser(List.of(), "", subject);
+            principal.setId(Long.parseLong(subject));
+        } catch (@NonNull NumberFormatException e) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        var authToken = new UsernamePasswordAuthenticationToken(player, null, List.of());
+        var authToken = new UsernamePasswordAuthenticationToken(principal, null, List.of());
         authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
         SecurityContextHolder.getContext()

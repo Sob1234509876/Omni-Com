@@ -1,8 +1,9 @@
 package io.github.sob1234509876.oc.server.controller;
 
 import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerCommandService;
+import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -23,15 +24,19 @@ public class OcServerCommandController {
     @NonNull
     private OcServerCommandService ocServerCommandService;
 
+    @NonNull
+    private OcServerPlayerService ocServerPlayerService;
+
     // One player command: a JSON OcApiCommand body (Content-Type application/json, camelCase
     // fields bound straight onto the payload slots). The type decides which slots are required
     // (the engine service validates exactly-once semantics). id, playerId and createTime are
     // stamped server-side and the saved command echoes back on success; failures answer with the
     // shared description header contract.
     @PostMapping("/private/oc/command")
-    public ResponseEntity<@Nullable OcApiCommand> command(@AuthenticationPrincipal @NonNull OcApiPlayer me,
+    public ResponseEntity<@Nullable OcApiCommand> command(@AuthenticationPrincipal @NonNull OsaApiUser me,
                                                 @RequestBody @NonNull OcApiCommand command) {
-        return ocServerCommandService.submit(me, command);
+        var player = ocServerPlayerService.currentPlayer(me);
+        return ocServerCommandService.submit(player, command);
     }
 
 }

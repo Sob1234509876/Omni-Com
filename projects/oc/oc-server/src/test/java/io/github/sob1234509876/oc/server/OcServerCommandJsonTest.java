@@ -6,6 +6,8 @@ import io.github.sob1234509876.oc.server.api.command.OcApiCommandType;
 import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerCommandService;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
+import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -110,10 +112,7 @@ class OcServerCommandJsonTest {
         body.setPlayerId(-1L);
         body.setCreateTime(-1L);
 
-        var me = new OcApiPlayer();
-        me.setId(OcServerTestSupport.PLAYER);
-
-        var response = service.submit(me, body);
+        var response = service.submit(currentPlayer(fx), body);
 
         assertEquals(200, response.getStatusCode().value());
         var echo = response.getBody();
@@ -130,10 +129,7 @@ class OcServerCommandJsonTest {
         var dao = new OcServerTestDaos.MapCommandDao();
         var service = new OcServerCommandService(fx.engineService, dao);
 
-        var me = new OcApiPlayer();
-        me.setId(OcServerTestSupport.PLAYER);
-
-        var response = service.submit(me, new OcApiCommand());
+        var response = service.submit(currentPlayer(fx), new OcApiCommand());
 
         assertEquals(400, response.getStatusCode().value());
         assertEquals("type is required", response.getHeaders().getFirst("description"));
@@ -151,9 +147,7 @@ class OcServerCommandJsonTest {
                 {"type":"ATTACK_MOVE","entityId":%d,"dimensionId":0,"x":8.5,"y":9.5}
                 """.formatted(OcServerEngineService.apiId(player.getId())), OcApiCommand.class);
 
-        var me = new OcApiPlayer();
-        me.setId(OcServerTestSupport.PLAYER);
-        ResponseEntity<OcApiCommand> response = service.submit(me, body);
+        ResponseEntity<OcApiCommand> response = service.submit(currentPlayer(fx), body);
 
         var json = mapper.writeValueAsString(response.getBody());
         var back = mapper.readValue(json, OcApiCommand.class);
@@ -161,6 +155,14 @@ class OcServerCommandJsonTest {
         assertEquals(8.5, back.getX());
         assertEquals(9.5, back.getY());
         assertEquals(back.getId(), body.getId());
+    }
+
+    // The controller pipeline: the OsaApiUser principal is resolved to the full player first.
+    private OcApiPlayer currentPlayer(OcServerTestSupport.Fixture fx) {
+        var players = new OcServerPlayerService(fx.playerDao);
+        var me = new OsaApiUser(List.of(), "", Long.toString(OcServerTestSupport.PLAYER));
+        me.setId(OcServerTestSupport.PLAYER);
+        return players.currentPlayer(me);
     }
 
 }

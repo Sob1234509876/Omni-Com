@@ -1,7 +1,6 @@
 package io.github.sob1234509876.osc.server.security.filter;
 
-import io.github.sob1234509876.osc.api.social.OscApiChatUser;
-import io.github.sob1234509876.osc.api.social.OscApiChatUserDao;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.github.sob1234509876.osc.server.service.OscServerOsaJwksService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -20,6 +19,9 @@ import java.io.IOException;
 import java.util.Date;
 import java.util.List;
 
+// Authentication only: the principal is a lightweight OSA identity carrying just the OSA
+// user id (username = id string); the OSC chat-user extension is looked up in the database
+// on demand by the service layer.
 @Slf4j
 @EqualsAndHashCode(callSuper = true)
 @Data
@@ -33,9 +35,6 @@ public class OscServerJwtFilter extends OncePerRequestFilter {
 
     @NonNull
     private OscServerOsaJwksService osaJwksService;
-
-    @NonNull
-    private OscApiChatUserDao chatUserDao;
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
@@ -100,26 +99,16 @@ public class OscServerJwtFilter extends OncePerRequestFilter {
             return;
         }
 
-        OscApiChatUser user;
+        OsaApiUser principal;
         try {
-            var id = Long.parseLong(subject);
-            var res = chatUserDao.findById(id);
-
-            if (res.isEmpty()) {
-                var newUser = new OscApiChatUser();
-
-                newUser.setId(id);
-                user = chatUserDao.save(newUser);
-            } else
-                user = res.get();
-
-        } catch (@NonNull Throwable t) {
-            log.warn("OSC user resolution failed", t);
+            principal = new OsaApiUser(List.of(), "", subject);
+            principal.setId(Long.parseLong(subject));
+        } catch (@NonNull NumberFormatException e) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        var authToken = new UsernamePasswordAuthenticationToken(user, null, List.of());
+        var authToken = new UsernamePasswordAuthenticationToken(principal, null, List.of());
         authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 
         SecurityContextHolder.getContext()

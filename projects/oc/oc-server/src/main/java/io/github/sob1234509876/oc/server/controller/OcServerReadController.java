@@ -4,7 +4,9 @@ import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
 import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerChunkView;
+import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
 import io.github.sob1234509876.oc.server.service.OcServerReadService;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -27,6 +29,9 @@ public class OcServerReadController {
 
     @NonNull
     private OcServerReadService ocServerReadService;
+
+    @NonNull
+    private OcServerPlayerService ocServerPlayerService;
 
     @GetMapping("/public/oc/world/bootstrap")
     public ResponseEntity<@NonNull Map<@NonNull String, @NonNull Object>> bootstrap() {
@@ -56,22 +61,25 @@ public class OcServerReadController {
     }
 
     @GetMapping("/private/oc/player")
-    public ResponseEntity<@NonNull OcApiPlayer> getPlayer(@AuthenticationPrincipal @NonNull OcApiPlayer me) {
-        return ocServerReadService.getPlayer(me);
+    public ResponseEntity<@NonNull OcApiPlayer> getPlayer(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+        var player = ocServerPlayerService.currentPlayer(me);
+        return ocServerReadService.getPlayer(player);
     }
 
     @GetMapping("/private/oc/instructions")
-    public ResponseEntity<@NonNull List<@NonNull OcApiInstruction>> getInstructions(@AuthenticationPrincipal @NonNull OcApiPlayer me) {
-        return ocServerReadService.getInstructions(me);
+    public ResponseEntity<@NonNull List<@NonNull OcApiInstruction>> getInstructions(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+        var player = ocServerPlayerService.currentPlayer(me);
+        return ocServerReadService.getInstructions(player);
     }
 
     // One owned entity's order queue snapshot (current order summary, progress, fraction, state,
     // pending summaries); a client reads it after an entity add and then follows the
     // order-update websocket frames.
     @GetMapping("/private/oc/orders")
-    public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@AuthenticationPrincipal @NonNull OcApiPlayer me,
+    public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@AuthenticationPrincipal @NonNull OsaApiUser me,
                                                                            @RequestParam("entityId") long entityId) {
-        return ocServerReadService.getOrders(me, entityId);
+        var player = ocServerPlayerService.currentPlayer(me);
+        return ocServerReadService.getOrders(player, entityId);
     }
 
 }

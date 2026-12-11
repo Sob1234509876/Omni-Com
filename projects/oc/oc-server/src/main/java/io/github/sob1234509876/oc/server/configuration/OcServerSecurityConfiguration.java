@@ -1,6 +1,5 @@
 package io.github.sob1234509876.oc.server.configuration;
 
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayerDao;
 import io.github.sob1234509876.oc.server.security.filter.OcServerJwtFilter;
 import io.github.sob1234509876.oc.server.service.OcServerOsaJwksService;
 import lombok.Data;
@@ -75,9 +74,8 @@ public class OcServerSecurityConfiguration {
 
     @Bean
     @NonNull
-    public OcServerJwtFilter ocServerJwtFilter(@NonNull OcServerOsaJwksService ocServerOsaJwksService,
-                                               @NonNull OcApiPlayerDao playerDao) {
-        return new OcServerJwtFilter(ocServerOsaJwksService, playerDao);
+    public OcServerJwtFilter ocServerJwtFilter(@NonNull OcServerOsaJwksService ocServerOsaJwksService) {
+        return new OcServerJwtFilter(ocServerOsaJwksService);
     }
 
 }

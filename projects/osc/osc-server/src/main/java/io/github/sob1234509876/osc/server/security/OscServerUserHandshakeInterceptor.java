@@ -1,6 +1,6 @@
 package io.github.sob1234509876.osc.server.security;
 
-import io.github.sob1234509876.osc.api.social.OscApiChatUser;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.http.server.ServerHttpRequest;
@@ -20,7 +20,7 @@ public class OscServerUserHandshakeInterceptor implements HandshakeInterceptor {
         var auth = SecurityContextHolder.getContext()
                 .getAuthentication();
 
-        if (auth != null && auth.getPrincipal() instanceof OscApiChatUser user)
+        if (auth != null && auth.getPrincipal() instanceof OsaApiUser user)
             attributes.put(OSC_USER_ATTRIBUTE, user);
 
         return true;

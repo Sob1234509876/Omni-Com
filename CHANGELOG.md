@@ -9,19 +9,27 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
-### Fixed
-- The OSA private write endpoints (`profile/update`, `avatar/update`,
-  `profile/delete`, `avatar/delete`) threw `NullPointerException: user is
-  marked non-null but is null` in the merged single-process deployment - the
-  same root cause whoami already had: the merged chain authenticates with the
-  OC player extension (not a `UserDetails`), so `@AuthenticationPrincipal`
-  injected null into the `@NonNull` parameter. All four handlers now take the
-  principal as `@Nullable` plus the request, resolve the caller's OSA user id
-  through the new shared `OsaServerReadService.currentUserId` (principal
-  username, else the `osa.jwt.subject` request attribute), answer 401
-  "No OSA identity on the request" when neither exists, and keep the existing
-  404 contract for an id with no user behind it. Covered by three new
-  `currentUserId` unit tests.
+### Changed
+- The authentication principal is unified on OSA's `OsaApiUser` everywhere.
+  The OC and OSC JWT filters now only verify the OSA-signed token and
+  authenticate into a lightweight `OsaApiUser` (id and username both carry the
+  JWT subject, the OSA user id string; empty password, no authorities) - they
+  no longer lazily create the local extension types and no longer expose the
+  `osa.jwt.subject` request attribute. The extensions moved behind services:
+  `OcServerPlayerService.currentPlayer` and the new
+  `OscServerChatUserService.currentChatUser` look the full record up (lazy
+  creating on first sight, the exact logic the filters used to run), and every
+  `@AuthenticationPrincipal` parameter is `@NonNull OsaApiUser` on the OC/OSC
+  side and `@NonNull UserDetails` on the OSA side, resolving the extension or
+  the full user through the services manually. This also fixes the merged
+  single-process `NullPointerException: user is marked non-null but is null`
+  on the OSA write endpoints (`profile/avatar` update/delete) and whoami: the
+  merged chain's principal is now always a `UserDetails`, and OSA's handlers
+  keep the 404 "User not found" contract via `userById`. The WS handshake
+  interceptors and the event buses adapt to the new principal via
+  `instanceof OsaApiUser`. Covered by the new player/chat-user lazy-create
+  unit tests; the module-infos of oc-server/osc-server now require
+  `osl.projects.osa.api`.
 
 ### Added
 - The server jar auto-scans a drop zone: every jar in `plugins/`

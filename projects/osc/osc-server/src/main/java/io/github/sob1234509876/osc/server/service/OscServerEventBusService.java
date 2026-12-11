@@ -2,7 +2,7 @@ package io.github.sob1234509876.osc.server.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.sob1234509876.osc.api.social.OscApiChatUser;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.github.sob1234509876.osc.server.security.OscServerUserHandshakeInterceptor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -82,7 +82,7 @@ public class OscServerEventBusService extends TextWebSocketHandler {
         var principal = session.getAttributes()
                 .get(OscServerUserHandshakeInterceptor.OSC_USER_ATTRIBUTE);
 
-        if (principal instanceof OscApiChatUser user)
+        if (principal instanceof OsaApiUser user)
             return user.getId();
 
         throw new RuntimeException("WebSocket session has no OSC user principal");

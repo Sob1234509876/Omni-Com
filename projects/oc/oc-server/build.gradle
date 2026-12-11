@@ -44,10 +44,9 @@ dependencies {
     implementation project(':projects:oc:oc-server-api')
     implementation project(':projects:oc:oc-engine')
     // OSA integration parity with osc-server: the JWT filter verifies OSA-signed tokens through the
-    // JWKS endpoint (pure jjwt, no OSA types compiled in), and the player identity is the OSA user
-    // id carried in the token subject. The dependency stays on the classpath for the follow-up
-    // integrations (user search, avatar reuse); the module-info deliberately does not require
-    // osl.projects.osa.api while no source references an OSA type.
+    // JWKS endpoint and authenticates into the shared lightweight OsaApiUser principal (username =
+    // the OSA user id string), so the module-info now requires osl.projects.osa.api. The dependency
+    // stays for the follow-up integrations too (user search, avatar reuse).
     implementation project(':projects:osa:osa-api')
     implementation project(':projects:osftp:osftp-library')
     implementation 'org.springframework.boot:spring-boot-starter-web'

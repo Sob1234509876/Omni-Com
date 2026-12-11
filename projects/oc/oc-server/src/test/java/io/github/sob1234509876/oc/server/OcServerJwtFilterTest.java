@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.server;
 
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
 import io.github.sob1234509876.oc.server.security.filter.OcServerJwtFilter;
 import io.github.sob1234509876.oc.server.service.OcServerOsaJwksService;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,8 +20,8 @@ import java.util.Date;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The JWT filter logic without a network: a mock JWKS service hands out the public key of a
-// locally generated RSA pair, and the token paths (missing, broken, valid) are checked against the
-// security context and the lazy player creation.
+// locally generated RSA pair, and the token paths (missing, broken, valid, non-numeric subject)
+// are checked against the security context and the lightweight principal the filter authenticates.
 class OcServerJwtFilterTest {
 
     private static final String KID = "test-kid";
@@ -58,8 +58,8 @@ class OcServerJwtFilterTest {
     }
 
     @Test
-    @DisplayName("好 token（Bearer 与 ?token= 两条路径）建立认证并懒创建玩家")
-    void validTokenCreatesPlayer() throws Exception {
+    @DisplayName("好 token（Bearer 与 ?token= 两条路径）建立只带 id 的轻量认证")
+    void validTokenAuthenticatesLightweightPrincipal() throws Exception {
         var filter = filter();
         var token = token();
 
@@ -69,9 +69,11 @@ class OcServerJwtFilterTest {
 
         var principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
 
-        assertInstanceOf(OcApiPlayer.class, principal);
-        assertEquals(7L, ((OcApiPlayer) principal).getId());
-        assertTrue(filter.getPlayerDao().existsById(7L));
+        assertInstanceOf(OsaApiUser.class, principal);
+        assertEquals(7L, ((OsaApiUser) principal).getId());
+        assertEquals("7", ((OsaApiUser) principal).getUsername());
+        assertEquals("", ((OsaApiUser) principal).getPassword());
+        assertTrue(((OsaApiUser) principal).getAuthorities().isEmpty());
         assertNotNull(headerChain.getRequest());
 
         SecurityContextHolder.clearContext();
@@ -81,6 +83,24 @@ class OcServerJwtFilterTest {
         passThrough(filter, queryRequest);
 
         assertNotNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    @DisplayName("subject 不是数字的 token 放行且不建认证")
+    void nonNumericSubjectPassesUnauthenticated() throws Exception {
+        var filter = filter();
+        var token = Jwts.builder()
+                .header().keyId(KID).and()
+                .subject("not-a-number")
+                .expiration(new Date(System.currentTimeMillis() + 60_000L))
+                .signWith(keyPair.getPrivate())
+                .compact();
+
+        var request = new MockHttpServletRequest("GET", "/private/oc/player");
+        request.addHeader("Authorization", "Bearer " + token);
+        passThrough(filter, request);
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
     }
 
     @Test
@@ -104,7 +124,7 @@ class OcServerJwtFilterTest {
     private OcServerJwtFilter filter() {
         var jwks = Mockito.mock(OcServerOsaJwksService.class);
         Mockito.when(jwks.getVerifyingKey(KID)).thenReturn(keyPair.getPublic());
-        return new OcServerJwtFilter(jwks, new OcServerTestDaos.MapPlayerDao());
+        return new OcServerJwtFilter(jwks);
     }
 
     private String token() {

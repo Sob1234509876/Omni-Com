@@ -2,7 +2,6 @@ package io.github.sob1234509876.oc.server.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
 import io.github.sob1234509876.oc.server.security.OcServerUserHandshakeInterceptor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -145,12 +144,14 @@ public class OcServerEventBusService extends TextWebSocketHandler {
         return false;
     }
 
+    // The handshake interceptor resolves the lightweight principal to the player id once; the
+    // bus never needs the full OcApiPlayer extension.
     private long userId(@NonNull WebSocketSession session) {
         var principal = session.getAttributes()
                 .get(OcServerUserHandshakeInterceptor.OC_USER_ATTRIBUTE);
 
-        if (principal instanceof OcApiPlayer player)
-            return player.getId();
+        if (principal instanceof Long id)
+            return id;
 
         throw new RuntimeException("WebSocket session has no OC player principal");
     }

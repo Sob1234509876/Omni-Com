@@ -18,6 +18,9 @@ module oc.projects.oc.server {
     requires spring.websocket;
     requires transitive oc.projects.oc.server.api;
     requires transitive oc.projects.oc.engine;
+    // The JWT filter authenticates into OSA's shared lightweight OsaApiUser principal; the
+    // player-side OcApiPlayer extension stays in oc-server-api.
+    requires osl.projects.osa.api;
     // The order queue face exposes the current order and progress as Occ observable values (the
     // order frame service calls get() on them), so the collection library must be readable here.
     requires oc.projects.oc.collection.library;

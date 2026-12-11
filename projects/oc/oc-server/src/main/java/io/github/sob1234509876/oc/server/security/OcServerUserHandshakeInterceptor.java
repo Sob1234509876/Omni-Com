@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.server.security;
 
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.http.server.ServerHttpRequest;
@@ -11,6 +11,9 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 
 import java.util.Map;
 
+// The principal is the lightweight OsaApiUser (username = the OSA user id string); the websocket
+// side only ever needs the player id, so it is parsed once here and carried as the ocUser
+// attribute instead of a full OcApiPlayer.
 public class OcServerUserHandshakeInterceptor implements HandshakeInterceptor {
 
     public static final String OC_USER_ATTRIBUTE = "ocUser";
@@ -20,8 +23,8 @@ public class OcServerUserHandshakeInterceptor implements HandshakeInterceptor {
         var auth = SecurityContextHolder.getContext()
                 .getAuthentication();
 
-        if (auth != null && auth.getPrincipal() instanceof OcApiPlayer player)
-            attributes.put(OC_USER_ATTRIBUTE, player);
+        if (auth != null && auth.getPrincipal() instanceof OsaApiUser user)
+            attributes.put(OC_USER_ATTRIBUTE, Long.parseLong(user.getUsername()));
 
         return true;
     }

@@ -10,6 +10,7 @@ import io.github.sob1234509876.osc.api.request.OscApiRequestDao;
 import io.github.sob1234509876.osc.api.social.OscApiRoomDao;
 import io.github.sob1234509876.osc.api.social.OscApiRoomUserDao;
 import io.github.sob1234509876.osc.server.component.OscServerPropertyComponent;
+import io.github.sob1234509876.osc.server.service.OscServerChatUserService;
 import io.github.sob1234509876.osc.server.service.OscServerCreateService;
 import io.github.sob1234509876.osc.server.service.OscServerDeleteService;
 import io.github.sob1234509876.osc.server.service.OscServerEventBusService;
@@ -41,6 +42,12 @@ public class OscServerServiceConfiguration {
     @NonNull
     public OscServerEventBusService oscServerEventBusService(@NonNull ObjectMapper objectMapper) {
         return new OscServerEventBusService(objectMapper);
+    }
+
+    @Bean
+    @NonNull
+    public OscServerChatUserService oscServerChatUserService(@NonNull OscApiChatUserDao chatUserDao) {
+        return new OscServerChatUserService(chatUserDao);
     }
 
     @Bean
