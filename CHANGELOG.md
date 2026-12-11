@@ -9,6 +9,20 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Fixed
+- The OSA private write endpoints (`profile/update`, `avatar/update`,
+  `profile/delete`, `avatar/delete`) threw `NullPointerException: user is
+  marked non-null but is null` in the merged single-process deployment - the
+  same root cause whoami already had: the merged chain authenticates with the
+  OC player extension (not a `UserDetails`), so `@AuthenticationPrincipal`
+  injected null into the `@NonNull` parameter. All four handlers now take the
+  principal as `@Nullable` plus the request, resolve the caller's OSA user id
+  through the new shared `OsaServerReadService.currentUserId` (principal
+  username, else the `osa.jwt.subject` request attribute), answer 401
+  "No OSA identity on the request" when neither exists, and keep the existing
+  404 contract for an id with no user behind it. Covered by three new
+  `currentUserId` unit tests.
+
 ### Added
 - The server jar auto-scans a drop zone: every jar in `plugins/`
   (`oc.server.plugins-folder`, the folder silently optional) whose manifest

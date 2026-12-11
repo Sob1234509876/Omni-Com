@@ -79,6 +79,17 @@ public class OsaServerReadService {
                 .body(img);
     }
 
+    // Resolves the caller's OSA user id for the private write endpoints, same two forms as
+    // whoami: the principal's username carries the id, or the principal is absent entirely
+    // (the merged single-process chain authenticates with the OC player extension, which is
+    // not a UserDetails, so @AuthenticationPrincipal injects null) and the JWT subject
+    // request attribute stands in. Empty means no OSA identity at all on the request.
+    public @NonNull Optional<@NonNull String> currentUserId(@Nullable UserDetails user, @NonNull HttpServletRequest request) {
+        var subject = user != null ? user.getUsername() : (String) request.getAttribute(SUBJECT_ATTRIBUTE);
+
+        return Optional.ofNullable(subject);
+    }
+
     // username is the OSA user id string: OSA logs in by id and the JWT subject carries the id,
     // so the principal's username always resolves back to the full user this way.
     public @NonNull Optional<@NonNull OsaApiUser> userById(@NonNull String usernameAsId) {
