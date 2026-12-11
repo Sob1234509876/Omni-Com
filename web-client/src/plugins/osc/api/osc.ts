@@ -382,12 +382,12 @@ export async function updateChatUser(
 
 /**
  * OSA 侧公开资料（OSC 实体不含用户名——OSC 用户名就是 OSA 用户名，
- * 展示名靠 OSA /public/profile 解析）。注意必须走 OSA 的裸 /public 前缀
+ * 展示名靠 OSA /public/osa/profile 解析）。注意必须走 OSA 的裸 /public 前缀
  * （Vite 已代理到 :8080），不能带 /osc-api 前缀（那是 OSC 的）。
  */
 export async function getOsaUsername(id: number): Promise<string | null> {
   try {
-    const response = await fetch(`/public/profile?id=${id}`);
+    const response = await fetch(`/public/osa/profile?id=${id}`);
     if (!response.ok) return null;
     const user: unknown = await response.json();
     if (typeof user === "object" && user !== null) {
@@ -402,7 +402,7 @@ export async function getOsaUsername(id: number): Promise<string | null> {
 
 /** OSA 头像 URL（OSC 用户头像即 OSA 头像；404 时 img onerror 兜底） */
 export function osaAvatarUrl(id: number): string {
-  return `/public/avatar?id=${id}`;
+  return `/public/osa/avatar?id=${id}`;
 }
 
 /** 房间成员列表（交接单⑥ 已实现的端点） */

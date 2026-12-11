@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { getPing } from "../api/oc";
 import { resolveHttpPath } from "../api/client";
+import { endpoints } from "../api/endpoints";
 import { useOcSessionStore } from "../stores/session";
 import { PING_INTERVAL_MS } from "./constants";
 
@@ -8,7 +9,7 @@ import { PING_INTERVAL_MS } from "./constants";
  * F3 调试浮层数据源：
  * - Server 行：默认打码（***），悬浮显示真实地址 = oc.base-url 设置值（空 = 同源
  *   /oc-api 代理说明），取值经 resolveHttpPath 的 baseUrl 逻辑换算；
- * - Ping：每 5s GET /public/ping 取 RTT（粗时钟对齐：offset = serverTime - 本地时刻）；
+ * - Ping：每 5s GET /public/oc/ping 取 RTT（粗时钟对齐：offset = serverTime - 本地时刻）；
  * - Engine/Map：bootstrap 的 engineName/mapName；Dimension/Position 由面板直接读 state。
  */
 
@@ -56,7 +57,7 @@ export function serverAddress(): string {
   if (session.baseUrl === "") {
     return "same-origin proxy: /oc-api → :8082";
   }
-  return resolveHttpPath("/public/ping");
+  return resolveHttpPath(endpoints.ping);
 }
 
 /** Server 行打码形态 */

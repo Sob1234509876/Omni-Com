@@ -26,17 +26,17 @@ public class OsaServerCreateController {
     @NonNull
     private OsaServerCreateService osaServerCreateService;
 
-    @PostMapping("/anonymous/register/email")
+    @PostMapping("/anonymous/osa/register/email")
     public ResponseEntity<Void> registerEmail(@ModelAttribute("email") @NonNull String email) {
         return osaServerCreateService.requestRegisterEmail(email);
     }
 
-    @PostMapping("/anonymous/register")
+    @PostMapping("/anonymous/osa/register")
     public ResponseEntity<@Nullable Long> register(@ModelAttribute("email") @NonNull String email, @ModelAttribute("code") @NonNull String code, @NonNull OsaApiUser user) {
         return osaServerCreateService.register(email, code, user);
     }
 
-    @PostMapping("/private/avatar/upload")
+    @PostMapping("/private/osa/avatar/upload")
     public ResponseEntity<Void> uploadAvatar(@AuthenticationPrincipal @NonNull UserDetails user, @ModelAttribute("avatar") @NonNull MultipartFile avatar) throws IOException {
         return osaServerCreateService.uploadAvatar(user, avatar);
     }

@@ -3,7 +3,7 @@
  * health/shield 按服务端契约走 natural-parseable 字符串（数量可能超 long）。
  */
 
-/** GET /public/world/bootstrap 的 world 字段（OcApiWorld，id 为字符串 "default"） */
+/** GET /public/oc/world/bootstrap 的 world 字段（OcApiWorld，id 为字符串 "default"） */
 export interface OcWorld {
   id: string;
   creationTime: number;
@@ -18,7 +18,7 @@ export interface OcDimension {
   seed: number;
 }
 
-/** GET /public/world/bootstrap 响应（engineName/mapName 为新增字段，旧服务端缺席按未知展示） */
+/** GET /public/oc/world/bootstrap 响应（engineName/mapName 为新增字段，旧服务端缺席按未知展示） */
 export interface OcBootstrap {
   world: OcWorld | null;
   dimensions: OcDimension[];
@@ -26,16 +26,16 @@ export interface OcBootstrap {
   mapName?: string;
 }
 
-/** GET /public/ping 响应（测 RTT + 客户端时钟对齐基准） */
+/** GET /public/oc/ping 响应（测 RTT + 客户端时钟对齐基准） */
 export interface OcServerTime {
   serverTime: number;
 }
 
-/** GET /public/registry 的 kind 查询值（引擎按内容接口分注册表） */
+/** GET /public/oc/registry 的 kind 查询值（引擎按内容接口分注册表） */
 export type OcRegistryKind = "item" | "entity" | "building" | "recipe";
 
 /**
- * GET /public/registry?kind=<kind> 响应条目（OcEngineApiRegistry 值的最小投影：
+ * GET /public/oc/registry?kind=<kind> 响应条目（OcEngineApiRegistry 值的最小投影：
  * name/description/creationTime）。服务端并行实现中；其余字段（组件能力提示等）
  * 由 game/registry.ts 以宽松方式嗅探，缺席时相应 UI 区块不渲染。
  */
@@ -45,14 +45,14 @@ export interface OcRegistryEntry {
   creationTime: number;
 }
 
-/** GET /private/player（OcApiPlayer，首次调用触发服务端生成 avatar 实体） */
+/** GET /private/oc/player（OcApiPlayer，首次调用触发服务端生成 avatar 实体） */
 export interface OcPlayer {
   id: number;
   joinTime: number;
   currentDimensionId: number | null;
 }
 
-/** GET /public/chunk 的实体条目（OcApiEntity；radius 为新增字段，缺席按 0.3 兜底） */
+/** GET /public/oc/chunk 的实体条目（OcApiEntity；radius 为新增字段，缺席按 0.3 兜底） */
 export interface OcEntity {
   id: number;
   typeName: string;
@@ -65,7 +65,7 @@ export interface OcEntity {
   radius?: number;
 }
 
-/** GET /public/chunk 的建筑条目（OcApiBuilding，x/y 是瓦片整数坐标） */
+/** GET /public/oc/chunk 的建筑条目（OcApiBuilding，x/y 是瓦片整数坐标） */
 export interface OcBuilding {
   id: number;
   typeName: string;
@@ -79,7 +79,7 @@ export interface OcBuilding {
 }
 
 /**
- * GET /public/chunk 渲染指令条目（SingleColorRenderInstruction，服务端按 palette 类型下发）。
+ * GET /public/oc/chunk 渲染指令条目（SingleColorRenderInstruction，服务端按 palette 类型下发）。
  * type 恒为 "single-color"；renders 与 palette 一一对应，第 i 条描述 palette[i] 类型瓦片；
  * color 为 "#RRGGBB"，每格颜色 = renders[indices[cell]].color，直接作为画布 fillStyle。
  */
@@ -88,7 +88,7 @@ export interface SingleColorRenderInstruction {
   color: string;
 }
 
-/** GET /public/chunk 响应（OcServerChunkView；x/y 是区块坐标，瓦片坐标 = 区块 × 64） */
+/** GET /public/oc/chunk 响应（OcServerChunkView；x/y 是区块坐标，瓦片坐标 = 区块 × 64） */
 export interface OcChunkView {
   dimensionId: number;
   x: number;
@@ -103,7 +103,7 @@ export interface OcChunkView {
   buildings: OcBuilding[];
 }
 
-/** GET /private/instructions 条目（OcApiInstruction，name 兼作存储 id） */
+/** GET /private/oc/instructions 条目（OcApiInstruction，name 兼作存储 id） */
 export interface OcInstruction {
   name: string;
   mode: string;
@@ -119,7 +119,7 @@ export interface OcInstruction {
 }
 
 /**
- * POST /private/command 的 type 枚举（OcApiCommandType，@JsonValue 杠式 wire 名；
+ * POST /private/oc/command 的 type 枚举（OcApiCommandType，@JsonValue 杠式 wire 名；
  * 服务端 fromJson 同时容错旧式大写下划名，但客户端统一发 kebab）。
  */
 export type OcCommandType =
@@ -139,7 +139,7 @@ export type OcCommandType =
   | "instruction-set"
   | "instruction-cancel";
 
-/** POST /private/command 成功回显（OcApiCommand，载荷槽位按 type 可空） */
+/** POST /private/oc/command 成功回显（OcApiCommand，载荷槽位按 type 可空） */
 export interface OcCommand {
   id: number;
   playerId: number;
@@ -167,7 +167,7 @@ export interface OcCommand {
 }
 
 /**
- * POST /private/command 的 JSON 载荷（Content-Type application/json，camelCase 槽位直绑
+ * POST /private/oc/command 的 JSON 载荷（Content-Type application/json，camelCase 槽位直绑
  * OcApiCommand）。数值槽位发 number（Jackson 直接绑 Long/Double），amount 保持 natural
  * 字符串；空槽位直接省略，服务端按 type 校验 exactly-once。id/playerId/createTime 由
  * 服务端盖章，客户端不发。
@@ -232,7 +232,7 @@ export interface OcOrderUpdateFrame {
   state: "queued" | "running" | "done" | "timeout";
 }
 
-/** GET /private/orders 响应（订单队列快照：current + progress + pending 摘要） */
+/** GET /private/oc/orders 响应（订单队列快照：current + progress + pending 摘要） */
 export interface OcOrderSnapshot {
   current: OcOrderSummary | null;
   progress: string;

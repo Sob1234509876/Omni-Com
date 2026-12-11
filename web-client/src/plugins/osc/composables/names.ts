@@ -3,7 +3,7 @@ import { getOsaUsername } from "../api/osc";
 
 /**
  * OSC 用户展示名解析：OscApiChatUser 不含用户名（OSC 用户名=OSA 用户名），
- * 统一走 OSA /public/profile 解析并缓存。404（无 OSA 账号）缓存占位名避免重复请求。
+ * 统一走 OSA /public/osa/profile 解析并缓存。404（无 OSA 账号）缓存占位名避免重复请求。
  */
 const cache = reactive(new Map<number, string>());
 const pending = new Set<number>();

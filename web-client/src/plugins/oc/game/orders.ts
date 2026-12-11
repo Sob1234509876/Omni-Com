@@ -4,7 +4,7 @@ import type { OcOrderSnapshot } from "../api/types";
 import { ORDERS_TTL_MS } from "./constants";
 
 /**
- * 订单快照缓存：选中实体的 GET /private/orders 结果按 TTL 缓存；WS order-update
+ * 订单快照缓存：选中实体的 GET /private/oc/orders 结果按 TTL 缓存；WS order-update
  * 帧经 state.applyOrderUpdate 热更新后视为新鲜（重置时间戳）。订单路径渲染
  * （move/attack-move 的 waypoints）从快照提取。
  */

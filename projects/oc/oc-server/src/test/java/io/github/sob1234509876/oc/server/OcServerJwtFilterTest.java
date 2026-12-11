@@ -38,7 +38,7 @@ class OcServerJwtFilterTest {
     void missingTokenPassesUnauthenticated() throws Exception {
         var filter = filter();
 
-        var chain = passThrough(filter, new MockHttpServletRequest("GET", "/public/world/bootstrap"));
+        var chain = passThrough(filter, new MockHttpServletRequest("GET", "/public/oc/world/bootstrap"));
 
         assertNotNull(chain.getRequest());
         assertNull(SecurityContextHolder.getContext().getAuthentication());
@@ -49,7 +49,7 @@ class OcServerJwtFilterTest {
     void brokenTokenPassesUnauthenticated() throws Exception {
         var filter = filter();
 
-        var request = new MockHttpServletRequest("GET", "/private/player");
+        var request = new MockHttpServletRequest("GET", "/private/oc/player");
         request.addHeader("Authorization", "Bearer not-a-jwt");
         var chain = passThrough(filter, request);
 
@@ -63,7 +63,7 @@ class OcServerJwtFilterTest {
         var filter = filter();
         var token = token();
 
-        var headerRequest = new MockHttpServletRequest("GET", "/private/player");
+        var headerRequest = new MockHttpServletRequest("GET", "/private/oc/player");
         headerRequest.addHeader("Authorization", "Bearer " + token);
         var headerChain = passThrough(filter, headerRequest);
 
@@ -76,7 +76,7 @@ class OcServerJwtFilterTest {
 
         SecurityContextHolder.clearContext();
 
-        var queryRequest = new MockHttpServletRequest("GET", "/private/event-bus");
+        var queryRequest = new MockHttpServletRequest("GET", "/private/oc/event-bus");
         queryRequest.setParameter("token", token);
         passThrough(filter, queryRequest);
 
@@ -94,7 +94,7 @@ class OcServerJwtFilterTest {
                 .signWith(keyPair.getPrivate())
                 .compact();
 
-        var request = new MockHttpServletRequest("GET", "/private/player");
+        var request = new MockHttpServletRequest("GET", "/private/oc/player");
         request.addHeader("Authorization", "Bearer " + token);
         passThrough(filter, request);
 

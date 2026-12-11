@@ -18,6 +18,8 @@ public class OsaServerWellKnownController {
     @NonNull
     private OsaServerWellKnownService osaServerWellKnownService;
 
+    // Exception to the /[scope]/[service]/[endpoint] scheme: /.well-known/jwks.json is the
+    // protocol-standard discovery path (no collision risk), so it carries no "osa" segment.
     @GetMapping("/.well-known/jwks.json")
     public ResponseEntity<@NonNull String> jwks() {
         return osaServerWellKnownService.jwks();

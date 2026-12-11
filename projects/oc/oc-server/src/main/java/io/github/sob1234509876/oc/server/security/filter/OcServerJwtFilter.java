@@ -39,7 +39,7 @@ public class OcServerJwtFilter extends OncePerRequestFilter {
     public static final String BEARER_PREFIX = "Bearer ";
     public static final String TOKEN_QUERY_PARAMETER = "token";
 
-    // The single-process merged deployment: OSA's /private/whoami looks its user up by this
+    // The single-process merged deployment: OSA's /private/osa/whoami looks its user up by this
     // request attribute (the two-form principal fallback channel; the attribute name is a
     // duplicated literal on the OSA side - no cross-module dependency).
     public static final String SUBJECT_ATTRIBUTE = "osa.jwt.subject";
@@ -113,7 +113,7 @@ public class OcServerJwtFilter extends OncePerRequestFilter {
             return;
         }
 
-        // The single-process merged deployment: OSA's /private/whoami looks its user up by
+        // The single-process merged deployment: OSA's /private/osa/whoami looks its user up by
         // this request attribute (the two-form principal fallback channel).
         request.setAttribute(SUBJECT_ATTRIBUTE, subject);
 

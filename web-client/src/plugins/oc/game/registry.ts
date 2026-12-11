@@ -2,7 +2,7 @@ import { getRegistry } from "../api/oc";
 import type { OcRegistryEntry, OcRegistryKind } from "../api/types";
 
 /**
- * 内容注册表消费：GET /public/registry?kind=item|entity|building|recipe →
+ * 内容注册表消费：GET /public/oc/registry?kind=item|entity|building|recipe →
  * [{name, description, creationTime}]（服务端并行实现中）。每 kind 拉一次缓存；
  * 失败标记 error 供面板重试。除契约字段外，还宽松嗅探条目上的可选能力提示
  * （factory/carrier/inventory/animated/build 等）——服务端未来按需附带，缺席时

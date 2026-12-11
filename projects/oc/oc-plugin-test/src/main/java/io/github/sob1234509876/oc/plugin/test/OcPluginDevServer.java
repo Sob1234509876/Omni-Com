@@ -36,7 +36,7 @@ import org.springframework.context.annotation.Import;
 // - Known rough edges, accepted for development: the two servers' same-named infrastructure
 //   beans (mongoTemplate) coexist by overriding and the last import wins (set below); OSA's
 //   /admin/** has no chain rule in the merged context (the OC chain denies what it does not
-//   know) and the /private/whoami subject shape is OSA-user vs OC-player mismatched. The
+//   know) and the /private/osa/whoami subject shape is OSA-user vs OC-player mismatched. The
 //   JWKS path itself works — the OC chain permits /.well-known/** for exactly this launch.
 // - The plugin does NOT ride the production path (jar manifest attribute plus URLClassLoader
 //   via the oc-server plugins-folder scanner): on the run task classpath the plugin class is

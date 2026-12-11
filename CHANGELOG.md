@@ -37,6 +37,17 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   demand), which also removes a same-JVM JWKS self-call deadlock in the
   shared context. `OcEnginePlugins.load` closes its loader on the failure
   path so test temp dirs clean up on Windows.
+### Changed
+- Every controller path gained its service abbreviation segment for the shared
+  -context deployment (`/[scope]/[service]/[endpoint]`): OSA's twelve mappings
+  moved to `/anonymous/osa/*`, `/public/osa/*` and `/private/osa/*` (the
+  RFC-standard `/.well-known/jwks.json` discovery path stays unprefixed), OC's
+  eight mappings plus the event-bus WebSocket moved to `/public/oc/*` and
+  `/private/oc/*`, and the osa Java client template plus the web client's
+  endpoint tables (including the osc plugin's direct-to-OSA profile and avatar
+  calls) followed. The security wildcards, the Vite proxy rules and the JWKS
+  path needed zero changes. This retires the endpoint collision surface of the
+  shared single-process deployment entirely.
 ### Fixed
 - The merged single-process deployment's whoami NPE: `/private/whoami` is an
   OSA endpoint whose principal is an `OsaServerUser`, but in the shared context

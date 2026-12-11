@@ -28,7 +28,7 @@ public class OcServerCommandController {
     // (the engine service validates exactly-once semantics). id, playerId and createTime are
     // stamped server-side and the saved command echoes back on success; failures answer with the
     // shared description header contract.
-    @PostMapping("/private/command")
+    @PostMapping("/private/oc/command")
     public ResponseEntity<@Nullable OcApiCommand> command(@AuthenticationPrincipal @NonNull OcApiPlayer me,
                                                 @RequestBody @NonNull OcApiCommand command) {
         return ocServerCommandService.submit(me, command);

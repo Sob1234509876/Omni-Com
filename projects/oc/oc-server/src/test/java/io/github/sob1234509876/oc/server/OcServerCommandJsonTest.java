@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The JSON binding of POST /private/command: a camelCase JSON body binds straight onto the
+// The JSON binding of POST /private/oc/command: a camelCase JSON body binds straight onto the
 // OcApiCommand payload slots, the service stamps id/playerId/createTime server-side, the echo is
 // JSON again, and a missing type answers the shared error contract without touching the engine.
 class OcServerCommandJsonTest {

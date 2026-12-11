@@ -26,12 +26,12 @@ public class OsaServerUpdateController {
     @NonNull
     private OsaServerUpdateService osaServerUpdateService;
 
-    @PostMapping("/private/profile/update")
+    @PostMapping("/private/osa/profile/update")
     public ResponseEntity<Void> updateProfile(@AuthenticationPrincipal @NonNull UserDetails user, @RequestParam(value = "changeSensitiveField", required = false, defaultValue = "false") boolean changeSensitiveField, @NonNull OsaApiStringUserSecurePair nUser) {
         return osaServerUpdateService.updateProfile(user, changeSensitiveField, nUser);
     }
 
-    @PostMapping("/private/avatar/update")
+    @PostMapping("/private/osa/avatar/update")
     public ResponseEntity<Void> updateAvatar(@AuthenticationPrincipal @NonNull UserDetails user, @ModelAttribute("avatar") @NonNull MultipartFile avatar) throws IOException {
         return osaServerUpdateService.updateAvatar(user, avatar);
     }

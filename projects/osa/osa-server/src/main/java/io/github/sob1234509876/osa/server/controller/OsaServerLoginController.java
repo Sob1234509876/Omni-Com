@@ -20,7 +20,7 @@ public class OsaServerLoginController {
     @NonNull
     private OsaServerLoginService osaServerLoginService;
 
-    @PostMapping("/anonymous/login")
+    @PostMapping("/anonymous/osa/login")
     public ResponseEntity<@Nullable String> login(@NonNull OsaApiUser user) {
         return osaServerLoginService.login(user);
     }

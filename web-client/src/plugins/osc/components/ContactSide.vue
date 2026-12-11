@@ -143,7 +143,7 @@ function submitCreateRoom(): void {
           <img
             v-if="item.avatarId !== undefined"
             class="contact-avatar"
-            :src="`/public/avatar?id=${item.avatarId}`"
+            :src="`/public/osa/avatar?id=${item.avatarId}`"
             alt=""
             @error="hideAvatar"
           />

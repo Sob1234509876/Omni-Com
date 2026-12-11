@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import fallbackUrl from "../../../assets/icon/user-solid-full.svg";
+import { endpoints } from "../api/endpoints";
 import { useSessionStore } from "../stores/session";
 
 const props = defineProps<{
@@ -13,7 +14,7 @@ const failed = ref(false);
 
 const src = computed(() => {
   const base = session.baseUrl || window.location.origin;
-  return `${base}/public/avatar?id=${props.id}`;
+  return `${base}${endpoints.publicAvatar}?id=${props.id}`;
 });
 
 watch(src, () => {

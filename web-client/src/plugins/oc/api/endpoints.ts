@@ -1,13 +1,13 @@
-/** oc-server 端点常量唯一出处（REST 均经 /oc-api 前缀代理到 :8082，前缀由 client.ts 统一加） */
+/** oc-server 端点常量唯一出处（REST 均经 /oc-api 前缀代理到 :8082，前缀由 client.ts 统一加；路径为服务端真实路径，带 /oc 服务缩写段） */
 export const endpoints = {
-  worldBootstrap: "/public/world/bootstrap",
-  ping: "/public/ping",
-  chunk: "/public/chunk",
-  entities: "/public/entities",
-  registry: "/public/registry",
-  player: "/private/player",
-  instructions: "/private/instructions",
-  command: "/private/command",
-  orders: "/private/orders",
-  eventBus: "/private/event-bus",
+  worldBootstrap: "/public/oc/world/bootstrap",
+  ping: "/public/oc/ping",
+  chunk: "/public/oc/chunk",
+  entities: "/public/oc/entities",
+  registry: "/public/oc/registry",
+  player: "/private/oc/player",
+  instructions: "/private/oc/instructions",
+  command: "/private/oc/command",
+  orders: "/private/oc/orders",
+  eventBus: "/private/oc/event-bus",
 } as const;

@@ -9,7 +9,7 @@ import lombok.NonNull;
 
 import java.util.List;
 
-// The GET /public/chunk payload. palette is the server tile table (the six noise tile names in
+// The GET /public/oc/chunk payload. palette is the server tile table (the six noise tile names in
 // codec index order); indices is the row major tile grid, one palette position per tile — the same
 // JSON form the FTP binary format encodes, so the client and the archive agree. renders is the
 // render pipeline's input: one single color instruction per palette entry, one to one with

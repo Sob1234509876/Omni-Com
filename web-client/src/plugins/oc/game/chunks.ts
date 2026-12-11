@@ -9,7 +9,7 @@ import {
 } from "./constants";
 
 /**
- * 地形区块缓存：GET /public/chunk → palette + indices（行主序 64×64）→ 每区块一张
+ * 地形区块缓存：GET /public/oc/chunk → palette + indices（行主序 64×64）→ 每区块一张
  * 64×64 离屏 canvas（1 像素 1 瓦片，主色取 renders[i].color，旧服务端无 renders 时
  * 回退 palette 名 + 本地兜底色表），主画布 drawImage 放大贴图（imageSmoothing 关闭）。
  *

@@ -634,7 +634,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         throw OcServerCommandRejected.notFound("the " + label + " has no loaded owner");
     }
 
-    // The order queue snapshot for the GET /private/orders endpoint: the live current order,
+    // The order queue snapshot for the GET /private/oc/orders endpoint: the live current order,
     // progress and pending summaries of one owned entity's mixed queue.
     @NonNull
     public Map<@NonNull String, @NonNull Object> orderSnapshot(long playerId, long entityId) {

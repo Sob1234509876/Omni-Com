@@ -52,19 +52,19 @@ import java.util.regex.Pattern;
 public class OsaTemplate implements OsaOperations {
 
     // Paths mirror web-client src/plugins/osa/api/endpoints.ts one to one (1.1a contract).
-    private static final String REGISTER_EMAIL = "/anonymous/register/email";
-    private static final String REGISTER = "/anonymous/register";
-    private static final String LOGIN = "/anonymous/login";
-    private static final String PUBLIC_PROFILE = "/public/profile";
-    private static final String PUBLIC_AVATAR = "/public/avatar";
-    private static final String USER_SEARCH = "/public/user/search";
+    private static final String REGISTER_EMAIL = "/anonymous/osa/register/email";
+    private static final String REGISTER = "/anonymous/osa/register";
+    private static final String LOGIN = "/anonymous/osa/login";
+    private static final String PUBLIC_PROFILE = "/public/osa/profile";
+    private static final String PUBLIC_AVATAR = "/public/osa/avatar";
+    private static final String USER_SEARCH = "/public/osa/user/search";
     private static final String JWKS = "/.well-known/jwks.json";
-    private static final String WHOAMI = "/private/whoami";
-    private static final String PROFILE_UPDATE = "/private/profile/update";
-    private static final String AVATAR_UPLOAD = "/private/avatar/upload";
-    private static final String AVATAR_UPDATE = "/private/avatar/update";
-    private static final String PROFILE_DELETE = "/private/profile/delete";
-    private static final String AVATAR_DELETE = "/private/avatar/delete";
+    private static final String WHOAMI = "/private/osa/whoami";
+    private static final String PROFILE_UPDATE = "/private/osa/profile/update";
+    private static final String AVATAR_UPLOAD = "/private/osa/avatar/upload";
+    private static final String AVATAR_UPDATE = "/private/osa/avatar/update";
+    private static final String PROFILE_DELETE = "/private/osa/profile/delete";
+    private static final String AVATAR_DELETE = "/private/osa/avatar/delete";
 
     // The server sanitizes user JSON to authorities: [] (see web-client types.ts), which
     // is exactly the shape plain Jackson can map back into List<GrantedAuthority>.
@@ -426,7 +426,7 @@ public class OsaTemplate implements OsaOperations {
      * Absolute URL assembly mirrors client.ts resolveUrl(): the template never relies
      * on the injected RestClient having a baseUrl configured.
      *
-     * @param path  endpoint path, e.g. {@code /public/profile}
+     * @param path  endpoint path, e.g. {@code /public/osa/profile}
      * @param query flat key/value sequence appended as query parameters, URL-encoded
      *              like URL.searchParams
      * @return the absolute request URI

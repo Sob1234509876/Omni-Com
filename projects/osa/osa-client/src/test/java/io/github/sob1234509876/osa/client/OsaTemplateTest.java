@@ -46,7 +46,7 @@ class OsaTemplateTest {
     @DisplayName("login posts the id/password form and stores the plain-text JWT")
     void loginStoresJwtFromPlainText() {
         var mock = new MockServerRestClientBuilder();
-        mock.server().expect(requestTo(BASE + "/anonymous/login"))
+        mock.server().expect(requestTo(BASE + "/anonymous/osa/login"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().formData(form("id", "1", "password", "secret")))
                 .andRespond(withSuccess("jwt-token", MediaType.TEXT_PLAIN));
@@ -63,11 +63,11 @@ class OsaTemplateTest {
     @DisplayName("register flow: request the email code, then post the user fields and read the new id")
     void registerFlowPostsEmailThenUserFields() {
         var mock = new MockServerRestClientBuilder();
-        mock.server().expect(requestTo(BASE + "/anonymous/register/email"))
+        mock.server().expect(requestTo(BASE + "/anonymous/osa/register/email"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().formData(form("email", "alice@example.com")))
                 .andRespond(withSuccess());
-        mock.server().expect(requestTo(BASE + "/anonymous/register"))
+        mock.server().expect(requestTo(BASE + "/anonymous/osa/register"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().formData(form("email", "alice@example.com", "code", "123456",
                         "username", "alice", "password", "secret", "authorities", "")))
@@ -85,7 +85,7 @@ class OsaTemplateTest {
     @DisplayName("whoami requires the token, sends it as Bearer and parses the sanitized user")
     void whoamiRequiresBearerAndParsesUser() {
         var mock = new MockServerRestClientBuilder();
-        mock.server().expect(requestTo(BASE + "/private/whoami"))
+        mock.server().expect(requestTo(BASE + "/private/osa/whoami"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer jwt-1"))
                 .andRespond(withSuccess(ALICE_JSON, MediaType.APPLICATION_JSON));
@@ -113,7 +113,7 @@ class OsaTemplateTest {
     @DisplayName("public profile fetches by id query and never leaks the stored token")
     void getProfileParsesPublicUserById() {
         var mock = new MockServerRestClientBuilder();
-        mock.server().expect(requestTo(BASE + "/public/profile?id=7"))
+        mock.server().expect(requestTo(BASE + "/public/osa/profile?id=7"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(request -> assertFalse(request.getHeaders().containsKey(HttpHeaders.AUTHORIZATION),
                         "public endpoints must not carry a Bearer token (a valid one answers 403)"))
@@ -135,7 +135,7 @@ class OsaTemplateTest {
     @DisplayName("user search decodes the query parameter and returns a typed list")
     void searchUsersParsesUserList() {
         var mock = new MockServerRestClientBuilder();
-        mock.server().expect(requestTo(BASE + "/public/user/search?username=ali"))
+        mock.server().expect(requestTo(BASE + "/public/osa/user/search?username=ali"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
                         [{"id":7,"authorities":[],"password":" ","username":"alice","email":null},
@@ -157,7 +157,7 @@ class OsaTemplateTest {
     void getAvatarReturnsRawBytes() {
         var mock = new MockServerRestClientBuilder();
         var png = new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x00, 0x01, 0x02};
-        mock.server().expect(requestTo(BASE + "/public/avatar?id=7"))
+        mock.server().expect(requestTo(BASE + "/public/osa/avatar?id=7"))
                 .andRespond(withSuccess(png, MediaType.IMAGE_PNG));
 
         var template = mock.template();
@@ -171,12 +171,12 @@ class OsaTemplateTest {
     @DisplayName("profile update posts body.* fields; sensitive mode adds old/new password and email")
     void updateProfileSendsPlainAndSensitiveModes() {
         var mock = new MockServerRestClientBuilder();
-        mock.server().expect(requestTo(BASE + "/private/profile/update"))
+        mock.server().expect(requestTo(BASE + "/private/osa/profile/update"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer jwt-3"))
                 .andExpect(content().formData(form("body.username", "alice", "body.authorities", "")))
                 .andRespond(withSuccess());
-        mock.server().expect(requestTo(BASE + "/private/profile/update"))
+        mock.server().expect(requestTo(BASE + "/private/osa/profile/update"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer jwt-3"))
                 .andExpect(content().formData(form("changeSensitiveField", "true",
@@ -197,7 +197,7 @@ class OsaTemplateTest {
     void uploadAvatarSendsMultipartWithBearer() {
         var mock = new MockServerRestClientBuilder();
         var payload = new byte[] {1, 2, 3, 4, 5};
-        mock.server().expect(requestTo(BASE + "/private/avatar/upload"))
+        mock.server().expect(requestTo(BASE + "/private/osa/avatar/upload"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer jwt-4"))
                 .andExpect(request -> {
@@ -224,7 +224,7 @@ class OsaTemplateTest {
     @DisplayName("profile delete carries the password as query parameter plus bearer token")
     void deleteProfileSendsPasswordAsQuery() {
         var mock = new MockServerRestClientBuilder();
-        mock.server().expect(requestTo(BASE + "/private/profile/delete?password=old-pass"))
+        mock.server().expect(requestTo(BASE + "/private/osa/profile/delete?password=old-pass"))
                 .andExpect(method(HttpMethod.DELETE))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer jwt-5"))
                 .andRespond(withSuccess());
@@ -242,7 +242,7 @@ class OsaTemplateTest {
         var descriptionHeaders = new HttpHeaders();
         descriptionHeaders.set("description", "User not found");
         var withHeader = new MockServerRestClientBuilder();
-        withHeader.server().expect(requestTo(BASE + "/public/profile?id=1"))
+        withHeader.server().expect(requestTo(BASE + "/public/osa/profile?id=1"))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND).headers(descriptionHeaders));
         var error = assertThrows(OsaClientError.class, () -> withHeader.template().getProfile(1));
         assertEquals(404, error.getStatus());
@@ -250,9 +250,9 @@ class OsaTemplateTest {
         assertEquals("User not found", error.getMessage());
 
         var withErrorJson = new MockServerRestClientBuilder();
-        withErrorJson.server().expect(requestTo(BASE + "/private/whoami"))
+        withErrorJson.server().expect(requestTo(BASE + "/private/osa/whoami"))
                 .andRespond(withStatus(HttpStatus.FORBIDDEN).body(
-                        "{\"timestamp\":\"2026-01-01T00:00:00.000+00:00\",\"status\":403,\"error\":\"Forbidden\",\"path\":\"/private/whoami\"}"));
+                        "{\"timestamp\":\"2026-01-01T00:00:00.000+00:00\",\"status\":403,\"error\":\"Forbidden\",\"path\":\"/private/osa/whoami\"}"));
         var jsonFallback = withErrorJson.template();
         jsonFallback.setJwt("jwt-6");
         var forbidden = assertThrows(OsaClientError.class, jsonFallback::whoami);
@@ -260,7 +260,7 @@ class OsaTemplateTest {
         assertEquals("Forbidden", forbidden.getDescription());
 
         var emptyBody = new MockServerRestClientBuilder();
-        emptyBody.server().expect(requestTo(BASE + "/public/avatar?id=2"))
+        emptyBody.server().expect(requestTo(BASE + "/public/osa/avatar?id=2"))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
         var phrase = assertThrows(OsaClientError.class, () -> emptyBody.template().getAvatar(2));
         assertEquals(404, phrase.getStatus());

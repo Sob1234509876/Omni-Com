@@ -248,7 +248,7 @@ public class OcServerOrderFrameService {
         return out;
     }
 
-    // The queue snapshot for the GET /private/orders endpoint: current summary, progress,
+    // The queue snapshot for the GET /private/oc/orders endpoint: current summary, progress,
     // fraction, state and the pending list summaries. No diff state — a straight read of the live
     // queue.
     @NonNull

@@ -28,39 +28,39 @@ public class OcServerReadController {
     @NonNull
     private OcServerReadService ocServerReadService;
 
-    @GetMapping("/public/world/bootstrap")
+    @GetMapping("/public/oc/world/bootstrap")
     public ResponseEntity<@NonNull Map<@NonNull String, @NonNull Object>> bootstrap() {
         return ocServerReadService.bootstrap();
     }
 
     // The latency probe: {"serverTime": epoch millis} for RTT measurement and clock alignment.
-    @GetMapping("/public/ping")
+    @GetMapping("/public/oc/ping")
     public ResponseEntity<@NonNull Map<@NonNull String, @NonNull Object>> ping() {
         return ocServerReadService.ping();
     }
 
     // One chunk: tile palette and grid plus the live entities and buildings. x/y are chunk
     // coordinates (tile/64), not tile coordinates.
-    @GetMapping("/public/chunk")
+    @GetMapping("/public/oc/chunk")
     public ResponseEntity<@Nullable OcServerChunkView> getChunk(@RequestParam("dimensionId") long dimensionId,
                                                       @RequestParam("x") long x,
                                                       @RequestParam("y") long y) {
         return ocServerReadService.getChunk(dimensionId, x, y);
     }
 
-    @GetMapping("/public/entities")
+    @GetMapping("/public/oc/entities")
     public ResponseEntity<@Nullable List<@NonNull OcApiEntity>> getEntities(@RequestParam("dimensionId") long dimensionId,
                                                                   @RequestParam("x") long x,
                                                                   @RequestParam("y") long y) {
         return ocServerReadService.getEntities(dimensionId, x, y);
     }
 
-    @GetMapping("/private/player")
+    @GetMapping("/private/oc/player")
     public ResponseEntity<@NonNull OcApiPlayer> getPlayer(@AuthenticationPrincipal @NonNull OcApiPlayer me) {
         return ocServerReadService.getPlayer(me);
     }
 
-    @GetMapping("/private/instructions")
+    @GetMapping("/private/oc/instructions")
     public ResponseEntity<@NonNull List<@NonNull OcApiInstruction>> getInstructions(@AuthenticationPrincipal @NonNull OcApiPlayer me) {
         return ocServerReadService.getInstructions(me);
     }
@@ -68,7 +68,7 @@ public class OcServerReadController {
     // One owned entity's order queue snapshot (current order summary, progress, fraction, state,
     // pending summaries); a client reads it after an entity add and then follows the
     // order-update websocket frames.
-    @GetMapping("/private/orders")
+    @GetMapping("/private/oc/orders")
     public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@AuthenticationPrincipal @NonNull OcApiPlayer me,
                                                                            @RequestParam("entityId") long entityId) {
         return ocServerReadService.getOrders(me, entityId);

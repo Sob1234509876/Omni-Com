@@ -19,7 +19,7 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 @Import(OcServerServiceConfiguration.class)
 public class OcServerWebSocketConfiguration implements WebSocketConfigurer {
 
-    public static final String EVENT_BUS_PATH = "/private/event-bus";
+    public static final String EVENT_BUS_PATH = "/private/oc/event-bus";
 
     @NonNull
     private OcServerEventBusService ocServerEventBusService;

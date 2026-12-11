@@ -91,7 +91,7 @@ export const entities = new Map<number, GameEntity>();
 export const buildings = new Map<number, GameBuilding>();
 export const entityDetails = new Map<number, OcEntityDetails>();
 
-/** 选中实体的订单快照（GET /private/orders 缓存 + order-update 帧热更新） */
+/** 选中实体的订单快照（GET /private/oc/orders 缓存 + order-update 帧热更新） */
 export const orderSnapshots = new Map<number, OcOrderSnapshot>();
 
 /** 当前观看的维度名（bootstrap 里查，debug 面板显示） */

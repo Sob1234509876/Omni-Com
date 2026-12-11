@@ -1,6 +1,7 @@
 import type { ClientPlugin } from "../../registry/types";
 import { i18n } from "../../i18n";
 import { configureBaseUrlAccessor } from "./api/client";
+import { endpoints } from "./api/endpoints";
 import { osaMessages } from "./locales";
 import { useSessionStore } from "./stores/session";
 
@@ -28,7 +29,7 @@ const plugin: ClientPlugin = {
       const session = useSessionStore();
       if (!session.isLoggedIn || session.user === null) return null;
       const base = session.baseUrl || window.location.origin;
-      return `${base}/public/avatar?id=${session.user.id}`;
+      return `${base}${endpoints.publicAvatar}?id=${session.user.id}`;
     },
     refresh: async () => {
       await useSessionStore().refreshUser();

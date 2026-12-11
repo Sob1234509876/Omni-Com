@@ -12,7 +12,7 @@ import {
 import { capsOfType } from "./registry";
 
 /**
- * 命令派发：所有玩家命令走 POST /private/command（OcApiCommand JSON）。批量语义 =
+ * 命令派发：所有玩家命令走 POST /private/oc/command（OcApiCommand JSON）。批量语义 =
  * 对「可执行该命令的选择」逐个发送（不能执行的跳过：服务端校验拒绝时静默，
  * 全部失败才 toast）。成功回显按批次聚合成一条 toast。
  */

@@ -26,22 +26,22 @@ public class OsaServerReadController {
     @NonNull
     private OsaServerReadService osaServerReadService;
 
-    @GetMapping("/public/profile")
+    @GetMapping("/public/osa/profile")
     public ResponseEntity<@Nullable OsaApiUser> getProfile(@ModelAttribute("id") long id) {
         return osaServerReadService.getProfile(id);
     }
 
-    @GetMapping("/public/avatar")
+    @GetMapping("/public/osa/avatar")
     public ResponseEntity<@Nullable Resource> getAvatar(@ModelAttribute("id") long id) {
         return osaServerReadService.getAvatar(id);
     }
 
-    @GetMapping("/public/user/search")
+    @GetMapping("/public/osa/user/search")
     public ResponseEntity<@NonNull List<@NonNull OsaApiUser>> search(@ModelAttribute("username") @NonNull String username) {
         return osaServerReadService.searchByUsername(username);
     }
 
-    @GetMapping("/private/whoami")
+    @GetMapping("/private/osa/whoami")
     public ResponseEntity<@NonNull OsaApiUser> whoami(@AuthenticationPrincipal @NonNull UserDetails user) {
         return osaServerReadService.whoami(user);
     }

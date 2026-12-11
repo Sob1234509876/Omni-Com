@@ -21,12 +21,12 @@ public class OsaServerDeleteController {
     @NonNull
     private OsaServerDeleteService osaServerDeleteService;
 
-    @DeleteMapping("/private/profile/delete")
+    @DeleteMapping("/private/osa/profile/delete")
     public ResponseEntity<Void> deleteProfile(@AuthenticationPrincipal @NonNull UserDetails user, @ModelAttribute("password") @NonNull String password) {
         return osaServerDeleteService.deleteProfile(user, password);
     }
 
-    @DeleteMapping("/private/avatar/delete")
+    @DeleteMapping("/private/osa/avatar/delete")
     public ResponseEntity<Void> deleteAvatar(@AuthenticationPrincipal @NonNull UserDetails user) {
         return osaServerDeleteService.deleteAvatar(user);
     }

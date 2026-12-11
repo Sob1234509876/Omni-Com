@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // The order-update frame construction: a current change always pushes a frame, an unchanged
 // current only pushes on the throttle stride, a cleared queue reports done (timeout when the
-// cleared order's budget already ran out), and the GET /private/orders snapshot carries the
+// cleared order's budget already ran out), and the GET /private/oc/orders snapshot carries the
 // pending summaries. Driven over a real engine with deterministic one-work-per-tick orders
 // (action on the entity queue, train on the factory queue) — no pathing nondeterminism.
 class OcServerOrderFrameTest {
@@ -156,7 +156,7 @@ class OcServerOrderFrameTest {
     }
 
     @Test
-    @DisplayName("GET /private/orders 快照：current、progress、pending 摘要与属主校验")
+    @DisplayName("GET /private/oc/orders 快照：current、progress、pending 摘要与属主校验")
     void orderSnapshotCarriesPendingAndChecksOwnership() {
         var fx = OcServerTestSupport.fixture();
         var player = spawnActor(fx, 2, 2);

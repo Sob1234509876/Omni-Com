@@ -5,7 +5,7 @@ import type { OcEventFrame } from "../api/types";
 
 /**
  * OC 事件总线客户端：照 osc 的 event-bus 模式——单连接、按 event 字段分发、
- * 断线 3 秒重连。WS 地址固定 /oc-api/private/event-bus?token=<jwt>。
+ * 断线 3 秒重连。WS 地址固定 /oc-api/private/oc/event-bus?token=<jwt>。
  * OC 特有：入站帧 {"event":"subscribe","dimensionId":n} 收窄兴趣维度（不发=收全部）；
  * 订阅状态本地记忆，重连成功后自动补发（服务端订阅态随会话丢失）。
  * 调试插件另加 onAny 通配监听，供事件日志收录原始帧。
