@@ -36,6 +36,10 @@ dependencies {
     // own classes, so the annotations jar is a real (not static) dependency. Version from the
     // Spring Boot BOM.
     api 'com.fasterxml.jackson.core:jackson-annotations'
+    // OcApiPlayer is a UserDetails and the principal type flows through this module's signatures,
+    // so spring-security-core ships with the API like the annotations above. Version from the
+    // Spring Boot BOM.
+    api 'org.springframework.security:spring-security-core'
     api 'org.jetbrains:annotations:26.0.2'
 
     compileOnly 'org.projectlombok:lombok'

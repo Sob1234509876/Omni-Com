@@ -8,7 +8,6 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -27,10 +26,12 @@ public class OsaServerDeleteService {
     @NonNull
     private PasswordEncoder passwordEncoder;
 
-    public ResponseEntity<Void> deleteProfile(@NonNull UserDetails user, @NonNull String password) {
+    // The controller resolved the full user by the principal's username (the OSA user id
+    // string) before calling in, so the copy here keeps id and password hash.
+    public ResponseEntity<Void> deleteProfile(@NonNull OsaApiUser user, @NonNull String password) {
         var tmp = new OsaApiUser(user);
 
-        if (!passwordEncoder.matches(password, user.getPassword()))
+        if (!passwordEncoder.matches(password, tmp.getPassword()))
             return ResponseEntity.status(401)
                     .header("description","Wrong username or password")
                     .build();
@@ -41,7 +42,7 @@ public class OsaServerDeleteService {
         return ResponseEntity.ok(null);
     }
 
-    public ResponseEntity<Void> deleteAvatar(@NonNull UserDetails user) {
+    public ResponseEntity<Void> deleteAvatar(@NonNull OsaApiUser user) {
         var tmp = new OsaApiUser(user);
 
         if (!avatarDao.existsById(tmp.getId()))

@@ -33,14 +33,14 @@ public class OsaServerControllerConfiguration implements WebMvcConfigurer {
 
     @Bean
     @NonNull
-    public OsaServerUpdateController osaServerUpdateController(@NonNull OsaServerUpdateService osaServerUpdateService) {
-        return new OsaServerUpdateController(osaServerUpdateService);
+    public OsaServerUpdateController osaServerUpdateController(@NonNull OsaServerReadService osaServerReadService, @NonNull OsaServerUpdateService osaServerUpdateService) {
+        return new OsaServerUpdateController(osaServerReadService, osaServerUpdateService);
     }
 
     @Bean
     @NonNull
-    public OsaServerDeleteController osaServerDeleteController(@NonNull OsaServerDeleteService osaServerDeleteService) {
-        return new OsaServerDeleteController(osaServerDeleteService);
+    public OsaServerDeleteController osaServerDeleteController(@NonNull OsaServerReadService osaServerReadService, @NonNull OsaServerDeleteService osaServerDeleteService) {
+        return new OsaServerDeleteController(osaServerReadService, osaServerDeleteService);
     }
 
     @Bean

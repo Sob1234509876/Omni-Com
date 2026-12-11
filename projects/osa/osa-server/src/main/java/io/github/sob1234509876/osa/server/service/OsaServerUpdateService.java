@@ -10,7 +10,6 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -35,8 +34,10 @@ public class OsaServerUpdateService {
     @NonNull
     private PasswordEncoder passwordEncoder;
 
+    // The controller resolved the full user by the principal's username (the OSA user id
+    // string) before calling in, so the copy here keeps id, email and password hash.
     @SuppressWarnings("ConstantValue")
-    public ResponseEntity<Void> updateProfile(@NonNull UserDetails user, boolean changeSensitiveField, @NonNull OsaApiStringUserSecurePair nUser) {
+    public ResponseEntity<Void> updateProfile(@NonNull OsaApiUser user, boolean changeSensitiveField, @NonNull OsaApiStringUserSecurePair nUser) {
         var tmp = new OsaApiUser(user);
         var body = nUser.getBody();
 
@@ -87,7 +88,7 @@ public class OsaServerUpdateService {
     }
 
     // Copied from OsaServerCreateService, added some tweaks
-    public ResponseEntity<Void> updateAvatar(@NonNull UserDetails user, @NonNull MultipartFile avatar) throws IOException {
+    public ResponseEntity<Void> updateAvatar(@NonNull OsaApiUser user, @NonNull MultipartFile avatar) throws IOException {
         var tmp = new OsaApiUser(user);
 
         if (!avatarDao.existsById(tmp.getId()))

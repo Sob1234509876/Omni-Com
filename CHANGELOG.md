@@ -66,6 +66,22 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   `URLClassLoader`). Module-info-less modules leave the module graph for the
   classpath, which also removes the Boot-plus-module-path sharp edge from the
   developer launch.
+### Changed
+- The player identity flowed through the merged security chain as a first-class
+  UserDetails: `OcApiPlayer` now implements `UserDetails` (username = the OSA
+  user id string, since OSA logs in by id; password stays on the OSA side;
+  authorities empty; account flags true), with spring-security-core joining
+  the `oc-server-api` module as an api dependency and
+  `requires spring.security.core` in its module-info. The OSA controllers
+  resolved the full OSA user by the principal's username-as-id through the new
+  `userById` (parse failures and unknown ids answer 404 with the description
+  header), the update/delete services now take the resolved `OsaApiUser`
+  instead of the raw principal, and the whoami dual-form (standalone principal
+  vs the subject-attribute fallback) landed in the read service. The read
+  service also gained its first test class (Mockito against the DAO, no Spring
+  context): `userById` answers empty for unknown ids and non-numeric
+  usernames. spring-security-core resolves as the automatic module
+  `spring.security.core` (documented in module-info).
 ### Fixed
 - The merged single-process deployment's whoami NPE: `/private/whoami` is an
   OSA endpoint whose principal is an `OsaServerUser`, but in the shared context

@@ -2,6 +2,7 @@ package io.github.sob1234509876.osa.server.controller;
 
 import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.github.sob1234509876.osa.server.service.OsaServerReadService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -41,9 +42,11 @@ public class OsaServerReadController {
         return osaServerReadService.searchByUsername(username);
     }
 
+    // The principal is @Nullable because the merged chain can authenticate without one: the
+    // service falls back to the JWT subject request attribute in that case.
     @GetMapping("/private/osa/whoami")
-    public ResponseEntity<@NonNull OsaApiUser> whoami(@AuthenticationPrincipal @NonNull UserDetails user) {
-        return osaServerReadService.whoami(user);
+    public ResponseEntity<@Nullable OsaApiUser> whoami(@AuthenticationPrincipal @Nullable UserDetails user, @NonNull HttpServletRequest request) {
+        return osaServerReadService.whoami(user, request);
     }
 
 }

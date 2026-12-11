@@ -67,6 +67,18 @@ tasks.named('jar') {
     archiveClassifier = 'plain'
 }
 
+// The tests are a JUnit 5 suite that compiles and runs on the classpath rather than the module path
+// (the oc-server convention): the main module keeps its module-info.java, and the test sources must
+// not grow a 'requires org.junit.jupiter.api' that would leak the test framework into the published
+// module. 'failOnMissingModuleInfo = false' keeps the starter-test's plain third-party jars
+// (json-smart, awaitility, ...) flowing to the classpath instead of demanding a module mapping.
+extraJavaModuleInfo {
+    failOnMissingModuleInfo = false
+}
+tasks.named('compileTestJava') {
+    modularity.inferModulePath = false
+}
+
 test {
     useJUnitPlatform()
 }
