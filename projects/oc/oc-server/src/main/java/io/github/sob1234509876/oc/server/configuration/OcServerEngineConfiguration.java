@@ -13,6 +13,7 @@ import io.github.sob1234509876.oc.server.service.OcServerDirtyTrackerService;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
 import io.github.sob1234509876.oc.server.service.OcServerOrderFrameService;
+import io.github.sob1234509876.oc.server.service.OcServerPluginFolderScanner;
 import io.github.sob1234509876.oc.server.service.OcServerTickCollectorService;
 import io.github.sob1234509876.oc.server.service.OcServerTilePaletteService;
 import lombok.Data;
@@ -47,6 +48,14 @@ public class OcServerEngineConfiguration {
     // worse failure mode than a failed boot. The install order matters — plugins register before
     // the engine service's afterPropertiesSet restores instructions, so restored instructions see
     // plugin content.
+    //
+    // Plugins reach the engine through two coexisting channels: the oc.server.plugins-folder
+    // drop zone (every jar with an Oc-Engine-Plugin-Class manifest attribute installs, the
+    // folder's remaining jars ride along as shared dependencies; a missing folder skips
+    // silently) and the explicit oc.server.plugins[i] yml list below (kept verbatim for
+    // curated deployments that spell out each jar, class name and dependencies). The folder
+    // scan runs first and the curated list second, so a mixed deployment gets a fixed,
+    // predictable registration order with the curated entries landing last.
     @Bean
     @NonNull
     public OcEngine ocEngine(@NonNull OcApiWorldDao worldDao,
@@ -60,6 +69,13 @@ public class OcServerEngineConfiguration {
                 ocServerPropertyComponent.getMaxLoadedChunks());
         var engine = new OcEngine(seed, ocServerPropertyComponent.getMaxLoadedChunks());
         engine.init();
+
+        var scanned = OcServerPluginFolderScanner.installAll(
+                Path.of(ocServerPropertyComponent.getPluginsFolder()), engine, context);
+        if (!scanned.isEmpty()) {
+            log.info("Installed {} content plugin(s) from the {} folder", scanned.size(),
+                    ocServerPropertyComponent.getPluginsFolder());
+        }
 
         for (var spec : ocServerPropertyComponent.getPlugins()) {
             OcEnginePlugins.install(engine, context, Path.of(spec.getJar()),

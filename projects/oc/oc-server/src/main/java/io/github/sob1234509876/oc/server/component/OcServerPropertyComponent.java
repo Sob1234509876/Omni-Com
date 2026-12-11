@@ -50,4 +50,12 @@ public class OcServerPropertyComponent {
     @NonNull
     private List<@NonNull OcServerPluginSpec> plugins = List.of();
 
+    // Folder scanned at boot for plugin jars, coexisting with the explicit plugins list above:
+    // every *.jar whose manifest carries the Oc-Engine-Plugin-Class attribute is installed as a
+    // content plugin and the folder's remaining jars ride along as shared dependencies. A
+    // missing folder is skipped silently, so a deployment without a drop zone relies on the
+    // plugins list alone.
+    @NonNull
+    private String pluginsFolder = "plugins";
+
 }

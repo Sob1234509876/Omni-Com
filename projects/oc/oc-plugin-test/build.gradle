@@ -1,11 +1,13 @@
 plugins {
     id 'java-library'
+    id 'application'
 }
 
 // The test game-content plugin: a blank template at first, then the classic
 // content plus extra units and buildings so every engine content path gets a
-// test. Loaded by the server through OcEnginePlugins.install and runnable
-// standalone through OcEnginePlugins.run.
+// test. Loaded by the server through OcEnginePlugins.install, runnable
+// standalone through OcEnginePlugins.run, and developed single-process
+// through OcPluginDevServer (this module's own 'run' task).
 group = 'io.github.sob1234509876.oc'
 version = '1.0a'
 description = 'Omni Com test game content plugin'
@@ -14,7 +16,20 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(17)
     }
-    modularity.inferModulePath = true
+    // The module-info.java is gone on purpose: production loads this jar through a
+    // URLClassLoader as an unnamed module, so JPMS metadata buys nothing, and the dev
+    // launcher below hosts two Spring Boot server modules in one plain-classpath JVM.
+    // inferModulePath stays explicitly false so this module and all of its dependencies
+    // (the boot servers included) ride the classpath and the Boot-plus-module-path
+    // combination is sidestepped entirely.
+    modularity.inferModulePath = false
+}
+
+application {
+    // The single-process development launcher: one JVM, one port (:8080), OSA and OC
+    // sharing one ApplicationContext, with this plugin registered into the live engine
+    // after the refresh. Run it as ':projects:oc:oc-plugin-test:run'.
+    mainClass = 'io.github.sob1234509876.oc.plugin.test.OcPluginDevServer'
 }
 
 configurations {
@@ -28,9 +43,20 @@ repositories {
 }
 
 dependencies {
+    // The two server modules declare their Boot starters without versions (the BOM rides the
+    // io.spring.dependency-management plugin in those modules only and does not travel across
+    // project dependencies), so this module imports the same Boot BOM itself to version every
+    // Spring artifact its dev launcher pulls onto the classpath.
+    implementation platform('org.springframework.boot:spring-boot-dependencies:3.5.6')
     // The plugin seam (OcEnginePlugin/OcEnginePlugins/OcEngine) and every API
     // type the content definitions touch travel with the engine module.
     api project(':projects:oc:oc-engine')
+    // The two server modules the dev launcher hosts together: the launcher imports their
+    // configuration classes (the OSA controller/service/misc-security configurations plus
+    // OcServerConfiguration), so both must sit on this module's compile and runtime
+    // classpath. Both publish a plain jar variant for exactly this consumption.
+    api project(':projects:osa:osa-server')
+    api project(':projects:oc:oc-server')
 
     compileOnly 'org.projectlombok:lombok:1.18.40'
     annotationProcessor 'org.projectlombok:lombok:1.18.40'
@@ -40,6 +66,17 @@ dependencies {
     testImplementation platform('org.junit:junit-bom:5.12.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// The production plugin jar: the oc-server plugins-folder scanner recognizes this jar by its
+// Oc-Engine-Plugin-Class manifest attribute and installs the class below as a content plugin
+// (the other build outputs in the deployment folder ride along as dependencies). The dev
+// launcher never goes through the jar — it news the plugin class directly on the run task
+// classpath — so this attribute exists for the production drop zone only.
+tasks.named('jar') {
+    manifest {
+        attributes 'Oc-Engine-Plugin-Class': 'io.github.sob1234509876.oc.plugin.test.OcTestContentPlugin'
+    }
 }
 
 // The tests exercise the engine against the plugin content, so they run on the

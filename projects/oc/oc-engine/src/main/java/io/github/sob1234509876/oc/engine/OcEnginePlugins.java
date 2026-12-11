@@ -5,6 +5,7 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -58,7 +59,16 @@ public final class OcEnginePlugins {
             OcEnginePlugin plugin = (OcEnginePlugin) type.getDeclaredConstructor().newInstance();
             LOADERS.put(plugin.getName(), loader);
             return plugin;
-        } catch (@NonNull ReflectiveOperationException e) {
+        } catch (@NonNull ReflectiveOperationException | IllegalArgumentException e) {
+            // Nothing usable came out of this loader (no instance was minted and it never
+            // joins the registry), so it is closed right away — a leaked loader would keep
+            // the jar file handle alive (visible as a locked file on Windows) after the
+            // start failed loudly.
+            try {
+                loader.close();
+            } catch (@NonNull IOException ignored) {
+                // The loud failure below is the part that matters; a stuck handle is noise.
+            }
             throw new IllegalStateException("cannot load plugin class " + pluginClassName
                     + " from " + jar, e);
         }

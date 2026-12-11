@@ -9,6 +9,34 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Added
+- The server jar auto-scans a drop zone: every jar in `plugins/`
+  (`oc.server.plugins-folder`, the folder silently optional) whose manifest
+  carries `Oc-Engine-Plugin-Class` installs as a content plugin through the
+  same `OcEnginePlugins.install` path, and every other jar in the folder rides
+  each plugin's child classloader as a dependency library - no per-dependency
+  configuration. Broken jars fail the start loudly; the explicit
+  `oc.server.plugins[i]` yml list remains as the curated alternative, applied
+  after the drop zone so it lands last.
+- The content plugin module grew a single-process developer launch:
+  `:projects:oc:oc-plugin-test:run` boots OSA and the OC server in ONE shared
+  Spring context on port 8080 (OSA's controller/service/mongo beans join the
+  OC configuration; the OC security chain is the only catch-all so its JWKS
+  -validating filter covers the merged surface, with `/.well-known/**`
+  permitAll so the chain can still fetch keys; duplicate infrastructure beans
+  coexist via explicit bean-definition overriding - dev-acceptable, the
+  collection names never collide), registers the test content plugin as a
+  singleton bean and runs its registration. The jar manifest carries
+  `Oc-Engine-Plugin-Class` for the prod drop-zone scan; module-info retired
+  (the plugin jar always loaded as an unnamed module through
+  `URLClassLoader`); both server modules re-enabled their plain `jar` variant
+  so the launcher can consume them as project dependencies. The Vite proxy
+  now targets the shared 8080 for the single-process flow (two-line change
+  back to the split flow). `OcServerOsaJwksService` startup became
+  best-effort (a down OSA warns instead of failing the boot; keys refresh on
+  demand), which also removes a same-JVM JWKS self-call deadlock in the
+  shared context. `OcEnginePlugins.load` closes its loader on the failure
+  path so test temp dirs clean up on Windows.
 ### Fixed
 - Splash and camp judgments in the combat system flipped to the owner's final
   ruling "our side judges whether the other is an enemy": the shooter's team is

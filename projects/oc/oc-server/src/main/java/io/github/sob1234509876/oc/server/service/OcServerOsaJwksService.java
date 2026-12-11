@@ -34,7 +34,18 @@ public class OcServerOsaJwksService implements InitializingBean {
 
     @Override
     public void afterPropertiesSet() {
-        refresh();
+        // Best effort, not a hard invariant: when OSA is down (or not yet serving) at boot the
+        // server still comes up — every verification misses into getVerifyingKey, which
+        // refreshes on demand once OSA answers. This also keeps the single-process dev launch
+        // (oc-plugin-test's OcPluginDevServer) bootable: there the JWKS pull would target the
+        // same process mid-refresh, where the serving thread cannot reach the not-yet-created
+        // beans and the call would hang instead of fail.
+        try {
+            refresh();
+        } catch (@NonNull RuntimeException e) {
+            log.warn("OSA JWKS pull failed at startup; keys are fetched on the first "
+                    + "verification attempt instead: {}", e.getMessage());
+        }
     }
 
     public void refresh() {

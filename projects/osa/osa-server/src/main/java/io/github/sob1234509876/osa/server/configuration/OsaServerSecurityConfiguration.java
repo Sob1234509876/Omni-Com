@@ -10,6 +10,7 @@ import lombok.NonNull;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
@@ -36,6 +37,10 @@ public class OsaServerSecurityConfiguration {
 
     @Bean
     @NonNull
+    // Order 2: the OC chain (order 1) takes precedence when both servers share one
+    // ApplicationContext (oc-plugin-test's single-process dev launch); standalone OSA keeps
+    // exactly one chain, so the value changes nothing there.
+    @Order(2)
     public SecurityFilterChain osaServerSecurityFilterChain(@NonNull HttpSecurity httpSecurity, @NonNull OsaServerJwtFilter osaServerJwtFilter) throws Exception {
         httpSecurity.authorizeHttpRequests(authorizationManagerRequestMatcherRegistry -> authorizationManagerRequestMatcherRegistry.requestMatchers(HttpMethod.OPTIONS, "/**")
                         .permitAll()

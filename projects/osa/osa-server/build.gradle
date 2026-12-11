@@ -55,6 +55,15 @@ extraJavaModuleInfo {
     module('jjwt-impl-0.13.0.jar','jjwt.impl','0.13.0')
 }
 
+// The boot plugin disables the plain jar task by default; it comes back as the 'plain'
+// classifier variant so sibling modules can consume this server as a project dependency
+// (the oc-plugin-test dev launcher runs OSA + OC in one JVM through project dependencies).
+// bootJar stays the runnable distribution artifact.
+tasks.named('jar') {
+    enabled = true
+    archiveClassifier = 'plain'
+}
+
 test {
     useJUnitPlatform()
 }

@@ -9,6 +9,7 @@ import lombok.NonNull;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -27,12 +28,24 @@ public class OcServerSecurityConfiguration {
 
     @Bean
     @NonNull
+    // Order 1: in the single-process dev launch (oc-plugin-test's OcPluginDevServer hosts OSA
+    // and OC in one context) the injected SecurityFilterChain list sorts by @Order and the
+    // first chain serves every request — the OC chain wins that merge on purpose: it verifies
+    // OSA-signed tokens through the JWKS endpoint and exposes the description CORS header the
+    // client reads. A standalone OC server has exactly one chain, so the value is inert there.
+    @Order(1)
     public SecurityFilterChain ocServerSecurityFilterChain(@NonNull HttpSecurity httpSecurity, @NonNull OcServerJwtFilter ocServerJwtFilter) throws Exception {
         httpSecurity.authorizeHttpRequests(authorizationManagerRequestMatcherRegistry -> authorizationManagerRequestMatcherRegistry.requestMatchers(HttpMethod.OPTIONS, "/**")
                         .permitAll()
                         .requestMatchers("/private/**")
                         .authenticated()
                         .requestMatchers("/public/**")
+                        .permitAll()
+                        // The JWKS path: standalone OC serves nothing behind it (the rule is
+                        // inert), but the single-process dev launch (oc-plugin-test's
+                        // OcPluginDevServer) serves OSA's /.well-known/jwks.json in this same
+                        // process — the path this server's own JwtFilter pulls its keys from.
+                        .requestMatchers("/.well-known/**")
                         .permitAll()
                         .requestMatchers("/anonymous/**")
                         .anonymous()

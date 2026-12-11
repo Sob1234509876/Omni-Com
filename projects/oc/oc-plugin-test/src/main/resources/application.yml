@@ -1,0 +1,17 @@
+# The single-process dev launch (OcPluginDevServer, ':projects:oc:oc-plugin-test:run'):
+# this yml sits in front of the oc-server and osa-server ones on the run task classpath, so
+# its values win wherever they overlap. The merged process listens on 8080 and both servers
+# read the same MongoDB instance, whose collections merge into one dev database (a single
+# process keeps one process-wide MongoTemplate; the collections the two servers touch have
+# distinct names, so sharing the database is functionally sound for development).
+server:
+  port: 8080
+
+spring:
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/oc
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 500MB

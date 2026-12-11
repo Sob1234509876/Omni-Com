@@ -3,7 +3,10 @@ import { defineConfig } from "vite";
 
 const API_TARGET = "http://localhost:8080";
 const OSC_TARGET = "http://localhost:8081";
-const OC_TARGET = "http://localhost:8082";
+/* 单进程开发流（默认）：/oc-api 指向 :projects:oc:oc-plugin-test:run 启动的合一进程
+   （OSA + OC 共享一个 ApplicationContext，同端口 :8080）。若回到两进程流（独立
+   oc-server bootRun 监听 :8082），把下一行端口改回 8082 即可，其余配置不动。 */
+const OC_TARGET = "http://localhost:8080";
 
 export default defineConfig({
   /* 相对资源路径：dist 可被 OSA 挂到任意子路径伺服（如 /osa/**），不绑死站点根；
@@ -27,8 +30,9 @@ export default defineConfig({
         ws: true,
         rewrite: (path) => path.replace(/^\/osc-api/, ""),
       },
-      /* OC 游戏服务器（:8082），同款去前缀代理；ws:true 让 event-bus 的 WebSocket
-         升级请求也走代理（临时调试插件用，正式测试插件待设计） */
+      /* OC 游戏服务器（单进程开发流下与 OSA 同进程同端口，见上方 OC_TARGET 注释），
+         同款去前缀代理；ws:true 让 event-bus 的 WebSocket 升级请求也走代理
+         （临时调试插件用，正式测试插件待设计） */
       "/oc-api": {
         target: OC_TARGET,
         changeOrigin: true,

@@ -10,13 +10,22 @@ spring:
       max-file-size: 50MB
       max-request-size: 500MB
 
-# Content plugins: loaded in list order right after engine.init(), before the persisted
-# instructions are restored — a plugin registers its types into the engine registries and the
-# "avatar" entity type every player spawns from comes from one of them. jar may also point at a
-# class directory; dependencies ride the plugin's child classloader behind its own code. A missing
-# jar or class fails the start loudly (a silently missing content set is worse than a failed boot).
-# A server with no plugins at all still boots and serves terrain reads; it only skips avatar
-# provisioning.
+# Content plugins reach the engine through two coexisting channels.
+#
+# Channel one (automatic): the plugins folder (oc.server.plugins-folder, default "plugins") is
+# scanned at boot; every *.jar whose manifest carries the Oc-Engine-Plugin-Class main attribute
+# is installed as a content plugin and the folder's remaining jars ride along as shared
+# dependencies. A missing folder is skipped silently.
+#
+# Channel two (explicit, below): the oc.server.plugins[i] list spells out each jar, class name
+# and dependencies; kept for curated deployments. It registers after the folder scan.
+#
+# Either channel loads in order right after engine.init(), before the persisted instructions are
+# restored — a plugin registers its types into the engine registries and the "avatar" entity type
+# every player spawns from comes from one of them. jar may also point at a class directory;
+# dependencies ride the plugin's child classloader behind its own code. A missing jar or class
+# fails the start loudly (a silently missing content set is worse than a failed boot). A server
+# with no plugins at all still boots and serves terrain reads; it only skips avatar provisioning.
 # oc:
 #   server:
 #     plugins:
