@@ -9,6 +9,47 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Fixed
+- Splash and camp judgments in the combat system flipped to the owner's final
+  ruling "our side judges whether the other is an enemy": the shooter's team is
+  stamped onto the bullet at fire time (`OcEngineApiBulletInstance` now extends
+  `OcEngineApiHasTeam`, the implementation carries a `team` field defaulting to
+  the absolute neutral team so a shell that never saw a shooter camp splashes
+  and lands on nothing), and `applySplash` picks victims via
+  `bullet.getTeam().isEnemy(victim)` instead of the old target-as-anchor
+  `victim.isAlly(anchor camp)` direction — under which the absolute ally team's
+  always-true `isAlly` made enemy shells splash the ally camp's bystanders. The
+  directly struck entity stays splash-exempt, victims stay entities only, the
+  squared falloff and the chunk scope are unchanged.
+- Turret automatic acquisition filters candidates by camp the same way
+  (`nearestEntityTarget` and the shared `nearestInRange` both require
+  `shooterTeam.isEnemy(candidate)`; the attack move cooperation query
+  `engagementTarget` uses the walker's own camp): two units of one camp no
+  longer shoot at each other, and an absolute enemy turret spares its own camp.
+
+### Changed
+- The build order ground gate checks the recipe output's whole footprint
+  (width by height, anchored at the order location) tile by tile instead of the
+  anchor only; every tile must carry one of the output's `tilesCanBeOn` tags by
+  name, an empty list still means any ground, and the semantics stay
+  (checked before the inputs are paid, unloaded chunks stay unrestricted).
+- The test plugin's iron mine feeds the first inventory whose put actually
+  raises the stored amount (a full inventory is skipped in favour of the next
+  one, all full means no output) instead of adding one ore to every inventory,
+  which minted ore out of thin air on multi inventory mines.
+- The test plugin's living bodies (player, base-truck, soldier, builder-unit)
+  wear a new `OcPlayerFactionTeam` ("player" faction, name based hostile set
+  {undead}, same-name ally, everything else neutral) instead of the absolute
+  ally template; zombie/demon/hellhound stay undead. The team joins the content
+  registry, so the team registry holds two entries.
+- The approved draft SVGs from `web-client/textures-draft/` (tiles, entities,
+  buildings, projectiles, items) ride the test plugin jar under
+  `/textures/<kind>/<name>.svg` and are wired into the `texture` fields
+  (tile/entity/building/weather-typed types/turret/bullet/antibullet, plus the
+  gate portal and the iron pipe, whose APIs grew a `HasTexture` extension) and
+  the item `icon` fields; the URLs are pure data wiring for consumers to
+  interpret later.
+
 ### Changed
 - The googology rewrite began, owner-driven: the old 45-file library was
   replaced by an `OcGgg`-prefixed skeleton (`api.OcGggNaturalNumber` with the

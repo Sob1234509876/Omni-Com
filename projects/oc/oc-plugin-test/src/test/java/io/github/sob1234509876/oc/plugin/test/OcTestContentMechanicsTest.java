@@ -65,31 +65,34 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("turret-post 开火：第 5 tick 发射 cannon-shell，第 6 tick 命中 soldier（25 伤害）")
-    void turretPostFiresCannonShellsAndHitsTheSoldier() {
+    @DisplayName("turret-post 开火：第 5 tick 发射 cannon-shell，第 6 tick 命中 zombie（25 伤害）")
+    void turretPostFiresCannonShellsAndHitsTheZombie() {
         OcEngine engine = OcTestSupport.engine(2L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
-        OcEngineEntityInstance soldier = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_NAME),
-                dimension, 15L, 10L);
+        // The post fights for the player faction: the undead body walking into range is the
+        // hostile it acquires (a same faction body would be ignored by the camp filter).
         OcEngineBuildingInstance post = OcEngineInstances.instantiate(engine,
                 OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_NAME));
+        post.setTeam(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_NAME));
         post.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         chunk.placeBuilding(post);
+        OcEngineEntityInstance zombie = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_NAME),
+                dimension, 15L, 10L);
 
         // Five cooldown ticks: exactly one shell in flight (the five tile flight covers the
-        // turret centre to the soldier centre distance in one move step).
+        // turret centre to the zombie centre distance in one move step).
         for (int i = 0; i < 5; i++) {
             engine.tick();
         }
         assertEquals(1, OcTestSupport.bulletCount(engine), "the cannon fired on cooldown");
-        OcTestSupport.assertAmount(200L, soldier.getHealth(), "no damage while flying");
+        OcTestSupport.assertAmount(50L, zombie.getHealth(), "no damage while flying");
 
         engine.tick();
         assertEquals(0, OcTestSupport.bulletCount(engine), "the shell hit");
-        OcTestSupport.assertAmount(175L, soldier.getHealth(), "25 shell damage");
+        OcTestSupport.assertAmount(25L, zombie.getHealth(), "25 shell damage");
         OcTestSupport.assertAmount(300L, post.getHealth(), "the turret post stands unharmed");
     }
 
@@ -111,8 +114,10 @@ class OcTestContentMechanicsTest {
         OcEngineEntityInstance shooter = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_NAME),
                 dimension, 4L, 10L);
+        // The bait is an undead body: the soldier faction judges it hostile and opens fire,
+        // while a same faction body would be ignored by the acquisition filter.
         OcEngineEntityInstance bait = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_NAME),
                 dimension, 7L, 10L);
         var battery = (OcEngineAntiBulletInstance) post.getAntiBullet().get(0);
 
@@ -242,7 +247,7 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("warehouse 训练：train-player 免费配方一 tick 出 player，盟友队伍与背包齐全")
+    @DisplayName("warehouse 训练：train-player 免费配方一 tick 出 player，player 阵营与背包齐全")
     void warehouseTrainsAPlayer() {
         OcEngine engine = OcTestSupport.engine(7L);
         OcTestSupport.stampRoad(engine, 24L, 24L);
@@ -276,8 +281,8 @@ class OcTestContentMechanicsTest {
                 "the player spawned on a free tile around the assembly line, at "
                         + trained.getLocation().getX() + "," + trained.getLocation().getY());
         assertEquals(1, trained.getInventories().size(), "the player-bag came with the unit");
-        assertEquals(io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams.ALLY,
-                trained.getType().getTeam(), "the trained player carries the ally team");
+        assertSame(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_NAME),
+                trained.getType().getTeam(), "the trained player carries the player faction");
     }
 
     @Test
@@ -419,15 +424,19 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("tilesCanBeOn：warehouse 订单落 water 锚点被丢弃（原料未扣），落 buildable 草地建成")
-    void tilesCanBeOnGateRefusesWaterAndAcceptsBuildableGround() {
+    @DisplayName("tilesCanBeOn 全足迹门禁：water 锚点丢弃、2x2 跨边界丢弃（原料未扣）、全 buildable 草地建成")
+    void tilesCanBeOnGateChecksTheWholeFootprint() {
         OcEngine engine = OcTestSupport.engine(13L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
-        // Two anchor cells of the noise baseline get real content tiles: water (no buildable)
-        // and grass (land plus buildable).
+        // Real content tiles over the noise baseline: water (no buildable) at the pure
+        // forbidden anchor, and a grass (land plus buildable) two by two plot whose last
+        // corner starts as water — the straddling case — before being repaired to grass.
         chunk.setTile(3, 3, OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_NAME));
         chunk.setTile(6, 6, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
+        chunk.setTile(6, 7, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
+        chunk.setTile(7, 6, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
+        chunk.setTile(7, 7, OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_NAME));
 
         var warehouseType = OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME);
         assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_NAME,
@@ -452,7 +461,26 @@ class OcTestContentMechanicsTest {
                 "nothing was paid for the dropped order");
         assertEquals(0, OcEngineChunkAccess.buildingsIn(chunk).size(), "nothing was placed");
 
-        // The same order onto the buildable grass builds through and pays its inputs once.
+        // The footprint gate: the compliant anchor tile is not enough — the two by two
+        // footprint reaches onto the water corner, so the order is dropped unpaid as well.
+        OcEngineEntityInstance straddler = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
+                dimension, 9L, 4L);
+        OcEngineInventoryInstance straddlerBag = OcTestSupport.bag(straddler);
+        OcEngineInventoryAccess.put(straddlerBag, ore, OcEngineAmounts.natural(2L));
+        OcEngineInstances.offerBuild(engine,
+                (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                        straddler.getBuilders().get(0), recipe, 6L, 6L);
+        engine.tick();
+        assertTrue(straddler.getBuilders().get(0).getOrderQueue().getCurrent().get().isEmpty(),
+                "the footprint straddling buildable and water was dropped");
+        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(straddlerBag, "iron-ore"),
+                "nothing was paid for the straddling order");
+        assertEquals(0, OcEngineChunkAccess.buildingsIn(chunk).size(), "nothing was placed");
+
+        // The last corner repaired to buildable grass: the same order now builds through
+        // and pays its inputs once.
+        chunk.setTile(7, 7, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
         OcEngineEntityInstance grassBuilder = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
                 dimension, 9L, 4L);
@@ -473,7 +501,7 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("iron-mine 自动产矿：~20 tick 后 mine-stock 出现 iron-ore，之后每 20 tick +1，满仓钳制")
+    @DisplayName("iron-mine 自动产矿：每 20 tick +1 入首个非满库存，第一库存满则进第二库存，全满不出矿")
     void ironMineFeedsItsStockOnItsOwn() {
         OcEngine engine = OcTestSupport.engine(14L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
@@ -483,7 +511,17 @@ class OcTestContentMechanicsTest {
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         chunk.placeBuilding(mine);
+        // A second pile behind the stock floor: the single-inventory behaviour must not
+        // change, but a full first inventory hands the sweep's ore to the next one instead
+        // of minting one ore per inventory.
+        var overflowType = new io.github.sob1234509876.oc.engine.gt.OcEngineInventory(
+                "overflow", "The mine's overflow pile.", 0L);
+        overflowType.setInputBus(true);
+        overflowType.setOutputBus(true);
+        overflowType.setSize(OcEngineAmounts.natural(500L));
+        mine.getInventories().add(OcEngineInstances.instantiate(engine, overflowType));
         var stock = mine.getInventories().get(0);
+        var overflow = mine.getInventories().get(1);
         var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_NAME);
 
         // The mine task sweeps on its 20 tick cadence: nothing before the first sweep.
@@ -500,15 +538,18 @@ class OcTestContentMechanicsTest {
         OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
                 "the first sweep landed one ore");
 
-        // The next sweep, another 20 ticks later: two ores in total.
+        // The next sweep, another 20 ticks later: two ores in total — one per mine, never
+        // one per inventory.
         for (int i = 0; i < 20; i++) {
             engine.tick();
         }
         OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
                 "the sweep keeps the cadence");
+        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(overflow, "iron-ore"),
+                "the non full first inventory keeps taking the ore");
 
-        // Capacity clamp: filling the stock to its 500 cap means the next sweep stores
-        // nothing — put() clamps against the free space.
+        // Capacity clamp: fill the stock to its 500 cap; the next sweep skips the full
+        // inventory and the ore lands in the overflow pile instead.
         OcEngineInventoryAccess.put(stock, ore, OcEngineAmounts.natural(600L));
         OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
                 "the fill clamped at the mine-stock capacity");
@@ -516,8 +557,57 @@ class OcTestContentMechanicsTest {
             engine.tick();
         }
         OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
-                "a full mine produces nothing instead of overflowing");
+                "the full first inventory is skipped, not overflowed");
+        OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(overflow, "iron-ore"),
+                "the first non full inventory takes the sweep's ore");
+
+        // The both-full case: with every pile at its cap the sweep yields nothing at all.
+        OcEngineInventoryAccess.put(overflow, ore, OcEngineAmounts.natural(600L));
+        for (int i = 0; i < 20; i++) {
+            engine.tick();
+        }
+        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"));
+        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(overflow, "iron-ore"),
+                "a mine whose every inventory is full produces nothing");
         assertEquals(1, OcEngineChunkAccess.buildingsIn(chunk).size(),
                 "the mine itself stayed on its chunk through every sweep");
+    }
+
+    @Test
+    @DisplayName("炮塔索敌阵营过滤：player 阵营炮塔对同阵营单位不开火，undead 进入立即开火")
+    void turretPostIgnoresSameFactionBodiesAndFiresOnTheUndead() {
+        OcEngine engine = OcTestSupport.engine(15L);
+        OcEngineDimension dimension = OcTestSupport.dimension(engine);
+        // The post fights for the player faction: the walker of its own camp standing inside
+        // the derived range is never acquired, and the undead body stepping into the same
+        // range is judged hostile and fired on.
+        OcEngineBuildingInstance post = OcEngineInstances.instantiate(engine,
+                OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_NAME));
+        post.setTeam(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_NAME));
+        post.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
+                10L, 10L));
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        chunk.placeBuilding(post);
+        OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
+                dimension, 13L, 10L);
+
+        for (int i = 0; i < 6; i++) {
+            engine.tick();
+        }
+        assertEquals(0, OcTestSupport.bulletCount(engine),
+                "the same faction walker inside the range is no target");
+
+        // The zombie stands exactly one cannon flight from the turret centre, so the shell
+        // lands in one move step.
+        var zombie = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_NAME),
+                dimension, 15L, 10L);
+        engine.tick();
+        assertEquals(1, OcTestSupport.bulletCount(engine),
+                "the undead body is acquired and fired on");
+        engine.tick();
+        assertEquals(0, OcTestSupport.bulletCount(engine), "the shell hit");
+        OcTestSupport.assertAmount(25L, zombie.getHealth(), "25 shell damage");
     }
 }

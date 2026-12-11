@@ -15,9 +15,12 @@ import lombok.NonNull;
 
 // The iron mine's self-continuing production tick: a foreign task the engine runs directly on
 // the engine thread (the Runnable contract is the whole agreement for unknown tasks). Every
-// INTERVAL_TICKS-th run it sweeps all loaded chunks for iron-mine buildings and adds one
-// iron-ore to each mine's stock, clamped by OcEngineInventoryAccess.put to the inventory
-// capacity, so a full mine simply produces nothing until space frees up.
+// INTERVAL_TICKS-th run it sweeps all loaded chunks for iron-mine buildings and puts one
+// iron-ore into the first inventory of the mine that is not full (a put that actually raises
+// the stored amount marks the inventory as entered; a full one is skipped in favour of the
+// next), so one sweep yields one ore per mine — never one per inventory, which would mint ore
+// out of thin air on multi inventory mines — and a mine whose every inventory is full simply
+// produces nothing until space frees up.
 //
 // The task keeps itself alive: the end of every run() resubmits the very same instance, so the
 // cycle continues until cancel() marks it (the task system drops cancelled tasks at drain
@@ -83,13 +86,20 @@ public class OcTestIronMineTask implements OcEngineApiTask {
                             .equals(OcTestContentFactory.IRON_MINE_BUILDING_NAME)) {
                         continue;
                     }
-                    // put() clamps against the free space, so a full mine-stock silently
-                    // swallows the sweep's ore instead of overflowing.
-                    for (OcEngineApiInventoryInstance stock : building.getInventories()) {
-                        OcEngineInventoryAccess.put(stock, ore,
-                                OcEngineAmounts.natural(ORE_PER_SWEEP));
-                    }
+                    feed(building, ore);
                 }
+            }
+        }
+    }
+
+    // The ore goes into the first inventory whose put actually raises the stored amount; a full
+    // inventory swallows nothing (put clamps against the free space) and the sweep walks on to
+    // the next one. All inventories full: the sweep yields nothing.
+    private void feed(@NonNull OcEngineBuildingInstance building, @NonNull OcEngineItem ore) {
+        for (OcEngineApiInventoryInstance stock : building.getInventories()) {
+            if (!OcEngineInventoryAccess.put(stock, ore,
+                    OcEngineAmounts.natural(ORE_PER_SWEEP)).isZero()) {
+                return;
             }
         }
     }

@@ -385,7 +385,7 @@ class OcServerCommandTranslationTest {
         assertTrue(fx.instructionDao.existsById("flow"));
 
         var doc = fx.instructionDao.findById("flow").orElseThrow();
-        assertEquals("KEEP_STOCKED", doc.getMode());
+        assertEquals("keep-stocked", doc.getMode());
         assertEquals("7", doc.getAmount());
         assertEquals(3, doc.getLoops());
         assertEquals(50L, doc.getIntervalTicks());

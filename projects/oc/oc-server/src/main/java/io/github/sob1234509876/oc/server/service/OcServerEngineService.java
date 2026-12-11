@@ -330,7 +330,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var instruction = new OcEngineLogisticInstruction(doc.getName(), (OcEngineInventoryInstance) source,
                 (OcEngineInventoryInstance) target,
                 OcGggBigIntegerNumber.of(new BigInteger(doc.getAmount())),
-                OcEngineApiInstructionMode.valueOf(doc.getMode()),
+                OcEngineApiInstructionMode.fromJson(doc.getMode()),
                 doc.getLoops(), doc.getIntervalTicks());
 
         for (var tagName : doc.getItemWhiteList()) {
@@ -670,7 +670,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var doc = new OcApiInstruction();
         doc.setName(name);
-        doc.setMode(mode.name());
+        doc.setMode(mode.json());
         doc.setSourceInventoryId(apiId(source.getId()));
         doc.setTargetInventoryId(apiId(target.getId()));
         doc.setItemWhiteList(orEmpty(command.getItemTags()));
@@ -1311,7 +1311,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private OcEngineApiInstructionMode parseMode(String mode) {
         try {
-            return OcEngineApiInstructionMode.valueOf(requireText(mode, "instructionMode").toUpperCase());
+            return OcEngineApiInstructionMode.fromJson(requireText(mode, "instructionMode"));
         } catch (@NonNull IllegalArgumentException e) {
             throw OcServerCommandRejected.badRequest("instructionMode '" + mode + "' is not a mode");
         }

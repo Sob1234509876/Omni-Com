@@ -53,6 +53,8 @@ import io.github.sob1234509876.oc.plugin.test.render.OcTestTankRender;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 
+import java.net.URL;
+
 // The test content set builder: classic values ported verbatim from the old oc-server
 // default content under the current naming (the player is engineer and fighter alike, the
 // base truck hauls, the crew tag filters), plus extension content so every engine content
@@ -75,6 +77,7 @@ public class OcTestContentFactory {
     public static final String IRON_INGOT_ITEM_NAME = "iron-ingot";
     public static final String SMELT_IRON_RECIPE_NAME = "smelt-iron";
     public static final String PLAYER_ENTITY_NAME = "player";
+    public static final String PLAYER_TEAM_NAME = OcPlayerFactionTeam.FACTION_NAME;
     public static final String WAREHOUSE_BUILDING_NAME = "warehouse";
     public static final String BUILD_WAREHOUSE_RECIPE_NAME = "build-warehouse";
     public static final String TRAIN_PLAYER_RECIPE_NAME = "train-player";
@@ -123,23 +126,42 @@ public class OcTestContentFactory {
     // The smelter's flat fill look (the plugin written single color render form).
     public static final String SMELTER_COLOR = "#8a4b20";
 
+    // The approved draft SVGs ride the plugin jar under /textures/<kind>/<name>.svg; the URL
+    // only travels as data through the HasTexture and HasIcon fields — the consuming side
+    // decides later what it renders from them.
+    @NonNull
+    private URL texture(@NonNull String kind, @NonNull String name) {
+        URL url = OcTestContentFactory.class.getResource(
+                "/textures/" + kind + "/" + name + ".svg");
+        if (url == null) {
+            throw new IllegalStateException(
+                    "texture resource missing: /textures/" + kind + "/" + name + ".svg");
+        }
+        return url;
+    }
+
     // Builds the whole content graph and puts every entry under its name. The runnable is
     // the recycle action's effect; the plugin passes its own counter increment so a test
     // can observe the ACTION order completion through the plugin instance.
     public void register(@NonNull OcEngine engine, @NonNull Runnable recycleLogic) {
+        // The player faction: the plugin's own team for the living side (the absolute ally team
+        // stays a template), hostile to the undead by name and allied with its own bodies.
+        var playerFaction = new OcPlayerFactionTeam();
+
         // Item tags: the classic filter vocabulary.
         var metalTag = new OcEngineItemTag(METAL_TAG_NAME, "Refined metal goods.", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
         var rawTag = new OcEngineItemTag(RAW_TAG_NAME, "Unprocessed raw resources.", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
 
-        // Items: ore carries both tags, the ingot only the refined one.
+        // Items: ore carries both tags, the ingot only the refined one; the approved draft
+        // artwork rides along as the icon URL.
         var ironOre = new OcEngineItem(IRON_ORE_ITEM_NAME, "Raw iron ore dug from the ground.",
-                0L, OcEngineTextures.DEFAULT_TEXTURE);
+                0L, texture("items", IRON_ORE_ITEM_NAME));
         ironOre.getTags().add(metalTag);
         ironOre.getTags().add(rawTag);
         var ironIngot = new OcEngineItem(IRON_INGOT_ITEM_NAME, "A smelted bar of iron.", 0L,
-                OcEngineTextures.DEFAULT_TEXTURE);
+                texture("items", IRON_INGOT_ITEM_NAME));
         ironIngot.getTags().add(metalTag);
 
         var smeltIron = new OcEngineRecipe(SMELT_IRON_RECIPE_NAME,
@@ -147,7 +169,7 @@ public class OcTestContentFactory {
         smeltIron.getInput().add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(2L)));
         smeltIron.getOutput().add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(1L)));
 
-        // The player: engineer and fighter in one unit, the absolute ally. One cargo bag,
+        // The player: engineer and fighter in one unit, on the player faction. One cargo bag,
         // one construction arm (the build path) and one skill (the recycle action, which the
         // ACTION order path runs).
         var player = new OcEngineEntity(PLAYER_ENTITY_NAME,
@@ -156,7 +178,8 @@ public class OcTestContentFactory {
         player.setRadius(0.3d);
         player.setMaxHealth(OcEngineAmounts.natural(100L));
         player.setMaxShield(OcEngineAmounts.ZERO);
-        player.setTeam(OcEngineTeams.ALLY);
+        player.setTeam(playerFaction);
+        player.setTexture(texture("entities", PLAYER_ENTITY_NAME));
         var playerBag = new OcEngineInventory("player-bag", "Everything the player carries.", 0L);
         playerBag.setInputBus(true);
         playerBag.setOutputBus(true);
@@ -175,6 +198,7 @@ public class OcTestContentFactory {
         warehouse.setWidth(2);
         warehouse.setHeight(2);
         warehouse.setMaxHealth(OcEngineAmounts.natural(500L));
+        warehouse.setTexture(texture("buildings", WAREHOUSE_BUILDING_NAME));
         var warehouseStock = new OcEngineInventory("warehouse-stock",
                 "The warehouse storage floor.", 0L);
         warehouseStock.setInputBus(true);
@@ -217,17 +241,21 @@ public class OcTestContentFactory {
 
         // The three content tiles: dirt road and grass carry the land tag, grass alone adds
         // the buildable one, and water stays off both (its water tag names it as the blocked
-        // surface the engine passability already keys on through the tile name).
+        // surface the engine passability already keys on through the tile name). The draft
+        // artwork rides along as the texture URL on every tile.
         var road = new OcEngineTile(ROAD_TILE_NAME, "A packed dirt road over open ground.", 0L,
                 "#8b6f47");
         road.getTags().add(landTag);
+        road.setTexture(texture("tiles", ROAD_TILE_NAME));
         var grass = new OcEngineTile(GRASS_TILE_NAME, "Open grassland ready for building.", 0L,
                 "#7cb342");
         grass.getTags().add(landTag);
         grass.getTags().add(buildableTag);
+        grass.setTexture(texture("tiles", GRASS_TILE_NAME));
         var water = new OcEngineTile(WATER_TILE_NAME, "Deep water; impassable terrain.", 0L,
                 "#2196f3");
         water.getTags().add(waterTag);
+        water.setTexture(texture("tiles", WATER_TILE_NAME));
 
         // The entity tag the carrier and portal filters match on.
         var crewTag = new OcEngineEntityTag(CREW_TAG_NAME,
@@ -241,13 +269,16 @@ public class OcTestContentFactory {
         cannonShell.setSpeed(5d);
         cannonShell.setPowerNeededToDestroy(OcEngineAmounts.natural(10L));
         cannonShell.setLifespan(100L);
+        cannonShell.setTexture(texture("projectiles", CANNON_SHELL_BULLET_NAME));
         var cannonTurret = new OcEngineTurret(CANNON_TURRET_NAME,
                 "A cannon firing heavy shells.", 0L, cannonShell);
         cannonTurret.setTicksPerAttack(5);
+        // The turret barrel art of the turret post; the cannon turret is the type mounted there.
+        cannonTurret.setTexture(texture("buildings", "turret-post-turret"));
         // The tank shell carries an area share around the impact: half the direct damage
         // splashes onto the strike target's camp within a two tile radius of the hit point,
-        // falling off with the squared relative distance (engine splash semantics — enemies
-        // only).
+        // falling off with the squared relative distance (engine splash semantics — the
+        // shooter's enemies only).
         var tankShell = new OcEngineBullet(TANK_SHELL_BULLET_NAME,
                 "A tank shell with a splash payload.", 0L);
         tankShell.setDamage(OcEngineAmounts.natural(60L));
@@ -256,9 +287,11 @@ public class OcTestContentFactory {
         tankShell.setSplashRadius(2d);
         tankShell.setPowerNeededToDestroy(OcEngineAmounts.natural(20L));
         tankShell.setLifespan(120L);
+        tankShell.setTexture(texture("projectiles", TANK_SHELL_BULLET_NAME));
         var tankCannon = new OcEngineTurret(TANK_CANNON_TURRET_NAME,
                 "A tank cannon firing splash shells.", 0L, tankShell);
         tankCannon.setTicksPerAttack(10);
+        tankCannon.setTexture(texture("entities", "tank-turret"));
 
         // The anti bullet battery: the Rust style laser defense — a close range battery that
         // burns incoming shells out of the sky.
@@ -267,6 +300,7 @@ public class OcTestContentFactory {
         laserDefense.setRange(6d);
         laserDefense.setMaxPower(OcEngineAmounts.natural(50L));
         laserDefense.setPowerRegenerateRate(OcEngineAmounts.natural(5L));
+        laserDefense.setTexture(texture("projectiles", LASER_DEFENSE_ANTIBULLET_NAME));
 
         // The base truck: the supply vehicle with one carrier component whose white list
         // only accepts crew tagged entities (the HasFilter path), plus its own bag.
@@ -277,6 +311,8 @@ public class OcTestContentFactory {
         baseTruck.setRadius(0.3d);
         baseTruck.setMaxHealth(OcEngineAmounts.natural(50L));
         baseTruck.setMaxShield(OcEngineAmounts.ZERO);
+        baseTruck.setTeam(playerFaction);
+        baseTruck.setTexture(texture("entities", BASE_TRUCK_ENTITY_NAME));
         baseTruck.getTags().add(crewTag);
         baseTruck.getTilesCanBeOn().add(landTag);
         var truckBed = new OcEngineCarrier("truck-bed", "The base truck's cargo bed.", 0L);
@@ -298,6 +334,8 @@ public class OcTestContentFactory {
         builderUnit.setRadius(0.3d);
         builderUnit.setMaxHealth(OcEngineAmounts.natural(50L));
         builderUnit.setMaxShield(OcEngineAmounts.ZERO);
+        builderUnit.setTeam(playerFaction);
+        builderUnit.setTexture(texture("entities", BUILDER_UNIT_ENTITY_NAME));
         var builderArm = new OcEngineBuilder("builder-arm", "The unit's construction arm.", 0L);
         builderArm.setSpeed(OcEngineAmounts.natural(5L));
         builderUnit.getBuilders().add(builderArm);
@@ -307,7 +345,8 @@ public class OcTestContentFactory {
         builderBag.setSize(OcEngineAmounts.natural(200L));
         builderUnit.getInventories().add(builderBag);
 
-        // The soldier: the combat path carrier, animated through the plugin's script render.
+        // The soldier: the combat path carrier on the player faction, animated through the
+        // plugin's script render.
         var soldier = new OcEngineEntity(SOLDIER_ENTITY_NAME,
                 "A line infantry unit with a cannon.", 0L);
         soldier.setEntityType(EntityType.SOLDIER);
@@ -315,12 +354,15 @@ public class OcTestContentFactory {
         soldier.setRadius(0.3d);
         soldier.setMaxHealth(OcEngineAmounts.natural(200L));
         soldier.setMaxShield(OcEngineAmounts.ZERO);
+        soldier.setTeam(playerFaction);
+        soldier.setTexture(texture("entities", SOLDIER_ENTITY_NAME));
         soldier.getTurrets().add(cannonTurret);
         soldier.setRender(OcTestAnimatedRender.getInstance());
 
         // The tank: the heavy combat unit rendered by the plugin's own render form — hull
         // and turret sprites, with a set-environment command swinging the turret layer to
-        // the rotation the combat system writes on the turret instance.
+        // the rotation the combat system writes on the turret instance. The hull art rides
+        // the entity texture, the turret art the tank cannon's.
         var tank = new OcEngineEntity(TANK_ENTITY_NAME,
                 "An armored tank with a splash cannon.", 0L);
         tank.setEntityType(EntityType.SOLDIER);
@@ -328,22 +370,26 @@ public class OcTestContentFactory {
         tank.setRadius(0.5d);
         tank.setMaxHealth(OcEngineAmounts.natural(500L));
         tank.setMaxShield(OcEngineAmounts.ZERO);
+        tank.setTexture(texture("entities", "tank-hull"));
         tank.getTurrets().add(tankCannon);
         tank.setRender(OcTestTankRender.getInstance());
 
-        // The turret post: the building side of the turret and anti bullet paths.
+        // The turret post: the building side of the turret and anti bullet paths. The base
+        // art rides the building texture, the barrel art the mounted cannon turret's.
         var turretPost = new OcEngineBuilding(TURRET_POST_BUILDING_NAME,
                 "A one by one cannon emplacement with laser defense.", 0L);
         turretPost.setMaxHealth(OcEngineAmounts.natural(300L));
+        turretPost.setTexture(texture("buildings", "turret-post-base"));
         turretPost.getTurrets().add(cannonTurret);
         turretPost.getAntiBullet().add(laserDefense);
 
         // The iron mine: a one by one hole in the ground with its own stock floor. The
         // auto production is not content data but the plugin's iron mine task (submitted in
-        // onRegister), which feeds this inventory one ore per sweep.
+        // onRegister), which feeds the first non full inventory one ore per sweep.
         var ironMine = new OcEngineBuilding(IRON_MINE_BUILDING_NAME,
                 "A one by one mine that fills its stock with ore on its own.", 0L);
         ironMine.setMaxHealth(OcEngineAmounts.natural(200L));
+        ironMine.setTexture(texture("buildings", IRON_MINE_BUILDING_NAME));
         var mineStock = new OcEngineInventory("mine-stock",
                 "The mine's ore stock, fed by the mine task.", 0L);
         mineStock.setInputBus(true);
@@ -369,19 +415,23 @@ public class OcTestContentFactory {
         smelterAssembler.setBatchSize(OcEngineAmounts.ONE);
         smelterAssembler.setSpeedMultiplier(OcEngineAmounts.ONE);
         smelter.getFactories().add(smelterAssembler);
+        smelter.setTexture(texture("buildings", SMELTER_BUILDING_NAME));
         smelter.setRender(OcTestSingleColorRender.of(SMELTER_COLOR));
         smeltIron.getRecipeUsers().add(smelterAssembler);
 
-        // The logistic pair: pipe flow budget and the portal with a crew filter.
+        // The logistic pair: pipe flow budget and the portal with a crew filter, both with
+        // the draft artwork wired as their texture URL.
         var ironPipe = new OcEnginePipe(IRON_PIPE_NAME, "A pipe with a ten item flow budget.",
                 0L);
         ironPipe.setMaxFlow(OcEngineAmounts.natural(10L));
         ironPipe.setFlowRegenerationRate(OcEngineAmounts.natural(3L));
+        ironPipe.setTexture(texture("projectiles", IRON_PIPE_NAME));
         var gate = new OcEnginePortal(GATE_PORTAL_NAME,
                 "A gate that only crew tagged units may pass.", 0L);
         gate.setMaxFlow(OcEngineAmounts.natural(20L));
         gate.setFlowRegenerationRate(OcEngineAmounts.natural(5L));
         gate.setRate(5);
+        gate.setTexture(texture("projectiles", "gate-portal"));
         gate.getEntityWhiteList().add(crewTag);
 
         // The undead faction: an absolute enemy team of its own (hostile to every non undead
@@ -468,6 +518,7 @@ public class OcTestContentFactory {
                 .put(laserDefense.getName(), laserDefense);
         engine.registryOf(OcEngineApiPipe.class).put(ironPipe.getName(), ironPipe);
         engine.registryOf(OcEngineApiPortal.class).put(gate.getName(), gate);
+        engine.registryOf(OcEngineApiTeam.class).put(playerFaction.getName(), playerFaction);
         engine.registryOf(OcEngineApiTeam.class).put(undead.getName(), undead);
         engine.registryOf(OcEngineApiEntity.class).put(zombie.getName(), zombie);
         engine.registryOf(OcEngineApiEntity.class).put(demon.getName(), demon);

@@ -89,7 +89,7 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("entities：八个键都在；player 兼职工程师且为绝对盟友")
+    @DisplayName("entities：八个键都在；player 兼职工程师且挂 player 阵营")
     void entitiesAreRegistered() {
         OcEngine engine = OcTestSupport.engine(4L);
         var registry = engine.registryOf(OcEngineApiEntity.class);
@@ -108,7 +108,7 @@ class OcTestContentRegistrationTest {
         assertEquals(0.3d, player.getRadius());
         OcTestSupport.assertAmount(100L, player.getMaxHealth());
         OcTestSupport.assertAmount(0L, player.getMaxShield());
-        assertEquals(OcEngineTeams.ALLY, player.getTeam());
+        assertEquals(OcTestContentFactory.PLAYER_TEAM_NAME, player.getTeam().getName());
         assertEquals(1, player.getActions().size());
         assertEquals(OcTestContentFactory.RECYCLE_ACTION_NAME, player.getActions().get(0).getName());
         // The player is also an engineer: the builder arm rides the same unit.
@@ -372,12 +372,14 @@ class OcTestContentRegistrationTest {
     void undeadTeamIsRegistered() {
         OcEngine engine = OcTestSupport.engine(14L);
         var registry = engine.registryOf(OcEngineApiTeam.class);
-        assertEquals(1, registry.size(), "the content's own enemy team is registry content");
+        assertEquals(2, registry.size(), "the player faction plus the content's own enemy team");
 
         var undead = (io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiAbsoluteEnemyTeam)
                 OcTestSupport.team(engine, OcTestContentFactory.UNDEAD_TEAM_NAME);
         assertEquals(0xff8a2be2, undead.getColor(), "the dark purple hostile color");
-        assertTrue(undead.isEnemy(OcEngineTeams.ALLY), "hostile to the living ally team");
+        assertTrue(undead.isEnemy(OcTestSupport.team(engine,
+                        OcTestContentFactory.PLAYER_TEAM_NAME)),
+                "hostile to the player faction");
         assertTrue(undead.isEnemy(OcEngineTeams.NEUTRAL), "hostile to neutrals");
         assertFalse(undead.isEnemy(undead), "allied with itself");
         assertTrue(undead.isAlly(undead));
@@ -388,6 +390,68 @@ class OcTestContentRegistrationTest {
             assertSame(undead, OcTestSupport.entity(engine, name).getTeam(),
                     name + " fights for the undead");
         }
+    }
+
+    @Test
+    @DisplayName("player 阵营：按名字敌对 undead（互相敌对），同阵营为友，其余中立，四个活体 body 都挂它")
+    void playerFactionTeamIsRegistered() {
+        OcEngine engine = OcTestSupport.engine(16L);
+        var playerFaction = OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_NAME);
+        var undead = OcTestSupport.team(engine, OcTestContentFactory.UNDEAD_TEAM_NAME);
+
+        // The mutual hostility: our side judges the undead camp an enemy, and the absolute
+        // enemy undead camp judges every other team hostile right back — combat and splash
+        // run on shooter.isEnemy(victim), so both directions must answer true.
+        assertTrue(playerFaction.isEnemy(undead), "the undead are the declared enemy");
+        assertTrue(undead.isEnemy(playerFaction), "the hostility is mutual");
+        assertFalse(playerFaction.isEnemy(OcEngineTeams.NEUTRAL), "neutrals are no enemy");
+        assertTrue(playerFaction.isNeutral(OcEngineTeams.NEUTRAL), "neutrals stay neutral");
+        assertFalse(playerFaction.isAlly(OcEngineTeams.NEUTRAL));
+
+        // The ally judgment is name based: a fresh faction instance of the same name counts
+        // as the same camp across content graphs.
+        assertTrue(playerFaction.isAlly(playerFaction), "the faction allies with itself");
+        assertTrue(playerFaction.isAlly(new OcPlayerFactionTeam()),
+                "a fresh faction instance of the same name is the same camp");
+        assertFalse(playerFaction.isEnemy(new OcPlayerFactionTeam()));
+
+        for (String name : List.of(OcTestContentFactory.PLAYER_ENTITY_NAME,
+                OcTestContentFactory.BASE_TRUCK_ENTITY_NAME,
+                OcTestContentFactory.SOLDIER_ENTITY_NAME,
+                OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME)) {
+            assertSame(playerFaction, OcTestSupport.entity(engine, name).getTeam(),
+                    name + " fights for the player faction");
+        }
+    }
+
+    @Test
+    @DisplayName("贴图接线：player.svg/road.svg/iron-ore.svg 等的 texture/icon URL 非空且指向 /textures/ 资源")
+    void approvedDraftArtworkIsWired() {
+        OcEngine engine = OcTestSupport.engine(17L);
+        assertTrue(OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME)
+                        .getTexture().toString().endsWith("textures/entities/player.svg"),
+                "the player body carries the approved draft art");
+        assertTrue(OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_NAME)
+                        .getTexture().toString().endsWith("textures/tiles/road.svg"),
+                "the road tile carries the approved draft art");
+        assertTrue(OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_NAME)
+                        .getIcon().toString().endsWith("textures/items/iron-ore.svg"),
+                "the ore item carries the approved draft icon");
+        assertTrue(OcTestSupport.item(engine, OcTestContentFactory.IRON_INGOT_ITEM_NAME)
+                        .getIcon().toString().endsWith("textures/items/iron-ingot.svg"),
+                "the ingot item carries the approved draft icon");
+        assertTrue(OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_NAME)
+                        .getTexture().toString().endsWith("textures/buildings/turret-post-base.svg"),
+                "the turret post carries the approved draft base art");
+        assertTrue(OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_NAME)
+                        .getTexture().toString().endsWith("textures/entities/tank-hull.svg"),
+                "the tank hull carries the approved draft art");
+        assertTrue(OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_NAME)
+                        .getTexture().toString().endsWith("textures/entities/tank-turret.svg"),
+                "the tank cannon carries the approved draft turret art");
+        assertTrue(OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_NAME)
+                        .getTexture().toString().endsWith("textures/projectiles/gate-portal.svg"),
+                "the gate portal carries the approved draft art");
     }
 
     @Test

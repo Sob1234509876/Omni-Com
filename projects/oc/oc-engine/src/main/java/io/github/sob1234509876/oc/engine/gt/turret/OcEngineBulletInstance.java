@@ -1,7 +1,9 @@
 package io.github.sob1234509876.oc.engine.gt.turret;
 
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
+import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBulletInstance;
+import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
@@ -37,6 +39,16 @@ public class OcEngineBulletInstance
     @EqualsAndHashCode.Exclude
     @Nullable
     private String shooterId;
+
+    // The shooter camp, stamped by the combat system at fire time from the turret owner's team.
+    // Every camp judgment about this shell (splash victims, direct hit candidates) is made from
+    // this side — our side judges whether the other is an enemy. The default is the absolute
+    // neutral team, which is the no-shooter fallback in itself: a shell that never went through
+    // the fire path judges no camp hostile and therefore splashes and lands on nothing.
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @NonNull
+    private OcEngineApiTeam team = OcEngineTeams.NEUTRAL;
 
     // What the shot was aimed at; null when fired without an explicit order.
     @ToString.Exclude

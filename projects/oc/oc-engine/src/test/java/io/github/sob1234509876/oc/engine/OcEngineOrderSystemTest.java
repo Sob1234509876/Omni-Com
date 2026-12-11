@@ -12,6 +12,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineTileTag;
+import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
@@ -63,13 +64,18 @@ class OcEngineOrderSystemTest {
         OcEngine engine = OcEngineTestSupport.engine(1L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         stampGrass(dimension, 20L, 10L);
+        // Camps under the "our side judges" rule: the enemy team shooter acquires the ally camp
+        // walker, and would ignore a same-camp or neutral bystander outright.
         OcEngineEntity attackerType = OcEngineTestSupport.entity("attacker");
+        attackerType.setTeam(OcEngineTeams.ENEMY);
         attackerType.getTurrets().add(OcEngineTestSupport.turret(
                 OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
         OcEngineEntityInstance attacker = OcEngineInstances.spawn(engine, attackerType, dimension,
                 10L, 10L);
-        OcEngineEntityInstance enemy = OcEngineInstances.spawn(engine,
-                OcEngineTestSupport.entity("enemy"), dimension, 11L, 10L);
+        OcEngineEntity enemyType = OcEngineTestSupport.entity("enemy");
+        enemyType.setTeam(OcEngineTeams.ALLY);
+        OcEngineEntityInstance enemy = OcEngineInstances.spawn(engine, enemyType, dimension,
+                11L, 10L);
         OcEngineAttackMoveOrder order = new OcEngineAttackMoveOrder("test",
                 new OcEngineLocation(dimension, 20L, 10L));
         attacker.getOrderQueue().offer(order);
@@ -378,6 +384,61 @@ class OcEngineOrderSystemTest {
         assertEquals(1, buildings.size(), "the hut was built on the tagged ground");
         assertEquals(6L, buildings.get(0).getLocation().getX());
         assertEquals(6L, buildings.get(0).getLocation().getY());
+        OcEngineTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(bag, "ore"),
+                "the recipe inputs were paid exactly once");
+        assertTrue(queue.getCurrent().get().isEmpty(), "the build order completed");
+    }
+
+    @Test
+    @DisplayName("BuildOrder 足迹门禁：2x2 建筑跨在合规与违例 tile 边界被丢弃（原料未扣），全足迹合规才建成")
+    void theBuildGateChecksTheWholeFootprint() {
+        OcEngine engine = OcEngineTestSupport.engine(11L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 20L, 10L);
+        // A two by two hall that only accepts the buildable plot: the straddling order sits on
+        // one plot tile and three tagless baseline tiles, the compliant order stands on four.
+        OcEngineTileTag buildable = new OcEngineTileTag("buildable", "test tag", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
+        OcEngineTile plot = new OcEngineTile("plot", "test plot", 0L, "#7cb342");
+        plot.getTags().add(buildable);
+        dimension.loadChunk(0L, 0L).setTile(6, 6, plot);
+        for (long y = 10L; y <= 11L; y++) {
+            for (long x = 10L; x <= 11L; x++) {
+                dimension.loadChunk(0L, 0L).setTile((int) x, (int) y, plot);
+            }
+        }
+        var ore = OcEngineTestSupport.item("ore");
+        OcEngineBuilding hall = OcEngineTestSupport.building("hall", 2, 2);
+        hall.getTilesCanBeOn().add(buildable);
+        OcEngineBuildRecipe recipe = OcEngineTestSupport.buildRecipe("raise-hall",
+                List.of(OcEngineTestSupport.stack(ore, 2L)), hall);
+
+        // The straddling anchor passes, but the footprint reaches onto forbidden ground: the
+        // order is dropped on its promotion tick and nothing is paid.
+        OcEngineEntityInstance straddler = offerHut(engine, recipe, 6L, 6L);
+        OcEngineInventoryInstance straddlerBag =
+                (OcEngineInventoryInstance) straddler.getInventories().get(0);
+        OcEngineApiOrderQueue<OcEngineApiOrder> straddlerQueue =
+                straddler.getBuilders().get(0).getOrderQueue();
+        engine.tick();
+        assertTrue(straddlerQueue.getCurrent().get().isEmpty(),
+                "the footprint straddling compliant and forbidden tiles was dropped");
+        OcEngineTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(straddlerBag, "ore"),
+                "the drop happened before any input was consumed");
+        assertTrue(OcEngineChunkAccess.buildingsIn(dimension.loadChunk(0L, 0L)).isEmpty(),
+                "nothing was placed on the half forbidden ground");
+
+        // The same hall fully on plot tiles builds through and pays its inputs once.
+        OcEngineEntityInstance builder = offerHut(engine, recipe, 10L, 10L);
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) builder.getInventories().get(0);
+        OcEngineApiOrderQueue<OcEngineApiOrder> queue =
+                builder.getBuilders().get(0).getOrderQueue();
+        engine.tick();
+        List<OcEngineBuildingInstance> buildings =
+                OcEngineChunkAccess.buildingsIn(dimension.loadChunk(0L, 0L));
+        assertEquals(1, buildings.size(), "the fully compliant footprint was built");
+        assertEquals(10L, buildings.get(0).getLocation().getX());
+        assertEquals(10L, buildings.get(0).getLocation().getY());
         OcEngineTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(bag, "ore"),
                 "the recipe inputs were paid exactly once");
         assertTrue(queue.getCurrent().get().isEmpty(), "the build order completed");

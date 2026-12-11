@@ -1,5 +1,8 @@
 package io.github.sob1234509876.oc.engine.api.instruction;
 
+import lombok.NonNull;
+import org.jetbrains.annotations.NotNull;
+
 /**
  * Lifecycle strategy of a standing instruction, driving how the engine evaluates it
  * each tick. Both modes loop over {@link OcEngineApiInstruction#getLoops()} rounds,
@@ -22,6 +25,18 @@ public enum OcEngineApiInstructionMode {
      * holds again); {@code loops == 0} keeps the instruction registered until it is
      * cancelled by name, a reached loop count unregisters it.
      */
-    KEEP_STOCKED
+    KEEP_STOCKED;
+
+    // Wire spelling: kebab case ("keep-stocked"), per the owner's naming rule for string
+    // identifiers. fromJson tolerates the legacy ALL_CAPS spelling so documents persisted
+    // before the rename still restore.
+    @NonNull
+    public String json() {
+        return name().toLowerCase().replace('_', '-');
+    }
+
+    public static @NonNull OcEngineApiInstructionMode fromJson(@NonNull String text) {
+        return valueOf(text.trim().toUpperCase().replace('-', '_'));
+    }
 
 }

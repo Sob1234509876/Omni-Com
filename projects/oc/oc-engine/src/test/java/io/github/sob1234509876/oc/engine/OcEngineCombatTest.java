@@ -28,7 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class OcEngineCombatTest {
 
     private static OcEngineEntityInstance gunner(OcEngine engine, long tileX, long tileY) {
+        // The enemy team judges every non enemy camp hostile, so the gunner's acquisition, its
+        // direct hits and its splash all land on the default neutral bystander rigs below.
         OcEngineEntity type = OcEngineTestSupport.entity("gunner");
+        type.setTeam(OcEngineTeams.ENEMY);
         type.getTurrets().add(OcEngineTestSupport.turret(OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
         return OcEngineInstances.spawn(engine, type, OcEngineTestSupport.dimension(engine), tileX, tileY);
     }
@@ -130,8 +133,10 @@ class OcEngineCombatTest {
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         stampGrass(dimension, 16L, 14L);
         // Heavy shell: one hit kills. The slow march keeps the bystander the nearest target of
-        // the first shot, so the free fire proof is readable.
+        // the first shot, so the free fire proof is readable. The chaser fights for the enemy
+        // team: the neutral bystanders are its enemies under the shooter side camp rule.
         OcEngineEntity chaserType = OcEngineTestSupport.entity("chaser");
+        chaserType.setTeam(OcEngineTeams.ENEMY);
         chaserType.setMaxSpeed(0.3d);
         chaserType.getTurrets().add(OcEngineTestSupport.turret(
                 OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
@@ -255,30 +260,30 @@ class OcEngineCombatTest {
     private static final int SPLASH_FLIGHT_TICKS = 9;
 
     @Test
-    @DisplayName("溅射结算：命中点周围同阵营实体按 floor(splash·(1−(d/r)²)) 掉血，直击目标不重复吃溅射")
-    void splashStrikesTheTargetCampAroundTheImpactWithSquaredFalloff() {
+    @DisplayName("溅射结算：命中点周围射手之敌按 floor(splash·(1−(d/r)²)) 掉血，直击目标不重复吃溅射")
+    void splashStrikesTheShooterEnemiesAroundTheImpactWithSquaredFalloff() {
         OcEngine engine = OcEngineTestSupport.engine(8L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
-        // Ally shooter, enemy strike target with two enemy bystanders inside the splash radius
+        // Enemy shooter, ally strike target with two ally bystanders inside the splash radius
         // (exactly d = 0.5 and d = 1.5 of the impact point) and one outside it (d = 2.5 > r = 2).
         // The shell: direct 3, splash 8 — expected shares floor(8 * 0.9375) = 7 and
         // floor(8 * 0.4375) = 3.
         OcEngineEntity shooterType = OcEngineTestSupport.entity("howitzer");
-        shooterType.setTeam(OcEngineTeams.ALLY);
+        shooterType.setTeam(OcEngineTeams.ENEMY);
         shooterType.getTurrets().add(OcEngineTestSupport.turret(splashShell(3L, 8L, 2d), 5));
         OcEngineEntityInstance shooter = OcEngineInstances.spawn(engine, shooterType, dimension,
                 10L, 10L);
-        OcEngineEntity enemyType = OcEngineTestSupport.entity("enemy");
-        enemyType.setTeam(OcEngineTeams.ENEMY);
-        OcEngineEntityInstance target = OcEngineInstances.spawn(engine, enemyType, dimension,
+        OcEngineEntity allyType = OcEngineTestSupport.entity("ally");
+        allyType.setTeam(OcEngineTeams.ALLY);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine, allyType, dimension,
                 14L, 10L);
-        OcEngineEntityInstance close = OcEngineInstances.spawn(engine, enemyType, dimension,
+        OcEngineEntityInstance close = OcEngineInstances.spawn(engine, allyType, dimension,
                 15L, 10L);
         close.setLocation(new OcEnginePreciseLocation(dimension, 15.0d, 10.5d));
-        OcEngineEntityInstance mid = OcEngineInstances.spawn(engine, enemyType, dimension,
+        OcEngineEntityInstance mid = OcEngineInstances.spawn(engine, allyType, dimension,
                 16L, 10L);
         mid.setLocation(new OcEnginePreciseLocation(dimension, 16.0d, 10.5d));
-        OcEngineEntityInstance beyond = OcEngineInstances.spawn(engine, enemyType, dimension,
+        OcEngineEntityInstance beyond = OcEngineInstances.spawn(engine, allyType, dimension,
                 17L, 10L);
         beyond.setLocation(new OcEnginePreciseLocation(dimension, 17.0d, 10.5d));
 
@@ -299,14 +304,14 @@ class OcEngineCombatTest {
     }
 
     @Test
-    @DisplayName("溅射口径：只打打击目标阵营——与目标敌对的 shooter 附近单位不受伤害")
-    void splashOnlyStrikesTheStrikeTargetCamp() {
+    @DisplayName("溅射方向修正：射手同营旁观者零伤害（undead 子弹不炸自己阵营），打击目标阵营吃衰减溅射")
+    void splashSparesTheShooterCampAndStrikesTheStrikeTargetCamp() {
         OcEngine engine = OcEngineTestSupport.engine(9L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         // The mirrored rig: the shooter fires from the enemy side at an ally strike target; the
-        // enemy bystander inside the splash radius stands on the shooter's side — hostile to
-        // the target — so the camp check (victim's team allied with the target's camp) rejects
-        // it and only the direct hit lands.
+        // shooter camp bystander inside the splash radius is spared because the camp judgment
+        // runs from the shooter's side (enemy team vs its own camp is never hostile) — under the
+        // old victim-judges ally direction the absolute ally bystander soaked the splash.
         OcEngineEntity shooterType = OcEngineTestSupport.entity("raider");
         shooterType.setTeam(OcEngineTeams.ENEMY);
         shooterType.getTurrets().add(OcEngineTestSupport.turret(splashShell(3L, 8L, 2d), 5));
@@ -334,23 +339,66 @@ class OcEngineCombatTest {
     }
 
     @Test
+    @DisplayName("绝对盟友射手：不树敌的阵营溅射不伤任何旁观者（ALLY 单位零伤害），直击伤害照常落在建筑上")
+    void anAbsoluteAllyShooterSplashesNobody() {
+        OcEngine engine = OcEngineTestSupport.engine(10L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        // The ally shooter judges no camp hostile, so its shell acquires nothing on its own and
+        // its splash share has no victims at all — the ALLY and enemy bystanders around the
+        // burst stay untouched. The shot itself is armed on the explicit turret target and the
+        // shell consumes itself on the building blocking the flight path (buildings carry no
+        // camp filter), which is what resolves the splash at all.
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("howitzer");
+        shooterType.setTeam(OcEngineTeams.ALLY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(splashShell(3L, 8L, 2d), 5));
+        OcEngineEntityInstance shooter = OcEngineInstances.spawn(engine, shooterType, dimension,
+                10L, 10L);
+        OcEngineBuilding towerType = OcEngineTestSupport.building("tower", 1, 1);
+        OcEngineBuildingInstance tower = OcEngineInstances.instantiate(engine, towerType);
+        tower.setLocation(new OcEngineLocation(dimension, 14L, 10L));
+        dimension.loadChunk(0L, 0L).placeBuilding(tower);
+        OcEngineEntity allyType = OcEngineTestSupport.entity("ally");
+        allyType.setTeam(OcEngineTeams.ALLY);
+        OcEngineEntityInstance bystander = OcEngineInstances.spawn(engine, allyType, dimension,
+                16L, 10L);
+        bystander.setLocation(new OcEnginePreciseLocation(dimension, 16.0d, 10.5d));
+        OcEngineEntity enemyType = OcEngineTestSupport.entity("enemy");
+        enemyType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineEntityInstance hostile = OcEngineInstances.spawn(engine, enemyType, dimension,
+                15L, 10L);
+        hostile.setLocation(new OcEnginePreciseLocation(dimension, 15.0d, 10.5d));
+        shooter.getTurrets().get(0).setTarget(bystander);
+
+        for (int i = 0; i < SPLASH_FLIGHT_TICKS; i++) {
+            engine.tick();
+        }
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine), "the shell hit the building");
+        OcEngineTestSupport.assertAmount(47L, tower.getHealth(),
+                "direct 3 landed on the building, resolving the splash share");
+        OcEngineTestSupport.assertAmount(10L, bystander.getHealth(),
+                "the ALLY camp bystander at d = 1.5 took zero splash");
+        OcEngineTestSupport.assertAmount(10L, hostile.getHealth(),
+                "no camp is hostile to the absolute ally shooter: zero splash either way");
+    }
+
+    @Test
     @DisplayName("splashRadius=0：即使配置了 splashDamage 也不产生溅射")
     void zeroSplashRadiusDisablesTheSplashShare() {
-        OcEngine engine = OcEngineTestSupport.engine(10L);
+        OcEngine engine = OcEngineTestSupport.engine(12L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         // The falloff rig's shell with radius 0: the splash damage value alone never resolves.
         OcEngineEntity shooterType = OcEngineTestSupport.entity("howitzer");
-        shooterType.setTeam(OcEngineTeams.ALLY);
+        shooterType.setTeam(OcEngineTeams.ENEMY);
         shooterType.getTurrets().add(OcEngineTestSupport.turret(splashShell(3L, 8L, 0d), 5));
         OcEngineInstances.spawn(engine, shooterType, dimension, 10L, 10L);
-        OcEngineEntity enemyType = OcEngineTestSupport.entity("enemy");
-        enemyType.setTeam(OcEngineTeams.ENEMY);
-        OcEngineEntityInstance target = OcEngineInstances.spawn(engine, enemyType, dimension,
+        OcEngineEntity allyType = OcEngineTestSupport.entity("ally");
+        allyType.setTeam(OcEngineTeams.ALLY);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine, allyType, dimension,
                 14L, 10L);
-        OcEngineEntityInstance close = OcEngineInstances.spawn(engine, enemyType, dimension,
+        OcEngineEntityInstance close = OcEngineInstances.spawn(engine, allyType, dimension,
                 15L, 10L);
         close.setLocation(new OcEnginePreciseLocation(dimension, 15.0d, 10.5d));
-        OcEngineEntityInstance mid = OcEngineInstances.spawn(engine, enemyType, dimension,
+        OcEngineEntityInstance mid = OcEngineInstances.spawn(engine, allyType, dimension,
                 16L, 10L);
         mid.setLocation(new OcEnginePreciseLocation(dimension, 16.0d, 10.5d));
 
@@ -359,7 +407,44 @@ class OcEngineCombatTest {
         }
         OcEngineTestSupport.assertAmount(7L, target.getHealth(), "direct hit only");
         OcEngineTestSupport.assertAmount(10L, close.getHealth(),
-                "same camp and inside where a radius would reach: still no splash");
+                "inside where a radius would reach: still no splash");
         OcEngineTestSupport.assertAmount(10L, mid.getHealth(), "no splash without a radius");
+    }
+
+    @Test
+    @DisplayName("炮塔索敌阵营过滤：同营单位在射程不开火，异营单位进入立即开火")
+    void turretsIgnoreSameCampCandidatesAndFireOnEnemies() {
+        OcEngine engine = OcEngineTestSupport.engine(13L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        // The enemy camp pair: the gunner stands next to a walker of its own camp — the
+        // acquisition filter rejects it (an absolute enemy team allies with itself alone), so
+        // no shell flies. An other-camp body stepping into the same range is judged hostile
+        // and the gun opens fire.
+        OcEngineEntity postType = OcEngineTestSupport.entity("post");
+        postType.setTeam(OcEngineTeams.ENEMY);
+        postType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
+        OcEngineEntityInstance post = OcEngineInstances.spawn(engine, postType, dimension,
+                10L, 10L);
+        OcEngineEntity friendlyType = OcEngineTestSupport.entity("friendly");
+        friendlyType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineInstances.spawn(engine, friendlyType, dimension, 13L, 10L);
+        OcEngineEntity hostileType = OcEngineTestSupport.entity("hostile");
+        hostileType.setTeam(OcEngineTeams.ALLY);
+
+        for (int i = 0; i < 6; i++) {
+            engine.tick();
+        }
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "same camp inside the range: no shell flies");
+        OcEngineInstances.spawn(engine, hostileType, dimension, 13L, 11L);
+        // Six ticks: the first shell fires, flies three tiles and hits; the cooldown then
+        // elapses again and the second shell sits in flight for the assertion.
+        for (int i = 0; i < 6; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine),
+                "the enemy stepping in is acquired and fired on");
+        assertNotNull(post.getChunk(), "the rig stayed alive through the exchange");
     }
 }

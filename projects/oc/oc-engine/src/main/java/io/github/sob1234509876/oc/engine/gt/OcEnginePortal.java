@@ -8,6 +8,9 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import lombok.Data;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.net.URL;
 
 // Implementation of OcEngineApiPortal: the type half of the portal pair. rate is the flow cost of
 // moving one entity through the portal.
@@ -21,6 +24,10 @@ public class OcEnginePortal implements OcEngineApiPortal {
     private String description;
 
     private final long creationTime;
+
+    // The portal's texture URL; null until content wires a real asset.
+    @Nullable
+    private URL texture = null;
 
     @NonNull
     private OcGggIntegerNumber maxFlow = OcEngineAmounts.ONE;

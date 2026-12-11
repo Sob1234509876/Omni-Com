@@ -7,6 +7,7 @@ import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
+import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackOrder;
@@ -29,7 +30,13 @@ import java.util.List;
 // instant damage but spawns a bullet instance that flies with its own lifespan, and an anti
 // bullet battery intercepts bullets within its range by spending power. A shell configured with
 // a splash radius deals its direct hit first and then splashes the area around the impact onto
-// entities of the strike target's camp, falling off with the squared relative distance.
+// the shooter's enemies, falling off with the squared relative distance.
+//
+// Camp direction ("our side judges whether the other is an enemy"): the shooter's team is
+// stamped onto the bullet at fire time, and every camp judgment about that shell is made from
+// the shooter's side — direct hit candidates and splash victims alike must be teams the shooter
+// judges hostile, and the turret's automatic acquisition is filtered the same way. A shell on
+// the default neutral team judges no camp hostile, so it neither lands nor splashes.
 //
 // Facing ownership: the combat system never writes an entity body rotation — entity heading is
 // the movement system's business (it writes the direction of the actual step). Only turret
@@ -208,9 +215,9 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         }
     }
 
-    // The attack move cooperation query: the nearest other entity of this chunk within the weapon
-    // range of any of the entity's turrets, or null when nothing threatens. The movement system
-    // pauses an attack move walk while this answers non-null.
+    // The attack move cooperation query: the nearest enemy of the walker's own camp within the
+    // weapon range of any of the entity's turrets, or null when nothing threatens. The movement
+    // system pauses an attack move walk while this answers non-null.
     public OcEngineEntityInstance engagementTarget(@NonNull OcEngineEntityInstance entity,
             @NonNull OcEngineChunk chunk) {
         double range = 0d;
@@ -222,7 +229,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             return null;
         }
         return nearestInRange(chunk, entity.getLocation().getX(), entity.getLocation().getY(),
-                range, entity.getId());
+                range, entity.getId(), entity.getType().getTeam());
     }
 
     // Steps every bullet: flight time, movement, chunk re-bucket, hit detection and damage.
@@ -276,27 +283,25 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     }
 
     // The splash share of a shell, resolved once per consumed hit: around the impact point
-    // (the bullet's x/y), entities of the strike target's camp within the splash radius take
-    // floor(splash * (1 - (d/r)^2)) damage — the squared relative distance is the physical
-    // falloff of a radial burst (full damage at the centre, zero at the rim), clamped at zero.
-    // Camp affiliation: the bullet itself carries no team, so it is judged through its target
-    // (HasTarget) — victim.getType().getTeam().isAlly(target camp): under the absolute team
-    // model the target's camp is the shooter's enemy side, so splash only strikes enemies; the
-    // shooter's own camp and neutral bystanders never match, and the shooter id is excluded
-    // outright like the direct hit. The directly struck entity is skipped — it already took the
-    // direct hit and must not take the splash on top. Splash victims are entities only, never
-    // buildings; the sweep is chunk scoped like every other combat query, and a shot with no
-    // camp anchor at all (free fire that hit a building) cannot judge a camp and splashes
-    // nothing.
+    // (the bullet's x/y), entities the SHOOTER judges hostile (bullet.getTeam().isEnemy of the
+    // victim's team) within the splash radius take floor(splash * (1 - (d/r)^2)) damage — the
+    // squared relative distance is the physical falloff of a radial burst (full damage at the
+    // centre, zero at the rim), clamped at zero. The shooter's own camp and every team the
+    // shooter does not judge hostile are spared, so an absolute ally shooter — allied with
+    // everyone — splashes nobody by construction. The directly struck entity is skipped — it
+    // already took the direct hit and must not take the splash on top, and the shooter id is
+    // excluded outright like the direct hit. Splash victims are entities only, never buildings;
+    // the sweep is chunk scoped like every other combat query. A bullet without a shooter camp
+    // (it never went through the fire path — theoretically impossible) splashes nothing.
     private void applySplash(@NonNull OcEngineChunk chunk, @NonNull OcEngineBulletInstance bullet,
             @Nullable OcEngineEntityInstance struck) {
         double radius = bullet.getType().getSplashRadius();
         if (radius <= 0d || bullet.getType().getSplashDamage().isZero()) {
             return;
         }
-        OcEngineEntityInstance anchor = bullet.getTarget() instanceof OcEngineEntityInstance aimed
-                ? aimed : struck;
-        if (anchor == null) {
+        OcEngineApiTeam shooterTeam = bullet.getTeam();
+        if (shooterTeam == null) {
+            // No shooter camp recorded: no camp to judge from, so no splash.
             return;
         }
         double splash = bullet.getType().getSplashDamage().asBigIntegerNumber()
@@ -310,7 +315,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             if (victim == struck || victim.getId().equals(bullet.getShooterId())) {
                 continue;
             }
-            if (!victim.getType().getTeam().isAlly(anchor.getType().getTeam())) {
+            if (!shooterTeam.isEnemy(victim.getType().getTeam())) {
                 continue;
             }
             double dx = victim.getLocation().getX() - bullet.getX();
@@ -328,13 +333,19 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         }
     }
 
-    // The nearest entity the bullet overlaps, excluding the shooter and entities inside carriers.
+    // The nearest entity the bullet overlaps, excluding the shooter and every entity the shooter
+    // does not judge hostile — a shell flies through its own camp, it never lands on it.
     private OcEngineEntityInstance nearestEntityTarget(@NonNull OcEngineChunk chunk,
             @NonNull OcEngineBulletInstance bullet) {
+        OcEngineApiTeam shooterTeam = bullet.getTeam();
         OcEngineEntityInstance best = null;
         double bestDistance = Double.MAX_VALUE;
         for (OcEngineEntityInstance candidate : OcEngineChunkAccess.entitiesIn(chunk)) {
             if (candidate.getId().equals(bullet.getShooterId())) {
+                continue;
+            }
+            if (shooterTeam == null
+                    || !shooterTeam.isEnemy(candidate.getType().getTeam())) {
                 continue;
             }
             double dx = candidate.getLocation().getX() - bullet.getX();
@@ -456,14 +467,16 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     }
 
     // Turrets: cool down, resolve the target (the explicit instance target first, then the
-    // nearest entity in the derived range lifespan * speed) and fire a bullet instance into the
-    // owner's chunk.
+    // nearest entity the owner's camp judges hostile in the derived range lifespan * speed) and
+    // fire a bullet instance into the owner's chunk. The owner camp is the entity type's team
+    // for entities and the building instance's team for buildings.
     private void stepTurrets(@NonNull OcEngine engine, @NonNull OcEngineChunk chunk) {
         List<OcEngineEntityInstance> entities = OcEngineChunkAccess.entitiesIn(chunk);
         for (OcEngineEntityInstance entity : entities) {
             for (OcEngineApiTurretInstance turret : entity.getTurrets()) {
                 stepTurret(engine, turret, entity.getLocation().getX(),
-                        entity.getLocation().getY(), entity.getId(), chunk);
+                        entity.getLocation().getY(), entity.getId(),
+                        entity.getType().getTeam(), chunk);
             }
         }
         for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
@@ -471,15 +484,17 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 stepTurret(engine, turret, building.getLocation().getX()
                                 + building.getType().getWidth() / 2d,
                         building.getLocation().getY() + building.getType().getHeight() / 2d,
-                        building.getId(), chunk);
+                        building.getId(), building.getTeam(), chunk);
             }
         }
     }
 
     private void stepTurret(@NonNull OcEngine engine, @NonNull OcEngineApiTurretInstance turret,
-            double centerX, double centerY, @NonNull String ownerId, @NonNull OcEngineChunk chunk) {
+            double centerX, double centerY, @NonNull String ownerId,
+            @NonNull OcEngineApiTeam shooterTeam, @NonNull OcEngineChunk chunk) {
         turret.setTicksSinceAttack(turret.getTicksSinceAttack() + 1);
-        OcEngineEntityInstance target = resolveTarget(turret, centerX, centerY, ownerId, chunk);
+        OcEngineEntityInstance target = resolveTarget(turret, centerX, centerY, ownerId,
+                shooterTeam, chunk);
         if (target == null) {
             return;
         }
@@ -493,14 +508,15 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         if (turret.getTicksSinceAttack() < Math.max(1, turret.getType().getTicksPerAttack())) {
             return;
         }
-        fire(engine, chunk, turret, centerX, centerY, ownerId, dx, dy);
+        fire(engine, chunk, turret, centerX, centerY, ownerId, shooterTeam, dx, dy);
     }
 
     // Target resolution: the explicit target armed on the turret instance when it is a live
-    // entity, otherwise the nearest entity within the derived range, excluding the turret's own
-    // carrier. Explicit targets that died are cleared so they do not linger.
+    // entity, otherwise the nearest hostile entity within the derived range, excluding the
+    // turret's own carrier. Explicit targets that died are cleared so they do not linger.
     private OcEngineEntityInstance resolveTarget(@NonNull OcEngineApiTurretInstance turret,
-            double centerX, double centerY, @NonNull String ownerId, @NonNull OcEngineChunk chunk) {
+            double centerX, double centerY, @NonNull String ownerId,
+            @NonNull OcEngineApiTeam shooterTeam, @NonNull OcEngineChunk chunk) {
         OcEngineApiEntityInstance explicit = turret.getTarget();
         if (explicit instanceof OcEngineEntityInstance entity) {
             if (entity.getChunk() != null
@@ -509,26 +525,33 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             }
             turret.setTarget(null);
         }
-        return nearestAcquisition(turret, centerX, centerY, ownerId, chunk);
+        return nearestAcquisition(turret, centerX, centerY, ownerId, shooterTeam, chunk);
     }
 
-    // The nearest entity within the derived range by squared distance, id as tie breaker.
+    // The nearest hostile entity within the derived range by squared distance, id as tie breaker.
     private OcEngineEntityInstance nearestAcquisition(@NonNull OcEngineApiTurretInstance turret,
-            double centerX, double centerY, @NonNull String ownerId, @NonNull OcEngineChunk chunk) {
+            double centerX, double centerY, @NonNull String ownerId,
+            @NonNull OcEngineApiTeam shooterTeam, @NonNull OcEngineChunk chunk) {
         double range = turret.getType().getBullet().getLifespan()
                 * turret.getType().getBullet().getSpeed();
-        return nearestInRange(chunk, centerX, centerY, range, ownerId);
+        return nearestInRange(chunk, centerX, centerY, range, ownerId, shooterTeam);
     }
 
-    // The nearest entity of the chunk within range of the centre, excluding the owner, by squared
-    // distance with the id as the tie breaker — the one deterministic acquisition rule turret
-    // firing and attack move engagement both share.
+    // The nearest entity of the chunk within range of the centre that the shooter camp judges
+    // hostile, excluding the owner, by squared distance with the id as the tie breaker — the one
+    // deterministic acquisition rule turret firing and attack move engagement both share. Two
+    // units of one camp never shoot at each other: same-camp and neutral candidates are skipped.
     private static OcEngineEntityInstance nearestInRange(@NonNull OcEngineChunk chunk,
-            double centerX, double centerY, double range, @NonNull String ownerId) {
+            double centerX, double centerY, double range, @NonNull String ownerId,
+            @Nullable OcEngineApiTeam shooterTeam) {
         OcEngineEntityInstance best = null;
         double bestDistance = Double.MAX_VALUE;
         for (OcEngineEntityInstance candidate : OcEngineChunkAccess.entitiesIn(chunk)) {
             if (candidate.getId().equals(ownerId)) {
+                continue;
+            }
+            if (shooterTeam == null
+                    || !shooterTeam.isEnemy(candidate.getType().getTeam())) {
                 continue;
             }
             double dx = candidate.getLocation().getX() - centerX;
@@ -547,16 +570,19 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         return best;
     }
 
-    // Spawns the bullet and resets the cooldown; the bullet flies in the turret's chunk.
+    // Spawns the bullet and resets the cooldown; the bullet flies in the turret's chunk. The
+    // shooter camp rides the bullet, so the splash and the direct hit judge from the shooter's
+    // side no matter where the shell lands.
     private void fire(@NonNull OcEngine engine, @NonNull OcEngineChunk chunk,
             @NonNull OcEngineApiTurretInstance turret, double centerX, double centerY,
-            @NonNull String ownerId, double dx, double dy) {
+            @NonNull String ownerId, @NonNull OcEngineApiTeam shooterTeam, double dx, double dy) {
         OcEngineBulletInstance bullet = new OcEngineBulletInstance(engine.nextInstanceId(),
                 (OcEngineBullet) turret.getType().getBullet());
         bullet.setX(centerX);
         bullet.setY(centerY);
         bullet.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
         bullet.setShooterId(ownerId);
+        bullet.setTeam(shooterTeam);
         if (turret.getTarget() != null) {
             bullet.setTarget(turret.getTarget());
         }
