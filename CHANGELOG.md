@@ -38,6 +38,17 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   shared context. `OcEnginePlugins.load` closes its loader on the failure
   path so test temp dirs clean up on Windows.
 ### Fixed
+- The merged single-process deployment's whoami NPE: `/private/whoami` is an
+  OSA endpoint whose principal is an `OsaServerUser`, but in the shared context
+  the request is authenticated by the game server's filter whose principal is
+  an `OcApiPlayer` - the type-incompatible `@AuthenticationPrincipal` injection
+  came back null and the `@NonNull` check blew up. `whoami` is now two-form:
+  the standalone principal keeps working through the existing path, and the
+  merged deployment falls back to the OSA user id stashed on the request
+  attribute by the game server's filter (`osa.jwt.subject`, re-read by the new
+  `whoamiById`, 404 + description when the id is unknown). The attribute name
+  is a duplicated literal on both sides - no cross-module dependency.
+### Fixed
 - Splash and camp judgments in the combat system flipped to the owner's final
   ruling "our side judges whether the other is an enemy": the shooter's team is
   stamped onto the bullet at fire time (`OcEngineApiBulletInstance` now extends
