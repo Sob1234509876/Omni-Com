@@ -1,5 +1,6 @@
 plugins {
-    id 'java-library'
+    // Plain java + Boot: a server is an application, not a library — it exposes nothing downstream.
+    id 'java'
     id 'org.springframework.boot' version '3.5.6'
     id 'io.spring.dependency-management' version '1.1.7'
     id "org.gradlex.extra-java-module-info" version "1.14.2"
@@ -30,26 +31,31 @@ repositories {
 }
 
 dependencies {
-    // The game API (DTOs + DAO contracts) and the deterministic engine the server drives. Both are
-    // oc-family modules whose api dependencies (oc-googology, oc-collection-library, oc-engine-api)
-    // travel transitively, so this module sees the OcGgg exact quantity types and the Occ
-    // observables it needs without declaring them again. The engine also carries the plugin seam
+    // A server is an application, not a library: it exposes nothing downstream, so every
+    // dependency is implementation. The engine's api dependencies (oc-googology,
+    // oc-collection-library, oc-engine-api) still travel transitively through its apiElements
+    // variant, so this module sees the OcGgg exact quantity types and the Occ observables it
+    // needs without declaring them again. The engine also carries the plugin seam
     // (OcEnginePlugin/OcEnginePlugins) the oc.server.plugins configuration loads content through.
-    api project(':projects:oc:oc-server-api')
-    api project(':projects:oc:oc-engine')
+    // dependency is implementation. The engine's api dependencies (oc-googology,
+    // oc-collection-library, oc-engine-api) still travel transitively through its apiElements
+    // variant, so this module sees the OcGgg exact quantity types and the Occ observables it
+    // needs without declaring them again.
+    implementation project(':projects:oc:oc-server-api')
+    implementation project(':projects:oc:oc-engine')
     // OSA integration parity with osc-server: the JWT filter verifies OSA-signed tokens through the
     // JWKS endpoint (pure jjwt, no OSA types compiled in), and the player identity is the OSA user
     // id carried in the token subject. The dependency stays on the classpath for the follow-up
     // integrations (user search, avatar reuse); the module-info deliberately does not require
     // osl.projects.osa.api while no source references an OSA type.
-    api project(':projects:osa:osa-api')
-    api project(':projects:osftp:osftp-library')
-    api 'org.springframework.boot:spring-boot-starter-web'
-    api 'org.springframework.boot:spring-boot-starter-security'
-    api 'org.springframework.boot:spring-boot-starter-data-mongodb'
-    api 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation project(':projects:osa:osa-api')
+    implementation project(':projects:osftp:osftp-library')
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
 
-    api 'io.jsonwebtoken:jjwt:0.13.0'
+    implementation 'io.jsonwebtoken:jjwt:0.13.0'
 
     compileOnly 'org.jetbrains:annotations:26.0.2'
     compileOnly 'org.projectlombok:lombok'

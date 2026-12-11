@@ -1,5 +1,9 @@
 plugins {
-    id 'java-library'
+    // This module hosts two Spring Boot server modules in one dev JVM, so the Boot plugin
+    // plus io.spring.dependency-management version every Spring artifact on the classpath
+    // from the 3.5.6 BOM — no per-dependency version numbers.
+    id 'org.springframework.boot' version '3.5.6'
+    id 'io.spring.dependency-management' version '1.1.7'
     id 'application'
 }
 
@@ -43,20 +47,25 @@ repositories {
 }
 
 dependencies {
-    // The two server modules declare their Boot starters without versions (the BOM rides the
-    // io.spring.dependency-management plugin in those modules only and does not travel across
-    // project dependencies), so this module imports the same Boot BOM itself to version every
-    // Spring artifact its dev launcher pulls onto the classpath.
-    implementation platform('org.springframework.boot:spring-boot-dependencies:3.5.6')
+    // This module has no consumers of its own: everything is implementation.
     // The plugin seam (OcEnginePlugin/OcEnginePlugins/OcEngine) and every API
     // type the content definitions touch travel with the engine module.
-    api project(':projects:oc:oc-engine')
+    implementation project(':projects:oc:oc-engine')
     // The two server modules the dev launcher hosts together: the launcher imports their
     // configuration classes (the OSA controller/service/misc-security configurations plus
     // OcServerConfiguration), so both must sit on this module's compile and runtime
     // classpath. Both publish a plain jar variant for exactly this consumption.
-    api project(':projects:osa:osa-server')
-    api project(':projects:oc:oc-server')
+    implementation project(':projects:osa:osa-server')
+    implementation project(':projects:oc:oc-server')
+    // The launcher method signature references OsaApiUserDao directly; plain java projects
+    // leak no implementation deps to consumers, so the api module is declared here itself.
+    implementation project(':projects:osa:osa-api')
+    // The stack the imported server configurations need at runtime; versions ride the
+    // Boot plugin's dependency-management BOM.
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
 
     compileOnly 'org.projectlombok:lombok:1.18.40'
     annotationProcessor 'org.projectlombok:lombok:1.18.40'
@@ -66,6 +75,15 @@ dependencies {
     testImplementation platform('org.junit:junit-bom:5.12.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// This module is a content plugin jar plus a dev host, not a Boot application distribution:
+// the bootJar stays off and the plain jar (with its Oc-Engine-Plugin-Class manifest) stays on.
+tasks.named('bootJar') {
+    enabled = false
+}
+tasks.named('jar') {
+    enabled = true
 }
 
 // The production plugin jar: the oc-server plugins-folder scanner recognizes this jar by its

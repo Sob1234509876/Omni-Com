@@ -48,6 +48,24 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   calls) followed. The security wildcards, the Vite proxy rules and the JWKS
   path needed zero changes. This retires the endpoint collision surface of the
   shared single-process deployment entirely.
+### Changed
+- The build taxonomy follows the owner's rule "servers are applications,
+  only clients and libraries are libraries": `oc-server`, `osa-server` and
+  `osc-server` dropped `java-library` (the Boot plugin brings the java base)
+  and every `api` dependency became `implementation` - a terminal application
+  exposes nothing to compile against. The consumers that mattered (none for
+  the servers except the new dev launcher) were re-wired: the content plugin
+  module now applies the Boot 3.5.6 plugin itself (with the implicit
+  dependency-management for starter versions), keeps the `application` plugin
+  (`run` boots OSA + OC server in one context), disables `bootJar` so the
+  plain content-plugin jar with the `Oc-Engine-Plugin-Class` manifest keeps
+  building, declares `osa-api` explicitly (a plain-java dependency's compile
+  variant carries no transitive `api` dependencies, and the dev launcher's
+  method signatures reference `OsaApiUserDao`), and retired its module-info
+  (the plugin jar always loaded as an unnamed module through
+  `URLClassLoader`). Module-info-less modules leave the module graph for the
+  classpath, which also removes the Boot-plus-module-path sharp edge from the
+  developer launch.
 ### Fixed
 - The merged single-process deployment's whoami NPE: `/private/whoami` is an
   OSA endpoint whose principal is an `OsaServerUser`, but in the shared context

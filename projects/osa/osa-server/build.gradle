@@ -1,5 +1,6 @@
 plugins {
-    id 'java-library'
+    // Plain java + Boot: a server is an application, not a library — it exposes nothing downstream.
+    id 'java'
     id 'org.springframework.boot' version '3.5.6'
     id 'io.spring.dependency-management' version '1.1.7'
     id "org.gradlex.extra-java-module-info" version "1.14.2"
@@ -27,14 +28,16 @@ repositories {
 }
 
 dependencies {
-    api project(':projects:osa:osa-api')
-    api project(':projects:osftp:osftp-library')
-    api 'org.springframework.boot:spring-boot-starter-web'
-    api 'org.springframework.boot:spring-boot-starter-security'
-    api 'org.springframework.boot:spring-boot-starter-data-mongodb'
-    api 'org.springframework.boot:spring-boot-starter-mail'
+    // A server is an application, not a library: it exposes nothing downstream, so every
+    // dependency is implementation.
+    implementation project(':projects:osa:osa-api')
+    implementation project(':projects:osftp:osftp-library')
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
 
-    api 'io.jsonwebtoken:jjwt:0.13.0'
+    implementation 'io.jsonwebtoken:jjwt:0.13.0'
 
     compileOnly 'org.projectlombok:lombok'
     compileOnly 'org.jetbrains:annotations:26.0.2'
