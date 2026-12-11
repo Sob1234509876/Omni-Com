@@ -40,6 +40,16 @@ export function buildUrl(path: string, query?: Query): string {
   return resolveUrl(path, query);
 }
 
+/**
+ * 给公开资源地址追加 cache-bust 参数 t（换图后强制浏览器重新拉取，绕过缓存）。
+ * 地址已带 ? 时用 & 接（buildUrl 的结果通常已带 ?id=，再拼一个 ? 会让服务端把
+ * "id=1?t=2" 整串当成 id、转 long 报错）；bust 为 0 视为不需要，原样返回。
+ */
+export function withCacheBust(url: string, bust: number): string {
+  if (bust === 0) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}t=${bust}`;
+}
+
 export interface RequestOptions {
   method?: "GET" | "POST" | "DELETE";
   query?: Query;

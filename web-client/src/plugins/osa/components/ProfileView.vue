@@ -1,19 +1,33 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import { useI18n } from "vue-i18n";
+import { MdPreview } from "md-editor-v3";
+import "md-editor-v3/lib/preview.css";
 import { endpoints } from "../api/endpoints";
-import { ApiError } from "../api/client";
+import { ApiError, withCacheBust } from "../api/client";
 import {
   getBio,
   getBackgroundUrl,
   updateAvatar,
   updateProfile,
   uploadBackground,
-  uploadBio,
 } from "../api/profile";
-import { renderMarkdown } from "./markdown";
 import { showError, showInfo } from "../errors";
 import { useSessionStore } from "../stores/session";
+import {
+  hasEchartsBlock,
+  hasMermaidBlock,
+  mdHeadingId,
+  useMdLanguage,
+  useMdTheme,
+} from "./bio-editor";
 
 /**
  * 资料页视图：背景图 + 左卡（头像/用户名/简介）+ 右卡（性别/邮箱/生日）。
@@ -33,10 +47,13 @@ const avatarBust = ref(0);
 const avatarFailed = ref(false);
 const avatarBusy = ref(false);
 
+/* 地址已带 ?id=，cache-bust 由 withCacheBust 统一用 & 接（avatarBust 为 0 = 不加） */
 const avatarSrc = computed(() => {
   const base = session.baseUrl || window.location.origin;
-  const bust = avatarBust.value === 0 ? "" : `&t=${avatarBust.value}`;
-  return `${base}${endpoints.publicAvatar}?id=${props.user.id}${bust}`;
+  return withCacheBust(
+    `${base}${endpoints.publicAvatar}?id=${props.user.id}`,
+    avatarBust.value,
+  );
 });
 
 watch(avatarSrc, () => {
@@ -107,41 +124,40 @@ async function commitUsername(): Promise<void> {
   }
 }
 
-/* ---- 简介（Markdown） ---- */
-const bioHtml = ref<string | null>(null);
-const bioBusy = ref(false);
-const bioInput = ref<HTMLInputElement | null>(null);
+/* ---- 简介（Markdown）：这里只存原文，展示交给 MdPreview，编辑走懒加载的 BioEditorDialog ---- */
+const bioText = ref<string | null>(null);
+/** 每次换介绍文本就 +1，作为 MdPreview 的 key 强制重新挂载（mermaid / echarts 是否启用在挂载时定死） */
+const bioRevision = ref(0);
+const editorOpen = ref(false);
+
+/** 编辑器块只在本人点开编辑时才下载 */
+const BioEditorDialog = defineAsyncComponent(
+  () => import("./BioEditorDialog.vue"),
+);
+
+const mdTheme = useMdTheme();
+const mdLanguage = useMdLanguage();
+const headingId = mdHeadingId("osa-bio-preview");
+
+/* mermaid / echarts 体积大且仍走 CDN：只有正文确实写了对应代码块才放行加载 */
+const noMermaid = computed(() => !hasMermaidBlock(bioText.value ?? ""));
+const noEcharts = computed(() => !hasEchartsBlock(bioText.value ?? ""));
+
+/** 空串 / 全空白与"没有介绍"同样展示占位文案 */
+function applyBio(text: string | null): void {
+  bioText.value = text === null || text.trim() === "" ? null : text;
+  bioRevision.value += 1;
+}
 
 async function loadBio(): Promise<void> {
   try {
-    bioHtml.value = renderMarkdown(await getBio(props.user.id));
+    applyBio(await getBio(props.user.id));
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
-      bioHtml.value = null;
+      applyBio(null);
       return;
     }
     showError(error);
-  }
-}
-
-function pickBio(): void {
-  bioInput.value?.click();
-}
-
-async function onBioPicked(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0] ?? null;
-  input.value = "";
-  if (file === null || bioBusy.value) return;
-  bioBusy.value = true;
-  try {
-    await uploadBio(session.jwt, file);
-    showInfo(t("osa.profileView.bioSuccess"));
-    await loadBio();
-  } catch (error) {
-    showError(error);
-  } finally {
-    bioBusy.value = false;
   }
 }
 
@@ -151,8 +167,10 @@ const hasBackground = ref(false);
 const bgBusy = ref(false);
 const backgroundInput = ref<HTMLInputElement | null>(null);
 
-const backgroundUrl = computed(
-  () => `${getBackgroundUrl(props.user.id)}?t=${bgBust.value}`,
+/* getBackgroundUrl 的结果已带 ?id=，cache-bust 必须用 & 接（拼成 ?t= 会让服务端把
+   "<id>?t=<bust>" 整串当 id 解析，转 long 报错） */
+const backgroundUrl = computed(() =>
+  withCacheBust(getBackgroundUrl(props.user.id), bgBust.value),
 );
 
 const backgroundStyle = computed(() => {
@@ -206,7 +224,8 @@ const genderLabel = computed(() => {
   if (gender !== "male" && gender !== "female" && gender !== "other") {
     return t("osa.profileView.unset");
   }
-  return t(`osa.profileView.gender.${gender}`);
+  const labelKeys = { male: "genderMale", female: "genderFemale", other: "genderOther" } as const;
+  return t(`osa.profileView.${labelKeys[gender]}`);
 });
 
 const emailLabel = computed(() => {
@@ -295,12 +314,25 @@ watch(
             type="button"
             class="pv-icon-btn pv-bio-edit"
             :title="t('osa.profileView.editBio')"
-            @click="pickBio"
+            @click="editorOpen = true"
           >
             <i class="fa-solid fa-pen"></i>
           </button>
-          <!-- bio 渲染自 markdown-it（html:false 全转义），可安全 v-html -->
-          <div v-if="bioHtml !== null" class="pv-markdown" v-html="bioHtml"></div>
+          <!-- 介绍由 MdPreview 渲染：库默认关闭原生 HTML（markdown-it html:false），
+               公式、代码块等扩展的标记都由库自己生成 -->
+          <div v-if="bioText !== null" class="pv-markdown">
+            <MdPreview
+              :key="bioRevision"
+              class="osa-md-theme osa-md-preview"
+              :model-value="bioText"
+              :theme="mdTheme"
+              :language="mdLanguage"
+              :no-mermaid="noMermaid"
+              :no-echarts="noEcharts"
+              :md-heading-id="headingId"
+              :code-style-reverse="false"
+            />
+          </div>
           <p v-else class="pv-bio-empty">
             {{ t("osa.profileView.bioPlaceholder") }}
           </p>
@@ -312,7 +344,7 @@ watch(
           :title="t('osa.profileView.editBackground')"
           @click="pickBackground"
         >
-          <i class="fa-solid fa-image"></i>
+          <i class="fa-solid fa-pen"></i>
         </button>
       </section>
       <!-- 右卡：details 只读行 -->
@@ -333,6 +365,13 @@ watch(
         </dl>
       </section>
     </div>
+    <!-- 介绍编辑器：懒加载块，只有本人且点开编辑时才渲染；保存成功经 saved 回传新原文 -->
+    <BioEditorDialog
+      v-if="editable && editorOpen"
+      v-model:open="editorOpen"
+      :initial-text="bioText ?? ''"
+      @saved="applyBio"
+    />
     <input
       v-if="editable"
       ref="avatarInput"
@@ -340,14 +379,6 @@ watch(
       type="file"
       accept="image/*"
       @change="onAvatarPicked"
-    />
-    <input
-      v-if="editable"
-      ref="bioInput"
-      class="pv-file-input"
-      type="file"
-      accept=".md,.markdown,.text"
-      @change="onBioPicked"
     />
     <input
       v-if="editable"
@@ -475,6 +506,9 @@ watch(
   position: relative;
   margin-top: var(--oc-space-sm);
   padding-right: 36px;
+  /* 简介只有一行或为空时，右上角的修改按钮会和卡片右下角的背景按钮叠在一起
+     （两个都是铅笔图标，叠住后分不清）：留出最小高度把两者上下错开 */
+  min-height: 44px;
 }
 
 .pv-bio-edit {
@@ -566,105 +600,106 @@ watch(
   overflow-wrap: anywhere;
 }
 
-/* 简介渲染区基础样式（markdown-it 输出的标签用 :deep 命中） */
-.pv-markdown {
+/* 简介渲染区（MdPreview 的输出用 :deep 命中）。选择器都带上库的 .md-editor-preview：既压过库主题
+   自带的同名元素规则（不靠样式加载先后），又沿用卡片原有的紧凑排版。颜色不在这里写，
+   由 bio-editor.css 的 --md-theme-* → --oc-* 变量映射跟随三套主题。 */
+.pv-markdown :deep(.md-editor-preview) {
   font-size: 14px;
-  line-height: 1.6;
+  word-break: normal;
   overflow-wrap: anywhere;
 }
 
-.pv-markdown :deep(p) {
+.pv-markdown :deep(.md-editor-preview p) {
   margin: 0 0 8px;
 }
 
-.pv-markdown :deep(p:last-child) {
+/* 末尾一个块不留底边距，贴齐卡片内边距 */
+.pv-markdown :deep(.md-editor-preview > :last-child) {
   margin-bottom: 0;
 }
 
-.pv-markdown :deep(h1),
-.pv-markdown :deep(h2),
-.pv-markdown :deep(h3),
-.pv-markdown :deep(h4),
-.pv-markdown :deep(h5),
-.pv-markdown :deep(h6) {
+.pv-markdown :deep(.md-editor-preview h1),
+.pv-markdown :deep(.md-editor-preview h2),
+.pv-markdown :deep(.md-editor-preview h3),
+.pv-markdown :deep(.md-editor-preview h4),
+.pv-markdown :deep(.md-editor-preview h5),
+.pv-markdown :deep(.md-editor-preview h6) {
   margin: 12px 0 8px;
   line-height: 1.3;
 }
 
-.pv-markdown :deep(h1) {
+.pv-markdown :deep(.md-editor-preview h1) {
   font-size: 18px;
 }
 
-.pv-markdown :deep(h2) {
+.pv-markdown :deep(.md-editor-preview h2) {
   font-size: 16px;
 }
 
-.pv-markdown :deep(h3),
-.pv-markdown :deep(h4),
-.pv-markdown :deep(h5),
-.pv-markdown :deep(h6) {
+.pv-markdown :deep(.md-editor-preview h3),
+.pv-markdown :deep(.md-editor-preview h4),
+.pv-markdown :deep(.md-editor-preview h5),
+.pv-markdown :deep(.md-editor-preview h6) {
   font-size: 14px;
 }
 
-.pv-markdown :deep(ul),
-.pv-markdown :deep(ol) {
+.pv-markdown :deep(.md-editor-preview ul),
+.pv-markdown :deep(.md-editor-preview ol) {
   margin: 8px 0;
   padding-left: 24px;
 }
 
-.pv-markdown :deep(code) {
+.pv-markdown :deep(.md-editor-preview li) {
+  margin: 0;
+}
+
+/* 行内代码（代码块里的 pre > code 不算，由库主题负责底色与高亮） */
+.pv-markdown :deep(.md-editor-preview :not(pre) > code) {
   padding: 1px 5px;
   border: 1px solid var(--oc-border);
   border-radius: 4px;
   background-color: var(--oc-surface-2);
+  color: inherit;
   font-family: inherit;
   font-size: 13px;
 }
 
-.pv-markdown :deep(pre) {
+/* 代码块：外壳（标题栏 + 折叠）与内部字体收紧到卡片的字号 */
+.pv-markdown :deep(.md-editor-preview .md-editor-code) {
   margin: 8px 0;
-  padding: 12px;
-  border: 1px solid var(--oc-border);
-  border-radius: 8px;
-  background-color: var(--oc-field);
-  overflow: auto;
 }
 
-.pv-markdown :deep(pre code) {
-  padding: 0;
-  border: none;
-  background: none;
+.pv-markdown :deep(.md-editor-preview .md-editor-code pre code) {
+  font-family: inherit;
+  font-size: 13px;
 }
 
-.pv-markdown :deep(blockquote) {
+.pv-markdown :deep(.md-editor-preview blockquote) {
   margin: 8px 0;
   padding: 4px 12px;
+  line-height: 1.6;
   border-left: 3px solid var(--oc-accent);
   background-color: var(--oc-accent-wash);
   color: var(--oc-text-dim);
 }
 
-.pv-markdown :deep(a) {
-  color: var(--oc-accent);
-}
-
-.pv-markdown :deep(img) {
-  max-width: 100%;
-}
-
-.pv-markdown :deep(hr) {
-  border: none;
-  border-top: 1px solid var(--oc-border);
-}
-
-.pv-markdown :deep(table) {
+.pv-markdown :deep(.md-editor-preview table) {
   border-collapse: collapse;
   margin: 8px 0;
 }
 
-.pv-markdown :deep(th),
-.pv-markdown :deep(td) {
+.pv-markdown :deep(.md-editor-preview th),
+.pv-markdown :deep(.md-editor-preview td) {
   padding: 4px 8px;
-  border: 1px solid var(--oc-border);
+}
+
+/* 块级公式：外边距收紧；过长时在卡片内横向滚动，不撑破卡片（纵向裁掉，避免多出一条纵向滚动条） */
+.pv-markdown :deep(.md-editor-katex-block) {
+  margin: 8px 0;
+}
+
+.pv-markdown :deep(.katex-display) {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 </style>

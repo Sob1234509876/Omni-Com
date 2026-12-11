@@ -47,11 +47,19 @@ input:focus-visible {
   grid-template-columns: 56px 1fr;
 }
 
-/* 页面容器：内容双居中（对应 Spec §3.2 的 div.xxx-div 模式） */
+/* 页面容器：页面根元素双居中（对应 Spec §3.2 的 div.xxx-div 模式）。
+   用 flex + 子元素 auto 外边距居中，不用 place-items: center——居中对齐在内容比容器高时
+   （如资料页的长简介）会把内容对称溢出到上下两侧，顶部溢出到滚动原点以上、怎么滚都看不到；
+   auto 外边距有空余时平摊成居中，空余为负时归零，内容从最顶部开始、可完整滚动。
+   注意：页面根元素若自带 margin 会盖掉下面的 auto 居中（flex 下会被纵向拉伸），
+   这类根元素要自己写 margin: auto（见 MePage / UserProfilePage 的提示段落）。 */
 .page-area {
-  display: grid;
-  place-items: center;
+  display: flex;
   overflow: auto;
+}
+
+.page-area > * {
+  margin: auto;
 }
 
 /* 暗色细滚动条 */

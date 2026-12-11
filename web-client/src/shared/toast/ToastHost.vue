@@ -27,7 +27,8 @@ import { dismissToast, toastState } from "./toast";
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
-  z-index: 1000;
+  /* 压在对话框遮罩（UiDialog 的 z-index: 2000）之上：对话框开着时抛出的报错/成功提示必须看得见 */
+  z-index: 2100;
 }
 
 .toast {

@@ -3,9 +3,9 @@ import { login as loginRequest } from "../api/auth";
 import { ApiError } from "../api/client";
 import { whoami } from "../api/profile";
 import type { OsaUserView } from "../api/types";
+import { readJwt, writeJwt } from "../../../shared/auth/jwt";
 
 /** 命名空间化的存储键，不复用老 osa 1.0a 客户端的 server-token/server-base-path */
-const JWT_KEY = "osa.jwt";
 const BASE_URL_KEY = "osa.base-url";
 
 /** 只解 payload.exp 做本地预判；解析失败时乐观放行，由 403 兜底 */
@@ -29,14 +29,17 @@ function decodeJwtExp(jwt: string): number | null {
 
 export const useSessionStore = defineStore("osa-session", {
   state: () => ({
-    jwt: localStorage.getItem(JWT_KEY) ?? "",
     baseUrl: localStorage.getItem(BASE_URL_KEY) ?? "",
     user: null as OsaUserView | null,
   }),
   getters: {
-    isLoggedIn(state): boolean {
-      if (state.jwt === "") return false;
-      const exp = decodeJwtExp(state.jwt);
+    // JWT 的内存副本在壳层 shared/auth/jwt.ts：osc / oc 插件的 store 读的是同一份，登录后立即同步
+    jwt(): string {
+      return readJwt();
+    },
+    isLoggedIn(): boolean {
+      if (this.jwt === "") return false;
+      const exp = decodeJwtExp(this.jwt);
       return exp === null || exp * 1000 > Date.now();
     },
   },
@@ -50,9 +53,7 @@ export const useSessionStore = defineStore("osa-session", {
       }
     },
     async login(id: string, password: string) {
-      const jwt = await loginRequest(id, password);
-      this.jwt = jwt;
-      localStorage.setItem(JWT_KEY, jwt);
+      writeJwt(await loginRequest(id, password));
       await this.refreshUser();
     },
     /** 403 = token 缺失/失效（服务端契约如此），统一清态登出 */
@@ -68,9 +69,8 @@ export const useSessionStore = defineStore("osa-session", {
       }
     },
     logout() {
-      this.jwt = "";
+      writeJwt("");
       this.user = null;
-      localStorage.removeItem(JWT_KEY);
     },
   },
 });

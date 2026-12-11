@@ -14,6 +14,7 @@ export const endpoints = {
   avatarDelete: "/private/osa/avatar/delete",
   publicProfileBio: "/public/osa/profile/bio",
   profileBioUpdate: "/private/osa/profile/update/bio",
+  profileBioDelete: "/private/osa/profile/delete/bio",
   publicProfileBackground: "/public/osa/profile/background",
   profileBackgroundUpdate: "/private/osa/profile/update/background",
   profileBackgroundDelete: "/private/osa/profile/delete/background",

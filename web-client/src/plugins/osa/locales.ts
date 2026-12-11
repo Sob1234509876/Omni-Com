@@ -68,6 +68,13 @@ export const osaMessages: Record<"zh-CN" | "en-US", object> = {
       usernameSuccess: "用户名已修改",
       bioSuccess: "简介已更新",
       backgroundSuccess: "背景已更新",
+      /* 介绍编辑器（md-editor-v3）：对话框标题 / 保存 / 占位 / 超限 / 清空成功 */
+      bioEditTitle: "编辑介绍",
+      bioSave: "保存",
+      bioEditorPlaceholder: "写点什么介绍自己，支持 Markdown 与公式",
+      bioNoImageUpload: "暂不支持上传图片",
+      bioTooLarge: "介绍超过 256KB 上限，请删减后再保存。",
+      bioCleared: "介绍已清空",
     },
     security: {
       title: "安全设置",
@@ -239,6 +246,14 @@ export const osaMessages: Record<"zh-CN" | "en-US", object> = {
       usernameSuccess: "Username updated",
       bioSuccess: "Bio updated",
       backgroundSuccess: "Background updated",
+      /* Bio editor (md-editor-v3): dialog title / save / placeholder / too large / cleared */
+      bioEditTitle: "Edit bio",
+      bioSave: "Save",
+      bioEditorPlaceholder:
+        "Write something about yourself; Markdown and formulas are supported",
+      bioNoImageUpload: "Image upload is not supported yet",
+      bioTooLarge: "Bio exceeds the 256KB limit. Trim it before saving.",
+      bioCleared: "Bio cleared",
     },
     security: {
       title: "Security",

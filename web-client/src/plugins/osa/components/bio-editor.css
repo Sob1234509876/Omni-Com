@@ -1,0 +1,61 @@
+/* md-editor-v3（介绍展示 MdPreview / 编辑器 MdEditor）的主题映射。
+   库的颜色都收在两组变量里：--md-*（外框、工具栏、滚动条、弹层）与 --md-theme-*（正文主题），
+   默认值按它自己的 light / dark 写死。这里统一接到壳层 --oc-* 令牌上，
+   颜色全部跟随 omni / dark / light 三套主题切换，不写死色值。
+   使用方给组件根元素加两个类：osa-md-theme + osa-md-preview（展示）/ osa-md-editor（编辑器）。
+   选择器特异度故意压过库自带的 .md-editor[data-theme=dark]、.md-editor[data-theme=dark] .md-editor-preview
+   等，不依赖样式加载先后。 */
+
+/* 外框级：文字 / 背景 / 边框 / 滚动条。
+   编辑器内的目录面板、以及库挂到 body 下的弹层容器（添加链接等）会自己重设这组变量，一并覆盖。 */
+.md-editor.osa-md-theme:is(.osa-md-preview, .osa-md-editor),
+.md-editor.osa-md-theme .md-editor-catalog,
+body > .md-editor-modal-container[data-theme] {
+  --md-color: var(--oc-text);
+  --md-hover-color: var(--oc-text);
+  --md-bk-color: var(--oc-surface);
+  --md-bk-color-outstand: var(--oc-surface-2);
+  --md-bk-hover-color: var(--oc-surface-3);
+  --md-border-color: var(--oc-border);
+  --md-border-hover-color: var(--oc-border-strong);
+  --md-border-active-color: var(--oc-accent);
+  --md-scrollbar-bg-color: var(--oc-surface);
+  --md-scrollbar-thumb-color: var(--oc-border);
+  --md-scrollbar-thumb-hover-color: var(--oc-border-strong);
+  --md-scrollbar-thumb-active-color: var(--oc-border-strong);
+}
+
+.md-editor.osa-md-theme:is(.osa-md-preview, .osa-md-editor) {
+  font-family: inherit;
+  /* 库在正文里用了很大的 z-index（代码块表头 10000）。根元素自成层叠上下文把它们关在里面，
+     否则资料卡里的代码块表头会浮在对话框遮罩（2000）和提示（2100）之上，还能抢走点击 */
+  isolation: isolate;
+}
+
+/* 正文级：文字 / 链接 / 边框 / 代码块底色 / 表格条纹 / 引用块 */
+.md-editor.osa-md-theme:is(.osa-md-preview, .osa-md-editor) .md-editor-preview {
+  --md-theme-color: var(--oc-text);
+  --md-theme-color-reverse: var(--oc-bg);
+  --md-theme-color-hover: var(--oc-surface-3);
+  --md-theme-color-hover-inset: var(--oc-surface-3);
+  --md-theme-border-color: var(--oc-border);
+  --md-theme-border-color-reverse: var(--oc-border);
+  --md-theme-border-color-inset: var(--oc-border);
+  --md-theme-bg-color: var(--oc-surface);
+  --md-theme-bg-color-inset: var(--oc-surface-2);
+  --md-theme-link-color: var(--oc-accent);
+  --md-theme-link-hover-color: var(--oc-accent);
+  --md-theme-code-block-bg-color: var(--oc-field);
+  --md-theme-code-block-color: var(--oc-text);
+  --md-theme-code-inline-bg-color: var(--oc-surface-2);
+  --md-theme-code-inline-color: var(--oc-accent);
+  --md-theme-code-copy-tips-bg-color: var(--oc-surface-3);
+  --md-theme-code-copy-tips-color: var(--oc-text);
+  --md-theme-code-active-color: var(--oc-accent);
+  --md-theme-code-line-number-color: var(--oc-text-dim);
+  --md-theme-code-line-highlight-bg-color: var(--oc-accent-soft);
+  --md-theme-table-stripe-color: var(--oc-surface-2);
+  --md-theme-table-td-border-color: var(--oc-border);
+  --md-theme-quote-bg-color: var(--oc-accent-wash);
+  --md-theme-quote-border: 3px solid var(--oc-accent);
+}

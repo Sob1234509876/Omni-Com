@@ -1,4 +1,4 @@
-import { buildUrl, requestEmpty, requestJson, requestText } from "./client";
+import { ApiError, buildUrl, requestEmpty, requestJson, requestText } from "./client";
 import { endpoints } from "./endpoints";
 import type { Gender, OsaUserView } from "./types";
 
@@ -85,7 +85,7 @@ export async function getBio(id: number): Promise<string> {
   });
 }
 
-/** 上传个人简介（.md 文本，multipart 字段 file，服务端限 256KB） */
+/** 上传个人简介（.md 文本，multipart 字段 file；服务端拒绝空内容，上限 256KB） */
 export async function uploadBio(jwt: string, file: File): Promise<void> {
   const form = new FormData();
   form.append("file", file);
@@ -96,7 +96,25 @@ export async function uploadBio(jwt: string, file: File): Promise<void> {
   });
 }
 
-/** 背景图公开地址（<img>/background-image 直用；调用方自加 cache-bust 参数） */
+/**
+ * 清空个人简介。本来就没有介绍时服务端回 404（description "Bio not found"），
+ * 对"清空"来说这已经是目标状态，同样按成功处理；其余错误原样抛出。
+ */
+export async function deleteBio(jwt: string): Promise<void> {
+  try {
+    await requestEmpty(endpoints.profileBioDelete, { method: "DELETE", jwt });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return;
+    }
+    throw error;
+  }
+}
+
+/**
+ * 背景图公开地址（<img>/background-image 直用）。地址已带 ?id=，
+ * 调用方加 cache-bust 参数请走 withCacheBust（它负责判断该接 ? 还是 &）。
+ */
 export function getBackgroundUrl(id: number): string {
   return buildUrl(endpoints.publicProfileBackground, { id: String(id) });
 }

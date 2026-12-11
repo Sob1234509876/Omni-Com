@@ -46,8 +46,9 @@ watch(
 </template>
 
 <style scoped>
+/* page-area 是 flex 容器：根元素靠 auto 外边距居中，自带 margin 会盖掉容器给的居中 */
 .user-hint {
-  margin: 0 0 var(--oc-space-sm);
+  margin: auto;
   text-align: center;
   opacity: 0.7;
 }

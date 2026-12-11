@@ -253,9 +253,14 @@ feel it codified are kept, their defects (§7 there) are now rules instead of wa
 
 - `App.vue` renders the two-column shell: sidebar (`max(160px, 10%)`) + content area
   (`1fr`), body `margin: 0; overflow: hidden`.
-- Page content sits in a card centered both ways (`display: grid; place-items:
-  center`); cards are fixed 480px wide with `max-width: calc(100vw - 64px)` — the old
-  per-page width table is retired.
+- Page content sits in a card centered both ways; cards are fixed 480px wide with
+  `max-width: calc(100vw - 64px)` — the old per-page width table is retired.
+- `.page-area` is `display: flex; overflow: auto` and centers its child through
+  `.page-area > * { margin: auto }`, not through `place-items: center`: centering
+  alignment overflows a taller-than-viewport page symmetrically, and the overflow above
+  the scroll origin can never be scrolled to (the long profile bio). A page root that
+  carries its own `margin` overrides the auto centering and must set `margin: auto`
+  itself (see the hint paragraphs in `MePage` / `UserProfilePage`).
 
 ### 8.5 Interaction rules
 

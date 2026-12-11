@@ -9,6 +9,68 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Changed
+- The profile bio is written in a Markdown editor instead of being uploaded
+  as a `.md` file. The pen in the bio area opens a wide dialog around
+  `md-editor-v3` (split edit / live preview, toolbar, KaTeX for `$...$` and
+  `$$...$$`), lazily loaded as its own chunk so the first paint never pays
+  for it; the read-only profile shows the bio through the same library's
+  preview, so what the editor previews is what the page renders. Saving
+  posts the text as `bio.md` to the existing upload endpoint (over 256 KB is
+  stopped client side with a message), an emptied bio goes through the new
+  delete endpoint, and a failed save keeps the dialog open with the draft
+  intact. The editor's KaTeX, highlight.js, prettier and screenfull assets
+  are copied locally at dev/build time (`vite-plugin-static-copy` into
+  `vendor/`) instead of a CDN - only mermaid and echarts still load from
+  unpkg, and only for the editor or a bio that actually contains such a
+  block. The library's colors are mapped onto the `--oc-*` tokens and follow
+  the light / dark / omni theme, its language follows vue-i18n, the image
+  upload button is gone (there is no endpoint for it) and native HTML in a
+  bio stays escaped (the library builds markdown-it with `html: false`;
+  verified against script, iframe, `onerror` and `javascript:` payloads).
+  markdown-it and its KaTeX plugin are removed as direct dependencies.
+- `.page-area` centers page roots through `display: flex` plus
+  `.page-area > * { margin: auto }` instead of `place-items: center`
+  (CODE STYLE 8.4 updated): centering alignment overflows a page taller than
+  the viewport symmetrically, and the half above the scroll origin can never
+  be scrolled to - a long bio made the top of the profile unreachable. Short
+  pages still center; the three OSC pages now reach their top too.
+- `UiDialog` gained a `wide` size, a `busy` flag (no dismissing while a
+  request is in flight) and an `actions` slot; toasts now stack above the
+  dialog overlay so an error raised behind an open dialog is visible.
+
+### Fixed
+- Logging in and then navigating in app was bounced back to the login page.
+  The OC plugin's `requiresAuth` guard reads its own session store, which
+  snapshots the `osa.jwt` localStorage key once at creation - and the
+  sidebar creates that store on the login page, before the token exists, so
+  after `router.replace("/osa/me")` the stale snapshot still said "logged
+  out". The OSC store had the same snapshot. The token now has one reactive
+  in-memory copy in the shell (`shared/auth/jwt.ts`, written only by the
+  OSA store's login/logout, also following `storage` events from other
+  tabs) and all three stores read it, so the guards, the nav visibility and
+  the private request headers see a login or logout immediately. Verified in
+  the real browser: a login followed by an in-app navigation stays on
+  `/osa/me`, and a logout still bounces a protected route to the login page.
+  (A getter reading localStorage directly would not do: Pinia getters are
+  computed and cache a value with no reactive dependency.)
+- The profile page could not scroll back to its top (see the `.page-area`
+  change above).
+- The background image request carried a second `?` (`?id=..?t=..`), so the
+  server received `id` as `..?t=..` and failed to parse it as a number.
+  Cache-busted URLs are now built by `withCacheBust`, used for the avatar and
+  the background alike.
+- The background edit button used a picture glyph while the username and bio
+  buttons use a pen; it is a pen now, same size and style, still in the
+  profile card's bottom-right corner.
+- A set gender rendered as its raw i18n key (`osa.profileView.gender.male`)
+  because the lookup did not match the `genderMale` / `genderFemale` /
+  `genderOther` messages.
+- Code block headers inside a bio floated above the editor dialog and stole
+  clicks (the library gives them `z-index: 10000`); the bio area now isolates
+  its stacking context, and the two pen buttons no longer overlap when the
+  bio is empty or one line long.
+
 ### Fixed
 - `FtpTemplate` (osftp-library) was not thread safe: one shared `FTPClient`
   (a single control connection) and no synchronisation, with the heartbeat
