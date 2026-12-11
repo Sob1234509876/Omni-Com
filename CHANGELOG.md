@@ -10,6 +10,11 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- The web client now lands on the user profile page when opened: the root
+  route redirects to the shell user center's `me` page (the first plugin
+  providing a user center, currently OSA's `/osa/me`), falling back to the
+  first plugin's home. Unauthenticated visitors are caught by the existing
+  `requiresAuth` guard and bounced to the login page as before.
 - The authentication principal is unified on OSA's `OsaApiUser` everywhere.
   The OC and OSC JWT filters now only verify the OSA-signed token and
   authenticate into a lightweight `OsaApiUser` (id and username both carry the
