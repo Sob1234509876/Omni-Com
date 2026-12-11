@@ -9,6 +9,34 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Fixed
+- `FtpTemplate` (osftp-library) was not thread safe: one shared `FTPClient`
+  (a single control connection) and no synchronisation, with the heartbeat
+  timer calling `noop()` on it too. Concurrent FTP requests interleaved
+  commands on the connection and read each other's replies - the profile page
+  fetches the avatar, the bio and the background together and surfaced it as
+  `MalformedServerReplyException: Could not parse passive host information.
+  Server Reply: 250 Directory changed to /` thrown from `getFile`. Every
+  public method now holds a `ReentrantLock` for its whole body (reentrant, so
+  the overloads that call through stay correct), the heartbeat takes the lock
+  with `tryLock()` and drops the beat while a request owns the connection,
+  `connected` is `volatile`, and the reconnect after a failure happens under
+  the lock. Two hazards found on the way are fixed too: `disconnect()` no
+  longer lets a rejected `logout()` escape (it used to leave the template
+  stuck on a dead session), and a `connect()` that fails midway closes the
+  socket it opened. Covered by nine tests, among them a real `FTPClient`
+  against an in-process FTP server with four threads reading, writing and
+  deleting, a dropped-connection reconnect and the heartbeat cases; the
+  pre-fix template fails eight of them.
+- Deleting an OSA account now removes the FTP bio and background as well
+  (after the password check, in the order avatar, background, bio, user);
+  they used to be left behind as orphans.
+
+### Added
+- `DELETE /private/osa/profile/delete/bio` removes the bio (404 "Bio not
+  found" when there is none). The bio editor saves an emptied bio through it,
+  because the upload endpoint rejects empty files.
+
 ### Changed
 - The web client now lands on the user profile page when opened: the root
   route redirects to the shell user center's `me` page (the first plugin
@@ -74,7 +102,7 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   select for enums, input for strings), plus Save (enabled only when dirty)
   and Restore buttons; the theme is the first shell setting.
 
-### Added (previous)
+### Added
 - The server jar auto-scans a drop zone: every jar in `plugins/`
   (`oc.server.plugins-folder`, the folder silently optional) whose manifest
   carries `Oc-Engine-Plugin-Class` installs as a content plugin through the

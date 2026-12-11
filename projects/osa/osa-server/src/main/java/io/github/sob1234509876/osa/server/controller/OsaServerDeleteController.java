@@ -63,4 +63,16 @@ public class OsaServerDeleteController {
         return osaServerDeleteService.deleteBackground(full.get());
     }
 
+    @DeleteMapping("/private/osa/profile/delete/bio")
+    public ResponseEntity<Void> deleteBio(@AuthenticationPrincipal @NonNull UserDetails user) {
+        var full = osaServerReadService.userById(user.getUsername());
+
+        if (full.isEmpty())
+            return ResponseEntity.notFound()
+                    .header("description", "User not found")
+                    .build();
+
+        return osaServerDeleteService.deleteBio(full.get());
+    }
+
 }

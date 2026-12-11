@@ -41,6 +41,15 @@ public class OsaServerDeleteService {
                     .build();
 
         deleteAvatar(tmp);
+
+        // Account deletion must not leave the FTP profile files behind: a bio outliving its
+        // user is a privacy leak. Both files are optional, so each is checked first.
+        if (profileResourceDao.existsBackground(tmp.getId()))
+            profileResourceDao.deleteBackground(tmp.getId());
+
+        if (profileResourceDao.existsBio(tmp.getId()))
+            profileResourceDao.deleteBio(tmp.getId());
+
         userDao.deleteById(tmp.getId());
 
         return ResponseEntity.ok(null);
@@ -69,6 +78,20 @@ public class OsaServerDeleteService {
                     .build();
 
         profileResourceDao.deleteBackground(tmp.getId());
+
+        return ResponseEntity.ok(null);
+    }
+
+    // Same shape as deleteBackground: the bio is the other single-file resource of that dao.
+    public ResponseEntity<Void> deleteBio(@NonNull OsaApiUser user) {
+        var tmp = new OsaApiUser(user);
+
+        if (!profileResourceDao.existsBio(tmp.getId()))
+            return ResponseEntity.notFound()
+                    .header("description", "Bio not found")
+                    .build();
+
+        profileResourceDao.deleteBio(tmp.getId());
 
         return ResponseEntity.ok(null);
     }
