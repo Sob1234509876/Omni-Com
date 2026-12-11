@@ -231,7 +231,7 @@ const navItemsOf = (plugin: ClientPlugin): PluginNavItem[] => plugin.nav ?? [];
   padding: 0 4px;
   border-radius: 8px;
   background-color: var(--oc-accent);
-  color: #ffffff;
+  color: var(--oc-text-on-accent);
   font-size: 10px;
   line-height: 16px;
 }
@@ -320,7 +320,7 @@ const navItemsOf = (plugin: ClientPlugin): PluginNavItem[] => plugin.nav ?? [];
   padding: 0 5px;
   border-radius: 9px;
   background-color: var(--oc-accent);
-  color: #ffffff;
+  color: var(--oc-text-on-accent);
   font-size: 11px;
   line-height: 18px;
   text-align: center;

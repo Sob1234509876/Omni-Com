@@ -26,6 +26,10 @@ public class OsaServerUtilityService {
 
     private WeakHashMap<@NonNull String, @NonNull String> avatarFtpPathCache = new WeakHashMap<>();
 
+    private WeakHashMap<@NonNull String, @NonNull String> bioFtpPathCache = new WeakHashMap<>();
+
+    private WeakHashMap<@NonNull String, @NonNull String> backgroundFtpPathCache = new WeakHashMap<>();
+
     public void toSafeUser(@NonNull OsaApiUser original, @NonNull OsaApiUser user) {
         user.setAuthorities(original.getAuthorities());
         user.setAccountNonLocked(original.isAccountNonLocked());
@@ -70,5 +74,37 @@ public class OsaServerUtilityService {
     @NonNull
     public String newAvatarFtpPath(@NonNull String id) {
         return osaServerPropertyComponent.getAvatarFtpPathPrefix() + "/" + id;
+    }
+
+    // Same cache habit as the avatar path: profile pages re-resolve the same id strings on
+    // every render, so the concat results are remembered per id.
+    @NonNull
+    public String getBioFtpPath(@NonNull String id) {
+        if (bioFtpPathCache.containsKey(id))
+            return bioFtpPathCache.get(id);
+
+        var tmp = newBioFtpPath(id);
+        bioFtpPathCache.put(id, tmp);
+        return tmp;
+    }
+
+    @NonNull
+    public String newBioFtpPath(@NonNull String id) {
+        return osaServerPropertyComponent.getBioFtpPathPrefix() + "/" + id + ".md";
+    }
+
+    @NonNull
+    public String getBackgroundFtpPath(@NonNull String id) {
+        if (backgroundFtpPathCache.containsKey(id))
+            return backgroundFtpPathCache.get(id);
+
+        var tmp = newBackgroundFtpPath(id);
+        backgroundFtpPathCache.put(id, tmp);
+        return tmp;
+    }
+
+    @NonNull
+    public String newBackgroundFtpPath(@NonNull String id) {
+        return osaServerPropertyComponent.getBackgroundFtpPathPrefix() + "/" + id;
     }
 }

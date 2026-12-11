@@ -76,9 +76,9 @@ const userCenter = getShellUserCenter();
   text-overflow: ellipsis;
 }
 
-/* 呼应 Omni 图标的蓝紫渐变 */
+/* 呼应 Omni 图标的蓝紫渐变（色值随主题走 --oc-brand-gradient） */
 .brand-gradient {
-  background: linear-gradient(90deg, #8080ff, #6060ff);
+  background: var(--oc-brand-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

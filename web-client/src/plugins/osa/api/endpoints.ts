@@ -12,4 +12,12 @@ export const endpoints = {
   avatarUpdate: "/private/osa/avatar/update",
   profileDelete: "/private/osa/profile/delete",
   avatarDelete: "/private/osa/avatar/delete",
+  publicProfileBio: "/public/osa/profile/bio",
+  profileBioUpdate: "/private/osa/profile/update/bio",
+  publicProfileBackground: "/public/osa/profile/background",
+  profileBackgroundUpdate: "/private/osa/profile/update/background",
+  profileBackgroundDelete: "/private/osa/profile/delete/background",
+  profileDetailsUpdate: "/private/osa/profile/update/details",
+  profileEmailUpdate: "/private/osa/profile/update/email",
+  profilePasswordUpdate: "/private/osa/profile/update/password",
 } as const;

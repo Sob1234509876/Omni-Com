@@ -2,10 +2,9 @@
 import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
-import UiCard from "../../../shared/components/UiCard.vue";
 import type { OsaUserView } from "../api/types";
 import { getPublicProfile } from "../api/profile";
-import ProfileCard from "../components/ProfileCard.vue";
+import ProfileView from "../components/ProfileView.vue";
 import { showError } from "../errors";
 
 const { t } = useI18n();
@@ -42,10 +41,8 @@ watch(
 </script>
 
 <template>
-  <UiCard :title="t('osa.user.title')">
-    <p v-if="missing" class="user-hint">{{ t("osa.user.notFound") }}</p>
-    <ProfileCard v-else-if="user !== null" :user="user" />
-  </UiCard>
+  <p v-if="missing" class="user-hint">{{ t("osa.user.notFound") }}</p>
+  <ProfileView v-else-if="user !== null" :user="user" :editable="false" />
 </template>
 
 <style scoped>

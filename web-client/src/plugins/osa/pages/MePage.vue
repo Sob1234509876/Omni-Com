@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import UiCard from "../../../shared/components/UiCard.vue";
-import ProfileCard from "../components/ProfileCard.vue";
+import ProfileView from "../components/ProfileView.vue";
 import { showError } from "../errors";
 import { useSessionStore } from "../stores/session";
 
@@ -22,10 +21,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <UiCard :title="t('osa.nav.me')">
-    <p v-if="loading" class="me-hint">{{ t("osa.common.loading") }}</p>
-    <ProfileCard v-else-if="session.user !== null" :user="session.user" />
-  </UiCard>
+  <p v-if="loading" class="me-hint">{{ t("osa.common.loading") }}</p>
+  <ProfileView v-else-if="session.user !== null" :user="session.user" :editable="true" />
 </template>
 
 <style scoped>

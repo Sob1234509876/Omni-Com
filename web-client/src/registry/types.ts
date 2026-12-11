@@ -22,13 +22,17 @@ export interface PluginNavGroup {
 
 /** 用户中心 API：壳层（TopNav）消费注册表中第一个提供此实现的插件 */
 export interface UserCenterApi {
-  /** 用户中心相关页面路径（登录 / 注册 / 个人中心 / 登出 / 注销账号） */
+  /** 用户中心相关页面路径（登录 / 注册 / 个人中心 / 登出 / 注销账号；后两项可选） */
   pages: {
     login: string;
     register: string;
     me: string;
     logout: string;
     deleteAccount: string;
+    /** 可选：安全设置页（登录菜单里有值才渲染入口） */
+    security?: string;
+    /** 可选：个人信息页（登录菜单里有值才渲染入口） */
+    details?: string;
   };
   /** 登录态（闭包读 store 保持响应性） */
   isLoggedIn: () => boolean;
@@ -38,10 +42,30 @@ export interface UserCenterApi {
   refresh?: () => Promise<void>;
 }
 
-/** 设置页条目定义：key 即 localStorage 存储键（插件自读自写），labelKey 为 i18n 键 */
+/** 设置项控件类型：string 文本框 / boolean 勾选框 / enum 下拉框 */
+export type PluginSettingType = "string" | "boolean" | "enum";
+
+/** enum 设置的单个选项：value 为存储值，labelKey 为选项文案的 i18n 键 */
+export interface PluginSettingChoice {
+  value: string;
+  labelKey: string;
+}
+
+/**
+ * 设置页条目定义：key 即 localStorage 存储键（插件自读自写），labelKey 为 i18n 键。
+ * type 缺省按 "string" 处理（兼容老声明，如 OSA 的 baseUrl）；
+ * 壳层与新声明都应显式写 type。boolean 以 "true"/"false" 字符串存储。
+ */
 export interface PluginSettingDef {
   key: string;
   labelKey: string;
+  /** 控件类型；缺省 "string" */
+  type?: PluginSettingType;
+  /** enum 专用：下拉选项 */
+  choices?: PluginSettingChoice[];
+  /** 未保存时的默认值（settingsStore.get 的回退值）；缺省空串 */
+  default?: string;
+  /** string 文本框占位文案 */
   placeholder?: string;
 }
 

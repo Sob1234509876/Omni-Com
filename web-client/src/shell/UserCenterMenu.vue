@@ -38,6 +38,17 @@ function go(path: string): void {
   menuOpen.value = false;
   void router.push(path);
 }
+
+/* 可选入口（security/details）只有插件声明了路径才出现，脚本里做空值收敛 */
+function goSecurity(): void {
+  const path = props.userCenter.pages.security;
+  if (path !== undefined) go(path);
+}
+
+function goDetails(): void {
+  const path = props.userCenter.pages.details;
+  if (path !== undefined) go(path);
+}
 </script>
 
 <template>
@@ -74,6 +85,18 @@ function go(path: string): void {
           <button type="button" class="uc-menu-item" @click="go(props.userCenter.pages.me)">
             <i class="fa-solid fa-user uc-menu-icon"></i>
             <span>{{ t("osa.nav.me") }}</span>
+          </button>
+        </li>
+        <li v-if="props.userCenter.pages.security !== undefined">
+          <button type="button" class="uc-menu-item" @click="goSecurity">
+            <i class="fa-solid fa-shield-halved uc-menu-icon"></i>
+            <span>{{ t("osa.nav.security") }}</span>
+          </button>
+        </li>
+        <li v-if="props.userCenter.pages.details !== undefined">
+          <button type="button" class="uc-menu-item" @click="goDetails">
+            <i class="fa-solid fa-id-card uc-menu-icon"></i>
+            <span>{{ t("osa.nav.details") }}</span>
           </button>
         </li>
         <li>

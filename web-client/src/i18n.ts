@@ -22,9 +22,21 @@ export const i18n = createI18n({
         },
         settings: {
           save: "保存设置",
+          restore: "恢复当前设置",
           saved: "设置已保存",
-          /* baseUrl 在插件 store 创建时快照，直接写 localStorage 需刷新才生效 */
-          refreshHint: "刷新页面后生效",
+          /* 主题经 settingsStore 即时生效；baseUrl 在插件 store 创建时快照，需刷新才生效 */
+          refreshHint: "主题已即时生效，服务器地址刷新页面后生效",
+          /* 顶行按钮旁的未保存更改提示（dirty 时显示） */
+          dirtyHint: "有未保存的更改",
+          section: {
+            shell: "通用",
+          },
+          theme: {
+            label: "主题",
+            omni: "Omni（暗紫）",
+            dark: "深色",
+            light: "浅色",
+          },
         },
       },
     },
@@ -39,8 +51,21 @@ export const i18n = createI18n({
         },
         settings: {
           save: "Save settings",
+          restore: "Revert to saved",
           saved: "Settings saved",
-          refreshHint: "Reload the page to apply changes",
+          /* Theme applies instantly via settingsStore; baseUrls need a page reload */
+          refreshHint: "Theme applied now; server addresses take effect after reload",
+          /* Unsaved-changes hint next to the header buttons (shown while dirty) */
+          dirtyHint: "Unsaved changes",
+          section: {
+            shell: "General",
+          },
+          theme: {
+            label: "Theme",
+            omni: "Omni (dark purple)",
+            dark: "Dark",
+            light: "Light",
+          },
         },
       },
     },

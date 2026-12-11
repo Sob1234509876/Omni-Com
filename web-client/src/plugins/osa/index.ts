@@ -23,6 +23,8 @@ const plugin: ClientPlugin = {
       me: "/osa/me",
       logout: "/osa/logout",
       deleteAccount: "/osa/delete",
+      security: "/osa/security",
+      details: "/osa/details",
     },
     isLoggedIn: () => useSessionStore().isLoggedIn,
     avatarUrl: () => {
@@ -62,6 +64,16 @@ const plugin: ClientPlugin = {
     {
       path: "/osa/profile",
       component: () => import("./pages/ProfileEditPage.vue"),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/osa/security",
+      component: () => import("./pages/SecurityPage.vue"),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/osa/details",
+      component: () => import("./pages/DetailsPage.vue"),
       meta: { requiresAuth: true },
     },
     {

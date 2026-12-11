@@ -1,5 +1,5 @@
 /**
- * 请求层：契约全站无 JSON body（form/multipart）；
+ * 请求层：契约以 form/multipart 为主，资料域新增端点用 JSON body（json 选项）；
  * 错误形状 = 状态码 + `description` 响应头 + 空 body。
  * baseUrl 由插件 setup 注入（默认空 = 当前站点同源，走 Vite 代理/同源部署）。
  */
@@ -35,11 +35,18 @@ function resolveUrl(path: string, query?: Query): string {
   return url.toString();
 }
 
+/** 拼公开资源地址（头像/背景图等公开端点的 <img> src 用），与 request 同一 baseUrl 来源 */
+export function buildUrl(path: string, query?: Query): string {
+  return resolveUrl(path, query);
+}
+
 export interface RequestOptions {
   method?: "GET" | "POST" | "DELETE";
   query?: Query;
   /** 字符串记录包成 FormData（multipart），或直接传 FormData；GET 不带 body */
   body?: Record<string, string> | FormData;
+  /** JSON body（Content-Type: application/json），与 body 互斥；GET 不带 body */
+  json?: unknown;
   /** 私有端点必传；匿名端点绝不传（/anonymous 带有效 Bearer 会被 403） */
   jwt?: string;
 }
@@ -74,14 +81,20 @@ export async function request(
 ): Promise<Response> {
   const method = options.method ?? "GET";
   const init: RequestInit = { method };
-  if (options.body !== undefined && method !== "GET") {
+  if (options.json !== undefined && method !== "GET") {
+    init.body = JSON.stringify(options.json);
+    init.headers = { "Content-Type": "application/json" };
+  } else if (options.body !== undefined && method !== "GET") {
     init.body =
       options.body instanceof FormData
         ? options.body
         : toFormData(options.body);
   }
   if (options.jwt !== undefined && options.jwt !== "") {
-    init.headers = { Authorization: `Bearer ${options.jwt}` };
+    init.headers = {
+      ...(init.headers as Record<string, string> | undefined),
+      Authorization: `Bearer ${options.jwt}`,
+    };
   }
   let response: Response;
   try {

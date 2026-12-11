@@ -36,6 +36,16 @@ public class OsaServerReadController {
         return osaServerReadService.getAvatar(id);
     }
 
+    @GetMapping("/public/osa/profile/bio")
+    public ResponseEntity<@Nullable Resource> getBio(@ModelAttribute("id") long id) {
+        return osaServerReadService.getBio(id);
+    }
+
+    @GetMapping("/public/osa/profile/background")
+    public ResponseEntity<@Nullable Resource> getBackground(@ModelAttribute("id") long id) {
+        return osaServerReadService.getBackground(id);
+    }
+
     @GetMapping("/public/osa/user/search")
     public ResponseEntity<@NonNull List<@NonNull OsaApiUser>> search(@ModelAttribute("username") @NonNull String username) {
         return osaServerReadService.searchByUsername(username);

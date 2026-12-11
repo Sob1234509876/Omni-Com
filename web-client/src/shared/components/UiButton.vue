@@ -49,11 +49,11 @@ defineProps<{
 .ui-button-primary {
   background-color: var(--oc-accent);
   border-color: var(--oc-accent);
-  color: #ffffff;
+  color: var(--oc-text-on-accent);
 }
 
 .ui-button-primary:hover:enabled {
   filter: brightness(88%);
-  box-shadow: 0 6px 18px rgb(96 96 255 / 30%);
+  box-shadow: 0 6px 18px var(--oc-accent-glow);
 }
 </style>

@@ -2,7 +2,7 @@ body {
   margin: 0;
   overflow: hidden;
   background:
-    radial-gradient(1200px 800px at 72% -12%, rgb(96 96 255 / 5%), transparent 60%),
+    radial-gradient(1200px 800px at 72% -12%, var(--oc-accent-wash), transparent 60%),
     var(--oc-bg);
   color: var(--oc-text);
   font-family: "JetBrains Mono", monospace;
@@ -10,7 +10,7 @@ body {
 
 ::selection {
   background-color: var(--oc-accent);
-  color: #ffffff;
+  color: var(--oc-text-on-accent);
 }
 
 input {
@@ -66,7 +66,7 @@ input:focus-visible {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #404040;
+  background-color: var(--oc-border-strong);
 }
 
 ::-webkit-scrollbar-track {

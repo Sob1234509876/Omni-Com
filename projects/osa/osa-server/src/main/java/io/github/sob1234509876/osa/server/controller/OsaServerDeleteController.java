@@ -51,4 +51,16 @@ public class OsaServerDeleteController {
         return osaServerDeleteService.deleteAvatar(full.get());
     }
 
+    @DeleteMapping("/private/osa/profile/delete/background")
+    public ResponseEntity<Void> deleteBackground(@AuthenticationPrincipal @NonNull UserDetails user) {
+        var full = osaServerReadService.userById(user.getUsername());
+
+        if (full.isEmpty())
+            return ResponseEntity.notFound()
+                    .header("description", "User not found")
+                    .build();
+
+        return osaServerDeleteService.deleteBackground(full.get());
+    }
+
 }

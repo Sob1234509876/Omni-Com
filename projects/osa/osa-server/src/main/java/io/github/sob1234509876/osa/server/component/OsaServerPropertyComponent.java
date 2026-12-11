@@ -29,6 +29,10 @@ public class OsaServerPropertyComponent {
 
     private String avatarFtpPathPrefix = "avatar";
 
+    private String bioFtpPathPrefix = "osa-bio";
+
+    private String backgroundFtpPathPrefix = "osa-background";
+
     private List<String> defaultAuthorities = new LinkedList<>();
 
     private long jwtTokenExpiration = 86400 * 1000;

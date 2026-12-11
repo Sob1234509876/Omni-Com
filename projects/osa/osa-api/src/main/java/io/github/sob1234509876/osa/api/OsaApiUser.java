@@ -33,6 +33,13 @@ public class OsaApiUser implements UserDetails {
     private String username;
     @Nullable
     private String email;
+    // One of "male", "female", "other"; null when the user never set it. Validated at the
+    // details endpoint, everything else passes it through untouched.
+    @Nullable
+    private String gender;
+    // Kept textual (yyyy-MM-dd) so the Mongo document and the JSON contract stay identical.
+    @Nullable
+    private String birthday;
 
     // Hand-written: copies across the UserDetails contract -- not a plain field assignment.
     public OsaApiUser(@NonNull UserDetails user) {
@@ -49,8 +56,11 @@ public class OsaApiUser implements UserDetails {
         setPassword(user.getPassword());
         setUsername(user.getUsername());
 
-        if (user instanceof OsaApiUser u)
+        if (user instanceof OsaApiUser u) {
             setEmail(u.getEmail());
+            setGender(u.getGender());
+            setBirthday(u.getBirthday());
+        }
     }
 
     @SuppressWarnings("ConstantValue")

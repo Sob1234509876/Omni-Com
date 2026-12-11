@@ -52,7 +52,7 @@ function cancel(): void {
   inset: 0;
   display: grid;
   place-items: center;
-  background-color: rgb(0 0 0 / 60%);
+  background-color: var(--oc-overlay);
   backdrop-filter: blur(3px);
   z-index: 2000;
 }
@@ -117,6 +117,6 @@ function cancel(): void {
 }
 
 .ui-dialog-danger {
-  color: var(--oc-toast-text);
+  color: var(--oc-danger-text);
 }
 </style>

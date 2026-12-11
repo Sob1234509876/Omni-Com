@@ -37,6 +37,38 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   `osl.projects.osa.api`.
 
 ### Added
+- OSA profiles grew rich content: a Markdown bio and a background image,
+  both stored on the FTP server (`osa-bio/<id>.md`, `osa-background/<id>`)
+  behind `GET /public/osa/profile/bio` / `GET /public/osa/profile/background`
+  (magic-byte content sniffing) and the private write endpoints. Profile
+  mutations are now grouped by prefix: writes under
+  `/private/osa/profile/update/...` (bio, background, details, email,
+  password; the pre-existing profile/avatar update endpoints keep their
+  paths), deletes under `/private/osa/profile/delete/...`. `OsaApiUser` got
+  nullable `gender` and `birthday` fields with a dedicated
+  `POST /private/osa/profile/update/details` endpoint that needs no old
+  password, while email and password changes got dedicated endpoints that
+  verify the old password (`.../update/email`, `.../update/password`).
+  Covered by 33 new server tests.
+- The web client's profile page was redesigned around a new `ProfileView`
+  component: background image with fallback, a profile card (avatar circle
+  with hover edit overlay, inline-editable username with Enter/blur submit
+  and rollback on failure, user id caption, markdown-rendered bio rendered
+  with markdown-it - html escaping on - and file-upload edit icons) and a
+  read-only details card (gender / masked email / birthday) top-aligned but
+  detached from it. Edit affordances render only when viewing your own
+  profile. Two new authenticated pages joined the user center menu:
+  Security (email + password, old password required) and Personal Details
+  (gender + birthday, page scrolls).
+- The client got three color themes - Omni (the current palette, default),
+  Dark (black/gray levels) and Light (white surfaces) - as `data-theme`
+  variable sets in `tokens.css`, applied before first paint and switchable
+  live. The settings page now lists shell/plugin sections with the setting
+  name on the left and its control on the right (checkbox for booleans,
+  select for enums, input for strings), plus Save (enabled only when dirty)
+  and Restore buttons; the theme is the first shell setting.
+
+### Added (previous)
 - The server jar auto-scans a drop zone: every jar in `plugins/`
   (`oc.server.plugins-folder`, the folder silently optional) whose manifest
   carries `Oc-Engine-Plugin-Class` installs as a content plugin through the

@@ -3,6 +3,7 @@ package io.github.sob1234509876.osa.server.service;
 import io.github.sob1234509876.osa.api.OsaApiAvatarDao;
 import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.github.sob1234509876.osa.api.OsaApiUserDao;
+import io.github.sob1234509876.osa.server.dao.ftp.OsaServerFtpProfileResourceDao;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -22,6 +23,9 @@ public class OsaServerDeleteService {
 
     @NonNull
     private OsaApiAvatarDao avatarDao;
+
+    @NonNull
+    private OsaServerFtpProfileResourceDao profileResourceDao;
 
     @NonNull
     private PasswordEncoder passwordEncoder;
@@ -51,6 +55,20 @@ public class OsaServerDeleteService {
                     .build();
 
         avatarDao.deleteById(tmp.getId());
+
+        return ResponseEntity.ok(null);
+    }
+
+    // Copied from deleteAvatar, added some tweaks: the background lives on FTP, not Mongo.
+    public ResponseEntity<Void> deleteBackground(@NonNull OsaApiUser user) {
+        var tmp = new OsaApiUser(user);
+
+        if (!profileResourceDao.existsBackground(tmp.getId()))
+            return ResponseEntity.notFound()
+                    .header("description", "Background not found")
+                    .build();
+
+        profileResourceDao.deleteBackground(tmp.getId());
 
         return ResponseEntity.ok(null);
     }
