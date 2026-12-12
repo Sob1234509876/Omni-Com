@@ -116,6 +116,10 @@ class OcTestContentRegistrationTest {
         // The player is also an engineer: the builder arm rides the same unit.
         assertEquals(1, player.getBuilders().size());
         assertEquals("oc.testplugin.builder.builder-arm", player.getBuilders().get(0).getNameKey());
+        // And a fighter: the sidearm is the weapon half of the ATTACK path against hostiles.
+        assertEquals(1, player.getTurrets().size());
+        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.PLAYER_SIDEARM_TURRET_KEY),
+                player.getTurrets().get(0));
         assertEquals(1, player.getInventories().size());
         assertEquals("oc.testplugin.inventory.player-bag", player.getInventories().get(0).getNameKey());
         OcTestSupport.assertAmount(1000L, player.getInventories().get(0).getSize());
@@ -292,7 +296,7 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("combat 组件：cannon/tank-cannon/hellfire 三对炮塔，tank-shell 搅带 1/2 溅射，laser-defense 在册")
+    @DisplayName("combat 组件：cannon/tank-cannon/player-sidearm/zombie-claws/hellfire 五对炮塔，tank-shell 搅带 1/2 溅射，laser-defense 在册")
     void combatComponentsAreRegistered() {
         OcEngine engine = OcTestSupport.engine(12L);
 
@@ -302,7 +306,7 @@ class OcTestContentRegistrationTest {
         var tankCannon = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
                 OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_KEY);
         assertEquals(10, tankCannon.getTicksPerAttack());
-        assertEquals(3, engine.registryOf(OcEngineApiTurret.class).size());
+        assertEquals(5, engine.registryOf(OcEngineApiTurret.class).size());
         assertSame(turret.getBullet(), OcTestSupport.bullet(engine,
                 OcTestContentFactory.CANNON_SHELL_BULLET_KEY));
         assertSame(tankCannon.getBullet(), OcTestSupport.bullet(engine,
@@ -327,6 +331,32 @@ class OcTestContentRegistrationTest {
         assertEquals(0, tankShell.getSplashDamage().compareTo(OcGggBigIntegerNumber.of(BigInteger.TWO)),
                 "the tank shell splashes half its damage");
 
+        // The player's sidearm: two hits drop a zombie body (25 damage against 50 health).
+        var sidearm = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
+                OcTestSupport.turret(engine, OcTestContentFactory.PLAYER_SIDEARM_TURRET_KEY);
+        assertEquals(5, sidearm.getTicksPerAttack());
+        var sidearmShell = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
+                sidearm.getBullet();
+        assertSame(sidearmShell, OcTestSupport.bullet(engine,
+                OcTestContentFactory.SIDEARM_SHELL_BULLET_KEY));
+        OcTestSupport.assertAmount(25L, sidearmShell.getDamage());
+        assertEquals(5d, sidearmShell.getSpeed());
+        assertEquals(8L, sidearmShell.getLifespan());
+        assertTrue(sidearmShell.getSplashDamage().isZero(), "no splash on the sidearm");
+
+        // The zombie's claws: melee reach and a wound every second, so the night pressure hurts
+        // without erasing the player outright.
+        var claws = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
+                OcTestSupport.turret(engine, OcTestContentFactory.ZOMBIE_CLAW_TURRET_KEY);
+        assertEquals(20, claws.getTicksPerAttack());
+        var clawSwipe = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
+                claws.getBullet();
+        assertSame(clawSwipe, OcTestSupport.bullet(engine,
+                OcTestContentFactory.CLAW_SWIPE_BULLET_KEY));
+        OcTestSupport.assertAmount(5L, clawSwipe.getDamage());
+        assertEquals(1d, clawSwipe.getSpeed());
+        assertEquals(3L, clawSwipe.getLifespan(), "three ticks of flight read as melee reach");
+
         var hellfire = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
                 OcTestSupport.bullet(engine, OcTestContentFactory.HELLFIRE_BULLET_KEY);
         OcTestSupport.assertAmount(40L, hellfire.getDamage());
@@ -337,7 +367,7 @@ class OcTestContentRegistrationTest {
                 OcTestSupport.turret(engine, OcTestContentFactory.HELLFIRE_TURRET_KEY);
         assertSame(hellfire, hellfireTurret.getBullet(),
                 "the demon's turret fires the hellfire bullet");
-        assertEquals(3, engine.registryOf(OcEngineApiBullet.class).size());
+        assertEquals(5, engine.registryOf(OcEngineApiBullet.class).size());
 
         var defense = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBullet)
                 OcTestSupport.antiBullet(engine, OcTestContentFactory.LASER_DEFENSE_ANTIBULLET_KEY);
@@ -468,7 +498,9 @@ class OcTestContentRegistrationTest {
         assertEquals(0.3d, zombie.getRadius());
         OcTestSupport.assertAmount(50L, zombie.getMaxHealth());
         OcTestSupport.assertAmount(0L, zombie.getMaxShield());
-        assertEquals(0, zombie.getTurrets().size(), "the zombie fights with hands only");
+        assertEquals(1, zombie.getTurrets().size(), "the zombie fights with its claw pair");
+        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.ZOMBIE_CLAW_TURRET_KEY),
+                zombie.getTurrets().get(0));
 
         OcEngineEntity demon = OcTestSupport.entity(engine, OcTestContentFactory.DEMON_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, demon.getEntityType());

@@ -10,6 +10,43 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 
+### Fixed
+- Noise-generated tiles carried no tile tags, so every BUILD order's ground
+  check failed and the browser build test would have dropped all placements:
+  the test content factory now tags the six generator tiles in place
+  (land/buildable/water).
+- Fast projectiles sampled only their endpoint each tick and could fly clean
+  over a target standing right in front of the shooter: bullet hits now use
+  a segment scan along the travelled path (buildings sampled at half-tile
+  steps along the segment).
+
+### Changed
+- Terrain recalibrated: the elevation field is a bell centered near 0.225,
+  and the old sea threshold 0.35 produced ~99.8% water on every seed.
+  Thresholds moved (sea 0.17, sand 0.19, hill 0.31, rock 0.34, origin blend
+  0.6 -> 0.25); across four seeds the land share is now 83-86% (grass ~41%,
+  forest ~22%, sand ~9%, hill ~7%, rock ~4%), overworld and hell alike -
+  same generator, whole-map rescale, determinism untouched.
+
+### Added
+- The test content plugin arms the opening for the six-point browser test:
+  the built-in player gains a sidearm turret (25 damage, 5-tick cooldown -
+  two shots drop a 50 HP zombie), zombies gain claw turrets (5 damage,
+  1s cooldown - the player goes down in 20), and a `OcTestZombieHuntTask`
+  makes zombies hunt the nearest player-faction entity within 16 tiles
+  through the normal ATTACK order path every 40 ticks. The opening-base
+  flow also spawns a linked gate portal pair (surface anchor near the
+  warehouse, hell anchor on non-lava ground, both through
+  `requirePortalSite`/`spawnPortal`, destinations set both ways, same-seed
+  replays produce the same sites), so "go to hell" is walkable.
+- Entity payloads now carry component summaries for the selection panel:
+  `factory` (batchSize/recipe), `carrier` (cargo types+counts),
+  `inventories` (items, truncated at 8 per inventory) and `builder` - on the
+  REST entity list, chunk views, WS snapshots and entity-update rows alike.
+- Placed portals are exposed: chunk views carry a `portals` array and the
+  event bus broadcasts `portal-update` frames (add/set/remove with the
+  destination reference); portals live in the dimension's portal list.
+
 ### Added
 - Content i18n, full stack. Content types no longer carry display text: the
   type ancestor's `getName`/`getDescription` became `getNameKey`/

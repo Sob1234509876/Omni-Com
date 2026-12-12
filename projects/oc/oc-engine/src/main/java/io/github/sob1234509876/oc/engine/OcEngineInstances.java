@@ -206,8 +206,10 @@ public class OcEngineInstances {
     }
 
     // Spawns a portal instance anchored at (tileX, tileY) -- the footprint's top-left tile --
-    // after the site rule passed. Every future portal placement path must go through this
-    // method: skipping it bypasses the site rule and would let a portal stand on lava.
+    // after the site rule passed, and registers it on the dimension's placed portal list (the
+    // one enumeration snapshot, frame path and command resolution share). Every future portal
+    // placement path must go through this method: skipping it bypasses the site rule and would
+    // let a portal stand on lava.
     @NonNull
     public OcEnginePortalInstance spawnPortal(@NonNull OcEngine engine,
             @NonNull OcEngineDimension dimension, @NonNull OcEnginePortal type,
@@ -215,6 +217,7 @@ public class OcEngineInstances {
         requirePortalSite(engine, dimension, tileX, tileY);
         var instance = instantiate(engine, type);
         instance.setLocation(new OcEngineLocation(dimension, tileX, tileY));
+        dimension.getPortals().add(instance);
         return instance;
     }
 

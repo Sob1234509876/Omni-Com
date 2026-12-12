@@ -1,8 +1,11 @@
 package io.github.sob1234509876.oc.engine;
 
+import io.github.sob1234509876.oc.collection.Occ;
+import io.github.sob1234509876.oc.collection.OccObservableList;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiDimension;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiWeather;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -44,6 +47,17 @@ public class OcEngineDimension implements OcEngineApiDimension {
     @EqualsAndHashCode.Exclude
     @NonNull
     private Map<Long, OcEngineApiChunk> chunks = new LinkedHashMap<>();
+
+    // The portals placed in this dimension through the engine's spawn entry (OcEngineInstances
+    // spawnPortal), in placement order for determinism. A portal stands on tiles like a building
+    // but never enters a chunk list, so this dimension level list is the one enumeration the
+    // snapshot, the server frame path and the portal command resolution share. The concrete
+    // instance type is deliberate: the portal anchor (getLocation) lives on the implementation,
+    // not on the API face.
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @NonNull
+    private OccObservableList<@NonNull OcEnginePortalInstance> portals = Occ.list();
 
     @Override
     public boolean isLoadedChunk(long chunkX, long chunkY) {

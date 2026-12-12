@@ -455,6 +455,12 @@ public class OcEngine implements OcEngineApiEngine {
                             .getInstruction(pipe));
                 }
             }
+            // Placed portals render after the chunk content: they stand on tiles like buildings
+            // but live on the dimension list, so this is their own deterministic pass.
+            for (var portal : dimension.getPortals()) {
+                out.add(io.github.sob1234509876.oc.engine.render.OcEnginePortalRender.getInstance()
+                        .getInstruction(portal));
+            }
         }
         return out;
     }

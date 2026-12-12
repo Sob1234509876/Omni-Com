@@ -58,6 +58,9 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     // A chaser this close to its target stops marching and holds position.
     private static final double CHASE_CLOSE_RADIUS = 0.75d;
 
+    // The building footprint sweep stride of the hit path, in tiles.
+    private static final double BUILDING_SWEEP_STRIDE = 0.5d;
+
     @Override
     public @NonNull String name() {
         return "combat";
@@ -273,7 +276,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             OcEngineChunkAccess.removeBullet(chunk, bullet);
             return;
         }
-        OcEngineBuildingInstance buildingTarget = buildingUnder(chunk, bullet.getX(), bullet.getY(),
+        OcEngineBuildingInstance buildingTarget = buildingUnder(chunk, bullet,
                 bullet.getShooterId());
         if (buildingTarget != null) {
             applyDamage(buildingTarget, damage);
@@ -333,11 +336,26 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         }
     }
 
-    // The nearest entity the bullet overlaps, excluding the shooter and every entity the shooter
-    // does not judge hostile — a shell flies through its own camp, it never lands on it.
+    // The nearest entity the bullet's flight segment this tick overlaps, excluding the shooter
+    // and every entity the shooter does not judge hostile — a shell flies through its own camp,
+    // it never lands on it. The check sweeps the whole segment the shell flew (the previous
+    // position up to the current one), not just its endpoint: the hit samples once per tick, so
+    // an endpoint-only test would let a fast shell step over the very bodies a chaser holds
+    // contact with — the shell physically crossed them between samples. The body centre is
+    // projected onto the segment (clamped to it) and a projection within the body radius counts
+    // as crossed; the nearest crossing wins by squared distance with the id as the tie breaker.
     private OcEngineEntityInstance nearestEntityTarget(@NonNull OcEngineChunk chunk,
             @NonNull OcEngineBulletInstance bullet) {
         OcEngineApiTeam shooterTeam = bullet.getTeam();
+        double toX = bullet.getX();
+        double toY = bullet.getY();
+        double radians = bullet.getRotation() * 2d * Math.PI;
+        double speed = bullet.getType().getSpeed();
+        double stepX = Math.cos(radians) * speed;
+        double stepY = Math.sin(radians) * speed;
+        double fromX = toX - stepX;
+        double fromY = toY - stepY;
+        double lengthSquared = stepX * stepX + stepY * stepY;
         OcEngineEntityInstance best = null;
         double bestDistance = Double.MAX_VALUE;
         for (OcEngineEntityInstance candidate : OcEngineChunkAccess.entitiesIn(chunk)) {
@@ -348,8 +366,12 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                     || !shooterTeam.isEnemy(candidate.getType().getTeam())) {
                 continue;
             }
-            double dx = candidate.getLocation().getX() - bullet.getX();
-            double dy = candidate.getLocation().getY() - bullet.getY();
+            double t = lengthSquared <= 1e-12d ? 0d
+                    : ((candidate.getLocation().getX() - fromX) * stepX
+                            + (candidate.getLocation().getY() - fromY) * stepY) / lengthSquared;
+            t = Math.max(0d, Math.min(1d, t));
+            double dx = fromX + t * stepX - candidate.getLocation().getX();
+            double dy = fromY + t * stepY - candidate.getLocation().getY();
             double distance = dx * dx + dy * dy;
             double reach = candidate.getType().getRadius();
             if (distance > reach * reach) {
@@ -365,21 +387,41 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         return best;
     }
 
-    // Whether the bullet overlaps the building footprint rectangle.
-    private OcEngineBuildingInstance buildingUnder(@NonNull OcEngineChunk chunk, double x, double y,
-            String shooterId) {
+    // Whether the bullet's flight segment crosses the building footprint rectangle, sampled at
+    // fixed half tile strides along the segment (the endpoint sample alone would let a fast
+    // shell hop clean over a one by one wall between ticks).
+    private OcEngineBuildingInstance buildingUnder(@NonNull OcEngineChunk chunk,
+            @NonNull OcEngineBulletInstance bullet, String shooterId) {
+        double toX = bullet.getX();
+        double toY = bullet.getY();
+        double radians = bullet.getRotation() * 2d * Math.PI;
+        double speed = bullet.getType().getSpeed();
+        double stepX = Math.cos(radians) * speed;
+        double stepY = Math.sin(radians) * speed;
+        int samples = (int) Math.ceil(speed / BUILDING_SWEEP_STRIDE) + 1;
         for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
             if (building.getId().equals(shooterId)) {
                 continue;
             }
-            double centerX = building.getLocation().getX() + building.getType().getWidth() / 2d;
-            double centerY = building.getLocation().getY() + building.getType().getHeight() / 2d;
-            if (Math.abs(x - centerX) <= building.getType().getWidth() / 2d
-                    && Math.abs(y - centerY) <= building.getType().getHeight() / 2d) {
-                return building;
+            for (int i = 0; i < samples; i++) {
+                double t = samples == 1 ? 0d : (double) i / (samples - 1);
+                double x = toX - stepX + t * stepX;
+                double y = toY - stepY + t * stepY;
+                if (insideFootprint(building, x, y)) {
+                    return building;
+                }
             }
         }
         return null;
+    }
+
+    // Whether the point lies inside the building footprint rectangle.
+    private static boolean insideFootprint(@NonNull OcEngineBuildingInstance building,
+            double x, double y) {
+        double centerX = building.getLocation().getX() + building.getType().getWidth() / 2d;
+        double centerY = building.getLocation().getY() + building.getType().getHeight() / 2d;
+        return Math.abs(x - centerX) <= building.getType().getWidth() / 2d
+                && Math.abs(y - centerY) <= building.getType().getHeight() / 2d;
     }
 
     private void applyDamage(@NonNull OcEngineEntityInstance victim,

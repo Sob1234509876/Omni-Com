@@ -36,21 +36,30 @@ public final class OcEngineNoiseChunkGenerator {
     // Base frequency of the moisture field in cycles per tile.
     private static final float MOISTURE_FREQUENCY = 0.08f;
 
-    // Elevation below this line is water.
-    private static final float SEA_THRESHOLD = 0.35f;
+    // The four elevation lines are calibrated against the field the octaves above actually
+    // produce, not against a uniform [0, 1] spread: summing four weighted octaves concentrates
+    // the values in a bell roughly over [0.02, 0.34] (median near 0.225, the theoretical span
+    // 0.46875 is never reached), so the lines sit on that bell's percentiles. The water line is
+    // the ~20th percentile, which keeps the land share around four fifths of the map for every
+    // seed; the beach, hill and rock lines follow the same percentile logic. The lines are pure
+    // thresholds — moving them rescales the tile bands of the same per-seed map shape and never
+    // changes the elevation field itself, so a replay stays deterministic.
+    // Elevation below this line is water (about one fifth of the terrain).
+    private static final float SEA_THRESHOLD = 0.17f;
     // Elevation below this line but above the sea is beach.
-    private static final float SAND_THRESHOLD = 0.40f;
+    private static final float SAND_THRESHOLD = 0.19f;
     // Elevation at or above this line is rock (impassable).
-    private static final float ROCK_THRESHOLD = 0.78f;
+    private static final float ROCK_THRESHOLD = 0.34f;
     // Elevation at or above this line but below the rock line is hill.
-    private static final float HILL_THRESHOLD = 0.65f;
+    private static final float HILL_THRESHOLD = 0.31f;
     // Moisture at or above this line turns open land into forest.
     private static final float FOREST_THRESHOLD = 0.60f;
 
     // Radius in tiles over which the origin blend pins the opening area open.
     private static final int ORIGIN_RADIUS = 24;
-    // Elevation the origin area is pinned to.
-    private static final float ORIGIN_ELEVATION = 0.6f;
+    // Elevation the origin area is pinned to: the middle of the open land band between the beach
+    // and the hill line, so the pinned starting ground stays walkable and buildable grass.
+    private static final float ORIGIN_ELEVATION = 0.25f;
 
     private final long seed;
 
@@ -124,8 +133,10 @@ public final class OcEngineNoiseChunkGenerator {
         return elevation(x, y) >= SEA_THRESHOLD;
     }
 
-    // Elevation of a tile in [0, 1], built from four octaves of bilinear value noise and then
-    // blended towards the origin height near the origin.
+    // Elevation of a tile, built from four octaves of bilinear value noise and then blended
+    // towards the origin height near the origin. The values concentrate in a bell well below the
+    // theoretical span (OCTAVES weights sum to 1.875, divided by OCTAVES, so the reachable
+    // maximum is 0.46875); the threshold constants above are calibrated to that bell.
     public float elevation(int x, int y) {
         float sum = 0f;
         float amplitude = 1f;

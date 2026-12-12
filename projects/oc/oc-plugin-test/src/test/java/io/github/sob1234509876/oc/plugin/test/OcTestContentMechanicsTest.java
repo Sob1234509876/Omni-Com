@@ -115,10 +115,12 @@ class OcTestContentMechanicsTest {
                 OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY),
                 dimension, 4L, 10L);
         // The bait is an undead body: the soldier faction judges it hostile and opens fire,
-        // while a same faction body would be ignored by the acquisition filter.
+        // while a same faction body would be ignored by the acquisition filter. It stands
+        // beyond one cannon flight (the hit now sweeps the flight segment, so a bait inside
+        // the first five tile stride would be struck instead of flown over).
         OcEngineEntityInstance bait = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
-                dimension, 7L, 10L);
+                dimension, 16L, 10L);
         var battery = (OcEngineAntiBulletInstance) post.getAntiBullet().get(0);
 
         // The soldier's cannon acquires the bait, fires on tick 5 and the shell passes over
@@ -588,7 +590,7 @@ class OcTestContentMechanicsTest {
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         chunk.placeBuilding(post);
-        OcEngineInstances.spawn(engine,
+        var walker = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 dimension, 13L, 10L);
 
@@ -597,6 +599,11 @@ class OcTestContentMechanicsTest {
         }
         assertEquals(0, OcTestSupport.bulletCount(engine),
                 "the same faction walker inside the range is no target");
+
+        // The walker now carries its own sidearm (and the undead body its claws), so it steps
+        // into a neighbouring chunk before the hostile phase: the chunk scoped acquisition
+        // keeps this test about the post's cannon alone.
+        OcEngineChunkAccess.place(walker, dimension, 80.5d, 10.5d);
 
         // The zombie stands exactly one cannon flight from the turret centre, so the shell
         // lands in one move step.

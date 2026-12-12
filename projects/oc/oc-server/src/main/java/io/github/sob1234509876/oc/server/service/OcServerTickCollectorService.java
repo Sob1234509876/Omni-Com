@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.server.service;
 
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -17,9 +19,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 // concurrent broadcast queue.
 //
 // Entity change line shape: {"id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
-// "x":..,"y":..,"rotation":..,"radius":..,"health":"..","shield":".."} (buildings carry
-// x/y/width/height as tile integers and no rotation). Frame shapes are documented on
-// OcServerEngineService.
+// "x":..,"y":..,"rotation":..,"radius":..,"health":"..","shield":"..","factory":..|null,
+// "carrier":..|null,"inventories":[..]|null,"builder":..|null} — the four trailing component
+// summary slots mirror the OcServerApiEntity fields (null = the entity has no such component).
+// Buildings carry x/y/width/height as tile integers and no rotation; portal updates travel as
+// their own event (see portalChange). Frame shapes are documented on OcServerEngineService.
 //
 // Final state merge. The change lines are keyed "entity:<id>" / "building:<id>" and a later line
 // for a known key replaces the earlier one wholesale, so each id drains exactly once per push
@@ -50,26 +54,31 @@ public class OcServerTickCollectorService {
     @NonNull
     private ConcurrentLinkedQueue<@NonNull Map<@NonNull String, @NonNull Object>> broadcastFrames = new ConcurrentLinkedQueue<>();
 
-    // Records one entity (or bullet-free) change; health/shield are the decimal strings the DTO
-    // carries so the client never re-derives them, radius rides along so the client draws
-    // selection circles without a type lookup.
-    public void entityChange(long dimensionId, long id, @NonNull String typeName, @NonNull String kind,
-            double x, double y, double rotation, double radius, @NonNull String health,
-            @NonNull String shield) {
+    // Records one entity (or bullet-free) change straight off the converted DTO: the scalar
+    // slots the client draws with (health/shield are the decimal strings the DTO carries so the
+    // client never re-derives them, radius rides along so the client draws selection circles
+    // without a type lookup), plus the component summary slots the selection panel reads — the
+    // details travel on every line, so a client that fills its entityDetails map from rows never
+    // needs a second fetch.
+    public void entityChange(@NonNull String kind, @NonNull OcServerApiEntity payload) {
         var line = new LinkedHashMap<String, Object>();
 
-        line.put("id", id);
-        line.put("typeName", typeName);
+        line.put(OcServerApiEntity.ID_FIELD, payload.getId());
+        line.put(OcServerApiEntity.TYPE_NAME_FIELD, payload.getTypeName());
         line.put("kind", kind);
-        line.put("dimensionId", dimensionId);
-        line.put("x", x);
-        line.put("y", y);
-        line.put("rotation", rotation);
-        line.put("radius", radius);
-        line.put("health", health);
-        line.put("shield", shield);
+        line.put(OcServerApiEntity.DIMENSION_ID_FIELD, payload.getDimensionId());
+        line.put(OcServerApiEntity.X_FIELD, payload.getX());
+        line.put(OcServerApiEntity.Y_FIELD, payload.getY());
+        line.put(OcServerApiEntity.ROTATION_FIELD, payload.getRotation());
+        line.put(OcServerApiEntity.RADIUS_FIELD, payload.getRadius());
+        line.put(OcServerApiEntity.HEALTH_FIELD, payload.getHealth());
+        line.put(OcServerApiEntity.SHIELD_FIELD, payload.getShield());
+        line.put(OcServerApiEntity.FACTORY_FIELD, payload.getFactory());
+        line.put(OcServerApiEntity.CARRIER_FIELD, payload.getCarrier());
+        line.put(OcServerApiEntity.INVENTORIES_FIELD, payload.getInventories());
+        line.put(OcServerApiEntity.BUILDER_FIELD, payload.getBuilder());
 
-        merge("entity:" + id, line);
+        merge("entity:" + payload.getId(), line);
     }
 
     // Records one building change; positions are tile integers plus the type footprint.
@@ -89,6 +98,29 @@ public class OcServerTickCollectorService {
         line.put("shield", shield);
 
         merge("building:" + id, line);
+    }
+
+    // Records one portal placement/destination change as its own broadcast frame (portals are
+    // world objects like buildings but rare, so a dedicated event keeps the entity frame shape
+    // untouched). The destination slots are nullable — a gate placed but not yet linked carries
+    // nulls and the client renders it as inert.
+    public void portalChange(long dimensionId, long id, @NonNull String typeName,
+            @NonNull String kind, long x, long y,
+            Long destinationDimensionId, Long destinationX, Long destinationY) {
+        var frame = new LinkedHashMap<String, Object>();
+
+        frame.put("event", "portal-update");
+        frame.put(OcServerApiPortal.ID_FIELD, id);
+        frame.put(OcServerApiPortal.TYPE_NAME_FIELD, typeName);
+        frame.put("kind", kind);
+        frame.put(OcServerApiPortal.DIMENSION_ID_FIELD, dimensionId);
+        frame.put(OcServerApiPortal.X_FIELD, x);
+        frame.put(OcServerApiPortal.Y_FIELD, y);
+        frame.put(OcServerApiPortal.DESTINATION_DIMENSION_ID_FIELD, destinationDimensionId);
+        frame.put(OcServerApiPortal.DESTINATION_X_FIELD, destinationX);
+        frame.put(OcServerApiPortal.DESTINATION_Y_FIELD, destinationY);
+
+        broadcastFrames.add(frame);
     }
 
     // Last line wins per key: the replacement carries the final state, so the drain sees one

@@ -4,11 +4,21 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.data.annotation.Id;
+
+import java.util.List;
 
 // A mobile entity of the game. health and shield travel as decimal integer strings (parseable
 // non-negative, possibly beyond long) because the quantities may exceed long; the server renders
 // them off the engine's exact quantity values.
+//
+// Component summary (all four nullable — an entity without the component carries null and the
+// client panel skips the section): the live component snapshot the selection panel renders.
+// Quantities are decimal strings like health/shield; item names are registry keys. The snapshot
+// is filled by the server's entity converter at every payload build (REST chunk entities, WS
+// snapshot and entity-update lines alike), so the client's entityDetails path reads it straight
+// off the entity rows it already receives.
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -23,6 +33,10 @@ public class OcServerApiEntity {
     public static final String RADIUS_FIELD = "radius";
     public static final String HEALTH_FIELD = "health";
     public static final String SHIELD_FIELD = "shield";
+    public static final String FACTORY_FIELD = "factory";
+    public static final String CARRIER_FIELD = "carrier";
+    public static final String INVENTORIES_FIELD = "inventories";
+    public static final String BUILDER_FIELD = "builder";
 
     @Id
     private long id;
@@ -37,5 +51,114 @@ public class OcServerApiEntity {
     private String health;
     @NonNull
     private String shield;
+    @Nullable
+    private Factory factory;
+    @Nullable
+    private Carrier carrier;
+    @Nullable
+    private List<@NonNull Inventory> inventories;
+    @Nullable
+    private Builder builder;
+
+    // The first factory component of the entity: the production slot the panel renders.
+    @Data
+    @NoArgsConstructor
+    @RequiredArgsConstructor
+    public static class Factory {
+
+        public static final String ID_FIELD = "id";
+        public static final String BATCH_SIZE_FIELD = "batchSize";
+        public static final String SPEED_MULTIPLIER_FIELD = "speedMultiplier";
+        public static final String RECIPE_NAME_FIELD = "recipeName";
+
+        // The component instance id — the PRODUCE/TRAIN command's componentId slot.
+        private long id;
+        @NonNull
+        private String batchSize;
+        @NonNull
+        private String speedMultiplier;
+        // The executing order's recipe (production or train), null while the queue is idle.
+        @Nullable
+        private String recipeName;
+    }
+
+    // The first carrier component of the entity with its boarded cargo, grouped by body type.
+    @Data
+    @NoArgsConstructor
+    @RequiredArgsConstructor
+    public static class Carrier {
+
+        public static final String ID_FIELD = "id";
+        public static final String CARGO_FIELD = "cargo";
+
+        // The component instance id — the BOARD/DEBARK command's componentId slot.
+        private long id;
+        @NonNull
+        private List<@NonNull CargoEntry> cargo;
+    }
+
+    // One boarded body kind of a carrier: the entity type registry key plus the head count.
+    @Data
+    @NoArgsConstructor
+    @RequiredArgsConstructor
+    public static class CargoEntry {
+
+        public static final String TYPE_NAME_FIELD = "typeName";
+        public static final String COUNT_FIELD = "count";
+
+        @NonNull
+        private String typeName;
+        private long count;
+    }
+
+    // One inventory component with its item entries. The server truncates the item list per
+    // inventory (see the converter's cap) and flags the cut with truncated, so a full floor
+    // never bloats a frame.
+    @Data
+    @NoArgsConstructor
+    @RequiredArgsConstructor
+    public static class Inventory {
+
+        public static final String ID_FIELD = "id";
+        public static final String ITEMS_FIELD = "items";
+        public static final String TRUNCATED_FIELD = "truncated";
+
+        // The inventory instance id — the LOAD/UNLOAD/TRANSFER command's inventory id slot.
+        private long id;
+        @NonNull
+        private List<@NonNull ItemEntry> items;
+        private boolean truncated;
+    }
+
+    // One item stack of an inventory: the item registry key plus the decimal amount string.
+    @Data
+    @NoArgsConstructor
+    @RequiredArgsConstructor
+    public static class ItemEntry {
+
+        public static final String NAME_FIELD = "name";
+        public static final String AMOUNT_FIELD = "amount";
+
+        @NonNull
+        private String name;
+        @NonNull
+        private String amount;
+    }
+
+    // The first builder component of the entity; presence of the field is the "builds" flag,
+    // speed is the build work per tick as a decimal string.
+    @Data
+    @NoArgsConstructor
+    @RequiredArgsConstructor
+    public static class Builder {
+
+        public static final String ID_FIELD = "id";
+        public static final String SPEED_FIELD = "speed";
+
+        // The component instance id — the BUILD command's componentId slot.
+        private long id;
+        @NonNull
+        private String speed;
+    }
 
 }

@@ -6,9 +6,11 @@ import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -82,6 +84,12 @@ public class OcServerDirtyTrackerService {
     @NonNull
     private final Map<@NonNull OcEngineChunk, @NonNull Map<@NonNull Long, @NonNull OcServerApiBuilding>> buildingSnapshots = new IdentityHashMap<>();
 
+    // The portal payload snapshot (api id to payload) of the previous tick per dimension.
+    // Portals are rare and change only at placement/destination time, so the diff almost always
+    // answers empty.
+    @NonNull
+    private final Map<@NonNull OcEngineDimension, @NonNull Map<@NonNull Long, @NonNull OcServerApiPortal>> portalSnapshots = new IdentityHashMap<>();
+
     // The DTO converter is the engine service's, injected as the functional surface.
     @NonNull
     private OcServerEntityConverter converter = new OcServerEntityConverter() {
@@ -95,6 +103,12 @@ public class OcServerDirtyTrackerService {
         @Override
         @NonNull
         public OcServerApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
+            throw new IllegalStateException("converter not wired");
+        }
+
+        @Override
+        @NonNull
+        public OcServerApiPortal portal(@NonNull OcEnginePortalInstance portal) {
             throw new IllegalStateException("converter not wired");
         }
     };
@@ -120,8 +134,47 @@ public class OcServerDirtyTrackerService {
                 diffEntities(chunk, fresh);
                 diffBuildings(chunk, fresh);
             }
+            diffPortals(dimension, dimensionId);
             dimensionId++;
         }
+    }
+
+    // The portal delta of this tick against the previous snapshot, keyed by api id over the
+    // dimension's placed portal list (identity/value diff like the buildings: unseen id is an
+    // add, a changed payload — the destination link — is a set, a vanished id is a remove).
+    private void diffPortals(@NonNull OcEngineDimension dimension, long dimensionId) {
+        var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiPortal>();
+
+        for (var portal : dimension.getPortals()) {
+            var payload = converter.portal(portal);
+            current.put(payload.getId(), payload);
+        }
+
+        Map<@NonNull Long, @NonNull OcServerApiPortal> previous =
+                portalSnapshots.getOrDefault(dimension, Map.of());
+
+        for (var entry : current.entrySet()) {
+            var before = previous.get(entry.getKey());
+
+            if (before == null)
+                trackPortal(OcServerTickCollectorService.KIND_ADD, entry.getValue());
+            else if (!before.equals(entry.getValue()))
+                trackPortal(OcServerTickCollectorService.KIND_SET, entry.getValue());
+        }
+        for (var entry : previous.entrySet()) {
+            if (!current.containsKey(entry.getKey()))
+                trackPortal(OcServerTickCollectorService.KIND_REMOVE, entry.getValue());
+        }
+
+        portalSnapshots.put(dimension, current);
+    }
+
+    // Files one portal payload into the push line queue (portals are not persisted — engine
+    // instances are not restored from Mongo in this milestone, so there is no dirty document).
+    private void trackPortal(@NonNull String kind, @NonNull OcServerApiPortal payload) {
+        tickCollector.portalChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
+                kind, payload.getX(), payload.getY(), payload.getDestinationDimensionId(),
+                payload.getDestinationX(), payload.getDestinationY());
     }
 
     // The entity delta of this tick against the previous snapshot, bullets already filtered.
@@ -193,9 +246,7 @@ public class OcServerDirtyTrackerService {
             dirty.put("entity:" + payload.getId(), payload);
         }
 
-        tickCollector.entityChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
-                kind, payload.getX(), payload.getY(), payload.getRotation(), payload.getRadius(),
-                payload.getHealth(), payload.getShield());
+        tickCollector.entityChange(kind, payload);
     }
 
     // Files one building payload into the dirty/removal sets and the push line queue; the same
@@ -241,6 +292,7 @@ public class OcServerDirtyTrackerService {
         subscribedChunks.clear();
         entitySnapshots.clear();
         buildingSnapshots.clear();
+        portalSnapshots.clear();
     }
 
     // Converts one engine instance into the persisted API DTO; implemented by the engine service.
@@ -250,7 +302,10 @@ public class OcServerDirtyTrackerService {
         OcServerApiEntity entity(@NonNull OcEngineEntityInstance instance);
 
         @NonNull
-        OcServerApiBuilding building(@NonNull OcEngineBuildingInstance instance);
+        OcServerApiBuilding building(@NonNull OcEngineBuildingInstance building);
+
+        @NonNull
+        OcServerApiPortal portal(@NonNull OcEnginePortalInstance portal);
     }
 
     // Identity of one tracked chunk: dimension object identity plus chunk coordinates.

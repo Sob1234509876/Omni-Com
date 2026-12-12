@@ -50,9 +50,15 @@ public class OcTestContentPlugin implements OcEnginePlugin {
         // engine's own drain phase and keeps resubmitting itself every tick.
         engine.submit(new OcTestIronMineTask(engine));
         // Hostile life: the random invasion rolls a first-seen chunk every 20 ticks, the night
-        // zombies press the surface world after dark. Same self-continuing pattern.
+        // zombies press the surface world after dark, and each zombie hunts the nearest player
+        // body on its own two second sweep (the claw turret lands the actual damage). Same
+        // self-continuing pattern.
         engine.submit(new OcTestEnemySpawnTask(engine));
         engine.submit(new OcTestNightZombieTask(engine));
+        engine.submit(new OcTestZombieHuntTask(engine));
+        // The opening portal pair: once the first base warehouse stands, a bidirectional gate
+        // pair links the surface near the base with a walkable patch of the hell dimension.
+        engine.submit(new OcTestPortalPairTask(engine));
     }
 
     // The OcEnginePlugins.run entry point: a smoke test that proves the plugin class loaded

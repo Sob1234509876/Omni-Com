@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.server.service;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -16,7 +17,8 @@ import java.util.List;
 // palette — each describes a tile type's look (type+color, no coordinates) and the client
 // instantiates it per cell from the indices; palette+indices stay untouched for the FTP codec and
 // older clients. Entities and buildings are the live instances standing in the chunk (bullets
-// excluded).
+// excluded); portals are the placed gates whose anchor tile falls into the chunk (portals live on
+// the dimension, not in a chunk, so the anchor bounds decide).
 @Data
 @NoArgsConstructor
 public class OcServerChunkView {
@@ -46,5 +48,8 @@ public class OcServerChunkView {
 
     @NonNull
     private List<@NonNull OcServerApiBuilding> buildings = List.of();
+
+    @NonNull
+    private List<@NonNull OcServerApiPortal> portals = List.of();
 
 }

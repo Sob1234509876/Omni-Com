@@ -19,11 +19,13 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiProductionOrder;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiTrainOrder;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
@@ -67,6 +69,7 @@ import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiChunkMeta;
@@ -117,9 +120,13 @@ import java.util.concurrent.TimeUnit;
 //
 // Frame formats (JSON, pushed per subscribed session):
 // - {"event":"entity-update","changes":[{...}],"tick":n} — change line shape documented on
-//   OcServerTickCollectorService; truncated to snapshotBatchSize lines per frame, the remainder
-//   rides the next tick.
+//   OcServerTickCollectorService (the component summary slots factory/carrier/inventories/builder
+//   ride every line); truncated to snapshotBatchSize lines per frame, the remainder rides the
+//   next tick.
 // - {"event":"chunk","dimensionId":n,"x":cx,"y":cy} — first time a chunk is observed.
+// - {"event":"portal-update","id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
+//   "x":tx,"y":ty,"destinationDimensionId":n|null,"destinationX":n|null,"destinationY":n|null} —
+//   one frame per placed portal placement/destination change (OcServerApiPortal's field names).
 // - {"event":"instruction-update","name":..,"state":"registered"|"cancelled"}.
 // - {"event":"snapshot","dimensionId":n,"tick":n,"entities":[OcServerApiEntity...]} — the immediate
 //   answer to a subscribe frame (sent by the event bus through the snapshot supplier); the
@@ -158,6 +165,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // The opening base search window around the map origin, in tiles.
     public static final int OPENING_BASE_RADIUS = 1000;
+
+    // The per-inventory item entry cap of the entity component summary; more entries truncate
+    // the list and set the truncated flag instead of bloating every pushed row.
+    public static final int INVENTORY_ITEMS_CAP = 8;
 
     @NonNull
     private OcEngine engine;
@@ -1049,6 +1060,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getNameKey())));
         view.setEntities(entitiesOf(dimensionId, chunk));
         view.setBuildings(buildingsOf(dimensionId, chunk));
+        view.setPortals(portalsOf(dimension, dimensionId, chunk.getX(), chunk.getY()));
         return view;
     }
 
@@ -1141,6 +1153,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // the table pins the same fixed colors the generator uses, which keeps both paths
         // identical. The hell recolor applies by dimension name, exactly like the live path.
         view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getNameKey())));
+        // A chunk may be unloaded while one of its portals still stands (portals live on the
+        // dimension and survive eviction), so the preview answers the same portal sweep.
+        view.setPortals(portalsOf(dimension, dimensionId, chunkX, chunkY));
         return view;
     }
 
@@ -1210,6 +1225,32 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
             out.add(building(building));
+        }
+
+        return out;
+    }
+
+    // The placed portals of the dimension whose anchor tile falls into the chunk bounds, in
+    // placement order. Portals stand on tiles like buildings but live on the dimension's placed
+    // portal list (spawnPortal registers them there), so the anchor bounds decide membership —
+    // this is what puts a gate into the chunk view of both the live and the archived path.
+    @NonNull
+    private List<@NonNull OcServerApiPortal> portalsOf(@NonNull OcEngineDimension dimension,
+            long dimensionId, long chunkX, long chunkY) {
+        var out = new ArrayList<OcServerApiPortal>();
+        long originX = chunkX * OcEngineApiChunk.DEFAULT_WIDTH;
+        long originY = chunkY * OcEngineApiChunk.DEFAULT_HEIGHT;
+
+        for (var portal : dimension.getPortals()) {
+            var location = portal.getLocation();
+            if (location == null)
+                continue;
+            long x = location.getX();
+            long y = location.getY();
+            if (x >= originX && x < originX + OcEngineApiChunk.DEFAULT_WIDTH
+                    && y >= originY && y < originY + OcEngineApiChunk.DEFAULT_HEIGHT) {
+                out.add(portal(portal));
+            }
         }
 
         return out;
@@ -1358,6 +1399,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     // Any component instance (factory, carrier, portal, builder, turret, inventory) by api id.
+    // Placed portals live on the dimension (spawnPortal registers them there), so each dimension
+    // list is scanned alongside its chunk hosts.
     private Object resolveComponent(Long componentId) {
         if (componentId == null)
             return null;
@@ -1365,6 +1408,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var engineId = engineId(componentId);
 
         for (OcEngineDimension dimension : engine.dimensions()) {
+            for (var portal : dimension.getPortals()) {
+                if (portal.getId().equals(engineId))
+                    return portal;
+            }
+
             for (var raw : dimension.getLoadedChunks()) {
                 if (!(raw instanceof OcEngineChunk chunk))
                     continue;
@@ -1635,7 +1683,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // location is the single source of truth — an instance standing in a chunk always carries one,
     // so no caller-supplied dimension bookkeeping is needed. radius comes off the type (the web
     // client draws selection circles with it). health/shield render as decimal
-    // strings (the server only deals in exact quantities).
+    // strings (the server only deals in exact quantities). The component summary (factory,
+    // carrier, inventories, builder) is filled from the live instance components — every payload
+    // path (REST chunk entities, WS snapshot, dirty tracker push lines) shares this converter, so
+    // the client's selection panel reads the details straight off the rows it already receives.
     @Override
     public @NonNull OcServerApiEntity entity(@NonNull OcEngineEntityInstance instance) {
         var location = instance.getLocation();
@@ -1649,7 +1700,98 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setRadius(instance.getType().getRadius());
         dto.setHealth(decimal(instance.getHealth()));
         dto.setShield(decimal(instance.getShield()));
+        dto.setFactory(factorySummary(instance));
+        dto.setCarrier(carrierSummary(instance));
+        dto.setInventories(inventorySummaries(instance));
+        dto.setBuilder(builderSummary(instance));
         return dto;
+    }
+
+    // The first factory component as the panel's production slot; null without one. The recipe
+    // slot mirrors the executing order (production or train) and nulls while the queue is idle.
+    private OcServerApiEntity.Factory factorySummary(@NonNull OcEngineEntityInstance instance) {
+        if (instance.getFactories().isEmpty())
+            return null;
+
+        var first = (OcEngineFactoryInstance) instance.getFactories().get(0);
+        var summary = new OcServerApiEntity.Factory();
+        summary.setId(apiId(first.getId()));
+        summary.setBatchSize(decimal(first.getType().getBatchSize()));
+        summary.setSpeedMultiplier(decimal(first.getType().getSpeedMultiplier()));
+        summary.setRecipeName(executingRecipeName(first));
+        return summary;
+    }
+
+    // The registry key of the executing production/train recipe, null while idle.
+    private String executingRecipeName(@NonNull OcEngineFactoryInstance factory) {
+        var current = factory.getOrderQueue().getCurrent().get().orElse(null);
+
+        if (current instanceof OcEngineApiProductionOrder production)
+            return production.getRecipe().getNameKey();
+        if (current instanceof OcEngineApiTrainOrder train)
+            return train.getRecipe().getNameKey();
+        return null;
+    }
+
+    // The first carrier component with its boarded bodies grouped by type; null without one.
+    private OcServerApiEntity.Carrier carrierSummary(@NonNull OcEngineEntityInstance instance) {
+        if (instance.getCarriers().isEmpty())
+            return null;
+
+        var first = (OcEngineCarrierInstance) instance.getCarriers().get(0);
+        var counts = new LinkedHashMap<String, Long>();
+        for (var passenger : first.getEntities()) {
+            counts.merge(passenger.getType().getNameKey(), 1L, Long::sum);
+        }
+        var cargo = new ArrayList<OcServerApiEntity.CargoEntry>();
+        for (var entry : counts.entrySet()) {
+            var cargoEntry = new OcServerApiEntity.CargoEntry();
+            cargoEntry.setTypeName(entry.getKey());
+            cargoEntry.setCount(entry.getValue());
+            cargo.add(cargoEntry);
+        }
+        var summary = new OcServerApiEntity.Carrier();
+        summary.setId(apiId(first.getId()));
+        summary.setCargo(cargo);
+        return summary;
+    }
+
+    // One summary per inventory component with up to INVENTORY_ITEMS_CAP item entries; more
+    // entries truncate the list and set the truncated flag, so a stocked warehouse floor never
+    // bloats a frame. Null when the entity carries no inventory.
+    private List<OcServerApiEntity.Inventory> inventorySummaries(
+            @NonNull OcEngineEntityInstance instance) {
+        if (instance.getInventories().isEmpty())
+            return null;
+
+        var summaries = new ArrayList<OcServerApiEntity.Inventory>();
+        for (var inventory : instance.getInventories()) {
+            var summary = new OcServerApiEntity.Inventory();
+            summary.setId(apiId(inventory.getId()));
+            var stacks = inventory.getItems();
+            var items = new ArrayList<OcServerApiEntity.ItemEntry>();
+            for (int i = 0; i < stacks.size() && i < INVENTORY_ITEMS_CAP; i++) {
+                var stack = stacks.get(i);
+                items.add(new OcServerApiEntity.ItemEntry(stack.getType().getNameKey(),
+                        decimal(stack.getAmount())));
+            }
+            summary.setItems(items);
+            summary.setTruncated(stacks.size() > INVENTORY_ITEMS_CAP);
+            summaries.add(summary);
+        }
+        return summaries;
+    }
+
+    // The first builder component as the panel's build slot; null without one.
+    private OcServerApiEntity.Builder builderSummary(@NonNull OcEngineEntityInstance instance) {
+        if (instance.getBuilders().isEmpty())
+            return null;
+
+        var first = (OcEngineBuilderInstance) instance.getBuilders().get(0);
+        var summary = new OcServerApiEntity.Builder();
+        summary.setId(apiId(first.getId()));
+        summary.setSpeed(decimal(first.getType().getSpeed()));
+        return summary;
     }
 
     // The building payload straight off the instance's anchor location (getLocation()): the
@@ -1668,6 +1810,34 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setHeight(instance.getType().getHeight());
         dto.setHealth(decimal(instance.getHealth()));
         dto.setShield(decimal(instance.getShield()));
+        return dto;
+    }
+
+    // The portal payload: the component id (the PORTAL command's componentId slot), the anchor
+    // tile integers and the destination link — the destination slots stay null while the gate
+    // is unlinked (the portal system then skips it). A placed portal always carries its
+    // location; the null guard only covers an instance that never went through spawnPortal.
+    @Override
+    public @NonNull OcServerApiPortal portal(@NonNull OcEnginePortalInstance portal) {
+        var dto = new OcServerApiPortal();
+        dto.setId(apiId(portal.getId()));
+        dto.setTypeName(portal.getType().getNameKey());
+
+        var location = portal.getLocation();
+        if (location == null)
+            return dto;
+
+        dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
+        dto.setX(location.getX());
+        dto.setY(location.getY());
+
+        var destination = portal.getDestination();
+        if (destination != null) {
+            dto.setDestinationDimensionId(
+                    dimensionIdOf((OcEngineDimension) destination.getDimension()));
+            dto.setDestinationX(destination.getX());
+            dto.setDestinationY(destination.getY());
+        }
         return dto;
     }
 

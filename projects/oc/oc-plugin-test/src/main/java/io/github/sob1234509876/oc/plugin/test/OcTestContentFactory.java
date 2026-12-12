@@ -124,6 +124,10 @@ public class OcTestContentFactory {
     public static final String CANNON_SHELL_BULLET_KEY = "oc.testplugin.bullet.cannon-shell";
     public static final String TANK_CANNON_TURRET_KEY = "oc.testplugin.turret.tank-cannon";
     public static final String TANK_SHELL_BULLET_KEY = "oc.testplugin.bullet.tank-shell";
+    public static final String SIDEARM_SHELL_BULLET_KEY = "oc.testplugin.bullet.sidearm-shell";
+    public static final String PLAYER_SIDEARM_TURRET_KEY = "oc.testplugin.turret.player-sidearm";
+    public static final String CLAW_SWIPE_BULLET_KEY = "oc.testplugin.bullet.claw-swipe";
+    public static final String ZOMBIE_CLAW_TURRET_KEY = "oc.testplugin.turret.zombie-claws";
     public static final String LASER_DEFENSE_ANTIBULLET_KEY = "oc.testplugin.anti-bullet.laser-defense";
     public static final String IRON_PIPE_KEY = "oc.testplugin.pipe.iron-pipe";
     public static final String GATE_PORTAL_KEY = "oc.testplugin.portal.gate";
@@ -160,6 +164,8 @@ public class OcTestContentFactory {
     public static final String SMELTER_BUILDING_NAME = "smelter";
     public static final String CANNON_SHELL_BULLET_NAME = "cannon-shell";
     public static final String TANK_SHELL_BULLET_NAME = "tank-shell";
+    public static final String SIDEARM_SHELL_BULLET_NAME = "sidearm-shell";
+    public static final String CLAW_SWIPE_BULLET_NAME = "claw-swipe";
     public static final String LASER_DEFENSE_ANTIBULLET_NAME = "laser-defense";
     public static final String IRON_PIPE_NAME = "iron-pipe";
 
@@ -229,10 +235,27 @@ public class OcTestContentFactory {
         smeltIron.getInput().add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(2L)));
         smeltIron.getOutput().add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(1L)));
 
+        // The player's sidearm: the weapon half of the ATTACK path — a modest marksman shell
+        // whose flight budget (lifespan x speed) derives the 40 tile range the combat system
+        // acquires targets with. Two hits drop the 50 health zombie body; the combat system
+        // sweeps the flight segment per tick, so the fast shell also lands on the bodies a
+        // chaser holds contact with.
+        var sidearmShell = new OcEngineBullet(SIDEARM_SHELL_BULLET_KEY,
+                "oc.testplugin.bullet.sidearm-shell.description", 0L);
+        sidearmShell.setDamage(OcEngineAmounts.natural(25L));
+        sidearmShell.setSpeed(5d);
+        sidearmShell.setSplashDamage(OcEngineAmounts.ZERO);
+        sidearmShell.setSplashRadius(0d);
+        sidearmShell.setLifespan(8L);
+        var sidearm = new OcEngineTurret(PLAYER_SIDEARM_TURRET_KEY,
+                "oc.testplugin.turret.player-sidearm.description", 0L, sidearmShell);
+        sidearm.setTicksPerAttack(5);
+
         // The player: the engine's built-in body enriched into the classic engineer-fighter —
         // the plugin adds the draft art, the faction, one cargo bag, one construction arm (the
-        // build path) and one skill (the recycle action, which the ACTION order path runs). The
-        // movement numbers (speed, radius, health) stay the built-in's.
+        // build path), one weapon (the sidearm, so ATTACK on a hostile lands damage) and one
+        // skill (the recycle action, which the ACTION order path runs). The movement numbers
+        // (speed, radius, health) stay the built-in's.
         var player = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
                 .get(PLAYER_ENTITY_KEY);
         player.setTeam(playerFaction);
@@ -247,6 +270,7 @@ public class OcTestContentFactory {
                 "oc.testplugin.builder.builder-arm.description", 0L);
         playerArm.setSpeed(OcEngineAmounts.natural(5L));
         player.getBuilders().add(playerArm);
+        player.getTurrets().add(sidearm);
         var recycle = new OcEngineAction(RECYCLE_ACTION_KEY,
                 "oc.testplugin.action.recycle.description", 0L, recycleLogic);
         player.getActions().add(recycle);
@@ -503,7 +527,8 @@ public class OcTestContentFactory {
 
         // The hostile bodies: the night zombie (the cheap main force), the hellhound (the fast
         // one) and the demon (the slow heavyweight with the hellfire turret). All three are
-        // SOLDIER bodies of the undead team with no components beyond the demon's turret.
+        // SOLDIER bodies of the undead team; the zombie carries a melee claw pair (two tile
+        // reach, one wound every second) and the demon the hellfire turret.
         var hellfire = new OcEngineBullet(HELLFIRE_BULLET_KEY,
                 "oc.testplugin.bullet.hellfire.description", 0L);
         hellfire.setDamage(OcEngineAmounts.natural(40L));
@@ -512,6 +537,20 @@ public class OcTestContentFactory {
         hellfire.setLifespan(80L);
         var hellfireTurret = new OcEngineTurret(HELLFIRE_TURRET_KEY,
                 "oc.testplugin.turret.hellfire-turret.description", 0L, hellfire);
+        // The zombie's claws: a melee reach of about two tiles (lifespan x speed minus the
+        // terminal tick) and a five wound swing on a one second cooldown — twenty hits to fell
+        // the 100 health player, so the night pressure hurts without erasing an inattentive
+        // player outright.
+        var clawSwipe = new OcEngineBullet(CLAW_SWIPE_BULLET_KEY,
+                "oc.testplugin.bullet.claw-swipe.description", 0L);
+        clawSwipe.setDamage(OcEngineAmounts.natural(5L));
+        clawSwipe.setSpeed(1d);
+        clawSwipe.setSplashDamage(OcEngineAmounts.ZERO);
+        clawSwipe.setSplashRadius(0d);
+        clawSwipe.setLifespan(3L);
+        var clawTurret = new OcEngineTurret(ZOMBIE_CLAW_TURRET_KEY,
+                "oc.testplugin.turret.zombie-claws.description", 0L, clawSwipe);
+        clawTurret.setTicksPerAttack(20);
         var zombie = new OcEngineEntity(ZOMBIE_ENTITY_KEY,
                 "oc.testplugin.entity.zombie.description", 0L);
         zombie.setEntityType(EntityType.SOLDIER);
@@ -520,6 +559,7 @@ public class OcTestContentFactory {
         zombie.setMaxHealth(OcEngineAmounts.natural(50L));
         zombie.setMaxShield(OcEngineAmounts.ZERO);
         zombie.setTeam(undead);
+        zombie.getTurrets().add(clawTurret);
         var demon = new OcEngineEntity(DEMON_ENTITY_KEY,
                 "oc.testplugin.entity.demon.description", 0L);
         demon.setEntityType(EntityType.SOLDIER);
@@ -571,8 +611,12 @@ public class OcTestContentFactory {
         engine.registryOf(OcEngineApiBuilding.class).put(smelter.getNameKey(), smelter);
         engine.registryOf(OcEngineApiTurret.class).put(cannonTurret.getNameKey(), cannonTurret);
         engine.registryOf(OcEngineApiTurret.class).put(tankCannon.getNameKey(), tankCannon);
+        engine.registryOf(OcEngineApiTurret.class).put(sidearm.getNameKey(), sidearm);
+        engine.registryOf(OcEngineApiTurret.class).put(clawTurret.getNameKey(), clawTurret);
         engine.registryOf(OcEngineApiBullet.class).put(cannonShell.getNameKey(), cannonShell);
         engine.registryOf(OcEngineApiBullet.class).put(tankShell.getNameKey(), tankShell);
+        engine.registryOf(OcEngineApiBullet.class).put(sidearmShell.getNameKey(), sidearmShell);
+        engine.registryOf(OcEngineApiBullet.class).put(clawSwipe.getNameKey(), clawSwipe);
         engine.registryOf(io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet.class)
                 .put(laserDefense.getNameKey(), laserDefense);
         engine.registryOf(OcEngineApiPipe.class).put(ironPipe.getNameKey(), ironPipe);
@@ -588,6 +632,29 @@ public class OcTestContentFactory {
 
         // The zh-CN and en-US language packs for every key above plus the oc.engine.* built-ins.
         registerLanguagePacks(engine);
+
+        // The surface noise tiles carry the plugin's surface semantics from now on (see
+        // enrichNoiseTiles): the surface dimension already exists here (init() built it).
+        enrichNoiseTiles(engine.dimensions().get(0), landTag, waterTag, buildableTag);
+    }
+
+    // Stamps the plugin's tile surface semantics onto a dimension's noise generator tile types,
+    // in place. The build order ground check matches tags by name against the generator's six
+    // internal tiles, which carry none until this stamps them: land on every walkable band,
+    // buildable on the grass band, water naming the blocked surface (the hell dimension's lava
+    // is the same water tile under the palette recolor). The generator owns one shared tile type
+    // object per band, so one stamp per dimension covers every chunk it generates, and the
+    // class level @Getter exposes the types without loading any chunk.
+    private static void enrichNoiseTiles(@NonNull OcEngineDimension dimension,
+            @NonNull OcEngineApiTileTag landTag, @NonNull OcEngineApiTileTag waterTag,
+            @NonNull OcEngineApiTileTag buildableTag) {
+        var generator = dimension.getGenerator();
+        generator.getGrass().getTags().add(landTag);
+        generator.getGrass().getTags().add(buildableTag);
+        generator.getSand().getTags().add(landTag);
+        generator.getForest().getTags().add(landTag);
+        generator.getHill().getTags().add(landTag);
+        generator.getWater().getTags().add(waterTag);
     }
 
     // The second map: the hell dimension under its own "hell" map, so the engine's flattened
@@ -603,6 +670,13 @@ public class OcTestContentFactory {
         var hellDimension = new OcEngineDimension(HELL_DIMENSION_NAME,
                 "The burning underworld beneath the surface.", 0L, inferno,
                 new OcEngineNoiseChunkGenerator(hellSeed));
+        // The underworld terrain answers to the same surface semantics: land/buildable stamps
+        // from the registry the content pass filled, so a hell-side warehouse or portal site
+        // resolves its ground tags exactly like on the surface.
+        enrichNoiseTiles(hellDimension,
+                engine.registryOf(OcEngineApiTileTag.class).get(LAND_TILE_TAG_KEY),
+                engine.registryOf(OcEngineApiTileTag.class).get(WATER_TILE_TAG_KEY),
+                engine.registryOf(OcEngineApiTileTag.class).get(BUILDABLE_TILE_TAG_KEY));
         var hellMap = new OcEngineMap(HELL_MAP_NAME, "The underworld.", 0L);
         hellMap.getDimensions().add(hellDimension);
         engine.getMaps().add(hellMap);
