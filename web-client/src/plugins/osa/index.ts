@@ -118,12 +118,6 @@ const plugin: ClientPlugin = {
       visible: () => useSessionStore().isLoggedIn,
     },
     {
-      labelKey: "osa.nav.profileEdit",
-      path: "/osa/profile",
-      icon: "fa-solid fa-user-pen",
-      visible: () => useSessionStore().isLoggedIn,
-    },
-    {
       labelKey: "osa.nav.avatar",
       path: "/osa/avatar",
       icon: "fa-solid fa-image",

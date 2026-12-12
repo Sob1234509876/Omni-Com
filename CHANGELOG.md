@@ -10,6 +10,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- The sidebar no longer lists OSA's "Edit Profile" (the old `/osa/profile`
+  form): the profile page edits the username, avatar, bio and background in
+  place and the user center menu links the Security and Personal Info pages,
+  so the entry was redundant. The route and the page itself stay reachable
+  by URL for now. Its `osa.nav.profileEdit` messages were removed in both
+  locales.
 - The profile bio is written in a Markdown editor instead of being uploaded
   as a `.md` file. The pen in the bio area opens a wide dialog around
   `md-editor-v3` (split edit / live preview, toolbar, KaTeX for `$...$` and
