@@ -18,8 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The principal-to-player resolution plus the opening base hook: a first-sight id is lazily
 // created with the base staged and the flag flipped, a known id is answered straight from the
-// dao (provisioning only while the baseSpawned flag is still false), and a provisioned record
-// back-fills its entity id from the engine's owner map exactly once.
+// dao, every call offers the staging hook once (the engine side decides from actual evidence
+// whether anything is missing), and a provisioned record back-fills its entity id from the
+// engine's owner map exactly once.
 class OcServerPlayerServiceTest {
 
     private OcApiPlayerDao dao;
@@ -71,7 +72,7 @@ class OcServerPlayerServiceTest {
     }
 
     @Test
-    @DisplayName("已布置玩家且 entityId 缺失：从引擎属主表回填并持久化一次")
+    @DisplayName("已布置玩家且 entityId 缺失：从引擎属主表回填并持久化一次；仍会提供补布置钩子")
     void provisionedPlayerBackFillsItsEntityId() {
         var known = new OcApiPlayer();
         known.setId(7L);
@@ -84,11 +85,11 @@ class OcServerPlayerServiceTest {
 
         assertEquals(15L, player.getEntityId());
         Mockito.verify(dao).save(known);
-        Mockito.verify(engineService, Mockito.never()).stageOpeningBase(Mockito.any());
+        Mockito.verify(engineService).stageOpeningBase(known);
     }
 
     @Test
-    @DisplayName("完全布置的玩家：直接返回，不再保存，也不再向引擎查询")
+    @DisplayName("完全布置的玩家：不再保存；仍提供补布置钩子，由引擎侧证据决定跳过")
     void fullyProvisionedPlayerAnswersWithoutWrites() {
         var known = new OcApiPlayer();
         known.setId(7L);
@@ -103,7 +104,7 @@ class OcServerPlayerServiceTest {
         assertTrue(player.isBaseSpawned());
         assertEquals(15L, player.getEntityId());
         Mockito.verify(dao, Mockito.never()).save(Mockito.any(OcApiPlayer.class));
-        Mockito.verifyNoInteractions(engineService);
+        Mockito.verify(engineService).stageOpeningBase(known);
     }
 
 }

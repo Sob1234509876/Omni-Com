@@ -252,43 +252,58 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     // One simulation tick plus the push scan; scheduler thread only.
+    // Throwable-hardened: ScheduledExecutorService silently cancels every future execution of a
+    // periodic task the moment one run throws, so a single unchecked Error escaping anything in
+    // the tick used to freeze the whole simulation with zero log output (the staged opening-base
+    // spawn died exactly this way and took the ticks, the dirty pushes and the saves with it).
+    // Log and keep scheduling instead.
     public void tickOnce() {
-        engine.tick();
-        dirtyTracker.afterTick(engine);
-        orderFrameService.afterTick(engine);
-        pushFrames();
+        try {
+            engine.tick();
+            dirtyTracker.afterTick(engine);
+            orderFrameService.afterTick(engine);
+            pushFrames();
+        } catch (@NonNull Throwable t) {
+            log.error("Engine tick failed; the simulation keeps ticking", t);
+        }
     }
 
     // One persistence pass; scheduler thread only.
+    // One persistence pass; scheduler thread only. Throwable-hardened for the same reason as
+    // tickOnce: a failed pass must not silently cancel every future save.
     public void saveOnce() {
-        // Removals first: an entity that moved between chunks this tick is deleted from its old
-        // chunk bookkeeping and then re-saved through the dirty payload of its new one.
-        for (var key : dirtyTracker.drainRemovals()) {
-            if (key.startsWith("entity:"))
-                entityDao.deleteById(Long.parseLong(key.substring("entity:".length())));
-            else if (key.startsWith("building:"))
-                buildingDao.deleteById(Long.parseLong(key.substring("building:".length())));
-        }
-
-        for (var entry : dirtyTracker.drainDirty().entrySet()) {
-            if (entry.getKey().startsWith("entity:"))
-                entityDao.save((OcApiEntity) entry.getValue());
-            else if (entry.getKey().startsWith("building:"))
-                buildingDao.save((OcApiBuilding) entry.getValue());
-        }
-
-        for (OcEngineDimension dimension : engine.dimensions()) {
-            var dimensionId = dimensionIdOf(dimension);
-
-            for (var raw : dimension.getLoadedChunks()) {
-                if (!(raw instanceof OcEngineChunk chunk))
-                    continue;
-
-                var meta = chunkMeta(dimensionId, chunk.getX(), chunk.getY());
-                chunkDao.save(meta, OcServerChunkCodec.encode(OcEngineApiChunk.DEFAULT_WIDTH,
-                        OcEngineApiChunk.DEFAULT_HEIGHT,
-                        OcServerChunkCodec.indicesOf(tileTypesOf(chunk), tilePaletteService.getTileNames())));
+        try {
+            // Removals first: an entity that moved between chunks this tick is deleted from its old
+            // chunk bookkeeping and then re-saved through the dirty payload of its new one.
+            for (var key : dirtyTracker.drainRemovals()) {
+                if (key.startsWith("entity:"))
+                    entityDao.deleteById(Long.parseLong(key.substring("entity:".length())));
+                else if (key.startsWith("building:"))
+                    buildingDao.deleteById(Long.parseLong(key.substring("building:".length())));
             }
+
+            for (var entry : dirtyTracker.drainDirty().entrySet()) {
+                if (entry.getKey().startsWith("entity:"))
+                    entityDao.save((OcApiEntity) entry.getValue());
+                else if (entry.getKey().startsWith("building:"))
+                    buildingDao.save((OcApiBuilding) entry.getValue());
+            }
+
+            for (OcEngineDimension dimension : engine.dimensions()) {
+                var dimensionId = dimensionIdOf(dimension);
+
+                for (var raw : dimension.getLoadedChunks()) {
+                    if (!(raw instanceof OcEngineChunk chunk))
+                        continue;
+
+                    var meta = chunkMeta(dimensionId, chunk.getX(), chunk.getY());
+                    chunkDao.save(meta, OcServerChunkCodec.encode(OcEngineApiChunk.DEFAULT_WIDTH,
+                            OcEngineApiChunk.DEFAULT_HEIGHT,
+                            OcServerChunkCodec.indicesOf(tileTypesOf(chunk), tilePaletteService.getTileNames())));
+                }
+            }
+        } catch (@NonNull Throwable t) {
+            log.error("Periodic save failed; the next pass retries", t);
         }
     }
 
@@ -771,7 +786,19 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // save costs nothing (the world resets anyway), while the reverse order could permanently
     // lock a player out of a base on a server that crashed mid staging.
     public void stageOpeningBase(@NonNull OcApiPlayer player) {
-        if (player.isBaseSpawned())
+        // Re-stage unless a base verifiably exists: the persisted flag alone cannot be trusted,
+        // because a spawn that died on a non-RuntimeException used to leave baseSpawned=true with
+        // no live entity. "Verifiably" means the claimed id resolves to a live instance — after a
+        // restart the engine holds no instances, so the persisted id is stale evidence and the
+        // player gets a fresh base (the world reset already erased the old one), which is exactly
+        // what a player opening a fresh server wants. The in-task hasAvatar guard still rules out
+        // double spawns, and the staging set absorbs the double calls the persistence window
+        // allows.
+        var claimedId = player.getEntityId() != null
+                ? player.getEntityId()
+                : ownedEntityIdOf(player.getId());
+
+        if (player.isBaseSpawned() && claimedId != null && resolveEntity(claimedId) != null)
             return;
 
         if (!openingBaseStaging.add(player.getId()))
@@ -781,8 +808,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             engine.submit(stagedTask(() -> {
                 try {
                     spawnOpeningBase(player.getId());
-                } catch (@NonNull RuntimeException e) {
-                    log.warn("Opening base spawn failed for player {}", player.getId(), e);
+                } catch (@NonNull Throwable t) {
+                    // Throwable, not RuntimeException: the escaped Error variant of a failure here
+                    // is what killed the engine's tick loop before this was hardened.
+                    log.error("Opening base spawn failed for player {}", player.getId(), t);
                 } finally {
                     openingBaseStaging.remove(player.getId());
                 }

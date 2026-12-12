@@ -9,6 +9,30 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Fixed
+- The OC server's simulation was dead on arrival in every deployment: the
+  dirty tracker bean carries both a no-args and a required-args constructor,
+  Spring's multi-constructor resolution picked the no-arg one for the
+  `@Import`-ed bean definition, `tickCollector` stayed null, and `afterTick`
+  NPE'd on the first fresh chunk a tick produced. The unguarded
+  `scheduleAtFixedRate` then silently cancelled the whole periodic task - no
+  more ticks, no chunk saves, no push frames, from the first seconds of boot,
+  while REST serving kept working so nothing looked broken until something
+  that actually needs ticks (the opening-base spawn) exposed it. Fixes, in
+  layers: the dirty tracker now only has the required-args constructor
+  (the tick collector is always wired), `tickOnce` and `saveOnce` catch
+  Throwable and keep scheduling (one failed pass logs instead of killing the
+  loop forever), and the staged opening-base task catches Throwable too.
+  Verified live: a clean boot has zero tick errors and the simulation
+  answers, and the locate flow round-trips.
+- An opening base whose spawn failed, or whose server restarted, left the
+  player stuck at `baseSpawned=true` with a dead entity id forever. The
+  re-stage decision is now evidence-based: staging is skipped only while the
+  claimed entity id resolves to a live instance; stale or missing evidence
+  (failed spawn, restart) stages a fresh base. Because the site is derived
+  from seed + player id, the fresh base lands on the same spot the player
+  knew.
+
 ### Changed
 - The googology library's default transfinite ordinal notation switched from
   BMS to BTBMS (Bubby3's Transfinite Bashicu Matrix System), the strongest of

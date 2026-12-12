@@ -47,29 +47,32 @@ public class OcServerPlayerService {
 
         var player = res.get();
 
+        // Always offer the staging hook: the engine side decides from actual evidence (a
+        // persisted entity id or a live owner claim) whether anything is missing, so a record
+        // stuck at baseSpawned=true without a live entity — a failed spawn, or an old process
+        // that took the tick loop down — still gets its opening base. The flag flip is local
+        // bookkeeping; the save only happens when something actually changed.
+        ocServerEngineService.stageOpeningBase(player);
+
+        var dirty = false;
+
         if (!player.isBaseSpawned()) {
-            ocServerEngineService.stageOpeningBase(player);
             player.setBaseSpawned(true);
-            playerDao.save(player);
-            return player;
+            dirty = true;
         }
 
-        discoverEntityId(player);
+        if (player.getEntityId() == null) {
+            var entityId = ocServerEngineService.ownedEntityIdOf(player.getId());
+            if (entityId != null) {
+                player.setEntityId(entityId);
+                dirty = true;
+            }
+        }
+
+        if (dirty)
+            playerDao.save(player);
+
         return player;
-    }
-
-    // The spawn task claims the entity in the engine's in-memory owner map only — no Mongo
-    // writes from the engine thread — so the first read after the spawn discovers the entity id
-    // and persists it onto the record (the /private/oc/player/entity data source).
-    private void discoverEntityId(@NonNull OcApiPlayer player) {
-        if (player.getEntityId() != null)
-            return;
-
-        var entityId = ocServerEngineService.ownedEntityIdOf(player.getId());
-        if (entityId != null) {
-            player.setEntityId(entityId);
-            playerDao.save(player);
-        }
     }
 
 }

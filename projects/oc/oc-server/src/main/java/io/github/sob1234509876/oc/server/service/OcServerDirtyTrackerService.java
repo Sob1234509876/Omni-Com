@@ -10,7 +10,6 @@ import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -50,8 +49,14 @@ import java.util.concurrent.ConcurrentHashMap;
 //
 // Removals are collected into removals as "entity:<id>" / "building:<id>" keys: the persistence
 // pass deletes those documents instead of saving them.
+//
+// Only the required-args constructor exists on purpose: with a no-arg constructor alongside it,
+// Spring's multi-constructor resolution picked the no-arg one for the @Import-ed bean definition,
+// which left tickCollector null and NPE'd afterTick on the first fresh chunk — and the unguarded
+// periodic scheduler then silently cancelled the whole tick loop from the first seconds of every
+// deployment (the simulation froze while REST serving kept working, so nothing looked broken
+// until something that actually needs ticks, like the opening-base spawn, exposed it).
 @Data
-@NoArgsConstructor
 @RequiredArgsConstructor
 @Service
 public class OcServerDirtyTrackerService {
