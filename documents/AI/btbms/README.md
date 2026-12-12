@@ -18,6 +18,17 @@ Third party references kept here so that a later implementation does not have to
   order difference, simple increment, copy section, the bad-matrix case where the expansion is
   undefined), and the fundamental sequence assembly.
 
+## haskell-reference/ - a working expander to port from
+
+- `Btbm.hs`, `Family.hs`, `Tbm.hs`, `BtbmsOmn.hs`, `Matrix.hs`,
+  `notation-flows-Tree-README.md` - copied on 2026-12-12 from
+  https://github.com/Cream-CN/expander2.haskell (GPL-3.0, same license as this
+  repository): `Btbm.hs` is a complete, working BTBMS expander (data model,
+  text parse/render, bad-root search, minus-one remainder, simple increment,
+  fundamental sequences); `BtbmsOmn.hs` carries BTBMS-to-Omn translation with
+  expansion examples usable as test vectors. The wiki article is kept for
+  terminology; **the implementation semantics follow the Haskell sources**.
+
 Notes for whoever writes the expander:
 
 - The file is UTF-8 without a byte order mark; read it as UTF-8, not as the platform default.
