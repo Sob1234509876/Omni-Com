@@ -14,12 +14,13 @@ import {
 } from "./state";
 import { waypointsOf } from "./orders";
 import { capsOfType } from "./registry";
-import { CHUNK_KEEP_RANGE, CHUNK_TILES } from "./constants";
+import { CHUNK_KEEP_RANGE, CHUNK_TILES, PAN_BOOST_FACTOR } from "./constants";
 
 /**
- * 渲染循环（rAF 单循环）：每帧依次做相机平移（边缘滚动 + 方向键）→ 插值推进 →
- * 炮塔角推进 → 视野区块保障 + LRU → 绘制（地形离屏贴图 → 建筑层 → 订单路径 →
- * 实体层 + 选中圈 → 建造 ghost → 框选矩形）。UI 色（accent）从 canvas 计算样式读。
+ * 渲染循环（rAF 单循环）：每帧依次做相机平移（边缘滚动 + 方向键/WASD，Ctrl 加速）→
+ * 插值推进 → 炮塔角推进 → 视野区块保障 + LRU → 绘制（地形离屏贴图 → 建筑层 →
+ * 订单路径 → 实体层 + 选中圈 → 建造 ghost → 框选矩形）。UI 色（accent）从 canvas
+ * 计算样式读。
  */
 
 const PRUNE_INTERVAL_MS = 2000;
@@ -76,13 +77,14 @@ export class GameRenderer {
     this.lastNow = now;
     const dimension = currentDimensionId.value;
 
-    /* 相机平移：方向键 + 边缘滚动 */
+    /* 相机平移：方向键/WASD（两套并存）+ 边缘滚动；Ctrl 按住时键盘分量加速（贴边滚动维持常规速度） */
     let dx = 0;
     let dy = 0;
-    if (this.input.keys.has("ArrowLeft")) dx -= 1;
-    if (this.input.keys.has("ArrowRight")) dx += 1;
-    if (this.input.keys.has("ArrowUp")) dy -= 1;
-    if (this.input.keys.has("ArrowDown")) dy += 1;
+    if (this.input.keys.has("ArrowLeft") || this.input.keys.has("a")) dx -= 1;
+    if (this.input.keys.has("ArrowRight") || this.input.keys.has("d")) dx += 1;
+    if (this.input.keys.has("ArrowUp") || this.input.keys.has("w")) dy -= 1;
+    if (this.input.keys.has("ArrowDown") || this.input.keys.has("s")) dy += 1;
+    const boost = this.input.keys.has("Control") ? PAN_BOOST_FACTOR : 1;
     const edge = this.camera.edgeScroll(
       this.input.mouseX,
       this.input.mouseY,
@@ -90,7 +92,7 @@ export class GameRenderer {
       this.height,
       this.input.inside,
     );
-    this.camera.panByInput(dx + edge.dx, dy + edge.dy, dtSec);
+    this.camera.panByInput(dx * boost + edge.dx, dy * boost + edge.dy, dtSec);
 
     /* 插值 + 炮塔 */
     interp.beginFrame(now);

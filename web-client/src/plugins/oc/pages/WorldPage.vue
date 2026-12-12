@@ -3,6 +3,7 @@ import { computed, onActivated, onDeactivated, onMounted, onUnmounted, watch } f
 import { useI18n } from "vue-i18n";
 import GameCanvas from "../components/GameCanvas.vue";
 import DebugOverlay from "../components/DebugOverlay.vue";
+import PlayerLocator from "../components/PlayerLocator.vue";
 import RadarBox from "../components/RadarBox.vue";
 import WorldTools from "../components/WorldTools.vue";
 import SelectionPanel from "../components/SelectionPanel.vue";
@@ -155,6 +156,7 @@ const wsStatusKey = computed(() => `oc.log.ws.${eventBusStatusRef.value}`);
   <div class="oc-game">
     <GameCanvas />
     <DebugOverlay />
+    <PlayerLocator />
     <RadarBox />
     <SelectionList />
     <WorldTools />

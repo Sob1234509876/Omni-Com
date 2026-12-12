@@ -20,8 +20,20 @@ import { showInfo } from "../errors";
  * 画布输入：左键点击命中选择（shift 加选）、左键拖拽框选、右键 MOVE/ATTACK、
  * 左键双击空地 ATTACK_MOVE、滚轮以鼠标为中心缩放、边缘滚动状态采集、
  * 建造放置模式（下一左键发 BUILD）、库存条目 HTML5 拖放到画布单位 → TRANSFER。
- * 方向键滚动相机由 window 级 keydown/keyup 采集（pressKeys），渲染循环消费。
+ * 相机键盘滚动由 window 级 keydown/keyup 采集（pressKeys），渲染循环消费：
+ * 方向键与 WASD 两套并存，按住 Control 的加速在消费处判断（keys 集合里跟踪 "Control"）。
  */
+
+/** WASD 平移键（归一化小写；方向键并存的另一套键位） */
+const PAN_KEYS: ReadonlySet<string> = new Set(["w", "a", "s", "d"]);
+
+/**
+ * 键位归一：字母键的 event.key 随 Shift/CapsLock 变大小写，统一转小写再入集合
+ * （keyup 用同一规则删除，否则 Shift+W 按下的 "W" 松开成 "w" 会删不掉）。
+ */
+function normalizedKey(event: KeyboardEvent): string {
+  return event.key.length === 1 ? event.key.toLowerCase() : event.key;
+}
 
 export interface DragBox {
   x0: number;
@@ -37,7 +49,7 @@ export interface GameInput {
   inside: boolean;
   /** 左键框选（拖动进行中），null = 无 */
   dragBox: DragBox | null;
-  /** 方向键按住集合（渲染循环换算相机平移） */
+  /** 方向键/WASD 按住集合（渲染循环换算相机平移；"Control" 也入集合作加速标记） */
   keys: Set<string>;
   detach: () => void;
 }
@@ -279,12 +291,18 @@ export function attachGameInput(
     pendingTransfer.value = null;
   }
 
-  /** 方向键滚动（渲染循环消费）；Escape 撤销放置模式并清选择 */
+  /**
+   * 键盘滚动采集（渲染循环消费）：方向键与 WASD 并存（两套键位都生效）；Control 单独
+   * 入集合作加速标记（消费处判断，跟具体方向键组合无关）。preventDefault 挡掉浏览器
+   * 对这些组合的默认行为（Ctrl+S/Ctrl+D 等；Ctrl+W 是浏览器保留组合，挡不住但尽力而为）。
+   * 输入框/文本域聚焦时不采集，避免打字时视角乱跑；keyup 不做焦点判断，保证释放一定出集合。
+   */
   function onKeyDown(event: KeyboardEvent): void {
     const target = event.target;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-    if (event.key.startsWith("Arrow")) {
-      input.keys.add(event.key);
+    const key = normalizedKey(event);
+    if (event.key.startsWith("Arrow") || PAN_KEYS.has(key) || key === "Control") {
+      input.keys.add(key);
       event.preventDefault();
       return;
     }
@@ -299,7 +317,12 @@ export function attachGameInput(
   }
 
   function onKeyUp(event: KeyboardEvent): void {
-    input.keys.delete(event.key);
+    input.keys.delete(normalizedKey(event));
+  }
+
+  /** 窗口失焦清空按下集合：alt-tab 时页面收不到 keyup，按住的键会永远卡在集合里 */
+  function onBlur(): void {
+    input.keys.clear();
   }
 
   canvas.addEventListener("mousedown", onMouseDown);
@@ -313,6 +336,7 @@ export function attachGameInput(
   canvas.addEventListener("drop", onDrop);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", onBlur);
 
   input.detach = () => {
     canvas.removeEventListener("mousedown", onMouseDown);
@@ -326,6 +350,7 @@ export function attachGameInput(
     canvas.removeEventListener("drop", onDrop);
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
+    window.removeEventListener("blur", onBlur);
   };
 
   return input;

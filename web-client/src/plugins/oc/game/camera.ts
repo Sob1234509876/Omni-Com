@@ -9,8 +9,8 @@ import {
 
 /**
  * 相机：世界坐标（瓦片）↔ 屏幕像素。cx/cy 是视口中心的瓦片坐标，zoom 是缩放倍数
- * （tileSize = zoom × BASE_TILE_PX）。缩放以鼠标为锚点；平移由边缘滚动 + 方向键驱动
- * （右键保留给移动命令，不做拖拽平移）。
+ * （tileSize = zoom × BASE_TILE_PX）。缩放以鼠标为锚点；平移由边缘滚动 + 方向键/WASD 驱动
+ * （右键保留给移动命令，不做拖拽平移），teleportTo 供玩家定位按钮直跳。
  */
 export class Camera {
   cx = 0;
@@ -60,6 +60,12 @@ export class Camera {
     const tilesPerSec = PAN_SPEED_TILES_PER_SEC / this.zoom;
     this.cx += dx * tilesPerSec * dtSec;
     this.cy += dy * tilesPerSec * dtSec;
+  }
+
+  /** 定位传送：视口中心直接跳到目标世界坐标（玩家定位按钮用，瞬时跳转不做动画） */
+  teleportTo(x: number, y: number): void {
+    this.cx = x;
+    this.cy = y;
   }
 
   /**

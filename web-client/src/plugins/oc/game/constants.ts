@@ -16,6 +16,9 @@ export const ZOOM_MAX = 3;
 export const EDGE_MARGIN_PX = 24;
 export const PAN_SPEED_TILES_PER_SEC = 14;
 
+/** 键盘平移（方向键/WASD）按住 Ctrl 时的加速倍率：赶路用快速档，贴边滚动不吃加成 */
+export const PAN_BOOST_FACTOR = 2;
+
 /** 实体半径缺省兜底（服务端 radius 字段缺席时） */
 export const DEFAULT_ENTITY_RADIUS = 0.3;
 

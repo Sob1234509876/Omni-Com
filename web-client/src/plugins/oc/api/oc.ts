@@ -10,6 +10,7 @@ import type {
   OcInstruction,
   OcOrderSnapshot,
   OcPlayer,
+  OcPlayerEntity,
   OcRegistryKind,
   OcRegistryEntry,
   OcServerTime,
@@ -56,6 +57,11 @@ export function getEntities(
 /** 玩家档案：首次调用触发服务端给本账号生成 avatar 实体 */
 export function getPlayer(): Promise<OcPlayer> {
   return requestJson<OcPlayer>(endpoints.player);
+}
+
+/** 玩家 avatar 实体的当前位置与维度（定位按钮用；404 = 实体尚未生成） */
+export function getPlayerEntity(): Promise<OcPlayerEntity> {
+  return requestJson<OcPlayerEntity>(endpoints.playerEntity);
 }
 
 /** 本账号的常驻物流指令列表 */

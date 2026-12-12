@@ -10,6 +10,19 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- The OC game view is keyboard-movable with WASD alongside the arrow keys
+  (letter keys are normalized to lowercase so Shift+W releases correctly),
+  holding Ctrl doubles the keyboard pan speed (the boost applies to the
+  keyboard vector only - edge scrolling keeps its speed), and a lost window
+  focus clears the pressed-key set (alt-tab no longer leaves the camera
+  drifting). A round avatar button at the bottom-left of the world page
+  (next to the WorldTools column) locates the player: it calls the new
+  `GET /private/oc/player/entity` and teleports the camera - switching the
+  viewed dimension too when the entity is elsewhere - while 404 ("Player
+  entity not found", the entity has not spawned yet) answers with a friendly
+  hint. Camera gained `teleportTo`; help text updated to match the new keys.
+
+### Changed
 - The OSC plugin no longer has a "My Profile" page: OSC-side profile fields
   belong to OSA now. The route, the nav entry, the page file, the
   `osc.nav.profile` messages and the now-unused `updateChatUser` client

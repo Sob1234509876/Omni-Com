@@ -52,6 +52,18 @@ export interface OcPlayer {
   currentDimensionId: number | null;
 }
 
+/**
+ * GET /private/oc/player/entity 响应（玩家 avatar 实体的定位投影）。dimension 是字符串
+ * （维度名，与 OcDimension.name 对齐）；404（description "Player entity not found"）=
+ * avatar 实体尚未生成，前端给"未生成"提示而非报错。
+ */
+export interface OcPlayerEntity {
+  entityId: number;
+  dimension: string;
+  x: number;
+  y: number;
+}
+
 /** GET /public/oc/chunk 的实体条目（OcApiEntity；radius 为新增字段，缺席按 0.3 兜底） */
 export interface OcEntity {
   id: number;

@@ -6,6 +6,7 @@ export const endpoints = {
   entities: "/public/oc/entities",
   registry: "/public/oc/registry",
   player: "/private/oc/player",
+  playerEntity: "/private/oc/player/entity",
   instructions: "/private/oc/instructions",
   command: "/private/oc/command",
   orders: "/private/oc/orders",
