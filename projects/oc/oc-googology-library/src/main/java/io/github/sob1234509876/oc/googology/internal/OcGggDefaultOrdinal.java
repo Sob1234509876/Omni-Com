@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.googology.internal;
 
 import io.github.sob1234509876.oc.googology.api.OcGggOrdinal;
 import io.github.sob1234509876.oc.googology.internal.bms.OcGggBmsOrdinal;
+import io.github.sob1234509876.oc.googology.internal.btbms.OcGggBtbmsOrdinal;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -64,9 +65,15 @@ public record OcGggDefaultOrdinal(long value) implements OcGggOrdinal {
     public int compareTo(@NonNull OcGggOrdinal other) {
         if (other instanceof OcGggDefaultOrdinal that)
             return Long.compare(value, that.value);
+        if (other instanceof OcGggBtbmsOrdinal btbms)
+            // BTBMS is the library's default ordinal notation now (the strongest of the extended
+            // BMS-family notations with a complete definition). The plain BMS ordinal stays as a
+            // supported library notation the non-recursive variant depends on, so both matrix
+            // notations keep their finite branch. Delegate to the matrix notation's own order;
+            // the finite branch there compares the column count against this value, so negating
+            // gives this side's answer.
+            return -btbms.compareTo(this);
         if (other instanceof OcGggBmsOrdinal bms)
-            // Delegate to the matrix notation's own order; the finite branch there compares the
-            // column count against this value, so negating gives this side's answer.
             return -bms.compareTo(this);
         // Finite ordinals sit below every infinite one; an unknown finite notation is treated as
         // above (its own compareTo decides the direction when it knows this type).

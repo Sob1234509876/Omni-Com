@@ -9,6 +9,29 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Changed
+- The googology library's default transfinite ordinal notation switched from
+  BMS to BTBMS (Bubby3's Transfinite Bashicu Matrix System), the strongest of
+  the current extended BMS family (its limit sits beyond omega-Y; a
+  well-ordering proof in ZFC + n-Mahlo cardinals exists). The new
+  `internal/btbms` package implements the recursive notation (an item is a
+  positive value carrying a whole height matrix, column labels shift by
+  nesting level) with parse/render, legality checks, the last-column descent,
+  the special one-item rule, the general expansion (minus-one remainder,
+  order difference, simple increment, copy sections), bad matrices throwing,
+  an expansion budget, and `OcGggBtbmsOrdinal` on the `OcGggOrdinal`
+  contract - now the type `OcGggDefaultOrdinal` compares against. The
+  expansion logic is a function-by-function port of the working Haskell
+  expander Cream-CN/expander2.haskell (GPL-3.0, same as this repository;
+  `src/OmegaY/Fam/Tree/Btbm.hs`), with the mapping table, the wiki definition
+  (`documents/AI/btbms/`, revision 4705, CC BY-SA 4.0) and the two inline
+  acceptance examples pinned as tests. 103 googology tests pass. The BMS and
+  NRBMS notations stay in the library untouched (NRBMS depends on them);
+  they are simply no longer the default. Known documented deviations: bad
+  matrices throw instead of the reference's silent breakage, an expansion
+  column budget guards runaway growth, and parse validates legality (the
+  reference parser accepts garbage).
+
 ### Added
 - The engine now ships built-in core content: the `player` entity (the API's
   only built-in entity - speed 2, radius 0.3, 100 HP, flat gold render),
