@@ -320,9 +320,10 @@ function orderState(representativeId: number): string {
 </template>
 
 <style scoped>
+/* 整条右移让开左下角（工具按钮组 + 定位按钮），玩家单位不被条目盖住 */
 .selection-panel {
   position: absolute;
-  left: 12px;
+  left: 220px;
   bottom: 24px;
   right: 200px;
   z-index: 22;

@@ -90,11 +90,12 @@ function upsert(
 </template>
 
 <style scoped>
+/* bottom 抬高让开右下角（WS 状态角标），列表变短由内部滚动兜底 */
 .selection-list {
   position: absolute;
   top: 186px;
   right: 8px;
-  bottom: 12px;
+  bottom: 60px;
   width: 170px;
   z-index: 15;
   display: flex;

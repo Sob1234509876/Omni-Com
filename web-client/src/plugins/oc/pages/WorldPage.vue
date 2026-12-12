@@ -200,8 +200,8 @@ const wsStatusKey = computed(() => `oc.log.ws.${eventBusStatusRef.value}`);
     <SelectionList />
     <WorldTools />
     <SelectionPanel />
-    <!-- WS 状态角标（右下） -->
-    <p class="oc-game-ws" :data-state="eventBusStatusRef">
+    <!-- WS 状态角标（右下，仅非连接态渲染：连接正常是常态，不常驻遮挡地图） -->
+    <p v-if="eventBusStatusRef !== 'open'" class="oc-game-ws" :data-state="eventBusStatusRef">
       <i class="fa-solid fa-tower-broadcast"></i>
       {{ t(wsStatusKey) }}
     </p>
@@ -236,8 +236,7 @@ const wsStatusKey = computed(() => `oc.log.ws.${eventBusStatusRef.value}`);
   pointer-events: none;
 }
 
-.oc-game-ws[data-state="open"] {
-  color: var(--oc-accent);
-  border-color: var(--oc-accent);
+.oc-game-ws[data-state="closed"] {
+  color: var(--oc-warn-text);
 }
 </style>

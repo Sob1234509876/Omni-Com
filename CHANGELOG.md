@@ -10,6 +10,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- The world page's bottom overlay elements moved out of the gameplay
+  corners: the selected-unit strip (SelectionPanel) shifted right
+  (`left: 220px`, clearing the bottom-left corner for the tool buttons and
+  any entities there), and the selection list raised off the bottom edge
+  (`bottom: 60px`). The realtime-channel badge only renders while the
+  connection is NOT open - the constant "connected" pill is gone.
 - Entity info now flows REST-first on the OC world page: a 250 ms poll
   fetches the entities of the chunk containing the camera (the
   tile-coordinate endpoint fixed earlier) and ingests them, which is what
