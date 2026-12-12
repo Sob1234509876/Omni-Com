@@ -32,8 +32,12 @@ import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.instruction.OcEngineInstructionSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
@@ -49,6 +53,7 @@ import io.github.sob1234509876.oc.engine.sim.OcEnginePortalSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineRegenerationSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineSystemPipeline;
 import io.github.sob1234509876.oc.engine.sim.OcEngineTaskSystem;
+import io.github.sob1234509876.oc.engine.render.OcEngineSingleColorRender;
 import lombok.Getter;
 import lombok.NonNull;
 
@@ -145,6 +150,29 @@ public class OcEngine implements OcEngineApiEngine {
     // Default streaming budget: the loaded chunks kept across all dimensions before LRU eviction.
     public static final int DEFAULT_MAX_LOADED_CHUNKS = 256;
 
+    // The engine's own world names: init() builds the default map and surface dimension under
+    // them. The hell names name the underworld map/dimension the content plugins hang off the
+    // same engine; they are sunk here (instead of living plugin privately) so the server's
+    // dimension-aware palette logic and the plugins resolve one shared constant.
+    public static final String SURFACE_MAP_NAME = "overworld";
+    public static final String SURFACE_DIMENSION_NAME = "surface";
+    public static final String HELL_MAP_NAME = "hell";
+    public static final String HELL_DIMENSION_NAME = "hell";
+
+    // The engine built-in content names. The player entity is the API's only built-in entity and
+    // the warehouse its storage hall; the ore/ingot pair is the minimal starting goods the
+    // opening base stocks. Content plugins enrich these types (textures, tags, components,
+    // recipes) instead of replacing them, so the built-in identity stays the one every player
+    // actually spawns from.
+    public static final String PLAYER_ENTITY_NAME = "player";
+    public static final String WAREHOUSE_BUILDING_NAME = "warehouse";
+    public static final String IRON_ORE_ITEM_NAME = "iron-ore";
+    public static final String IRON_INGOT_ITEM_NAME = "iron-ingot";
+
+    // The built-in player's flat look: bright gold reads on every one of the six noise terrain
+    // colors (green grass, blue water, grey rock included).
+    public static final String PLAYER_RENDER_COLOR = "#ffd24a";
+
     // Creates an uninitialised engine with the default seed; call init() before ticking.
     public OcEngine() {
         this(0L);
@@ -183,15 +211,53 @@ public class OcEngine implements OcEngineApiEngine {
             return;
         }
         registerContentRegistries();
+        registerBuiltInContent();
         long now = System.currentTimeMillis();
         OcEngineWeather weather = new OcEngineWeather("clear", "Clear sky, no weather effect.",
                 now, OcEngineTextures.DEFAULT_TEXTURE);
-        OcEngineDimension dimension = new OcEngineDimension("surface", "The default surface world.",
-                now, weather, new OcEngineNoiseChunkGenerator(seed));
-        OcEngineMap map = new OcEngineMap("overworld", "The default map of a fresh engine.", now);
+        OcEngineDimension dimension = new OcEngineDimension(SURFACE_DIMENSION_NAME,
+                "The default surface world.", now, weather, new OcEngineNoiseChunkGenerator(seed));
+        OcEngineMap map = new OcEngineMap(SURFACE_MAP_NAME, "The default map of a fresh engine.",
+                now);
         map.getDimensions().add(dimension);
         maps.add(map);
         isInit = true;
+    }
+
+    // Registers the engine's own content under the built-in names: the player entity (the API's
+    // only built-in entity, a plain walkable body — components, textures and teams are content's
+    // job), the 2x2 warehouse with its stock floor, and the minimal ore/ingot goods pair. All
+    // creation times stay 0 like every deterministic content entry. Plugins run after init() and
+    // enrich these registry entries in place; nothing here depends on any plugin.
+    private void registerBuiltInContent() {
+        OcEngineEntity player = new OcEngineEntity(PLAYER_ENTITY_NAME,
+                "The player's own body: the engine built-in unit every player starts as.", 0L);
+        player.setMaxSpeed(2d);
+        player.setRadius(0.3d);
+        player.setMaxHealth(OcEngineAmounts.natural(100L));
+        player.setMaxShield(OcEngineAmounts.ZERO);
+        player.setRender(OcEngineSingleColorRender.of(PLAYER_RENDER_COLOR));
+        registryOf(OcEngineApiEntity.class).put(player.getName(), player);
+
+        OcEngineBuilding warehouse = new OcEngineBuilding(WAREHOUSE_BUILDING_NAME,
+                "The engine built-in two by two storage hall.", 0L);
+        warehouse.setWidth(2);
+        warehouse.setHeight(2);
+        warehouse.setMaxHealth(OcEngineAmounts.natural(500L));
+        OcEngineInventory stock = new OcEngineInventory("warehouse-stock",
+                "The warehouse storage floor.", 0L);
+        stock.setInputBus(true);
+        stock.setOutputBus(true);
+        stock.setSize(OcEngineAmounts.natural(10000L));
+        warehouse.getInventories().add(stock);
+        registryOf(OcEngineApiBuilding.class).put(warehouse.getName(), warehouse);
+
+        OcEngineItem ore = new OcEngineItem(IRON_ORE_ITEM_NAME,
+                "Raw iron ore dug from the ground.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+        registryOf(OcEngineApiItem.class).put(ore.getName(), ore);
+        OcEngineItem ingot = new OcEngineItem(IRON_INGOT_ITEM_NAME,
+                "A smelted bar of iron.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+        registryOf(OcEngineApiItem.class).put(ingot.getName(), ingot);
     }
 
     // Registers one empty registry per content kind; callers (and plugins, through

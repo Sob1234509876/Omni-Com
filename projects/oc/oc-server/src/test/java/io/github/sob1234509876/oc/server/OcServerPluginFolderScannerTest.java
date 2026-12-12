@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.server;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEnginePlugins;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.server.service.OcServerPluginFolderScanner;
 import org.junit.jupiter.api.DisplayName;
@@ -92,7 +93,8 @@ class OcServerPluginFolderScannerTest {
             var installed = OcServerPluginFolderScanner.installAll(tempDir, engine, context);
 
             assertTrue(installed.isEmpty(), "a dependency library must not install as a plugin");
-            assertTrue(engine.registryOf(OcEngineApiItem.class).isEmpty());
+            assertEquals(1, engine.registryOf(OcEngineApiEntity.class).size(),
+                    "nothing installed: only the engine built-in player remains");
             assertTrue(OcEnginePlugins.loaders().stream()
                             .noneMatch(candidate -> candidate.getURLs().length > 0
                                     && candidate.getURLs()[0].getPath().endsWith("content-support.jar")),
@@ -113,7 +115,8 @@ class OcServerPluginFolderScannerTest {
                     tempDir.resolve("does-not-exist"), engine, context);
 
             assertTrue(installed.isEmpty());
-            assertTrue(engine.registryOf(OcEngineApiItem.class).isEmpty());
+            assertEquals(1, engine.registryOf(OcEngineApiEntity.class).size(),
+                    "nothing installed: only the engine built-in player remains");
         }
     }
 

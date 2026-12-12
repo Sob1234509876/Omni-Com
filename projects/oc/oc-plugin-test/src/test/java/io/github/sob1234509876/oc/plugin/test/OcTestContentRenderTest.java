@@ -100,16 +100,19 @@ class OcTestContentRenderTest {
     }
 
     @Test
-    @DisplayName("文本渲染保持 kind:id 契约：实体带实例 id，天气带占位符")
+    @DisplayName("文本渲染保持 kind:id 契约：实体带实例 id，天气带占位符；player 走引擎内置单色")
     void textRenderedTypesKeepTheTextInstructionContract() {
         OcEngine engine = OcTestSupport.engine(4L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
                 dimension, 4L, 4L);
-        assertEquals("entity:" + player.getId(),
-                player.getType().getRender().getInstruction(player).toString(),
-                "the default entity render stays the text instruction");
+        // The player body keeps the engine's built-in single color look — the plugin enriches
+        // the type (art, faction, components) but never swaps its render.
+        var playerInstruction = assertInstanceOf(OcEngineApiSingleColorRenderInstruction.class,
+                player.getType().getRender().getInstruction(player));
+        assertEquals(OcEngine.PLAYER_RENDER_COLOR,
+                playerInstruction.getColor(), "the built-in striking gold");
 
         OcEngineEntityInstance truck = OcEngineInstances.instantiate(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME));

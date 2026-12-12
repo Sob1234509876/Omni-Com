@@ -9,6 +9,38 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Added
+- The engine now ships built-in core content: the `player` entity (the API's
+  only built-in entity - speed 2, radius 0.3, 100 HP, flat gold render),
+  the `warehouse` building (2x2, 500 HP, one bidirectional 10000-capacity
+  stock floor) and a minimal `iron-ore`/`iron-ingot` item pair, all
+  registered by `init()` under shared name constants (the hell
+  map/dimension names sunk here too). Content plugins enrich these types
+  (textures, factions, components, tags) instead of replacing them.
+- Opening base: the first time a player record is lazily created (or a
+  pre-existing record without a base is seen), the server stages an engine
+  task that picks a deterministic spot within +/-1000 tiles of the origin
+  (seed + player id, passability-checked 2x2 footprint plus a standable
+  neighbor, widening to 2000/4000/8000 and finally a spiral fallback),
+  spawns the player entity next to a warehouse stocked with 50 iron ore and
+  20 iron ingots, and claims ownership. Idempotent three ways: a persisted
+  `baseSpawned` flag (staged before the flag is saved - a crash just re-runs
+  the harmless spawn instead of locking the player out), an in-process
+  staging set, and an in-task re-check. Hell never spawns a base.
+- `GET /private/oc/player/entity` answers the player entity's live position
+  (`{"entityId", "dimension", "x", "y"}`) for the client's locate button;
+  404 "Player entity not found" when it is not spawned or not live (server
+  restarts do not restore entities yet). The entity id is persisted on the
+  player record and self-heals from the engine's owner map.
+
+### Changed
+- The hell dimension recolored: the same six-tile table with the same names
+  and codec indices renders water as lava orange `#e25822`, sand as soul-sand
+  red `#8a4a3a` and grass as netherrack deep red `#7a1f1f` (forest/hill/rock
+  shared with the surface table). Colors are resolved per dimension at serve
+  time, so FTP archives (indices only) need no migration and the client is
+  unchanged.
+
 ### Changed
 - The OC game view is keyboard-movable with WASD alongside the arrow keys
   (letter keys are normalized to lowercase so Shift+W releases correctly),

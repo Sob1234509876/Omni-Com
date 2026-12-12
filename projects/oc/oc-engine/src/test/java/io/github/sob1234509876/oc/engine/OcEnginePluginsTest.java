@@ -85,8 +85,13 @@ public class OcEnginePluginsTest {
         Path codeSource = codeSourceOf(TestPlugin.class);
         OcEnginePlugin plugin = OcEnginePlugins.load(codeSource, List.of(),
                 TestPlugin.class.getName());
-        assertTrue(engine.registryOf(OcEngineApiEntity.class).isEmpty(),
-                "a fresh engine starts with empty content registries");
+        // A fresh engine carries the built-in content (the player entity) from init(); the
+        // plugin's entries land only after onRegister.
+        assertTrue(engine.registryOf(OcEngineApiEntity.class)
+                        .containsKey(OcEngine.PLAYER_ENTITY_NAME),
+                "a fresh engine starts with the built-in player in the entity registry");
+        assertFalse(engine.registryOf(OcEngineApiEntity.class).containsKey("test-plugin"),
+                "the plugin content is absent before onRegister");
         plugin.onRegister(engine);
         assertNotNull(engine.registryOf(OcEngineApiEntity.class).get("test-plugin"),
                 "the plugin registered its content under its name");

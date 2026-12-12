@@ -1,0 +1,247 @@
+package io.github.sob1234509876.oc.server;
+
+import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineAmounts;
+import io.github.sob1234509876.oc.engine.OcEngineChunk;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
+import io.github.sob1234509876.oc.engine.OcEngineMap;
+import io.github.sob1234509876.oc.engine.OcEngineTextures;
+import io.github.sob1234509876.oc.engine.OcEngineWeather;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
+import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.service.OcServerEngineService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// The opening base spawn: one built-in player entity plus one built-in 2x2 warehouse stocked
+// with the opening goods, at a deterministic walkable site inside the ±1000 window around the
+// origin of the surface dimension — staged once per player no matter how often the staging is
+// called. One behaviour per @Test. The bare fixture runs everything against the engine's own
+// built-in content, exactly the configuration a plugin-less server serves.
+class OcServerOpeningBaseTest {
+
+    @Test
+    @DisplayName("位置与合法性：玩家实体与仓库落在原点 ±1000 内，2x2 足迹与玩家脚下均可通行")
+    void baseLandsInsideTheWindowOnWalkableGround() {
+        var fx = OcServerTestSupport.bareFixture();
+
+        fx.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        fx.engine.tick();
+
+        var spawned = spawnedPlayer(fx);
+        var warehouse = spawnedWarehouse(fx);
+        var passability = fx.engine.passability(surface(fx));
+
+        long warehouseX = warehouse.getLocation().getX();
+        long warehouseY = warehouse.getLocation().getY();
+        assertTrue(Math.abs(warehouseX) <= OcServerEngineService.OPENING_BASE_RADIUS
+                        && Math.abs(warehouseY) <= OcServerEngineService.OPENING_BASE_RADIUS,
+                "the site (" + warehouseX + ", " + warehouseY + ") stays inside the ±"
+                        + OcServerEngineService.OPENING_BASE_RADIUS + " window");
+
+        // The warehouse footprint and the tile the player body stands on must all be walkable
+        // (the search rejects water and rock).
+        for (int dx = 0; dx < 2; dx++) {
+            for (int dy = 0; dy < 2; dy++) {
+                assertTrue(passability.passable((int) (warehouseX + dx), (int) (warehouseY + dy)),
+                        "warehouse footprint tile (" + (warehouseX + dx) + ", " + (warehouseY + dy)
+                                + ") must be walkable");
+            }
+        }
+        assertTrue(passability.passable((int) spawned.getLocation().getX(),
+                        (int) spawned.getLocation().getY()),
+                "the player body stands on walkable ground");
+
+        // The player body is adjacent to the footprint, not on it.
+        long bodyX = (long) Math.floor(spawned.getLocation().getX());
+        long bodyY = (long) Math.floor(spawned.getLocation().getY());
+        assertTrue(bodyX < warehouseX || bodyX >= warehouseX + 2 || bodyY < warehouseY
+                        || bodyY >= warehouseY + 2,
+                "the player body (" + bodyX + ", " + bodyY + ") stands beside the warehouse");
+    }
+
+    @Test
+    @DisplayName("开局物资：仓库库存地板装入 50 iron-ore 与 20 iron-ingot")
+    void warehouseCarriesTheOpeningSupplies() {
+        var fx = OcServerTestSupport.bareFixture();
+
+        fx.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        fx.engine.tick();
+
+        var stock = (OcEngineInventoryInstance) spawnedWarehouse(fx).getInventories().get(0);
+        assertStock(stock, OcEngine.IRON_ORE_ITEM_NAME, OcServerEngineService.OPENING_ORE_AMOUNT);
+        assertStock(stock, OcEngine.IRON_INGOT_ITEM_NAME,
+                OcServerEngineService.OPENING_INGOT_AMOUNT);
+    }
+
+    @Test
+    @DisplayName("幂等：同一玩家重复 stage 只生成一次（一条属主记录、一个实体、一个仓库）")
+    void repeatedStagingSpawnsTheBaseOnce() {
+        var fx = OcServerTestSupport.bareFixture();
+
+        fx.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        // A second call with a fresh record (the persistence of the flag is another layer's
+        // job): the in-memory staging set must absorb it.
+        fx.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        fx.engine.tick();
+        fx.engine.tick();
+
+        assertEquals(1, fx.engineService.getEntityOwners().size(),
+                "exactly one claim for the player");
+        assertEquals(1, countEntitiesOfType(fx, "player"), "exactly one player entity in the world");
+        assertEquals(1, countBuildingsOfType(fx, "warehouse"), "exactly one warehouse in the world");
+    }
+
+    @Test
+    @DisplayName("确定性：同一种子同一玩家两次运行落在同一地点")
+    void theSameSeedHandsTheSamePlayerTheSameSite() {
+        var first = OcServerTestSupport.bareFixture();
+        first.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        first.engine.tick();
+        var firstWarehouse = spawnedWarehouse(first).getLocation();
+
+        var second = OcServerTestSupport.bareFixture();
+        second.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        second.engine.tick();
+        var secondWarehouse = spawnedWarehouse(second).getLocation();
+
+        assertEquals(firstWarehouse.getX(), secondWarehouse.getX(), "same anchor x");
+        assertEquals(firstWarehouse.getY(), secondWarehouse.getY(), "same anchor y");
+    }
+
+    @Test
+    @DisplayName("surface only：即使挂了 hell 维度，开局基地也只生成在 surface")
+    void theBaseNeverSpawnsInHell() {
+        var fx = OcServerTestSupport.bareFixture();
+        // Hang the hell dimension the way the content plugin does: its own map, flattened
+        // behind the surface dimension.
+        var hell = new OcEngineDimension(OcEngine.HELL_DIMENSION_NAME,
+                "The burning underworld beneath the surface.", 0L,
+                new OcEngineWeather("inferno", "test weather", 0L,
+                        OcEngineTextures.DEFAULT_TEXTURE),
+                new OcEngineNoiseChunkGenerator(7L));
+        var hellMap = new OcEngineMap(OcEngine.HELL_MAP_NAME, "The underworld.", 0L);
+        hellMap.getDimensions().add(hell);
+        fx.engine.getMaps().add(hellMap);
+
+        fx.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        fx.engine.tick();
+
+        assertSame(surface(fx), spawnedPlayer(fx).getChunk().getDimension(),
+                "the player body stands in the surface dimension");
+        assertSame(surface(fx), spawnedWarehouse(fx).getChunk().getDimension(),
+                "the warehouse stands in the surface dimension");
+    }
+
+    // ---------- helpers ----------
+
+    private OcApiPlayer player(long id) {
+        var record = new OcApiPlayer();
+        record.setId(id);
+        return record;
+    }
+
+    private OcEngineDimension surface(OcServerTestSupport.Fixture fx) {
+        return fx.engine.dimensions().get(0);
+    }
+
+    private OcEngineEntityInstance spawnedPlayer(OcServerTestSupport.Fixture fx) {
+        return onlyEntityOfType(fx, "player");
+    }
+
+    private OcEngineBuildingInstance spawnedWarehouse(OcServerTestSupport.Fixture fx) {
+        OcEngineBuildingInstance found = null;
+        for (OcEngineDimension dimension : fx.engine.dimensions()) {
+            for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk)) {
+                    continue;
+                }
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    if (building.getType().getName().equals("warehouse")) {
+                        if (found != null) {
+                            throw new AssertionError("more than one warehouse in the world");
+                        }
+                        found = building;
+                    }
+                }
+            }
+        }
+        assertNotNull(found, "no warehouse spawned");
+        return found;
+    }
+
+    private OcEngineEntityInstance onlyEntityOfType(OcServerTestSupport.Fixture fx,
+            String typeName) {
+        OcEngineEntityInstance found = null;
+        for (OcEngineDimension dimension : fx.engine.dimensions()) {
+            for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk)) {
+                    continue;
+                }
+                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    if (entity.getType().getName().equals(typeName)) {
+                        if (found != null) {
+                            throw new AssertionError("more than one " + typeName + " in the world");
+                        }
+                        found = entity;
+                    }
+                }
+            }
+        }
+        assertNotNull(found, "no " + typeName + " spawned");
+        return found;
+    }
+
+    private int countEntitiesOfType(OcServerTestSupport.Fixture fx, String typeName) {
+        int total = 0;
+        for (OcEngineDimension dimension : fx.engine.dimensions()) {
+            for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk)) {
+                    continue;
+                }
+                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    if (entity.getType().getName().equals(typeName)) {
+                        total++;
+                    }
+                }
+            }
+        }
+        return total;
+    }
+
+    private int countBuildingsOfType(OcServerTestSupport.Fixture fx, String typeName) {
+        int total = 0;
+        for (OcEngineDimension dimension : fx.engine.dimensions()) {
+            for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk)) {
+                    continue;
+                }
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    if (building.getType().getName().equals(typeName)) {
+                        total++;
+                    }
+                }
+            }
+        }
+        return total;
+    }
+
+    // The engine quantities compare by value, never by identity.
+    private void assertStock(OcEngineInventoryInstance stock, String itemName, long expected) {
+        assertEquals(0L, OcEngineInventoryAccess.amountOf(stock, itemName)
+                        .compareTo(OcEngineAmounts.natural(expected)),
+                "the warehouse stock holds " + expected + " " + itemName);
+    }
+
+}

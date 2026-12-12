@@ -70,15 +70,17 @@ import java.net.URL;
 @UtilityClass
 public class OcTestContentFactory {
 
-    // Classic registry keys.
+    // Classic registry keys. The player entity, the warehouse building and the ore/ingot goods
+    // pair are the engine's built-in content, so these names delegate to the engine constants —
+    // the plugin enriches the built-in registry entries instead of replacing them.
     public static final String METAL_TAG_NAME = "metal";
     public static final String RAW_TAG_NAME = "raw";
-    public static final String IRON_ORE_ITEM_NAME = "iron-ore";
-    public static final String IRON_INGOT_ITEM_NAME = "iron-ingot";
+    public static final String IRON_ORE_ITEM_NAME = OcEngine.IRON_ORE_ITEM_NAME;
+    public static final String IRON_INGOT_ITEM_NAME = OcEngine.IRON_INGOT_ITEM_NAME;
     public static final String SMELT_IRON_RECIPE_NAME = "smelt-iron";
-    public static final String PLAYER_ENTITY_NAME = "player";
+    public static final String PLAYER_ENTITY_NAME = OcEngine.PLAYER_ENTITY_NAME;
     public static final String PLAYER_TEAM_NAME = OcPlayerFactionTeam.FACTION_NAME;
-    public static final String WAREHOUSE_BUILDING_NAME = "warehouse";
+    public static final String WAREHOUSE_BUILDING_NAME = OcEngine.WAREHOUSE_BUILDING_NAME;
     public static final String BUILD_WAREHOUSE_RECIPE_NAME = "build-warehouse";
     public static final String TRAIN_PLAYER_RECIPE_NAME = "train-player";
     public static final String RECYCLE_ACTION_NAME = "recycle";
@@ -119,9 +121,10 @@ public class OcTestContentFactory {
     public static final String HELLFIRE_BULLET_NAME = "hellfire";
     public static final String INFERNO_WEATHER_NAME = "inferno";
 
-    // The underworld registry keys: the second map the plugin hangs its hell dimension on.
-    public static final String HELL_MAP_NAME = "hell";
-    public static final String HELL_DIMENSION_NAME = "hell";
+    // The underworld registry keys: the second map the plugin hangs its hell dimension on. The
+    // names live on the engine (the server's palette logic keys on them), so they delegate.
+    public static final String HELL_MAP_NAME = OcEngine.HELL_MAP_NAME;
+    public static final String HELL_DIMENSION_NAME = OcEngine.HELL_DIMENSION_NAME;
 
     // The smelter's flat fill look (the plugin written single color render form).
     public static final String SMELTER_COLOR = "#8a4b20";
@@ -154,30 +157,30 @@ public class OcTestContentFactory {
         var rawTag = new OcEngineItemTag(RAW_TAG_NAME, "Unprocessed raw resources.", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
 
-        // Items: ore carries both tags, the ingot only the refined one; the approved draft
-        // artwork rides along as the icon URL.
-        var ironOre = new OcEngineItem(IRON_ORE_ITEM_NAME, "Raw iron ore dug from the ground.",
-                0L, texture("items", IRON_ORE_ITEM_NAME));
+        // Items: the engine ships the ore/ingot pair as built-in starting goods, so the plugin
+        // enriches those registry entries in place — the filter tags and the approved draft
+        // icons — instead of replacing them with its own copies.
+        var ironOre = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
+                .get(IRON_ORE_ITEM_NAME);
         ironOre.getTags().add(metalTag);
         ironOre.getTags().add(rawTag);
-        var ironIngot = new OcEngineItem(IRON_INGOT_ITEM_NAME, "A smelted bar of iron.", 0L,
-                texture("items", IRON_INGOT_ITEM_NAME));
+        ironOre.setIcon(texture("items", IRON_ORE_ITEM_NAME));
+        var ironIngot = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
+                .get(IRON_INGOT_ITEM_NAME);
         ironIngot.getTags().add(metalTag);
+        ironIngot.setIcon(texture("items", IRON_INGOT_ITEM_NAME));
 
         var smeltIron = new OcEngineRecipe(SMELT_IRON_RECIPE_NAME,
                 "Two ore batches become one ingot.", 0L);
         smeltIron.getInput().add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(2L)));
         smeltIron.getOutput().add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(1L)));
 
-        // The player: engineer and fighter in one unit, on the player faction. One cargo bag,
-        // one construction arm (the build path) and one skill (the recycle action, which the
-        // ACTION order path runs).
-        var player = new OcEngineEntity(PLAYER_ENTITY_NAME,
-                "The player's controllable unit: engineer and fighter alike.", 0L);
-        player.setMaxSpeed(2d);
-        player.setRadius(0.3d);
-        player.setMaxHealth(OcEngineAmounts.natural(100L));
-        player.setMaxShield(OcEngineAmounts.ZERO);
+        // The player: the engine's built-in body enriched into the classic engineer-fighter —
+        // the plugin adds the draft art, the faction, one cargo bag, one construction arm (the
+        // build path) and one skill (the recycle action, which the ACTION order path runs). The
+        // movement numbers (speed, radius, health) stay the built-in's.
+        var player = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
+                .get(PLAYER_ENTITY_NAME);
         player.setTeam(playerFaction);
         player.setTexture(texture("entities", PLAYER_ENTITY_NAME));
         var playerBag = new OcEngineInventory("player-bag", "Everything the player carries.", 0L);
@@ -192,19 +195,12 @@ public class OcTestContentFactory {
                 recycleLogic);
         player.getActions().add(recycle);
 
-        // The warehouse: storage floor plus the assembly line that trains entities.
-        var warehouse = new OcEngineBuilding(WAREHOUSE_BUILDING_NAME,
-                "A two by two storage and assembly hall.", 0L);
-        warehouse.setWidth(2);
-        warehouse.setHeight(2);
-        warehouse.setMaxHealth(OcEngineAmounts.natural(500L));
+        // The warehouse: the engine's built-in storage hall enriched with the draft art, the
+        // assembly line that trains entities and the buildable ground constraint. The stock
+        // floor (footprint, health, inventory) is already the built-in's.
+        var warehouse = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
+                .get(WAREHOUSE_BUILDING_NAME);
         warehouse.setTexture(texture("buildings", WAREHOUSE_BUILDING_NAME));
-        var warehouseStock = new OcEngineInventory("warehouse-stock",
-                "The warehouse storage floor.", 0L);
-        warehouseStock.setInputBus(true);
-        warehouseStock.setOutputBus(true);
-        warehouseStock.setSize(OcEngineAmounts.natural(10000L));
-        warehouse.getInventories().add(warehouseStock);
         var assembler = new OcEngineFactory("warehouse-assembler",
                 "The warehouse assembly line.", 0L);
         assembler.setBatchSize(OcEngineAmounts.ONE);
@@ -482,14 +478,12 @@ public class OcTestContentFactory {
         var inferno = new OcEngineWeather(INFERNO_WEATHER_NAME,
                 "Ash falls over a burning sky.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
 
-        // Every entry under its own name, the registry key contract.
+        // Every entry under its own name, the registry key contract. The player, the warehouse
+        // and the goods pair are the engine's built-ins — already registered under the same
+        // keys by init(), enriched in place above, so nothing is put for them here.
         engine.registryOf(OcEngineApiItemTag.class).put(metalTag.getName(), metalTag);
         engine.registryOf(OcEngineApiItemTag.class).put(rawTag.getName(), rawTag);
-        engine.registryOf(OcEngineApiItem.class).put(ironOre.getName(), ironOre);
-        engine.registryOf(OcEngineApiItem.class).put(ironIngot.getName(), ironIngot);
         engine.registryOf(OcEngineApiRecipe.class).put(smeltIron.getName(), smeltIron);
-        engine.registryOf(OcEngineApiEntity.class).put(player.getName(), player);
-        engine.registryOf(OcEngineApiBuilding.class).put(warehouse.getName(), warehouse);
         engine.registryOf(OcEngineApiBuildRecipe.class)
                 .put(buildWarehouse.getName(), buildWarehouse);
         engine.registryOf(OcEngineApiEntityRecipe.class).put(trainPlayer.getName(), trainPlayer);

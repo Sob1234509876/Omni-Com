@@ -68,26 +68,32 @@ class OcServerPluginLoadingTest {
     }
 
     @Test
-    @DisplayName("无插件时 ensureAvatar 优雅跳过：不生成、不报错、供应标记清空")
-    void ensureAvatarSkipsGracefullyWithoutPlugins() {
+    @DisplayName("无插件时开局基地照常生成：player/warehouse 是引擎内置内容，地形读取仍工作")
+    void openingBaseSpawnsFromBuiltinsWithoutPlugins() {
         var fx = OcServerTestSupport.bareFixture();
+        var player = newPlayer();
 
-        fx.engineService.ensureAvatar(OcServerTestSupport.PLAYER);
+        fx.engineService.stageOpeningBase(player);
         fx.engine.tick();
 
-        assertTrue(fx.engineService.getEntityOwners().isEmpty());
-        assertTrue(fx.engineService.getAvatarProvisioning().isEmpty());
+        // The built-in player spawned and was claimed for the player.
+        assertEquals(1, fx.engineService.getEntityOwners().size());
+        assertEquals(OcServerTestSupport.PLAYER,
+                fx.engineService.getEntityOwners().values().iterator().next());
+        assertTrue(fx.engineService.getOpeningBaseStaging().isEmpty(),
+                "the staging marker clears after the task ran");
         // The terrain pipeline still works without any content plugin.
         assertNotNull(fx.engineService.chunkView(0L, 0L, 0L));
         assertEquals(6, fx.engineService.chunkView(0L, 0L, 0L).getPalette().size());
     }
 
     @Test
-    @DisplayName("有插件时 ensureAvatar 生成 player 并登记属主；health/shield 为十进制字符串")
-    void ensureAvatarSpawnsPluginAvatarWithDecimalQuantities() {
+    @DisplayName("有插件时开局基地生成 player 并登记属主；health/shield 为十进制字符串")
+    void openingBaseSpawnsPluginAvatarWithDecimalQuantities() {
         var fx = OcServerTestSupport.fixture();
+        var player = newPlayer();
 
-        fx.engineService.ensureAvatar(OcServerTestSupport.PLAYER);
+        fx.engineService.stageOpeningBase(player);
         fx.engine.tick();
 
         assertEquals(1, fx.engineService.getEntityOwners().size());
@@ -95,8 +101,12 @@ class OcServerPluginLoadingTest {
                 fx.engineService.getEntityOwners().values().iterator().next());
 
         fx.dirtyTracker.afterTick(fx.engine);
-        var payload = fx.dirtyTracker.drainDirty().values().iterator().next();
-        var entity = assertInstanceOf(io.github.sob1234509876.oc.server.api.entity.OcApiEntity.class, payload);
+        // The warehouse rides the same dirty map as the player entity, so the entity payload is
+        // picked out by type instead of taken as the first value.
+        var entity = fx.dirtyTracker.drainDirty().values().stream()
+                .filter(io.github.sob1234509876.oc.server.api.entity.OcApiEntity.class::isInstance)
+                .map(io.github.sob1234509876.oc.server.api.entity.OcApiEntity.class::cast)
+                .findFirst().orElseThrow();
         assertEquals("player", entity.getTypeName());
         assertTrue(entity.getHealth().matches("\\d+"), "health must be a decimal string: "
                 + entity.getHealth());
@@ -104,6 +114,13 @@ class OcServerPluginLoadingTest {
                 + entity.getShield());
         assertEquals("100", entity.getHealth());
         assertEquals("0", entity.getShield());
+    }
+
+    // A fresh player record the staging call mutates (flag flip) without any persistence.
+    private io.github.sob1234509876.oc.server.api.player.OcApiPlayer newPlayer() {
+        var player = new io.github.sob1234509876.oc.server.api.player.OcApiPlayer();
+        player.setId(OcServerTestSupport.PLAYER);
+        return player;
     }
 
     // The former default content contract, now asserted against plugin-registered registries.

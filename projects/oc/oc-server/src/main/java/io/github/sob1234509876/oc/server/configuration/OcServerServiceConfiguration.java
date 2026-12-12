@@ -55,8 +55,9 @@ public class OcServerServiceConfiguration {
 
     @Bean
     @NonNull
-    public OcServerPlayerService ocServerPlayerService(@NonNull OcApiPlayerDao playerDao) {
-        return new OcServerPlayerService(playerDao);
+    public OcServerPlayerService ocServerPlayerService(@NonNull OcApiPlayerDao playerDao,
+                                                       @NonNull OcServerEngineService ocServerEngineService) {
+        return new OcServerPlayerService(playerDao, ocServerEngineService);
     }
 
     @Bean

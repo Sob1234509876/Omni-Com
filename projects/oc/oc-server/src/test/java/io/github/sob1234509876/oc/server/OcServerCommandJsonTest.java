@@ -159,7 +159,7 @@ class OcServerCommandJsonTest {
 
     // The controller pipeline: the OsaApiUser principal is resolved to the full player first.
     private OcApiPlayer currentPlayer(OcServerTestSupport.Fixture fx) {
-        var players = new OcServerPlayerService(fx.playerDao);
+        var players = new OcServerPlayerService(fx.playerDao, fx.engineService);
         var me = new OsaApiUser(List.of(), "", Long.toString(OcServerTestSupport.PLAYER));
         me.setId(OcServerTestSupport.PLAYER);
         return players.currentPlayer(me);

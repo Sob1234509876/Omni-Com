@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.server.service;
 import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
 import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcApiPlayerEntity;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -56,10 +57,22 @@ public class OcServerReadService {
         }
     }
 
-    // Returns the caller and stages the player spawn so the private surface is playable at once.
+    // Returns the caller; the opening base provisioning already ran inside the player service's
+    // currentPlayer resolution, so the private surface is playable by the time this answers.
     public ResponseEntity<@NonNull OcApiPlayer> getPlayer(@NonNull OcApiPlayer me) {
-        ocServerEngineService.ensureAvatar(me.getId());
         return ResponseEntity.ok(me);
+    }
+
+    // The player entity snapshot behind GET /private/oc/player/entity: the client's
+    // jump-to-player camera data source. Errors follow the shared contract (status code plus
+    // description header).
+    public ResponseEntity<@Nullable OcApiPlayerEntity> getPlayerEntity(@NonNull OcApiPlayer me) {
+        try {
+            return ResponseEntity.ok(ocServerEngineService.playerEntityView(me.getId(),
+                    me.getEntityId()));
+        } catch (@NonNull OcServerCommandRejected e) {
+            return error(e);
+        }
     }
 
     // Every standing instruction the player claimed with INSTRUCTION_SET (in-memory ownership).

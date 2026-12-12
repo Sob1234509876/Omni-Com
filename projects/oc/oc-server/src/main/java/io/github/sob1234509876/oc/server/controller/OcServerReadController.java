@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.server.controller;
 import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
 import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcApiPlayerEntity;
 import io.github.sob1234509876.oc.server.service.OcServerChunkView;
 import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
 import io.github.sob1234509876.oc.server.service.OcServerReadService;
@@ -64,6 +65,14 @@ public class OcServerReadController {
     public ResponseEntity<@NonNull OcApiPlayer> getPlayer(@AuthenticationPrincipal @NonNull OsaApiUser me) {
         var player = ocServerPlayerService.currentPlayer(me);
         return ocServerReadService.getPlayer(player);
+    }
+
+    // The player's own entity position: the client's "jump the camera to my unit" button data
+    // source. 404 (with the description header) when the entity is not spawned yet or not live.
+    @GetMapping("/private/oc/player/entity")
+    public ResponseEntity<@Nullable OcApiPlayerEntity> getPlayerEntity(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+        var player = ocServerPlayerService.currentPlayer(me);
+        return ocServerReadService.getPlayerEntity(player);
     }
 
     @GetMapping("/private/oc/instructions")

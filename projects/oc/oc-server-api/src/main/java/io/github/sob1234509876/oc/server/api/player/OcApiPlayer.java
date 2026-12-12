@@ -16,6 +16,8 @@ public class OcApiPlayer {
     public static final String ID_FIELD = "id";
     public static final String JOIN_TIME_FIELD = "joinTime";
     public static final String CURRENT_DIMENSION_ID_FIELD = "currentDimensionId";
+    public static final String BASE_SPAWNED_FIELD = "baseSpawned";
+    public static final String ENTITY_ID_FIELD = "entityId";
 
     // The OSA user id of the player.
     @Id
@@ -23,8 +25,12 @@ public class OcApiPlayer {
     private long joinTime;
     @Nullable
     private Long currentDimensionId;
-
-
-
+    // True once the opening base (player entity plus warehouse with supplies) was staged for
+    // this player. A primitive, so a Mongo document written before the field existed reads back
+    // false and pre-existing players still get their base on their next private read.
+    private boolean baseSpawned;
+    // The engine api id of this player's player entity; null until the opening base spawn ran.
+    @Nullable
+    private Long entityId;
 
 }

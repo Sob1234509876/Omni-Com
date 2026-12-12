@@ -1,15 +1,18 @@
 package io.github.sob1234509876.oc.server.service;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
+import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiAction;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
@@ -23,6 +26,7 @@ import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
@@ -50,12 +54,16 @@ import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineUnloadOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.engine.sim.OcEngineDeterministicRandom;
+import io.github.sob1234509876.oc.engine.sim.OcEnginePathFinder;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
 import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
+import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcApiPlayerEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
 import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcApiEntityDao;
@@ -125,11 +133,12 @@ import java.util.concurrent.TimeUnit;
 // Dimension ids. The API dimension id is the engine dimension's ordinal in the flattened
 // dimension list of the default map — stable for the single-map server.
 //
-// Content. The server ships no content of its own: the entity/building/recipe/item types (and
-// the "player" entity type every player's instance spawns from) come from the content plugins the
-// property component lists. Only the terrain palette is server-owned (OcServerTilePaletteService,
-// the codec and chunk view contract), so a server without plugins still boots, still simulates
-// terrain, and skips player provisioning gracefully.
+// Content. The server ships no game content of its own: the player entity, the warehouse and
+// the goods pair are engine built-ins (OcEngine#init registers them), and the rest of the
+// entity/building/recipe/item types come from the content plugins the property component lists
+// (which enrich the built-ins rather than replace them). The terrain palette is server-owned
+// (OcServerTilePaletteService, the codec and chunk view contract), so a server without plugins
+// still boots, still simulates terrain, and still hands every player its built-in opening base.
 @Slf4j
 @Data
 @NoArgsConstructor
@@ -137,8 +146,17 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class OcServerEngineService implements InitializingBean, DisposableBean, OcServerDirtyTrackerService.OcServerEntityConverter {
 
-    // The entity type name every player's unit instantiates from; provided by a content plugin.
-    public static final String PLAYER_ENTITY_NAME = "player";
+    // The entity type name every player's unit instantiates from; the type is engine built-in
+    // content (registered by init()), so the name delegates to the engine constant. Plugins may
+    // enrich the built-in, but the identity is the engine's.
+    public static final String PLAYER_ENTITY_NAME = OcEngine.PLAYER_ENTITY_NAME;
+
+    // The opening base goods stocked into the built-in warehouse's floor on first spawn.
+    public static final long OPENING_ORE_AMOUNT = 50L;
+    public static final long OPENING_INGOT_AMOUNT = 20L;
+
+    // The opening base search window around the map origin, in tiles.
+    public static final int OPENING_BASE_RADIUS = 1000;
 
     @NonNull
     private OcEngine engine;
@@ -184,9 +202,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private Map<@NonNull String, @NonNull Long> instructionOwners = new ConcurrentHashMap<>();
 
-    // Players with a player spawn task already staged, so double calls do not double spawn.
+    // Players with an opening base task already staged, so double calls do not double stage.
     @NonNull
-    private Set<@NonNull Long> avatarProvisioning = ConcurrentHashMap.newKeySet();
+    private Set<@NonNull Long> openingBaseStaging = ConcurrentHashMap.newKeySet();
 
     private ScheduledExecutorService scheduler;
 
@@ -642,6 +660,33 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return orderFrameService.snapshot(entity.getOrderQueue());
     }
 
+    // The player entity snapshot for the GET /private/oc/player/entity endpoint: id, dimension
+    // name and precise coordinates of the player's own unit — the client's jump-to-player
+    // camera data. The persisted entityId is the primary source; a null (flag saved, entity id
+    // not persisted yet) falls back to the in-memory owner map, so a lost write self-heals.
+    // Missing instance (not spawned yet, dead, or not in a loaded chunk after a restart)
+    // answers the shared 404 contract.
+    @NonNull
+    public OcApiPlayerEntity playerEntityView(long playerId, @Nullable Long entityId) {
+        Long resolved = entityId != null ? entityId : ownedEntityIdOf(playerId);
+
+        if (resolved == null)
+            throw OcServerCommandRejected.notFound("Player entity not found");
+
+        var instance = resolveEntity(resolved);
+
+        if (instance == null)
+            throw OcServerCommandRejected.notFound("Player entity not found");
+
+        var location = instance.getLocation();
+        var dto = new OcApiPlayerEntity();
+        dto.setEntityId(resolved);
+        dto.setDimension(location.getDimension().getName());
+        dto.setX(location.getX());
+        dto.setY(location.getY());
+        return dto;
+    }
+
     private OcEngineLogisticInstruction submitInstruction(@NonNull OcApiCommand command) {
         var name = requireText(command.getInstructionName(), "instructionName");
         var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
@@ -712,47 +757,175 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         tickCollector.instructionChanged(name, "cancelled");
     }
 
-    // Stages an player spawn for the player (engine thread, next tick): the "player" entity type a
-    // content plugin registered spawns with one inventory component at the pinned grass origin and
-    // the instance is claimed in entityOwners. Without an owned player every entity-referencing
-    // command would fail the ownership check, so this is called when a player enters the private
-    // surface. No plugin, no player: the spawn is skipped gracefully (log + return) — the server
-    // without content plugins still serves terrain reads.
-    public void ensureAvatar(long playerId) {
-        if (hasAvatar(playerId))
+    // ---------- opening base spawn ----------
+
+    // Stages the opening base spawn for the player (engine thread, next tick): one built-in
+    // player entity, one built-in 2x2 warehouse stocked with the opening goods, placed at a
+    // deterministic walkable site inside the ±OPENING_BASE_RADIUS window around the origin of
+    // the surface dimension. Called from OcServerPlayerService#currentPlayer right after the
+    // player record was flipped to baseSpawned, so this is a once-per-player handoff; the
+    // in-memory staging set absorbs the double calls the persistence window allows, and the
+    // task re-checks hasAvatar so a re-staged task after a lost flag still spawns nothing twice.
+    // Idempotency note: the flag is persisted AFTER staging (not before) on purpose — engine
+    // instances are not restored from Mongo in this milestone, so a crash between stage and
+    // save costs nothing (the world resets anyway), while the reverse order could permanently
+    // lock a player out of a base on a server that crashed mid staging.
+    public void stageOpeningBase(@NonNull OcApiPlayer player) {
+        if (player.isBaseSpawned())
             return;
 
-        if (!avatarProvisioning.add(playerId))
+        if (!openingBaseStaging.add(player.getId()))
             return;
 
         try {
             engine.submit(stagedTask(() -> {
                 try {
-                    if (hasAvatar(playerId))
-                        return;
-
-                    var type = engine.registryOf(OcEngineApiEntity.class).get(PLAYER_ENTITY_NAME);
-
-                    if (!(type instanceof OcEngineEntity entityType)) {
-                        log.info("没有内容插件提供 player，跳过生成");
-                        return;
-                    }
-
-                    var dimension = engine.dimensions().get(0);
-                    var instance = OcEngineInstances.spawn(engine, entityType, dimension, 2, 2);
-
-                    entityOwners.put(apiId(instance.getId()), playerId);
-                    log.info("Spawned the player unit {} for player {}", instance.getId(), playerId);
+                    spawnOpeningBase(player.getId());
                 } catch (@NonNull RuntimeException e) {
-                    log.warn("Player spawn failed for player {}", playerId, e);
+                    log.warn("Opening base spawn failed for player {}", player.getId(), e);
                 } finally {
-                    avatarProvisioning.remove(playerId);
+                    openingBaseStaging.remove(player.getId());
                 }
             }));
         } catch (@NonNull RuntimeException e) {
-            avatarProvisioning.remove(playerId);
+            openingBaseStaging.remove(player.getId());
             throw e;
         }
+    }
+
+    // The engine thread body: pick the site, spawn the player entity and claim it, then stand
+    // the warehouse and fill its stock floor. Always the surface dimension (flattened index 0,
+    // the one init() creates) — content-added dimensions such as hell never receive bases.
+    private void spawnOpeningBase(long playerId) {
+        if (hasAvatar(playerId))
+            return;
+
+        var dimension = engine.dimensions().get(0);
+        long[] site = openingBaseSite(dimension, playerId);
+
+        var entityType = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
+                .get(PLAYER_ENTITY_NAME);
+        long[] playerTile = playerTileNear(dimension, site);
+        var instance = OcEngineInstances.spawn(engine, entityType, dimension,
+                playerTile[0], playerTile[1]);
+        entityOwners.put(apiId(instance.getId()), playerId);
+
+        var warehouseType = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
+                .get(OcEngine.WAREHOUSE_BUILDING_NAME);
+        var warehouse = OcEngineInstances.instantiate(engine, warehouseType);
+        // The build flow's placement sequence: location first, then the chunk write that stands
+        // the instance on its anchor tile.
+        warehouse.setLocation(new OcEngineLocation(dimension, site[0], site[1]));
+        dimension.loadChunk(Math.floorDiv(site[0], OcEngineApiChunk.DEFAULT_WIDTH),
+                Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT)).placeBuilding(warehouse);
+        stockOpeningSupplies(warehouse);
+
+        log.info("Spawned the opening base for player {} at ({}, {}): player entity {}, "
+                        + "warehouse {} with supplies", playerId, site[0], site[1],
+                instance.getId(), warehouse.getId());
+    }
+
+    // The deterministic site search: a scatter over the ±OPENING_BASE_RADIUS window seeded with
+    // the world seed and the player id, so the same world hands the same player the same home
+    // on every replay (the OcEngineDeterministicRandom.forStream convention). A site needs the
+    // walkable 2x2 warehouse footprint plus one adjacent free tile for the player body. If the
+    // window somehow yields nothing, the search widens instead of failing; the final spiral
+    // always lands because the noise generator pins the origin area to open ground.
+    @NonNull
+    private long[] openingBaseSite(@NonNull OcEngineDimension dimension, long playerId) {
+        var passability = engine.passability(dimension);
+        var random = OcEngineDeterministicRandom.forStream(engine.getSeed(),
+                "opening-base-" + playerId);
+
+        for (int attempt = 0; attempt < 4096; attempt++) {
+            long x = random.nextInt(-OPENING_BASE_RADIUS, OPENING_BASE_RADIUS + 1);
+            long y = random.nextInt(-OPENING_BASE_RADIUS, OPENING_BASE_RADIUS + 1);
+            if (sitePassable(passability, x, y)) {
+                return new long[] {x, y};
+            }
+        }
+
+        // Relax, do not fail: doubled windows with a thinner budget each.
+        for (int radius : new int[] {2000, 4000, 8000}) {
+            for (int attempt = 0; attempt < 512; attempt++) {
+                long x = random.nextInt(-radius, radius + 1);
+                long y = random.nextInt(-radius, radius + 1);
+                if (sitePassable(passability, x, y)) {
+                    return new long[] {x, y};
+                }
+            }
+        }
+
+        // Last resort: ring by ring outward from the origin (Chebyshev rings keep the scan
+        // deterministic and local).
+        for (int radius = 0; radius <= 32; radius++) {
+            for (long x = -radius; x <= radius; x++) {
+                for (long y = -radius; y <= radius; y++) {
+                    if (Math.max(Math.abs(x), Math.abs(y)) != radius)
+                        continue;
+                    if (sitePassable(passability, x, y)) {
+                        return new long[] {x, y};
+                    }
+                }
+            }
+        }
+
+        throw new IllegalStateException(
+                "no walkable opening base site found for player " + playerId);
+    }
+
+    // Whether the 2x2 warehouse footprint plus one adjacent player tile are all walkable
+    // (water and rock blocked — the engine's shared passability view).
+    private boolean sitePassable(@NonNull OcEnginePathFinder.OcEnginePassability passability,
+            long x, long y) {
+        for (int dx = 0; dx < 2; dx++) {
+            for (int dy = 0; dy < 2; dy++) {
+                if (!passability.passable((int) (x + dx), (int) (y + dy)))
+                    return false;
+            }
+        }
+        return playerTileNear(passability, x, y) != null;
+    }
+
+    // The first passable tile next to the warehouse footprint, in fixed scan order; null when
+    // every candidate is blocked (the site is then rejected in the search).
+    private long[] playerTileNear(@NonNull OcEngineDimension dimension, @NonNull long[] site) {
+        return playerTileNear(engine.passability(dimension), site[0], site[1]);
+    }
+
+    private long[] playerTileNear(@NonNull OcEnginePathFinder.OcEnginePassability passability,
+            long x, long y) {
+        long[][] candidates = {{x - 1, y}, {x, y - 1}, {x + 2, y}, {x, y + 2}};
+        for (long[] candidate : candidates) {
+            if (passability.passable((int) candidate[0], (int) candidate[1])) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    // The opening goods into the warehouse's stock floor: the engine built-in ore/ingot pair.
+    // The built-in warehouse carries exactly one inventory, so index 0 is the floor.
+    private void stockOpeningSupplies(@NonNull OcEngineBuildingInstance warehouse) {
+        var ore = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
+                .get(OcEngine.IRON_ORE_ITEM_NAME);
+        var ingot = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
+                .get(OcEngine.IRON_INGOT_ITEM_NAME);
+        var stock = (OcEngineInventoryInstance) warehouse.getInventories().get(0);
+        OcEngineInventoryAccess.put(stock, ore, OcEngineAmounts.natural(OPENING_ORE_AMOUNT));
+        OcEngineInventoryAccess.put(stock, ingot, OcEngineAmounts.natural(OPENING_INGOT_AMOUNT));
+    }
+
+    // The entity api id the player claimed (through its opening base spawn), or null. The
+    // reverse scan runs only while the persisted entityId field is still missing; the map
+    // holds one claim per player, so it stays tiny.
+    public Long ownedEntityIdOf(long playerId) {
+        for (var entry : entityOwners.entrySet()) {
+            if (entry.getValue() == playerId) {
+                return entry.getKey();
+            }
+        }
+        return null;
     }
 
     // Wraps one foreign runnable (player spawn, FTP tile application) into the engine task form:
@@ -826,7 +999,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var view = baseChunkView(dimensionId, chunkX, chunkY, chunk.getCreationDate());
         view.setIndices(List.of(box(OcServerChunkCodec.indicesOf(tileTypesOf(chunk),
                 tilePaletteService.getTileNames()))));
-        view.setRenders(rendersOf(tilePaletteService.getTileTable()));
+        // The renders carry the dimension's palette recolor: hell chunks answer with the hell
+        // colors, everything else with the surface colors — indices and names stay shared.
+        view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getName())));
         view.setEntities(entitiesOf(dimensionId, chunk));
         view.setBuildings(buildingsOf(dimensionId, chunk));
         return view;
@@ -880,9 +1055,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
         view.setIndices(List.of(box(indices)));
-        // The archive only stores indices, so the renders rebuild straight from the tile table; the
-        // table pins the same fixed colors the generator uses, which keeps both paths identical.
-        view.setRenders(rendersOf(tilePaletteService.getTileTable()));
+        // The archive only stores indices, so the renders rebuild straight from the tile table;
+        // the table pins the same fixed colors the generator uses, which keeps both paths
+        // identical. The hell recolor applies by dimension name, exactly like the live path.
+        view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getName())));
         return view;
     }
 
