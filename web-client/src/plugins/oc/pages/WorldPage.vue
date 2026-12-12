@@ -8,7 +8,7 @@ import RadarBox from "../components/RadarBox.vue";
 import WorldTools from "../components/WorldTools.vue";
 import SelectionPanel from "../components/SelectionPanel.vue";
 import SelectionList from "../components/SelectionList.vue";
-import { getBootstrap, getPlayer } from "../api/oc";
+import { getBootstrap, getEntities, getPlayer } from "../api/oc";
 import {
   disconnectEventBus,
   ensureEventBus,
@@ -20,6 +20,7 @@ import {
 import { showError } from "../errors";
 import { useOcSessionStore } from "../stores/session";
 import * as chunks from "../game/chunks";
+import { gameCamera } from "../game/camera";
 import { startPingLoop, stopPingLoop } from "../game/debug";
 import * as ordersCache from "../game/orders";
 import * as registry from "../game/registry";
@@ -30,6 +31,7 @@ import {
   applySnapshot,
   bootstrap as worldBootstrap,
   currentDimensionId,
+  ingestEntities,
   pendingCenter,
   playerId,
   resetWorld,
@@ -48,6 +50,7 @@ const { t } = useI18n();
 const session = useOcSessionStore();
 
 const unsubscribers: Array<() => void> = [];
+let entityPollTimer: number | null = null;
 let wired = false;
 
 /* ---------- WS 帧接线（幂等；处理器集合随页面卸载解绑） ---------- */
@@ -73,6 +76,27 @@ function wireEvents(): void {
     }),
     // instruction-update 无专用 UI（物流指令面板不在游戏页），忽略
   );
+}
+
+/* ---------- 实体 REST 高频轮询（实体信息的主通道） ----------
+ * 移动平滑的关键在于位置更新频率：REST 按 250ms 拉取相机所在区块的实体（瓦片坐标语义、
+ * 服务端按含它的区块返回），ingest 走 interp 的速度估算 + 外推，移动呈现为连续行走而非瞬移。
+ * WS 增量帧降级为辅助通道：生灭/删除等事件更快送达，但不再承担移动的平滑性。
+ * 只增改不删（删除仍由 WS 增量帧负责），失败静默下一轮再试。 */
+const ENTITY_POLL_INTERVAL_MS = 250;
+
+async function pollEntities(): Promise<void> {
+  if (!session.isLoggedIn) return;
+  try {
+    const list = await getEntities(
+      currentDimensionId.value,
+      Math.round(gameCamera.cx),
+      Math.round(gameCamera.cy),
+    );
+    ingestEntities(list, performance.now());
+  } catch {
+    /* 对账失败静默：下一轮再试 */
+  }
 }
 
 /* ---------- 引导 ---------- */
@@ -108,6 +132,10 @@ async function enterWorld(): Promise<void> {
 /* ---------- 生命周期 ---------- */
 onMounted(() => {
   void boot();
+  entityPollTimer = window.setInterval(
+    () => void pollEntities(),
+    ENTITY_POLL_INTERVAL_MS,
+  );
 });
 
 onActivated(() => {
@@ -126,6 +154,10 @@ onDeactivated(() => {
 
 onUnmounted(() => {
   stopPingLoop();
+  if (entityPollTimer !== null) {
+    window.clearInterval(entityPollTimer);
+    entityPollTimer = null;
+  }
   for (const unsubscribe of unsubscribers) unsubscribe();
   wired = false;
   // 页面彻底卸载才断开（KeepAlive 离页保持连接，回来即续用）

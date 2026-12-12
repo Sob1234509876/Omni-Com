@@ -9,6 +9,17 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Changed
+- Entity info now flows REST-first on the OC world page: a 250 ms poll
+  fetches the entities of the chunk containing the camera (the
+  tile-coordinate endpoint fixed earlier) and ingests them, which is what
+  makes movement render as a continuous walk - the interpolation module
+  estimates velocity from the last two polls and extrapolates between them.
+  The WebSocket delta frames remain as the auxiliary channel (spawns, deaths
+  and removals reach the client faster through them), and the poll only
+  adds/updates - removals still ride the WS frames. Interval timer cleaned up
+  on unmount.
+
 ### Fixed
 - A move order with no way to finish wedged the entity's order queue
   forever: the plan-then-walk pipeline terminates an order when its planning
