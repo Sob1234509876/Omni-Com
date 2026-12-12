@@ -47,7 +47,7 @@ class OcTestContentMechanicsTest {
         OcTestSupport.stampRoad(engine, 8L, 8L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance soldier = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY),
                 dimension, 4L, 4L);
         // One direct move to the far tile: the movement system's kinematic arrival brake clamps
         // every step to the remaining distance, so the speed 3 soldier consumes the one tile
@@ -72,14 +72,14 @@ class OcTestContentMechanicsTest {
         // The post fights for the player faction: the undead body walking into range is the
         // hostile it acquires (a same faction body would be ignored by the camp filter).
         OcEngineBuildingInstance post = OcEngineInstances.instantiate(engine,
-                OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_NAME));
-        post.setTeam(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_NAME));
+                OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY));
+        post.setTeam(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY));
         post.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         chunk.placeBuilding(post);
         OcEngineEntityInstance zombie = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
                 dimension, 15L, 10L);
 
         // Five cooldown ticks: exactly one shell in flight (the five tile flight covers the
@@ -105,19 +105,19 @@ class OcTestContentMechanicsTest {
         // The battery-only rig: the turret is cleared from the instance so the only shooter
         // is the soldier and the only interceptor is the laser defense battery.
         OcEngineBuildingInstance post = OcEngineInstances.instantiate(engine,
-                OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_NAME));
+                OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY));
         post.getTurrets().clear();
         post.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         chunk.placeBuilding(post);
         OcEngineEntityInstance shooter = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY),
                 dimension, 4L, 10L);
         // The bait is an undead body: the soldier faction judges it hostile and opens fire,
         // while a same faction body would be ignored by the acquisition filter.
         OcEngineEntityInstance bait = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
                 dimension, 7L, 10L);
         var battery = (OcEngineAntiBulletInstance) post.getAntiBullet().get(0);
 
@@ -146,12 +146,12 @@ class OcTestContentMechanicsTest {
         OcEngine engine = OcTestSupport.engine(4L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance holder = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 dimension, 4L, 4L);
         OcEngineInventoryInstance sink = OcTestSupport.bag(holder);
         var pipe = (OcEnginePipeInstance) OcEngineInstances.instantiate(engine,
                 (io.github.sob1234509876.oc.engine.gt.logistic.OcEnginePipe)
-                        OcTestSupport.pipe(engine, OcTestContentFactory.IRON_PIPE_NAME), sink);
+                        OcTestSupport.pipe(engine, OcTestContentFactory.IRON_PIPE_KEY), sink);
         pipe.setFlow(OcEngineAmounts.natural(2L));
         dimension.loadChunk(0L, 0L).getPipes().add(pipe);
 
@@ -175,19 +175,19 @@ class OcTestContentMechanicsTest {
         // The pipe test covers flow regeneration; zeroing the gate's regen here keeps the
         // rate spend observable (the regeneration phase would refill within the same tick).
         ((io.github.sob1234509876.oc.engine.gt.OcEnginePortal)
-                OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_NAME))
+                OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_KEY))
                 .setFlowRegenerationRate(OcEngineAmounts.ZERO);
         OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 moon, 1L, 1L);
 
         // The truck carries a gate portal instance; the white list only admits crew tags.
         OcEngineEntityInstance traveller = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 surface, 3L, 3L);
         traveller.getPortals().add(OcEngineInstances.instantiate(engine,
                 (io.github.sob1234509876.oc.engine.gt.OcEnginePortal)
-                        OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_NAME)));
+                        OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_KEY)));
         var gate = (OcEnginePortalInstance) traveller.getPortals().get(0);
         gate.setDestination(new io.github.sob1234509876.oc.engine.OcEngineLocation(moon, 5L, 5L));
         engine.submit(new OcEnginePortalTask("test", 0L, gate, traveller));
@@ -199,11 +199,11 @@ class OcTestContentMechanicsTest {
 
         // The player carries no crew tag: the gate refuses, nothing is spent.
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 surface, 9L, 9L);
         player.getPortals().add(OcEngineInstances.instantiate(engine,
                 (io.github.sob1234509876.oc.engine.gt.OcEnginePortal)
-                        OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_NAME)));
+                        OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_KEY)));
         var playerGate = (OcEnginePortalInstance) player.getPortals().get(0);
         playerGate.setDestination(new io.github.sob1234509876.oc.engine.OcEngineLocation(moon, 2L, 2L));
         engine.submit(new OcEnginePortalTask("test", 1L, playerGate, player));
@@ -220,28 +220,28 @@ class OcTestContentMechanicsTest {
         OcEngine engine = OcTestSupport.engine(6L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineBuildingInstance smelter = OcEngineInstances.instantiate(engine,
-                OcTestSupport.building(engine, OcTestContentFactory.SMELTER_BUILDING_NAME));
+                OcTestSupport.building(engine, OcTestContentFactory.SMELTER_BUILDING_KEY));
         smelter.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 20L, 20L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         chunk.placeBuilding(smelter);
         OcEngineInventoryInstance stock = (OcEngineInventoryInstance) smelter.getInventories()
                 .get(0);
-        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_NAME);
+        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_KEY);
         OcEngineInventoryAccess.put(stock, ore, OcEngineAmounts.natural(4L));
         var recipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe)
-                OcTestSupport.recipe(engine, OcTestContentFactory.SMELT_IRON_RECIPE_NAME);
+                OcTestSupport.recipe(engine, OcTestContentFactory.SMELT_IRON_RECIPE_KEY);
         OcEngineInstances.offerProduction(
                 (io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
                         smelter.getFactories().get(0), recipe, OcEngineAmounts.natural(2L));
 
         engine.tick();
-        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
+        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY),
                 "one batch (two ore) ran per tick");
-        OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(stock, "iron-ingot"));
+        OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_INGOT_ITEM_KEY));
         engine.tick();
-        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"));
-        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, "iron-ingot"));
+        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY));
+        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_INGOT_ITEM_KEY));
         assertTrue(smelter.getFactories().get(0).getOrderQueue().getCurrent().get().isEmpty(),
                 "the production order is done");
     }
@@ -253,13 +253,13 @@ class OcTestContentMechanicsTest {
         OcTestSupport.stampRoad(engine, 24L, 24L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineBuildingInstance warehouse = OcEngineInstances.instantiate(engine,
-                OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME));
+                OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY));
         warehouse.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 20L, 20L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         chunk.placeBuilding(warehouse);
         var recipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
-                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_PLAYER_RECIPE_NAME);
+                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_PLAYER_RECIPE_KEY);
         warehouse.getFactories().get(0).getOrderQueue()
                 .offer(new OcEngineTrainOrder("test", recipe, null));
 
@@ -267,11 +267,11 @@ class OcTestContentMechanicsTest {
         assertTrue(warehouse.getFactories().get(0).getOrderQueue().getCurrent().get().isEmpty(),
                 "the free recipe trains in one tick");
         assertEquals(1, OcTestSupport.countUnits(engine,
-                        OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME)),
+                        OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY)),
                 "the player spawned next to the warehouse");
         OcEngineEntityInstance trained = null;
         for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-            if (entity.getType().getName().equals(OcTestContentFactory.PLAYER_ENTITY_NAME)) {
+            if (entity.getType().getNameKey().equals(OcTestContentFactory.PLAYER_ENTITY_KEY)) {
                 trained = entity;
             }
         }
@@ -281,7 +281,7 @@ class OcTestContentMechanicsTest {
                 "the player spawned on a free tile around the assembly line, at "
                         + trained.getLocation().getX() + "," + trained.getLocation().getY());
         assertEquals(1, trained.getInventories().size(), "the player-bag came with the unit");
-        assertSame(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_NAME),
+        assertSame(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY),
                 trained.getType().getTeam(), "the trained player carries the player faction");
     }
 
@@ -294,13 +294,13 @@ class OcTestContentMechanicsTest {
         // promotion, so the build site is stamped with the grass tile (land plus buildable).
         OcTestSupport.stampGrass(engine, 30L, 30L);
         OcEngineEntityInstance builder = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY),
                 dimension, 6L, 8L);
         OcEngineInventoryInstance bag = OcTestSupport.bag(builder);
-        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_NAME);
+        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_KEY);
         OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(2L));
         var recipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
-                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_NAME);
+                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_KEY);
         OcEngineInstances.offerBuild(engine,
                 (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
                         builder.getBuilders().get(0), recipe, 30L, 30L);
@@ -312,14 +312,14 @@ class OcTestContentMechanicsTest {
         List<OcEngineBuildingInstance> buildings = OcEngineChunkAccess.buildingsIn(chunk);
         assertEquals(1, buildings.size(), "the warehouse landed");
         OcEngineBuildingInstance built = buildings.get(0);
-        assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME),
+        assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY),
                 built.getType());
         assertEquals(30L, built.getLocation().getX());
         assertEquals(30L, built.getLocation().getY());
         OcTestSupport.assertAmount(500L, built.getHealth());
         assertSame(built, chunk.getTileInstance(30, 30).getBuilding().orElse(null),
                 "the warehouse stands on its anchor tile");
-        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(bag, "iron-ore"),
+        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(bag, OcEngine.IRON_ORE_ITEM_KEY),
                 "the recipe inputs were consumed");
         assertTrue(builder.getBuilders().get(0).getOrderQueue().getCurrent().get().isEmpty());
     }
@@ -331,7 +331,7 @@ class OcTestContentMechanicsTest {
         OcEngine engine = OcTestSupport.engine(plugin, 9L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 dimension, 4L, 4L);
         var recycle = player.getType().getActions().get(0);
         assertEquals(0L, plugin.getRecycleRuns().get(), "nothing ran yet");
@@ -352,10 +352,10 @@ class OcTestContentMechanicsTest {
         OcTestSupport.stampRoad(engine, 16L, 10L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance vehicle = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 dimension, 8L, 4L);
         OcEngineEntityInstance rider = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 dimension, 6L, 4L);
         var bed = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
         rider.getOrderQueue().offer(new OcEngineBoardOrder("test", bed));
@@ -386,10 +386,10 @@ class OcTestContentMechanicsTest {
         OcTestSupport.stampRoad(engine, 16L, 10L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance vehicle = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 dimension, 8L, 4L);
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 dimension, 8L, 4L);
         var bed = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
         player.getOrderQueue().offer(new OcEngineBoardOrder("test", bed));
@@ -409,7 +409,7 @@ class OcTestContentMechanicsTest {
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         var before = chunk.getTileInstance(5, 5);
-        var road = OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_NAME);
+        var road = OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_KEY);
 
         chunk.setTile(5, 5, road);
 
@@ -432,22 +432,22 @@ class OcTestContentMechanicsTest {
         // Real content tiles over the noise baseline: water (no buildable) at the pure
         // forbidden anchor, and a grass (land plus buildable) two by two plot whose last
         // corner starts as water — the straddling case — before being repaired to grass.
-        chunk.setTile(3, 3, OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_NAME));
-        chunk.setTile(6, 6, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
-        chunk.setTile(6, 7, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
-        chunk.setTile(7, 6, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
-        chunk.setTile(7, 7, OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_NAME));
+        chunk.setTile(3, 3, OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_KEY));
+        chunk.setTile(6, 6, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_KEY));
+        chunk.setTile(6, 7, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_KEY));
+        chunk.setTile(7, 6, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_KEY));
+        chunk.setTile(7, 7, OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_KEY));
 
-        var warehouseType = OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME);
-        assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_NAME,
-                warehouseType.getTilesCanBeOn().get(0).getName());
+        var warehouseType = OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY);
+        assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_KEY,
+                warehouseType.getTilesCanBeOn().get(0).getNameKey());
         var recipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
-                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_NAME);
-        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_NAME);
+                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_KEY);
+        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_KEY);
 
         // The build order onto water is dropped on its promotion tick, before anything is paid.
         OcEngineEntityInstance waterBuilder = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY),
                 dimension, 9L, 4L);
         OcEngineInventoryInstance waterBag = OcTestSupport.bag(waterBuilder);
         OcEngineInventoryAccess.put(waterBag, ore, OcEngineAmounts.natural(2L));
@@ -457,14 +457,14 @@ class OcTestContentMechanicsTest {
         engine.tick();
         assertTrue(waterBuilder.getBuilders().get(0).getOrderQueue().getCurrent().get().isEmpty(),
                 "the water anchored order was dropped");
-        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(waterBag, "iron-ore"),
+        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(waterBag, OcEngine.IRON_ORE_ITEM_KEY),
                 "nothing was paid for the dropped order");
         assertEquals(0, OcEngineChunkAccess.buildingsIn(chunk).size(), "nothing was placed");
 
         // The footprint gate: the compliant anchor tile is not enough — the two by two
         // footprint reaches onto the water corner, so the order is dropped unpaid as well.
         OcEngineEntityInstance straddler = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY),
                 dimension, 9L, 4L);
         OcEngineInventoryInstance straddlerBag = OcTestSupport.bag(straddler);
         OcEngineInventoryAccess.put(straddlerBag, ore, OcEngineAmounts.natural(2L));
@@ -474,15 +474,15 @@ class OcTestContentMechanicsTest {
         engine.tick();
         assertTrue(straddler.getBuilders().get(0).getOrderQueue().getCurrent().get().isEmpty(),
                 "the footprint straddling buildable and water was dropped");
-        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(straddlerBag, "iron-ore"),
+        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(straddlerBag, OcEngine.IRON_ORE_ITEM_KEY),
                 "nothing was paid for the straddling order");
         assertEquals(0, OcEngineChunkAccess.buildingsIn(chunk).size(), "nothing was placed");
 
         // The last corner repaired to buildable grass: the same order now builds through
         // and pays its inputs once.
-        chunk.setTile(7, 7, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME));
+        chunk.setTile(7, 7, OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_KEY));
         OcEngineEntityInstance grassBuilder = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY),
                 dimension, 9L, 4L);
         OcEngineInventoryInstance grassBag = OcTestSupport.bag(grassBuilder);
         OcEngineInventoryAccess.put(grassBag, ore, OcEngineAmounts.natural(2L));
@@ -492,11 +492,11 @@ class OcTestContentMechanicsTest {
         OcTestSupport.runUntilIdle(engine, grassBuilder.getBuilders().get(0).getOrderQueue(), 20);
         var buildings = OcEngineChunkAccess.buildingsIn(chunk);
         assertEquals(1, buildings.size(), "the warehouse was built on the buildable ground");
-        assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME),
+        assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY),
                 buildings.get(0).getType());
         assertEquals(6L, buildings.get(0).getLocation().getX());
         assertEquals(6L, buildings.get(0).getLocation().getY());
-        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(grassBag, "iron-ore"),
+        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(grassBag, OcEngine.IRON_ORE_ITEM_KEY),
                 "the recipe inputs were paid exactly once");
     }
 
@@ -506,7 +506,7 @@ class OcTestContentMechanicsTest {
         OcEngine engine = OcTestSupport.engine(14L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineBuildingInstance mine = OcEngineInstances.instantiate(engine,
-                OcTestSupport.building(engine, OcTestContentFactory.IRON_MINE_BUILDING_NAME));
+                OcTestSupport.building(engine, OcTestContentFactory.IRON_MINE_BUILDING_KEY));
         mine.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
@@ -522,12 +522,12 @@ class OcTestContentMechanicsTest {
         mine.getInventories().add(OcEngineInstances.instantiate(engine, overflowType));
         var stock = mine.getInventories().get(0);
         var overflow = mine.getInventories().get(1);
-        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_NAME);
+        var ore = OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_KEY);
 
         // The mine task sweeps on its 20 tick cadence: nothing before the first sweep.
         engine.tick();
         engine.tick();
-        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
+        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY),
                 "no ore before the first sweep");
 
         // Tick 20 is the first sweep: one ore in the stock (the plugin submitted its
@@ -535,7 +535,7 @@ class OcTestContentMechanicsTest {
         for (int i = 0; i < 18; i++) {
             engine.tick();
         }
-        OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
+        OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY),
                 "the first sweep landed one ore");
 
         // The next sweep, another 20 ticks later: two ores in total — one per mine, never
@@ -543,22 +543,22 @@ class OcTestContentMechanicsTest {
         for (int i = 0; i < 20; i++) {
             engine.tick();
         }
-        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
+        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY),
                 "the sweep keeps the cadence");
-        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(overflow, "iron-ore"),
+        OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(overflow, OcEngine.IRON_ORE_ITEM_KEY),
                 "the non full first inventory keeps taking the ore");
 
         // Capacity clamp: fill the stock to its 500 cap; the next sweep skips the full
         // inventory and the ore lands in the overflow pile instead.
         OcEngineInventoryAccess.put(stock, ore, OcEngineAmounts.natural(600L));
-        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
+        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY),
                 "the fill clamped at the mine-stock capacity");
         for (int i = 0; i < 20; i++) {
             engine.tick();
         }
-        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"),
+        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY),
                 "the full first inventory is skipped, not overflowed");
-        OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(overflow, "iron-ore"),
+        OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(overflow, OcEngine.IRON_ORE_ITEM_KEY),
                 "the first non full inventory takes the sweep's ore");
 
         // The both-full case: with every pile at its cap the sweep yields nothing at all.
@@ -566,8 +566,8 @@ class OcTestContentMechanicsTest {
         for (int i = 0; i < 20; i++) {
             engine.tick();
         }
-        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, "iron-ore"));
-        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(overflow, "iron-ore"),
+        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY));
+        OcTestSupport.assertAmount(500L, OcEngineInventoryAccess.amountOf(overflow, OcEngine.IRON_ORE_ITEM_KEY),
                 "a mine whose every inventory is full produces nothing");
         assertEquals(1, OcEngineChunkAccess.buildingsIn(chunk).size(),
                 "the mine itself stayed on its chunk through every sweep");
@@ -582,14 +582,14 @@ class OcTestContentMechanicsTest {
         // the derived range is never acquired, and the undead body stepping into the same
         // range is judged hostile and fired on.
         OcEngineBuildingInstance post = OcEngineInstances.instantiate(engine,
-                OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_NAME));
-        post.setTeam(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_NAME));
+                OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY));
+        post.setTeam(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY));
         post.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
         chunk.placeBuilding(post);
         OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 dimension, 13L, 10L);
 
         for (int i = 0; i < 6; i++) {
@@ -601,7 +601,7 @@ class OcTestContentMechanicsTest {
         // The zombie stands exactly one cannon flight from the turret centre, so the shell
         // lands in one move step.
         var zombie = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
                 dimension, 15L, 10L);
         engine.tick();
         assertEquals(1, OcTestSupport.bulletCount(engine),

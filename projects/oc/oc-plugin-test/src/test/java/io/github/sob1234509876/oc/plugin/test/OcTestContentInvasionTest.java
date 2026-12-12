@@ -56,8 +56,8 @@ class OcTestContentInvasionTest {
                 for (io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance entity
                         : OcEngineChunkAccess.entitiesIn(chunk)) {
                     if (entity.getType().getTeam() == OcTestSupport.team(engine,
-                            OcTestContentFactory.UNDEAD_TEAM_NAME)) {
-                        out.add(entity.getId() + ":" + entity.getType().getName() + ":"
+                            OcTestContentFactory.UNDEAD_TEAM_KEY)) {
+                        out.add(entity.getId() + ":" + entity.getType().getNameKey() + ":"
                                 + entity.getLocation().getX() + ":" + entity.getLocation().getY());
                     }
                 }
@@ -72,18 +72,18 @@ class OcTestContentInvasionTest {
         OcEngine engine = OcTestSupport.engine(1L);
 
         assertEquals(2, engine.dimensions().size(), "surface plus hell");
-        assertEquals("surface", engine.dimensions().get(0).getName());
-        assertEquals("hell", engine.dimensions().get(1).getName(),
+        assertEquals("surface", engine.dimensions().get(0).getNameKey());
+        assertEquals("hell", engine.dimensions().get(1).getNameKey(),
                 "the underworld sits at flattened index 1");
 
         var hell = engine.dimensions().get(1);
-        assertEquals(OcTestContentFactory.INFERNO_WEATHER_NAME,
-                hell.getWeather().getName(), "the underworld burns under the inferno sky");
+        assertEquals(OcTestContentFactory.INFERNO_WEATHER_KEY,
+                hell.getWeather().getNameKey(), "the underworld burns under the inferno sky");
 
         // The hell map joined the engine's map set with its own description.
         boolean found = false;
         for (var map : engine.getMaps()) {
-            if (map.getName().equals(OcTestContentFactory.HELL_MAP_NAME)) {
+            if (map.getNameKey().equals(OcTestContentFactory.HELL_MAP_NAME)) {
                 found = true;
             }
         }
@@ -160,7 +160,7 @@ class OcTestContentInvasionTest {
         // The control run below the cap fills up: the rolled chunk spawns the last body.
         OcEngine control = OcTestSupport.engine(seed);
         control.dimensions().get(0).loadChunk(0L, 0L);
-        var zombie = OcTestSupport.entity(control, OcTestContentFactory.ZOMBIE_ENTITY_NAME);
+        var zombie = OcTestSupport.entity(control, OcTestContentFactory.ZOMBIE_ENTITY_KEY);
         for (int i = 0; i < cap - 1; i++) {
             OcEngineInstances.spawn(control, zombie, control.dimensions().get(0), 0L, 0L);
         }
@@ -173,7 +173,7 @@ class OcTestContentInvasionTest {
         // The capped run: at the cap the hit is skipped, the world stays at the limit.
         OcEngine capped = OcTestSupport.engine(seed);
         capped.dimensions().get(0).loadChunk(0L, 0L);
-        var cappedZombie = OcTestSupport.entity(capped, OcTestContentFactory.ZOMBIE_ENTITY_NAME);
+        var cappedZombie = OcTestSupport.entity(capped, OcTestContentFactory.ZOMBIE_ENTITY_KEY);
         for (int i = 0; i < cap; i++) {
             OcEngineInstances.spawn(capped, cappedZombie, capped.dimensions().get(0), 0L, 0L);
         }
@@ -211,7 +211,7 @@ class OcTestContentInvasionTest {
         // Cap run: at the alive cap the night spawn is skipped.
         OcEngine capped = OcTestSupport.engine(seed);
         capped.dimensions().get(0).setTime(OcTestNightZombieTask.NIGHT_START_TICK + 100L);
-        var zombie = OcTestSupport.entity(capped, OcTestContentFactory.ZOMBIE_ENTITY_NAME);
+        var zombie = OcTestSupport.entity(capped, OcTestContentFactory.ZOMBIE_ENTITY_KEY);
         for (int i = 0; i < OcTestNightZombieTask.MAX_ZOMBIES; i++) {
             OcEngineInstances.spawn(capped, zombie, capped.dimensions().get(0), 0L, 0L);
         }
@@ -244,7 +244,7 @@ class OcTestContentInvasionTest {
         }
         assertNotNull(hostile, "the spawned hostile is findable in a loaded chunk");
         assertTrue(hostile.getType().getTeam() == OcTestSupport.team(engine,
-                        OcTestContentFactory.UNDEAD_TEAM_NAME),
+                        OcTestContentFactory.UNDEAD_TEAM_KEY),
                 "the spawned body fights for the undead");
         assertEquals(0L, Math.floorDiv((long) hostile.getLocation().getX(),
                         OcEngineChunk.DEFAULT_WIDTH),

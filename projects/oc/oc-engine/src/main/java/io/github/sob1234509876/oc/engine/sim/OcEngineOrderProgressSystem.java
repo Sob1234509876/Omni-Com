@@ -194,7 +194,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         }
         List<String> allowedNames = new ArrayList<>();
         for (var tag : allowedTags) {
-            allowedNames.add(tag.getName());
+            allowedNames.add(tag.getNameKey());
         }
         for (long tileY = order.getLocation().getY();
                 tileY < order.getLocation().getY() + output.getHeight(); tileY++) {
@@ -210,7 +210,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
                         Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getType();
                 boolean matches = false;
                 for (var tag : tile.getTags()) {
-                    if (allowedNames.contains(tag.getName())) {
+                    if (allowedNames.contains(tag.getNameKey())) {
                         matches = true;
                         break;
                     }
@@ -504,7 +504,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull OcGggIntegerNumber batches) {
         for (var stack : inputs) {
             OcGggIntegerNumber needed = OcEngineAmounts.natural(stack.getAmount()).multiply(batches);
-            if (!OcEngineInventoryAccess.hasAtLeast(inventory, stack.getType().getName(), needed)) {
+            if (!OcEngineInventoryAccess.hasAtLeast(inventory, stack.getType().getNameKey(), needed)) {
                 return false;
             }
         }
@@ -516,7 +516,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull OcGggIntegerNumber batches) {
         for (var stack : inputs) {
             OcGggIntegerNumber needed = OcEngineAmounts.natural(stack.getAmount()).multiply(batches);
-            OcEngineInventoryAccess.take(inventory, stack.getType().getName(), needed);
+            OcEngineInventoryAccess.take(inventory, stack.getType().getNameKey(), needed);
         }
     }
 
@@ -531,7 +531,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
                 continue;
             }
             OcGggIntegerNumber available = OcEngineInventoryAccess.amountOf(inventory,
-                    stack.getType().getName());
+                    stack.getType().getNameKey());
             affordable = OcEngineAmounts.min(affordable, available.divide(perBatch));
         }
         return affordable;
@@ -656,7 +656,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             if (moved.isZero()) {
                 return;
             }
-            OcEngineInventoryAccess.take(source, item.getName(), moved);
+            OcEngineInventoryAccess.take(source, item.getNameKey(), moved);
         }
     }
 

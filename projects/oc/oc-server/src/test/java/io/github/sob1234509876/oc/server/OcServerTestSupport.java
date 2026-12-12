@@ -108,7 +108,7 @@ public final class OcServerTestSupport {
         // Spawns one player-type instance and claims it for the player, test thread = engine thread.
         public OcEngineEntityInstance spawnPlayer(long tileX, long tileY) {
             var type = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                    .get(OcServerEngineService.PLAYER_ENTITY_NAME);
+                    .get(OcServerEngineService.PLAYER_ENTITY_KEY);
             var instance = OcEngineInstances.spawn(engine, type,
                     engine.dimensions().get(0), tileX, tileY);
             engineService.claim(OcServerEngineService.apiId(instance.getId()), PLAYER);
@@ -118,7 +118,7 @@ public final class OcServerTestSupport {
         // The training recipe that produces the player entity type (TRAIN's test content recipe).
         public OcEngineEntityRecipe playerRecipe() {
             return (OcEngineEntityRecipe) engine.registryOf(OcEngineApiEntityRecipe.class)
-                    .get(OcServerTestContent.PLAYER_RECIPE_NAME);
+                    .get(OcServerTestContent.PLAYER_RECIPE_KEY);
         }
 
         // One command skeleton with the player and type filled in.

@@ -88,7 +88,7 @@ public class OcEnginePluginsTest {
         // A fresh engine carries the built-in content (the player entity) from init(); the
         // plugin's entries land only after onRegister.
         assertTrue(engine.registryOf(OcEngineApiEntity.class)
-                        .containsKey(OcEngine.PLAYER_ENTITY_NAME),
+                        .containsKey(OcEngine.PLAYER_ENTITY_KEY),
                 "a fresh engine starts with the built-in player in the entity registry");
         assertFalse(engine.registryOf(OcEngineApiEntity.class).containsKey("test-plugin"),
                 "the plugin content is absent before onRegister");
@@ -96,7 +96,7 @@ public class OcEnginePluginsTest {
         assertNotNull(engine.registryOf(OcEngineApiEntity.class).get("test-plugin"),
                 "the plugin registered its content under its name");
         assertEquals("plugin-soldier",
-                engine.registryOf(OcEngineApiEntity.class).get("test-plugin").getName());
+                engine.registryOf(OcEngineApiEntity.class).get("test-plugin").getNameKey());
     }
 
     @Test

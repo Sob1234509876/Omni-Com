@@ -21,8 +21,10 @@ import java.io.IOException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -44,6 +46,10 @@ public class OcServerContentService {
     public static final String BUILDING_KIND = "building";
     public static final String ITEM_KIND = "item";
     public static final String RECIPE_KIND = "recipe";
+
+    // The language answered when a request names none: the client's default locale, so an
+    // unparameterized call sees the same text a zh-CN browser would.
+    public static final String DEFAULT_LANGUAGE = "zh-CN";
 
     @NonNull
     private OcEngine engine;
@@ -67,14 +73,56 @@ public class OcServerContentService {
         }
     }
 
-    // The registry listing behind GET /public/oc/registry?kind=...
+    // The registry listing behind GET /public/oc/registry?kind=...&lang=... The entry's name
+    // stays the registration name (the type's nameKey, which is what the client's capability
+    // sniffing and the snapshot typeName match against); displayName and description are the
+    // lang pack's rendering of nameKey/descriptionKey under the requested language, falling
+    // back to the key itself when the pack does not know it.
     @NonNull
-    public ResponseEntity<@NonNull List<@NonNull OcRegistryEntry>> registry(String kind) {
+    public ResponseEntity<@NonNull List<@NonNull OcRegistryEntry>> registry(String kind,
+            String lang) {
         try {
-            return ResponseEntity.ok(registryEntries(kind));
+            return ResponseEntity.ok(registryEntries(kind, languageBundle(lang)));
         } catch (@NonNull OcServerCommandRejected e) {
             return error(e);
         }
+    }
+
+    // The merged key -> display text map behind GET /public/oc/i18n?lang=...: every registered
+    // language pack answering for the code, registration order, later keys overriding earlier.
+    // A language no pack answers for is the shared 404 ("Language pack not found", description
+    // header per the error contract). An empty projection can only mean no pack - registered
+    // packs always carry at least one key - so the emptiness check doubles as the presence one.
+    @NonNull
+    public ResponseEntity<@NonNull Map<@NonNull String, @NonNull String>> i18n(String lang) {
+        try {
+            var bundle = languageBundle(lang);
+            if (bundle.isEmpty()) {
+                throw OcServerCommandRejected.notFound("Language pack not found");
+            }
+            var out = new LinkedHashMap<@NonNull String, @NonNull String>();
+            for (var key : bundle.stringPropertyNames()) {
+                out.put(key, bundle.getProperty(key));
+            }
+            return ResponseEntity.ok(out);
+        } catch (@NonNull OcServerCommandRejected e) {
+            return error(e);
+        }
+    }
+
+    // The absent lang parameter folds to DEFAULT_LANGUAGE; the merged projection of every pack
+    // registered for the resolved code.
+    @NonNull
+    private Properties languageBundle(String lang) {
+        return engine.i18nRegistry().mergedBundle(lang == null ? DEFAULT_LANGUAGE : lang);
+    }
+
+    // One key resolution against the language bundle: the pack's text, or the key itself when
+    // no pack entry answers for it (unknown or untranslated key).
+    @NonNull
+    private String resolve(@NonNull Properties bundle, @NonNull String key) {
+        var text = bundle.getProperty(key);
+        return text != null ? text : key;
     }
 
     // The texture bytes behind GET /public/oc/texture?kind=...&name=...
@@ -105,31 +153,32 @@ public class OcServerContentService {
     }
 
     @NonNull
-    private List<@NonNull OcRegistryEntry> registryEntries(String kind) {
+    private List<@NonNull OcRegistryEntry> registryEntries(String kind,
+            @NonNull Properties languageBundle) {
         var out = new ArrayList<@NonNull OcRegistryEntry>();
 
         if (ENTITY_KIND.equals(kind)) {
             for (OcEngineApiEntity entity : engine.registryOf(OcEngineApiEntity.class).values()) {
-                var entry = entryOf(entity);
+                var entry = entryOf(entity, languageBundle);
                 if (entity.getTexture() != null) {
-                    entry.setTextureUrl(texturePath(ENTITY_KIND, entity.getName()));
+                    entry.setTextureUrl(texturePath(ENTITY_KIND, entity.getNameKey()));
                 }
                 out.add(entry);
             }
         } else if (BUILDING_KIND.equals(kind)) {
             for (OcEngineApiBuilding building : engine.registryOf(OcEngineApiBuilding.class)
                     .values()) {
-                var entry = entryOf(building);
+                var entry = entryOf(building, languageBundle);
                 if (building.getTexture() != null) {
-                    entry.setTextureUrl(texturePath(BUILDING_KIND, building.getName()));
+                    entry.setTextureUrl(texturePath(BUILDING_KIND, building.getNameKey()));
                 }
                 out.add(entry);
             }
         } else if (ITEM_KIND.equals(kind)) {
             for (OcEngineApiItem item : engine.registryOf(OcEngineApiItem.class).values()) {
-                var entry = entryOf(item);
+                var entry = entryOf(item, languageBundle);
                 if (item.getIcon() != null) {
-                    entry.setIconUrl(texturePath(ITEM_KIND, item.getName()));
+                    entry.setIconUrl(texturePath(ITEM_KIND, item.getNameKey()));
                 }
                 out.add(entry);
             }
@@ -138,13 +187,13 @@ public class OcServerContentService {
             // recipes share the identity projection, and the client splits them by its own
             // category sniffing.
             for (var recipe : engine.registryOf(OcEngineApiRecipe.class).values()) {
-                out.add(entryOf(recipe));
+                out.add(entryOf(recipe, languageBundle));
             }
             for (var recipe : engine.registryOf(OcEngineApiEntityRecipe.class).values()) {
-                out.add(entryOf(recipe));
+                out.add(entryOf(recipe, languageBundle));
             }
             for (var recipe : engine.registryOf(OcEngineApiBuildRecipe.class).values()) {
-                out.add(entryOf(recipe));
+                out.add(entryOf(recipe, languageBundle));
             }
         } else {
             throw OcServerCommandRejected.badRequest("Unknown registry kind");
@@ -191,10 +240,12 @@ public class OcServerContentService {
     }
 
     @NonNull
-    private OcRegistryEntry entryOf(@NonNull OcEngineApiTypeAncestor type) {
+    private OcRegistryEntry entryOf(@NonNull OcEngineApiTypeAncestor type,
+            @NonNull Properties languageBundle) {
         var entry = new OcRegistryEntry();
-        entry.setName(type.getName());
-        entry.setDescription(type.getDescription());
+        entry.setName(type.getNameKey());
+        entry.setDisplayName(resolve(languageBundle, type.getNameKey()));
+        entry.setDescription(resolve(languageBundle, type.getDescriptionKey()));
         entry.setCreationTime(type.getCreationTime());
         return entry;
     }

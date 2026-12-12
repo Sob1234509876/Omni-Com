@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.server;
 
+import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
@@ -13,6 +14,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -22,32 +24,72 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The public content surface: the per-kind registry listing (with the textureUrl/iconUrl links
-// the client's sprite layer consumes) and the texture byte stream behind those links, including
-// the (kind, name) cache behaviour. One endpoint behaviour group per @Test.
+// The public content surface: the per-kind registry listing (with the lang resolved display
+// texts and the textureUrl/iconUrl links the client's sprite layer consumes), the texture byte
+// stream behind those links (including the (kind, name) cache behaviour) and the merged i18n
+// projection endpoint. One endpoint behaviour group per @Test.
 class OcServerContentEndpointsTest {
 
     @Test
-    @DisplayName("registry entity 条目携带 textureUrl 相对路径；无贴图类型该字段缺席")
+    @DisplayName("registry entity 条目：name 保持注册名（nameKey），displayName/description 按 lang 解析")
     void entityRegistryEntriesCarryTextureUrl() throws Exception {
         var fx = OcServerTestSupport.fixture();
         var service = new OcServerContentService(fx.engine);
-        var player = (OcEngineEntity) fx.engine.registryOf(OcEngineApiEntity.class).get("player");
+        var player = (OcEngineEntity) fx.engine.registryOf(OcEngineApiEntity.class)
+                .get(OcServerTestContent.PLAYER_ENTITY_KEY);
         player.setTexture(URI.create("http://textures.test/player.svg").toURL());
 
-        var body = service.registry("entity").getBody();
+        var body = service.registry("entity", null).getBody();
 
         assertNotNull(body);
         assertFalse(body.isEmpty(), "the entity registry lists the registered types");
-        var entry = body.stream().filter(candidate -> candidate.getName().equals("player"))
+        var entry = body.stream()
+                .filter(candidate -> candidate.getName().equals(OcServerTestContent.PLAYER_ENTITY_KEY))
                 .findFirst().orElseThrow();
-        assertEquals("/public/oc/texture?kind=entity&name=player", entry.getTextureUrl(),
+        assertEquals("/public/oc/texture?kind=entity&name=" + OcServerTestContent.PLAYER_ENTITY_KEY,
+                entry.getTextureUrl(),
                 "the link is the relative texture path the client resolves against its base url");
         assertNull(entry.getIconUrl(), "entity entries carry no icon link");
-        assertTrue(body.stream().filter(candidate -> !candidate.getName().equals("player"))
+        // Default lang (zh-CN): the fixture plugin pack overrides the player's display name,
+        // while its description key stays unresolved and falls back to the key itself.
+        assertEquals(OcServerTestContent.TestContentZhBundle.PLAYER_DISPLAY_NAME,
+                entry.getDisplayName(), "the zh-CN pack rendering of the name key");
+        assertEquals(OcEngine.PLAYER_ENTITY_KEY + ".description", entry.getDescription(),
+                "an unresolved description key answers as itself");
+        // The registration name never becomes display text: the client's capability sniffing
+        // and the snapshot typeName match on it.
+        assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY, entry.getName());
+        assertTrue(body.stream()
+                        .filter(candidate -> !candidate.getName().equals(OcServerTestContent.PLAYER_ENTITY_KEY))
                         .allMatch(candidate -> candidate.getTextureUrl() == null
                                 && candidate.getIconUrl() == null),
                 "a type without a texture answers no link instead of a dead one");
+    }
+
+    @Test
+    @DisplayName("registry en-US 解析：displayName/description 来自语言包且回退为键本身")
+    void registryResolvesDisplayTextsPerLanguage() {
+        var fx = OcServerTestSupport.fixture();
+        var service = new OcServerContentService(fx.engine);
+
+        var english = service.registry("entity", "en-US").getBody();
+        assertNotNull(english);
+        var englishPlayer = english.stream()
+                .filter(candidate -> candidate.getName().equals(OcServerTestContent.PLAYER_ENTITY_KEY))
+                .findFirst().orElseThrow();
+        assertEquals("Player", englishPlayer.getDisplayName(),
+                "the built-in en-US pack rendering of the name key");
+        assertEquals("The player's own body: the engine built-in unit every player starts as.",
+                englishPlayer.getDescription(), "the built-in en-US pack rendering of the description key");
+
+        // A language no pack answers for: every key falls back to itself.
+        var unresolved = service.registry("item", "de-DE").getBody();
+        assertNotNull(unresolved);
+        var ore = unresolved.stream()
+                .filter(candidate -> candidate.getName().equals(OcEngine.IRON_ORE_ITEM_KEY))
+                .findFirst().orElseThrow();
+        assertEquals(OcEngine.IRON_ORE_ITEM_KEY, ore.getDisplayName());
+        assertEquals(OcEngine.IRON_ORE_ITEM_KEY + ".description", ore.getDescription());
     }
 
     @Test
@@ -56,21 +98,24 @@ class OcServerContentEndpointsTest {
         var fx = OcServerTestSupport.fixture();
         var service = new OcServerContentService(fx.engine);
         // The fixture's warehouse type: the test content plugin registered its own under the
-        // built-in name.
+        // built-in key.
         warehouseType(fx).setTexture(URI.create("http://textures.test/warehouse.svg").toURL());
 
-        var buildings = service.registry("building").getBody();
+        var buildings = service.registry("building", null).getBody();
         assertNotNull(buildings);
         var buildingEntry = buildings.stream()
-                .filter(candidate -> candidate.getName().equals("warehouse")).findFirst().orElseThrow();
-        assertEquals("/public/oc/texture?kind=building&name=warehouse", buildingEntry.getTextureUrl());
+                .filter(candidate -> candidate.getName().equals(OcServerTestContent.WAREHOUSE_BUILDING_KEY))
+                .findFirst().orElseThrow();
+        assertEquals("/public/oc/texture?kind=building&name=" + OcServerTestContent.WAREHOUSE_BUILDING_KEY,
+                buildingEntry.getTextureUrl());
 
-        var items = service.registry("item").getBody();
+        var items = service.registry("item", null).getBody();
         assertNotNull(items);
         var oreEntry = items.stream()
-                .filter(candidate -> candidate.getName().equals("iron-ore")).findFirst().orElseThrow();
-        assertEquals("/public/oc/texture?kind=item&name=iron-ore", oreEntry.getIconUrl(),
-                "the icon link rides the item listing");
+                .filter(candidate -> candidate.getName().equals(OcEngine.IRON_ORE_ITEM_KEY))
+                .findFirst().orElseThrow();
+        assertEquals("/public/oc/texture?kind=item&name=" + OcEngine.IRON_ORE_ITEM_KEY,
+                oreEntry.getIconUrl(), "the icon link rides the item listing");
         assertNull(oreEntry.getTextureUrl(), "item entries carry no texture link");
     }
 
@@ -80,13 +125,49 @@ class OcServerContentEndpointsTest {
         var fx = OcServerTestSupport.fixture();
         var service = new OcServerContentService(fx.engine);
 
-        var body = service.registry("recipe").getBody();
+        var body = service.registry("recipe", null).getBody();
 
         assertNotNull(body);
-        for (String expected : new String[]{"smelt-iron", "train-player", "build-warehouse"}) {
+        for (String expected : new String[]{OcServerTestContent.SMELT_IRON_RECIPE_KEY,
+                OcServerTestContent.PLAYER_RECIPE_KEY, OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY}) {
             assertTrue(body.stream().anyMatch(candidate -> candidate.getName().equals(expected)),
                     "the " + expected + " recipe family rides the listing");
         }
+    }
+
+    @Test
+    @DisplayName("i18n 端点：返回该语言合并后的键值 map（en-US 引擎包 + zh-CN 插件覆盖）")
+    void i18nEndpointServesTheMergedBundle() {
+        var fx = OcServerTestSupport.fixture();
+        var service = new OcServerContentService(fx.engine);
+
+        var english = service.i18n("en-US").getBody();
+        assertNotNull(english);
+        assertEquals("Player", english.get(OcEngine.PLAYER_ENTITY_KEY),
+                "the engine built-in pack's player text");
+        assertEquals("Iron Ore", english.get(OcEngine.IRON_ORE_ITEM_KEY));
+        assertEquals("Iron Ingot", english.get(OcEngine.IRON_INGOT_ITEM_KEY));
+        assertEquals("Warehouse", english.get(OcEngine.WAREHOUSE_BUILDING_KEY));
+
+        // Absent lang answers the zh-CN default: the fixture plugin pack with its overrides.
+        var defaultLang = service.i18n(null).getBody();
+        assertNotNull(defaultLang);
+        assertEquals(OcServerTestContent.TestContentZhBundle.PLAYER_DISPLAY_NAME,
+                defaultLang.get(OcEngine.PLAYER_ENTITY_KEY),
+                "the plugin pack's zh-CN override of the built-in key");
+        assertEquals(OcServerTestContent.TestContentZhBundle.SMELT_RECIPE_DISPLAY_NAME,
+                defaultLang.get(OcServerTestContent.PLAYER_RECIPE_KEY));
+    }
+
+    @Test
+    @DisplayName("i18n 端点 404：查无该语言的语言包（description header 携带原因）")
+    void i18nEndpointAnswers404ForUnknownLanguage() {
+        var fx = OcServerTestSupport.fixture();
+        var service = new OcServerContentService(fx.engine);
+
+        var response = service.i18n("fr-FR");
+        assertEquals(404, response.getStatusCode().value());
+        assertEquals("Language pack not found", response.getHeaders().getFirst("description"));
     }
 
     @Test
@@ -102,12 +183,12 @@ class OcServerContentEndpointsTest {
         });
         warehouseType(fx).setTexture(URI.create("http://textures.test/warehouse.svg").toURL());
 
-        var first = service.texture("building", "warehouse");
+        var first = service.texture("building", OcServerTestContent.WAREHOUSE_BUILDING_KEY);
         assertEquals(200, first.getStatusCode().value());
         assertEquals(MediaType.parseMediaType("image/svg+xml"), first.getHeaders().getContentType());
         assertArrayEquals(payload, first.getBody());
 
-        var second = service.texture("building", "warehouse");
+        var second = service.texture("building", OcServerTestContent.WAREHOUSE_BUILDING_KEY);
         assertEquals(200, second.getStatusCode().value());
         assertArrayEquals(payload, second.getBody());
         assertEquals(1, opens.get(), "the second request answered from the cache, not the URL");
@@ -122,10 +203,11 @@ class OcServerContentEndpointsTest {
         Path svg = tempDir.resolve("player.svg");
         Files.writeString(svg, "<svg xmlns='http://www.w3.org/2000/svg'><rect width='4' height='4'/></svg>",
                 StandardCharsets.UTF_8);
-        var player = (OcEngineEntity) fx.engine.registryOf(OcEngineApiEntity.class).get("player");
+        var player = (OcEngineEntity) fx.engine.registryOf(OcEngineApiEntity.class)
+                .get(OcServerTestContent.PLAYER_ENTITY_KEY);
         player.setTexture(svg.toUri().toURL());
 
-        var response = service.texture("entity", "player");
+        var response = service.texture("entity", OcServerTestContent.PLAYER_ENTITY_KEY);
 
         assertEquals(200, response.getStatusCode().value());
         assertEquals("image/svg+xml", String.valueOf(response.getHeaders().getContentType()));
@@ -144,7 +226,7 @@ class OcServerContentEndpointsTest {
 
         // The fixture's player type carries no texture — a registered name without a link is
         // the same known absence.
-        var untextured = service.texture("entity", "player");
+        var untextured = service.texture("entity", OcServerTestContent.PLAYER_ENTITY_KEY);
         assertEquals(404, untextured.getStatusCode().value());
         assertEquals("Texture not found", untextured.getHeaders().getFirst("description"));
     }
@@ -159,7 +241,7 @@ class OcServerContentEndpointsTest {
         });
         warehouseType(fx).setTexture(URI.create("http://assets.omnicom.invalid/warehouse.png").toURL());
 
-        var response = service.texture("building", "warehouse");
+        var response = service.texture("building", OcServerTestContent.WAREHOUSE_BUILDING_KEY);
 
         assertEquals(404, response.getStatusCode().value());
         assertEquals("Texture not found", response.getHeaders().getFirst("description"));
@@ -171,22 +253,22 @@ class OcServerContentEndpointsTest {
         var fx = OcServerTestSupport.fixture();
         var service = new OcServerContentService(fx.engine);
 
-        var texture = service.texture("nope", "player");
+        var texture = service.texture("nope", OcServerTestContent.PLAYER_ENTITY_KEY);
         assertEquals(400, texture.getStatusCode().value());
         assertEquals("Unknown texture kind", texture.getHeaders().getFirst("description"));
 
-        var registry = service.registry("nope");
+        var registry = service.registry("nope", null);
         assertEquals(400, registry.getStatusCode().value());
         assertEquals("Unknown registry kind", registry.getHeaders().getFirst("description"));
     }
 
     // The fixture's warehouse building type (the test content plugin registered it under the
-    // built-in name).
+    // built-in key).
     private OcEngineBuilding warehouseType(OcServerTestSupport.Fixture fx) {
         for (var candidate : fx.engine.registryOf(
                 io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding.class).values()) {
             if (candidate instanceof OcEngineBuilding building
-                    && building.getName().equals("warehouse")) {
+                    && building.getNameKey().equals(OcServerTestContent.WAREHOUSE_BUILDING_KEY)) {
                 return building;
             }
         }

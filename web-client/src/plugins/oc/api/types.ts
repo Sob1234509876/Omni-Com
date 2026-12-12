@@ -40,7 +40,11 @@ export type OcRegistryKind = "item" | "entity" | "building" | "recipe";
  * 由 game/registry.ts 以宽松方式嗅探，缺席时相应 UI 区块不渲染。
  */
 export interface OcRegistryEntry {
+  /** 注册名 = 类型的 nameKey（lang 键），客户端能力嗅探与快照 typeName 都按它匹配 */
   name: string;
+  /** 服务端按 lang 参数解析好的显示名（语言包缺席时回退为键本身） */
+  displayName: string;
+  /** 服务端按 lang 参数解析好的描述文本（语言包缺席时回退为键本身） */
   description: string;
   creationTime: number;
 }

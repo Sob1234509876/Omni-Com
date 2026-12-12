@@ -63,7 +63,7 @@ public class OcServerTilePaletteService {
     // Names are dimension independent (the archive stores these indices), so one list serves
     // both tables.
     @NonNull
-    private final List<@NonNull String> tileNames = tileTable.stream().map(OcEngineTile::getName).toList();
+    private final List<@NonNull String> tileNames = tileTable.stream().map(OcEngineTile::getNameKey).toList();
 
     // The palette of one dimension: the hell recolor for the hell dimension, the surface table
     // for everything else. Keyed on the dimension name — the one piece of dimension identity
@@ -77,7 +77,7 @@ public class OcServerTilePaletteService {
     @NonNull
     private OcEngineTile tile(int index, @NonNull String color) {
         OcEngineTile source = tileTable.get(index);
-        return new OcEngineTile(source.getName(), source.getDescription(), 0L, color);
+        return new OcEngineTile(source.getNameKey(), source.getDescriptionKey(), 0L, color);
     }
 
 }

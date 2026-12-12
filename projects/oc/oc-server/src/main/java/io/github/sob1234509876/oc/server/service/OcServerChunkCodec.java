@@ -83,10 +83,10 @@ public class OcServerChunkCodec {
             @NonNull List<@NonNull String> tileTable) {
         var indices = new int[tiles.length];
         for (int i = 0; i < tiles.length; i++) {
-            var index = tileTable.indexOf(tiles[i].getName());
+            var index = tileTable.indexOf(tiles[i].getNameKey());
 
             if (index < 0)
-                throw new IllegalArgumentException("tile '" + tiles[i].getName()
+                throw new IllegalArgumentException("tile '" + tiles[i].getNameKey()
                         + "' is not in the server tile table");
 
             indices[i] = index;

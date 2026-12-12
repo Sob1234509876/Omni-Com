@@ -2,11 +2,13 @@ import { getRegistry } from "../api/oc";
 import type { OcRegistryEntry, OcRegistryKind } from "../api/types";
 
 /**
- * 内容注册表消费：GET /public/oc/registry?kind=item|entity|building|recipe →
- * [{name, description, creationTime}]（服务端并行实现中）。每 kind 拉一次缓存；
- * 失败标记 error 供面板重试。除契约字段外，还宽松嗅探条目上的可选能力提示
- * （factory/carrier/inventory/animated/build 等）——服务端未来按需附带，缺席时
- * 相应 UI 区块不渲染、命令靠服务端校验兜底。
+ * 内容注册表消费：GET /public/oc/registry?kind=item|entity|building|recipe&lang= →
+ * [{name, displayName, description, creationTime}]。每 kind 拉一次缓存；失败标记
+ * error 供面板重试。name 是注册名（类型的 nameKey，快照 typeName 与能力嗅探都按
+ * 它匹配）；displayName/description 是服务端按 lang 参数解析好的显示文本（键回退），
+ * 语言切换时经 setRegistryLang 清缓存后由 ensureAll 重拉。除契约字段外，还宽松
+ * 嗅探条目上的可选能力提示（factory/carrier/inventory/animated/build 等）——服务端
+ * 未来按需附带，缺席时相应 UI 区块不渲染、命令靠服务端校验兜底。
  */
 
 export interface RegistryCaps {
@@ -32,12 +34,21 @@ const byKind = new Map<OcRegistryKind, OcRegistryEntry[]>();
 const loading = new Set<OcRegistryKind>();
 const failed = new Set<OcRegistryKind>();
 
+/** 注册表显示文本的语言；语言切换时清缓存，下一次 ensureAll 按新语言重拉 */
+let activeLang = "zh-CN";
+
+export function setRegistryLang(lang: string): void {
+  if (lang === activeLang) return;
+  activeLang = lang;
+  reset();
+}
+
 /** 首次访问拉取（幂等，失败可重试） */
 export function ensureKind(kind: OcRegistryKind): void {
   if (byKind.has(kind) || loading.has(kind)) return;
   loading.add(kind);
   failed.delete(kind);
-  getRegistry(kind)
+  getRegistry(kind, activeLang)
     .then((entries) => {
       byKind.set(kind, Array.isArray(entries) ? entries : []);
     })
@@ -72,6 +83,32 @@ export function entryOf(typeName: string): OcRegistryEntry | null {
     if (found !== undefined) return found;
   }
   return null;
+}
+
+/** 条目显示名：服务端解析好的 displayName 优先，缺席回退注册名本身 */
+export function displayNameOf(entry: OcRegistryEntry): string {
+  return entry.displayName ?? entry.name;
+}
+
+/** 类型名 → 显示名（经注册表缓存；无条目 = 键本身） */
+export function displayNameOfType(typeName: string): string {
+  const entry = entryOf(typeName);
+  return entry === null ? typeName : displayNameOf(entry);
+}
+
+/** 物品名 → 显示名（item 表；无条目 = 键本身） */
+export function displayNameOfItem(itemName: string): string {
+  const entry = entriesOf("item").find((candidate) => candidate.name === itemName);
+  return entry === undefined ? itemName : displayNameOf(entry);
+}
+
+/** 任意内容键 → 显示名（四张表都查；无条目 = 键本身，订单帧/占位提示等杂键用它） */
+export function displayNameOfKey(key: string): string {
+  for (const kind of KINDS) {
+    const entry = entriesOf(kind).find((candidate) => candidate.name === key);
+    if (entry !== undefined) return displayNameOf(entry);
+  }
+  return key;
 }
 
 /** 配方列表（produce/train/build 下拉数据源）；带 category 标记的按类过滤，无标记全显 */

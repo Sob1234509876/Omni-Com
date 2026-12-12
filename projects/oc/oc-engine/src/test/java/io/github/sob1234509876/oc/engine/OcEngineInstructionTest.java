@@ -242,7 +242,7 @@ class OcEngineInstructionTest {
         engine.tick();
         OcEngineTransferTask task = findIssuedTask(engine, "metals-only");
         assertNotNull(task);
-        assertEquals("ore", task.getStack().getType().getName(),
+        assertEquals("ore", task.getStack().getType().getNameKey(),
                 "the white list selects only the metal item");
         OcEngineTestSupport.assertAmount(3L, task.getStack().getAmount());
 
@@ -259,7 +259,7 @@ class OcEngineInstructionTest {
         engine.tick();
         OcEngineTransferTask filtered = findIssuedTask(engine, "no-wood");
         assertNotNull(filtered, "the ore still passes the black list");
-        assertEquals("ore", filtered.getStack().getType().getName(), "wood is blacklisted");
+        assertEquals("ore", filtered.getStack().getType().getNameKey(), "wood is blacklisted");
         assertTrue(OcEngineInstructionSystem.itemMatches(ore, blacklisted.getEntityWhiteList(),
                 blacklisted.getEntityBlackList()));
         assertFalse(OcEngineInstructionSystem.itemMatches(wood, blacklisted.getEntityWhiteList(),

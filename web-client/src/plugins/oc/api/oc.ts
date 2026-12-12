@@ -28,10 +28,19 @@ export function getPing(): Promise<OcServerTime> {
   return requestJson<OcServerTime>(endpoints.ping);
 }
 
-/** 内容注册表读取（服务端并行实现中）：按 kind 拉条目列表 */
-export function getRegistry(kind: OcRegistryKind): Promise<OcRegistryEntry[]> {
-  const query: Query = { kind };
+/**
+ * 内容注册表读取：按 kind 拉条目列表。lang 可选（缺席服务端按 zh-CN 解析），
+ * 条目的 displayName/description 为该语言下的服务端解析文本（键回退）。
+ */
+export function getRegistry(kind: OcRegistryKind, lang?: string): Promise<OcRegistryEntry[]> {
+  const query: Query = lang === undefined ? { kind } : { kind, lang };
   return requestJson<OcRegistryEntry[]>(endpoints.registry, { query });
+}
+
+/** 服务端语言包合并投影：GET /public/oc/i18n?lang= → 键值 map（查无该语言包 404） */
+export function getI18n(lang: string): Promise<Record<string, string>> {
+  const query: Query = { lang };
+  return requestJson<Record<string, string>>(endpoints.i18n, { query });
 }
 
 /** 单区块视图（x/y 是区块坐标，瓦片坐标 = 区块 × 64） */

@@ -80,8 +80,8 @@ class OcServerOpeningBaseTest {
         fx.engine.tick();
 
         var stock = (OcEngineInventoryInstance) spawnedWarehouse(fx).getInventories().get(0);
-        assertStock(stock, OcEngine.IRON_ORE_ITEM_NAME, OcServerEngineService.OPENING_ORE_AMOUNT);
-        assertStock(stock, OcEngine.IRON_INGOT_ITEM_NAME,
+        assertStock(stock, OcEngine.IRON_ORE_ITEM_KEY, OcServerEngineService.OPENING_ORE_AMOUNT);
+        assertStock(stock, OcEngine.IRON_INGOT_ITEM_KEY,
                 OcServerEngineService.OPENING_INGOT_AMOUNT);
     }
 
@@ -99,8 +99,8 @@ class OcServerOpeningBaseTest {
 
         assertEquals(1, fx.engineService.getEntityOwners().size(),
                 "exactly one claim for the player");
-        assertEquals(1, countEntitiesOfType(fx, "player"), "exactly one player entity in the world");
-        assertEquals(1, countBuildingsOfType(fx, "warehouse"), "exactly one warehouse in the world");
+        assertEquals(1, countEntitiesOfType(fx, OcEngine.PLAYER_ENTITY_KEY), "exactly one player entity in the world");
+        assertEquals(1, countBuildingsOfType(fx, OcEngine.WAREHOUSE_BUILDING_KEY), "exactly one warehouse in the world");
     }
 
     @Test
@@ -157,7 +157,7 @@ class OcServerOpeningBaseTest {
     }
 
     private OcEngineEntityInstance spawnedPlayer(OcServerTestSupport.Fixture fx) {
-        return onlyEntityOfType(fx, "player");
+        return onlyEntityOfType(fx, OcEngine.PLAYER_ENTITY_KEY);
     }
 
     private OcEngineBuildingInstance spawnedWarehouse(OcServerTestSupport.Fixture fx) {
@@ -168,7 +168,7 @@ class OcServerOpeningBaseTest {
                     continue;
                 }
                 for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
-                    if (building.getType().getName().equals("warehouse")) {
+                    if (building.getType().getNameKey().equals(OcEngine.WAREHOUSE_BUILDING_KEY)) {
                         if (found != null) {
                             throw new AssertionError("more than one warehouse in the world");
                         }
@@ -190,7 +190,7 @@ class OcServerOpeningBaseTest {
                     continue;
                 }
                 for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                    if (entity.getType().getName().equals(typeName)) {
+                    if (entity.getType().getNameKey().equals(typeName)) {
                         if (found != null) {
                             throw new AssertionError("more than one " + typeName + " in the world");
                         }
@@ -211,7 +211,7 @@ class OcServerOpeningBaseTest {
                     continue;
                 }
                 for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                    if (entity.getType().getName().equals(typeName)) {
+                    if (entity.getType().getNameKey().equals(typeName)) {
                         total++;
                     }
                 }
@@ -228,7 +228,7 @@ class OcServerOpeningBaseTest {
                     continue;
                 }
                 for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
-                    if (building.getType().getName().equals(typeName)) {
+                    if (building.getType().getNameKey().equals(typeName)) {
                         total++;
                     }
                 }

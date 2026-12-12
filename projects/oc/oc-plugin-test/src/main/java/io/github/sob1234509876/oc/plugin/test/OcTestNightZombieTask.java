@@ -129,7 +129,7 @@ public class OcTestNightZombieTask implements OcEngineApiTask {
                 continue;
             }
             var zombie = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                    .get(OcTestContentFactory.ZOMBIE_ENTITY_NAME);
+                    .get(OcTestContentFactory.ZOMBIE_ENTITY_KEY);
             OcEngineInstances.spawn(engine, zombie, surface, tileX, tileY);
             return;
         }
@@ -144,8 +144,8 @@ public class OcTestNightZombieTask implements OcEngineApiTask {
                     continue;
                 }
                 for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                    if (entity.getType().getName()
-                            .equals(OcTestContentFactory.ZOMBIE_ENTITY_NAME)) {
+                    if (entity.getType().getNameKey()
+                            .equals(OcTestContentFactory.ZOMBIE_ENTITY_KEY)) {
                         total++;
                     }
                 }

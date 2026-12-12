@@ -47,7 +47,7 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
     // Moves up to the requested amount, bounded by source stock and target capacity.
     private void transfer(@NonNull OcEngineTransferTask task) {
         OcEngineItemStack stack = task.getStack();
-        String itemName = stack.getType().getName();
+        String itemName = stack.getType().getNameKey();
         OcGggIntegerNumber available = OcEngineInventoryAccess.amountOf(task.getSource(), itemName);
         OcGggIntegerNumber free = OcEngineInventoryAccess.freeSpace(task.getTarget());
         OcGggIntegerNumber amount = OcEngineAmounts.min(
@@ -63,10 +63,10 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
             @NonNull Iterable<OcEngineApiEntityTag> blackList) {
         List<String> tagNames = new ArrayList<>();
         for (var tag : entity.getType().getTags()) {
-            tagNames.add(tag.getName());
+            tagNames.add(tag.getNameKey());
         }
         for (var black : blackList) {
-            if (tagNames.contains(black.getName())) {
+            if (tagNames.contains(black.getNameKey())) {
                 return false;
             }
         }
@@ -75,7 +75,7 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
             return true;
         }
         for (var white : whiteList) {
-            if (tagNames.contains(white.getName())) {
+            if (tagNames.contains(white.getNameKey())) {
                 return true;
             }
         }

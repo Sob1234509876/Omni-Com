@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.server;
 
+import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerReadService;
 import org.junit.jupiter.api.DisplayName;
@@ -105,7 +106,7 @@ class OcServerReadEndpointsTest {
                 }
                 for (var entity : io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess
                         .entitiesIn(chunk)) {
-                    if (entity.getType().getName().equals("player")) {
+                    if (entity.getType().getNameKey().equals(OcEngine.PLAYER_ENTITY_KEY)) {
                         return entity;
                     }
                 }

@@ -10,6 +10,30 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 
+### Added
+- Content i18n, full stack. Content types no longer carry display text: the
+  type ancestor's `getName`/`getDescription` became `getNameKey`/
+  `getDescriptionKey` (the key IS the registry identity, so snapshots,
+  persistence and instruction matching keep one string), and language packs
+  live in a proper engine registry (`OcEngineI18nRegistry`, same
+  register/query/enumerate shape as the weather registry, last-registration
+  wins per language code, bundles merge in registration order). The engine
+  ships `lang/engine_en_US.properties` for its built-in content; the test
+  plugin ships `lang/testplugin_zh_CN.properties` /
+  `testplugin_en_US.properties` (~50 keys each, including Chinese for the
+  engine keys) loaded from the plugin's own classloader via
+  `ResourceBundle.getBundle`. New public endpoint
+  `GET /public/oc/i18n?lang=<code>` answers the merged key/text map (404
+  "Language pack not found" when nothing is registered for the code), and
+  `GET /public/oc/registry?kind=X&lang=` resolves each entry's
+  `displayName`/`description` through the language registry (falling back to
+  the raw key), keeping `name` as the registry identity for the client's
+  capability sniffing. The web client fetches the i18n map on world entry and
+  on locale switch, the encyclopedia shows `displayName`/resolved
+  descriptions, and selection/recipe/encyclopedia display names resolve
+  through the registry cache (`displayName ?? name`). 123 engine / 104
+  server / 58 plugin tests green, web-client build clean.
+
 ### Changed
 - `oc-plugin-test`'s single-process dev launcher is `Main` now (was
   `OcPluginDevServer`), matching the plain `Main` style of the real servers;

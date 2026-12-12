@@ -39,7 +39,7 @@ class OcServerDirtyTrackerTest {
         var dirty = fx.dirtyTracker.drainDirty();
         var payload = (OcServerApiEntity) dirty.get("entity:" + OcServerEngineService.apiId(first.getId()));
         assertNotNull(payload);
-        assertEquals("player", payload.getTypeName());
+        assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY, payload.getTypeName());
         assertEquals(2.5, payload.getX());
         // The quantity fields travel as decimal strings (the exact spelling, no scientific
         // shorthand) — the player spawns with 100 health and 0 shield.
@@ -148,7 +148,7 @@ class OcServerDirtyTrackerTest {
         var chunk = dimension.loadChunk(0, 0);
 
         var warehouseType = (OcEngineBuilding) fx.engine.registryOf(OcEngineApiBuilding.class)
-                .get(OcServerTestContent.WAREHOUSE_BUILDING_NAME);
+                .get(OcServerTestContent.WAREHOUSE_BUILDING_KEY);
         var building = placeWarehouse(fx, chunk, 3, 3);
 
         // First sight back-fills the standing building as an add with the anchor payload.
@@ -157,7 +157,7 @@ class OcServerDirtyTrackerTest {
         var id = OcServerEngineService.apiId(building.getId());
         var added = (OcServerApiBuilding) fx.dirtyTracker.drainDirty().get("building:" + id);
         assertNotNull(added);
-        assertEquals("warehouse", added.getTypeName());
+        assertEquals(OcServerTestContent.WAREHOUSE_BUILDING_KEY, added.getTypeName());
         assertEquals(3L, added.getX());
         assertEquals(3L, added.getY());
         assertEquals(2, added.getWidth());
@@ -194,7 +194,7 @@ class OcServerDirtyTrackerTest {
     private OcEngineBuildingInstance placeWarehouse(OcServerTestSupport.Fixture fx,
             OcEngineChunk chunk, long tileX, long tileY) {
         var type = (OcEngineBuilding) fx.engine.registryOf(OcEngineApiBuilding.class)
-                .get(OcServerTestContent.WAREHOUSE_BUILDING_NAME);
+                .get(OcServerTestContent.WAREHOUSE_BUILDING_KEY);
         var building = OcEngineInstances.instantiate(fx.engine, type);
         building.setLocation(new OcEngineLocation(chunk.getDimension(), tileX, tileY));
         chunk.placeBuilding(building);

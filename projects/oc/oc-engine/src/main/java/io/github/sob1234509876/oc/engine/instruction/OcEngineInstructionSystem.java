@@ -173,16 +173,16 @@ public final class OcEngineInstructionSystem implements OcEngineSimulationSystem
         for (var stack : instruction.getSource().getItems()) {
             var item = stack.getType();
             if (itemMatches(item, instruction.getEntityWhiteList(), instruction.getEntityBlackList())
-                    && kinds.stream().noneMatch(known -> known.getName().equals(item.getName()))) {
+                    && kinds.stream().noneMatch(known -> known.getNameKey().equals(item.getNameKey()))) {
                 kinds.add(item);
             }
         }
         for (var item : kinds) {
             OcGggIntegerNumber targetStock = OcEngineInventoryAccess.amountOf(instruction.getTarget(),
-                    item.getName());
+                    item.getNameKey());
             OcGggIntegerNumber pending = OcEngineAmounts.ZERO;
             for (OcEngineTransferTask task : outstanding) {
-                if (task.getStack().getType().getName().equals(item.getName())) {
+                if (task.getStack().getType().getNameKey().equals(item.getNameKey())) {
                     pending = OcEngineAmounts.add(pending, task.getStack().getAmount());
                 }
             }
@@ -192,7 +192,7 @@ public final class OcEngineInstructionSystem implements OcEngineSimulationSystem
                 continue;
             }
             OcGggIntegerNumber available = OcEngineInventoryAccess.amountOf(instruction.getSource(),
-                    item.getName());
+                    item.getNameKey());
             OcGggIntegerNumber take = OcEngineAmounts.min(needed, available);
             if (take.isZero()) {
                 continue;
@@ -241,7 +241,7 @@ public final class OcEngineInstructionSystem implements OcEngineSimulationSystem
             }
             anyKind = true;
             if (OcEngineAmounts.lessThan(OcEngineInventoryAccess.amountOf(instruction.getTarget(),
-                    item.getName()), OcEngineAmounts.natural(instruction.getAmount()))) {
+                    item.getNameKey()), OcEngineAmounts.natural(instruction.getAmount()))) {
                 return false;
             }
         }
@@ -289,10 +289,10 @@ public final class OcEngineInstructionSystem implements OcEngineSimulationSystem
             @NonNull Iterable<OcEngineApiItemTag> blackList) {
         List<String> tagNames = new ArrayList<>();
         for (var tag : item.getTags()) {
-            tagNames.add(tag.getName());
+            tagNames.add(tag.getNameKey());
         }
         for (var black : blackList) {
-            if (tagNames.contains(black.getName())) {
+            if (tagNames.contains(black.getNameKey())) {
                 return false;
             }
         }
@@ -301,7 +301,7 @@ public final class OcEngineInstructionSystem implements OcEngineSimulationSystem
             return true;
         }
         for (var white : whiteList) {
-            if (tagNames.contains(white.getName())) {
+            if (tagNames.contains(white.getNameKey())) {
                 return true;
             }
         }

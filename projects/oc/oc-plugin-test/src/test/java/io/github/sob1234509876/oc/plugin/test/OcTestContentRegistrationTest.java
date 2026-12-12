@@ -48,10 +48,10 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(1L);
         var registry = engine.registryOf(OcEngineApiItemTag.class);
         assertEquals(2, registry.size());
-        OcEngineItemTag metal = (OcEngineItemTag) registry.get(OcTestContentFactory.METAL_TAG_NAME);
-        assertEquals("metal", metal.getName());
-        OcEngineItemTag raw = (OcEngineItemTag) registry.get(OcTestContentFactory.RAW_TAG_NAME);
-        assertEquals("raw", raw.getName());
+        OcEngineItemTag metal = (OcEngineItemTag) registry.get(OcTestContentFactory.METAL_TAG_KEY);
+        assertEquals(OcTestContentFactory.METAL_TAG_KEY, metal.getNameKey());
+        OcEngineItemTag raw = (OcEngineItemTag) registry.get(OcTestContentFactory.RAW_TAG_KEY);
+        assertEquals(OcTestContentFactory.RAW_TAG_KEY, raw.getNameKey());
     }
 
     @Test
@@ -60,12 +60,12 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(2L);
         var registry = engine.registryOf(OcEngineApiItem.class);
         assertEquals(2, registry.size());
-        OcEngineItem ore = (OcEngineItem) registry.get(OcTestContentFactory.IRON_ORE_ITEM_NAME);
-        assertEquals(List.of(OcTestContentFactory.METAL_TAG_NAME, OcTestContentFactory.RAW_TAG_NAME),
-                ore.getTags().stream().map(tag -> tag.getName()).toList());
-        OcEngineItem ingot = (OcEngineItem) registry.get(OcTestContentFactory.IRON_INGOT_ITEM_NAME);
-        assertEquals(List.of(OcTestContentFactory.METAL_TAG_NAME),
-                ingot.getTags().stream().map(tag -> tag.getName()).toList());
+        OcEngineItem ore = (OcEngineItem) registry.get(OcTestContentFactory.IRON_ORE_ITEM_KEY);
+        assertEquals(List.of(OcTestContentFactory.METAL_TAG_KEY, OcTestContentFactory.RAW_TAG_KEY),
+                ore.getTags().stream().map(tag -> tag.getNameKey()).toList());
+        OcEngineItem ingot = (OcEngineItem) registry.get(OcTestContentFactory.IRON_INGOT_ITEM_KEY);
+        assertEquals(List.of(OcTestContentFactory.METAL_TAG_KEY),
+                ingot.getTags().stream().map(tag -> tag.getNameKey()).toList());
     }
 
     @Test
@@ -75,17 +75,17 @@ class OcTestContentRegistrationTest {
         var registry = engine.registryOf(OcEngineApiRecipe.class);
         assertEquals(1, registry.size());
         var smeltIron = (io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe)
-                registry.get(OcTestContentFactory.SMELT_IRON_RECIPE_NAME);
+                registry.get(OcTestContentFactory.SMELT_IRON_RECIPE_KEY);
         assertEquals(1, smeltIron.getInput().size());
         assertEquals(1, smeltIron.getOutput().size());
         OcEngineItemStack input = (OcEngineItemStack) smeltIron.getInput().get(0);
         OcTestSupport.assertAmount(2L, input.getAmount());
-        assertEquals(OcTestContentFactory.IRON_ORE_ITEM_NAME, input.getType().getName());
+        assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY, input.getType().getNameKey());
         OcEngineItemStack output = (OcEngineItemStack) smeltIron.getOutput().get(0);
         OcTestSupport.assertAmount(1L, output.getAmount());
-        assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_NAME, output.getType().getName());
+        assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY, output.getType().getNameKey());
         assertEquals(1, smeltIron.getRecipeUsers().size());
-        assertEquals("smelter-assembler", smeltIron.getRecipeUsers().get(0).getName());
+        assertEquals("oc.testplugin.factory.smelter-assembler", smeltIron.getRecipeUsers().get(0).getNameKey());
     }
 
     @Test
@@ -94,30 +94,30 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(4L);
         var registry = engine.registryOf(OcEngineApiEntity.class);
         assertEquals(8, registry.size());
-        assertTrue(registry.containsKey(OcTestContentFactory.PLAYER_ENTITY_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.BASE_TRUCK_ENTITY_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.SOLDIER_ENTITY_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.TANK_ENTITY_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.ZOMBIE_ENTITY_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.DEMON_ENTITY_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.HELLHOUND_ENTITY_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.PLAYER_ENTITY_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.BASE_TRUCK_ENTITY_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.SOLDIER_ENTITY_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.TANK_ENTITY_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.ZOMBIE_ENTITY_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.DEMON_ENTITY_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.HELLHOUND_ENTITY_KEY));
 
-        OcEngineEntity player = OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME);
+        OcEngineEntity player = OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY);
         // The plugin enriches the engine built-in body in place, so this pins the built-in walk
         // speed (one tile per tick, the user tuned value) through the plugin path.
         assertEquals(1d, player.getMaxSpeed());
         assertEquals(0.3d, player.getRadius());
         OcTestSupport.assertAmount(100L, player.getMaxHealth());
         OcTestSupport.assertAmount(0L, player.getMaxShield());
-        assertEquals(OcTestContentFactory.PLAYER_TEAM_NAME, player.getTeam().getName());
+        assertEquals(OcTestContentFactory.PLAYER_TEAM_KEY, player.getTeam().getNameKey());
         assertEquals(1, player.getActions().size());
-        assertEquals(OcTestContentFactory.RECYCLE_ACTION_NAME, player.getActions().get(0).getName());
+        assertEquals(OcTestContentFactory.RECYCLE_ACTION_KEY, player.getActions().get(0).getNameKey());
         // The player is also an engineer: the builder arm rides the same unit.
         assertEquals(1, player.getBuilders().size());
-        assertEquals("builder-arm", player.getBuilders().get(0).getName());
+        assertEquals("oc.testplugin.builder.builder-arm", player.getBuilders().get(0).getNameKey());
         assertEquals(1, player.getInventories().size());
-        assertEquals("player-bag", player.getInventories().get(0).getName());
+        assertEquals("oc.testplugin.inventory.player-bag", player.getInventories().get(0).getNameKey());
         OcTestSupport.assertAmount(1000L, player.getInventories().get(0).getSize());
         assertTrue(player.getInventories().get(0).isInputBus());
         assertTrue(player.getInventories().get(0).isOutputBus());
@@ -129,29 +129,29 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(5L);
 
         OcEngineEntity truck = OcTestSupport.entity(engine,
-                OcTestContentFactory.BASE_TRUCK_ENTITY_NAME);
+                OcTestContentFactory.BASE_TRUCK_ENTITY_KEY);
         assertEquals(EntityType.PASSIVE, truck.getEntityType());
         assertEquals(1, truck.getCarriers().size());
         var bed = (io.github.sob1234509876.oc.engine.gt.OcEngineCarrier) truck.getCarriers().get(0);
-        assertEquals("truck-bed", bed.getName());
+        assertEquals("oc.testplugin.carrier.truck-bed", bed.getNameKey());
         OcTestSupport.assertAmount(100L, bed.getMaxSize());
         assertEquals(1, bed.getEntityWhiteList().size());
-        assertEquals(OcTestContentFactory.CREW_TAG_NAME,
-                bed.getEntityWhiteList().get(0).getName());
+        assertEquals(OcTestContentFactory.CREW_TAG_KEY,
+                bed.getEntityWhiteList().get(0).getNameKey());
         assertEquals(1, truck.getTags().size());
-        assertEquals(OcTestContentFactory.CREW_TAG_NAME, truck.getTags().get(0).getName());
+        assertEquals(OcTestContentFactory.CREW_TAG_KEY, truck.getTags().get(0).getNameKey());
 
         OcEngineEntity builder = OcTestSupport.entity(engine,
-                OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME);
+                OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY);
         assertEquals(1, builder.getBuilders().size());
         OcTestSupport.assertAmount(5L, builder.getBuilders().get(0).getSpeed());
 
-        OcEngineEntity soldier = OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_NAME);
+        OcEngineEntity soldier = OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, soldier.getEntityType());
         assertEquals(3d, soldier.getMaxSpeed());
         OcTestSupport.assertAmount(200L, soldier.getMaxHealth());
         assertEquals(1, soldier.getTurrets().size());
-        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.CANNON_TURRET_NAME),
+        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.CANNON_TURRET_KEY),
                 soldier.getTurrets().get(0));
     }
 
@@ -159,13 +159,13 @@ class OcTestContentRegistrationTest {
     @DisplayName("tank：SOLDIER 型、HP 500、速度 1、半径 0.5，挂 tank-cannon 且渲染为插件 Render")
     void tankCarriesItsCombatPartsAndPluginRender() {
         OcEngine engine = OcTestSupport.engine(6L);
-        OcEngineEntity tank = OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_NAME);
+        OcEngineEntity tank = OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, tank.getEntityType());
         assertEquals(1d, tank.getMaxSpeed());
         assertEquals(0.5d, tank.getRadius());
         OcTestSupport.assertAmount(500L, tank.getMaxHealth());
         assertEquals(1, tank.getTurrets().size());
-        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_NAME),
+        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_KEY),
                 tank.getTurrets().get(0));
         assertSame(OcTestTankRender.getInstance(), tank.getRender(),
                 "the tank renders through the plugin's own render form");
@@ -179,7 +179,7 @@ class OcTestContentRegistrationTest {
         assertEquals(4, registry.size());
 
         OcEngineBuilding warehouse = OcTestSupport.building(engine,
-                OcTestContentFactory.WAREHOUSE_BUILDING_NAME);
+                OcTestContentFactory.WAREHOUSE_BUILDING_KEY);
         assertEquals(2, warehouse.getWidth());
         assertEquals(2, warehouse.getHeight());
         OcTestSupport.assertAmount(500L, warehouse.getMaxHealth());
@@ -188,11 +188,11 @@ class OcTestContentRegistrationTest {
         assertEquals(1, warehouse.getFactories().size());
         OcTestSupport.assertAmount(1L, warehouse.getFactories().get(0).getBatchSize());
         assertEquals(1, warehouse.getTilesCanBeOn().size());
-        assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_NAME,
-                warehouse.getTilesCanBeOn().get(0).getName());
+        assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_KEY,
+                warehouse.getTilesCanBeOn().get(0).getNameKey());
 
         OcEngineBuilding turretPost = OcTestSupport.building(engine,
-                OcTestContentFactory.TURRET_POST_BUILDING_NAME);
+                OcTestContentFactory.TURRET_POST_BUILDING_KEY);
         assertEquals(1, turretPost.getWidth());
         assertEquals(1, turretPost.getHeight());
         OcTestSupport.assertAmount(300L, turretPost.getMaxHealth());
@@ -200,18 +200,18 @@ class OcTestContentRegistrationTest {
         assertEquals(1, turretPost.getAntiBullet().size());
 
         OcEngineBuilding ironMine = OcTestSupport.building(engine,
-                OcTestContentFactory.IRON_MINE_BUILDING_NAME);
+                OcTestContentFactory.IRON_MINE_BUILDING_KEY);
         assertEquals(1, ironMine.getWidth());
         assertEquals(1, ironMine.getHeight());
         OcTestSupport.assertAmount(200L, ironMine.getMaxHealth());
         assertEquals(1, ironMine.getInventories().size());
-        assertEquals("mine-stock", ironMine.getInventories().get(0).getName());
+        assertEquals("oc.testplugin.inventory.mine-stock", ironMine.getInventories().get(0).getNameKey());
         OcTestSupport.assertAmount(500L, ironMine.getInventories().get(0).getSize());
         assertTrue(ironMine.getInventories().get(0).isInputBus());
         assertTrue(ironMine.getInventories().get(0).isOutputBus());
 
         OcEngineBuilding smelter = OcTestSupport.building(engine,
-                OcTestContentFactory.SMELTER_BUILDING_NAME);
+                OcTestContentFactory.SMELTER_BUILDING_KEY);
         assertEquals(2, smelter.getWidth());
         assertEquals(2, smelter.getHeight());
         OcTestSupport.assertAmount(400L, smelter.getMaxHealth());
@@ -224,16 +224,16 @@ class OcTestContentRegistrationTest {
     void buildAndTrainRecipesAreRegistered() {
         OcEngine engine = OcTestSupport.engine(8L);
         var buildRecipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
-                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_NAME);
+                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_KEY);
         assertEquals(1, buildRecipe.getInput().size());
         OcTestSupport.assertAmount(2L, buildRecipe.getInput().get(0).getAmount());
-        assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_NAME),
+        assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY),
                 buildRecipe.getOutput());
 
         var trainPlayer = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
-                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_PLAYER_RECIPE_NAME);
+                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_PLAYER_RECIPE_KEY);
         assertTrue(trainPlayer.getInput().isEmpty(), "the classic training recipe is free");
-        assertSame(OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
+        assertSame(OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 trainPlayer.getUnit());
         assertEquals(1, engine.registryOf(OcEngineApiBuildRecipe.class).size());
         assertEquals(1, engine.registryOf(OcEngineApiEntityRecipe.class).size());
@@ -245,10 +245,10 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(9L);
         var registry = engine.registryOf(OcEngineApiWeather.class);
         assertEquals(4, registry.size());
-        assertTrue(registry.containsKey(OcTestContentFactory.RAIN_WEATHER_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.STORM_WEATHER_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.SUN_WEATHER_NAME));
-        assertTrue(registry.containsKey(OcTestContentFactory.INFERNO_WEATHER_NAME));
+        assertTrue(registry.containsKey(OcTestContentFactory.RAIN_WEATHER_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.STORM_WEATHER_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.SUN_WEATHER_KEY));
+        assertTrue(registry.containsKey(OcTestContentFactory.INFERNO_WEATHER_KEY));
     }
 
     @Test
@@ -258,27 +258,27 @@ class OcTestContentRegistrationTest {
         var tileRegistry = engine.registryOf(OcEngineApiTile.class);
         assertEquals(3, tileRegistry.size());
 
-        var road = OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_NAME);
+        var road = OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_KEY);
         assertEquals("#8b6f47", road.getColor());
-        assertEquals(List.of(OcTestContentFactory.LAND_TILE_TAG_NAME),
-                road.getTags().stream().map(tag -> tag.getName()).toList());
+        assertEquals(List.of(OcTestContentFactory.LAND_TILE_TAG_KEY),
+                road.getTags().stream().map(tag -> tag.getNameKey()).toList());
 
-        var grass = OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_NAME);
+        var grass = OcTestSupport.tile(engine, OcTestContentFactory.GRASS_TILE_KEY);
         assertEquals("#7cb342", grass.getColor());
-        assertEquals(List.of(OcTestContentFactory.LAND_TILE_TAG_NAME,
-                        OcTestContentFactory.BUILDABLE_TILE_TAG_NAME),
-                grass.getTags().stream().map(tag -> tag.getName()).toList());
+        assertEquals(List.of(OcTestContentFactory.LAND_TILE_TAG_KEY,
+                        OcTestContentFactory.BUILDABLE_TILE_TAG_KEY),
+                grass.getTags().stream().map(tag -> tag.getNameKey()).toList());
 
-        var water = OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_NAME);
+        var water = OcTestSupport.tile(engine, OcTestContentFactory.WATER_TILE_KEY);
         assertEquals("#2196f3", water.getColor());
-        assertEquals(List.of(OcTestContentFactory.WATER_TILE_TAG_NAME),
-                water.getTags().stream().map(tag -> tag.getName()).toList());
+        assertEquals(List.of(OcTestContentFactory.WATER_TILE_TAG_KEY),
+                water.getTags().stream().map(tag -> tag.getNameKey()).toList());
 
         var tagRegistry = engine.registryOf(io.github.sob1234509876.oc.engine.api.OcEngineApiTileTag.class);
         assertEquals(3, tagRegistry.size());
-        assertTrue(tagRegistry.containsKey(OcTestContentFactory.LAND_TILE_TAG_NAME));
-        assertTrue(tagRegistry.containsKey(OcTestContentFactory.WATER_TILE_TAG_NAME));
-        assertTrue(tagRegistry.containsKey(OcTestContentFactory.BUILDABLE_TILE_TAG_NAME));
+        assertTrue(tagRegistry.containsKey(OcTestContentFactory.LAND_TILE_TAG_KEY));
+        assertTrue(tagRegistry.containsKey(OcTestContentFactory.WATER_TILE_TAG_KEY));
+        assertTrue(tagRegistry.containsKey(OcTestContentFactory.BUILDABLE_TILE_TAG_KEY));
     }
 
     @Test
@@ -287,8 +287,8 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(11L);
         var registry = engine.registryOf(OcEngineApiEntityTag.class);
         assertEquals(1, registry.size());
-        var tag = registry.get(OcTestContentFactory.CREW_TAG_NAME);
-        assertEquals(OcTestContentFactory.CREW_TAG_NAME, tag.getName());
+        var tag = registry.get(OcTestContentFactory.CREW_TAG_KEY);
+        assertEquals(OcTestContentFactory.CREW_TAG_KEY, tag.getNameKey());
     }
 
     @Test
@@ -297,19 +297,19 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(12L);
 
         var turret = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
-                OcTestSupport.turret(engine, OcTestContentFactory.CANNON_TURRET_NAME);
+                OcTestSupport.turret(engine, OcTestContentFactory.CANNON_TURRET_KEY);
         assertEquals(5, turret.getTicksPerAttack());
         var tankCannon = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
-                OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_NAME);
+                OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_KEY);
         assertEquals(10, tankCannon.getTicksPerAttack());
         assertEquals(3, engine.registryOf(OcEngineApiTurret.class).size());
         assertSame(turret.getBullet(), OcTestSupport.bullet(engine,
-                OcTestContentFactory.CANNON_SHELL_BULLET_NAME));
+                OcTestContentFactory.CANNON_SHELL_BULLET_KEY));
         assertSame(tankCannon.getBullet(), OcTestSupport.bullet(engine,
-                OcTestContentFactory.TANK_SHELL_BULLET_NAME));
+                OcTestContentFactory.TANK_SHELL_BULLET_KEY));
 
         var shell = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
-                OcTestSupport.bullet(engine, OcTestContentFactory.CANNON_SHELL_BULLET_NAME);
+                OcTestSupport.bullet(engine, OcTestContentFactory.CANNON_SHELL_BULLET_KEY);
         OcTestSupport.assertAmount(25L, shell.getDamage());
         assertEquals(5d, shell.getSpeed());
         OcTestSupport.assertAmount(10L, shell.getPowerNeededToDestroy());
@@ -319,7 +319,7 @@ class OcTestContentRegistrationTest {
                 "no splash on the classic shell");
 
         var tankShell = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
-                OcTestSupport.bullet(engine, OcTestContentFactory.TANK_SHELL_BULLET_NAME);
+                OcTestSupport.bullet(engine, OcTestContentFactory.TANK_SHELL_BULLET_KEY);
         OcTestSupport.assertAmount(60L, tankShell.getDamage());
         assertEquals(4d, tankShell.getSpeed());
         OcTestSupport.assertAmount(20L, tankShell.getPowerNeededToDestroy());
@@ -328,19 +328,19 @@ class OcTestContentRegistrationTest {
                 "the tank shell splashes half its damage");
 
         var hellfire = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet)
-                OcTestSupport.bullet(engine, OcTestContentFactory.HELLFIRE_BULLET_NAME);
+                OcTestSupport.bullet(engine, OcTestContentFactory.HELLFIRE_BULLET_KEY);
         OcTestSupport.assertAmount(40L, hellfire.getDamage());
         assertEquals(6d, hellfire.getSpeed());
         assertEquals(0d, hellfire.getSplashRadius(), "the hellfire burn hits one body only");
         assertEquals(80L, hellfire.getLifespan());
         var hellfireTurret = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
-                OcTestSupport.turret(engine, OcTestContentFactory.HELLFIRE_TURRET_NAME);
+                OcTestSupport.turret(engine, OcTestContentFactory.HELLFIRE_TURRET_KEY);
         assertSame(hellfire, hellfireTurret.getBullet(),
                 "the demon's turret fires the hellfire bullet");
         assertEquals(3, engine.registryOf(OcEngineApiBullet.class).size());
 
         var defense = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBullet)
-                OcTestSupport.antiBullet(engine, OcTestContentFactory.LASER_DEFENSE_ANTIBULLET_NAME);
+                OcTestSupport.antiBullet(engine, OcTestContentFactory.LASER_DEFENSE_ANTIBULLET_KEY);
         assertEquals(6d, defense.getRange());
         OcTestSupport.assertAmount(50L, defense.getMaxPower());
         OcTestSupport.assertAmount(5L, defense.getPowerRegenerateRate());
@@ -353,19 +353,19 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(13L);
 
         var pipe = (io.github.sob1234509876.oc.engine.gt.logistic.OcEnginePipe)
-                OcTestSupport.pipe(engine, OcTestContentFactory.IRON_PIPE_NAME);
+                OcTestSupport.pipe(engine, OcTestContentFactory.IRON_PIPE_KEY);
         OcTestSupport.assertAmount(10L, pipe.getMaxFlow());
         OcTestSupport.assertAmount(3L, pipe.getFlowRegenerationRate());
         assertEquals(1, engine.registryOf(OcEngineApiPipe.class).size());
 
         var gate = (io.github.sob1234509876.oc.engine.gt.OcEnginePortal)
-                OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_NAME);
+                OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_KEY);
         assertEquals(5, gate.getRate());
         OcTestSupport.assertAmount(20L, gate.getMaxFlow());
         OcTestSupport.assertAmount(5L, gate.getFlowRegenerationRate());
         assertEquals(1, gate.getEntityWhiteList().size());
-        assertEquals(OcTestContentFactory.CREW_TAG_NAME,
-                gate.getEntityWhiteList().get(0).getName());
+        assertEquals(OcTestContentFactory.CREW_TAG_KEY,
+                gate.getEntityWhiteList().get(0).getNameKey());
         assertEquals(1, engine.registryOf(OcEngineApiPortal.class).size());
     }
 
@@ -377,18 +377,18 @@ class OcTestContentRegistrationTest {
         assertEquals(2, registry.size(), "the player faction plus the content's own enemy team");
 
         var undead = (io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiAbsoluteEnemyTeam)
-                OcTestSupport.team(engine, OcTestContentFactory.UNDEAD_TEAM_NAME);
+                OcTestSupport.team(engine, OcTestContentFactory.UNDEAD_TEAM_KEY);
         assertEquals(0xff8a2be2, undead.getColor(), "the dark purple hostile color");
         assertTrue(undead.isEnemy(OcTestSupport.team(engine,
-                        OcTestContentFactory.PLAYER_TEAM_NAME)),
+                        OcTestContentFactory.PLAYER_TEAM_KEY)),
                 "hostile to the player faction");
         assertTrue(undead.isEnemy(OcEngineTeams.NEUTRAL), "hostile to neutrals");
         assertFalse(undead.isEnemy(undead), "allied with itself");
         assertTrue(undead.isAlly(undead));
 
-        for (String name : List.of(OcTestContentFactory.ZOMBIE_ENTITY_NAME,
-                OcTestContentFactory.DEMON_ENTITY_NAME,
-                OcTestContentFactory.HELLHOUND_ENTITY_NAME)) {
+        for (String name : List.of(OcTestContentFactory.ZOMBIE_ENTITY_KEY,
+                OcTestContentFactory.DEMON_ENTITY_KEY,
+                OcTestContentFactory.HELLHOUND_ENTITY_KEY)) {
             assertSame(undead, OcTestSupport.entity(engine, name).getTeam(),
                     name + " fights for the undead");
         }
@@ -398,8 +398,8 @@ class OcTestContentRegistrationTest {
     @DisplayName("player 阵营：按名字敌对 undead（互相敌对），同阵营为友，其余中立，四个活体 body 都挂它")
     void playerFactionTeamIsRegistered() {
         OcEngine engine = OcTestSupport.engine(16L);
-        var playerFaction = OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_NAME);
-        var undead = OcTestSupport.team(engine, OcTestContentFactory.UNDEAD_TEAM_NAME);
+        var playerFaction = OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY);
+        var undead = OcTestSupport.team(engine, OcTestContentFactory.UNDEAD_TEAM_KEY);
 
         // The mutual hostility: our side judges the undead camp an enemy, and the absolute
         // enemy undead camp judges every other team hostile right back — combat and splash
@@ -417,10 +417,10 @@ class OcTestContentRegistrationTest {
                 "a fresh faction instance of the same name is the same camp");
         assertFalse(playerFaction.isEnemy(new OcPlayerFactionTeam()));
 
-        for (String name : List.of(OcTestContentFactory.PLAYER_ENTITY_NAME,
-                OcTestContentFactory.BASE_TRUCK_ENTITY_NAME,
-                OcTestContentFactory.SOLDIER_ENTITY_NAME,
-                OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME)) {
+        for (String name : List.of(OcTestContentFactory.PLAYER_ENTITY_KEY,
+                OcTestContentFactory.BASE_TRUCK_ENTITY_KEY,
+                OcTestContentFactory.SOLDIER_ENTITY_KEY,
+                OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY)) {
             assertSame(playerFaction, OcTestSupport.entity(engine, name).getTeam(),
                     name + " fights for the player faction");
         }
@@ -430,28 +430,28 @@ class OcTestContentRegistrationTest {
     @DisplayName("贴图接线：player.svg/road.svg/iron-ore.svg 等的 texture/icon URL 非空且指向 /textures/ 资源")
     void approvedDraftArtworkIsWired() {
         OcEngine engine = OcTestSupport.engine(17L);
-        assertTrue(OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME)
+        assertTrue(OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY)
                         .getTexture().toString().endsWith("textures/entities/player.svg"),
                 "the player body carries the approved draft art");
-        assertTrue(OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_NAME)
+        assertTrue(OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_KEY)
                         .getTexture().toString().endsWith("textures/tiles/road.svg"),
                 "the road tile carries the approved draft art");
-        assertTrue(OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_NAME)
+        assertTrue(OcTestSupport.item(engine, OcTestContentFactory.IRON_ORE_ITEM_KEY)
                         .getIcon().toString().endsWith("textures/items/iron-ore.svg"),
                 "the ore item carries the approved draft icon");
-        assertTrue(OcTestSupport.item(engine, OcTestContentFactory.IRON_INGOT_ITEM_NAME)
+        assertTrue(OcTestSupport.item(engine, OcTestContentFactory.IRON_INGOT_ITEM_KEY)
                         .getIcon().toString().endsWith("textures/items/iron-ingot.svg"),
                 "the ingot item carries the approved draft icon");
-        assertTrue(OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_NAME)
+        assertTrue(OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY)
                         .getTexture().toString().endsWith("textures/buildings/turret-post-base.svg"),
                 "the turret post carries the approved draft base art");
-        assertTrue(OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_NAME)
+        assertTrue(OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY)
                         .getTexture().toString().endsWith("textures/entities/tank-hull.svg"),
                 "the tank hull carries the approved draft art");
-        assertTrue(OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_NAME)
+        assertTrue(OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_KEY)
                         .getTexture().toString().endsWith("textures/entities/tank-turret.svg"),
                 "the tank cannon carries the approved draft turret art");
-        assertTrue(OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_NAME)
+        assertTrue(OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_KEY)
                         .getTexture().toString().endsWith("textures/projectiles/gate-portal.svg"),
                 "the gate portal carries the approved draft art");
     }
@@ -462,7 +462,7 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(15L);
 
         OcEngineEntity zombie = OcTestSupport.entity(engine,
-                OcTestContentFactory.ZOMBIE_ENTITY_NAME);
+                OcTestContentFactory.ZOMBIE_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, zombie.getEntityType());
         assertEquals(1d, zombie.getMaxSpeed());
         assertEquals(0.3d, zombie.getRadius());
@@ -470,17 +470,17 @@ class OcTestContentRegistrationTest {
         OcTestSupport.assertAmount(0L, zombie.getMaxShield());
         assertEquals(0, zombie.getTurrets().size(), "the zombie fights with hands only");
 
-        OcEngineEntity demon = OcTestSupport.entity(engine, OcTestContentFactory.DEMON_ENTITY_NAME);
+        OcEngineEntity demon = OcTestSupport.entity(engine, OcTestContentFactory.DEMON_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, demon.getEntityType());
         assertEquals(2d, demon.getMaxSpeed());
         assertEquals(0.5d, demon.getRadius());
         OcTestSupport.assertAmount(300L, demon.getMaxHealth());
         assertEquals(1, demon.getTurrets().size());
-        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.HELLFIRE_TURRET_NAME),
+        assertSame(OcTestSupport.turret(engine, OcTestContentFactory.HELLFIRE_TURRET_KEY),
                 demon.getTurrets().get(0));
 
         OcEngineEntity hellhound = OcTestSupport.entity(engine,
-                OcTestContentFactory.HELLHOUND_ENTITY_NAME);
+                OcTestContentFactory.HELLHOUND_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, hellhound.getEntityType());
         assertEquals(4d, hellhound.getMaxSpeed());
         assertEquals(0.4d, hellhound.getRadius());

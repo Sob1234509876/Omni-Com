@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.plugin.test;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEngineLanguagePack;
 import io.github.sob1234509876.oc.engine.OcEngineMap;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
@@ -54,12 +55,22 @@ import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 
 import java.net.URL;
+import java.util.Locale;
+import java.util.ResourceBundle;
 
 // The test content set builder: classic values ported verbatim from the old oc-server
 // default content under the current naming (the player is engineer and fighter alike, the
 // base truck hauls, the crew tag filters), plus extension content so every engine content
 // path has a carrier: tiles, tile tags, entity tags, carriers, builders, turrets, anti
 // bullets, pipes, portals, actions, weathers and the three plugin written render forms.
+//
+// Identity is key shaped: a type's nameKey is its registry key AND its lang key at once,
+// following the oc.testplugin.<kind>.<name> convention (the engine built-ins keep their
+// oc.engine.* keys). The display texts live in the two language packs this factory also
+// registers (lang/testplugin_zh_CN.properties and lang/testplugin_en_US.properties, loaded
+// from this plugin's own classloader through the standard ResourceBundle contract); the
+// zh-CN pack additionally carries the oc.engine.* keys so the engine built-ins read
+// Chinese under the client's default language.
 //
 // The engine seeds an empty registry per content kind — tiles and tile tags included, so
 // this factory fills them through registryOf like every other kind and the build order
@@ -70,68 +81,94 @@ import java.net.URL;
 @UtilityClass
 public class OcTestContentFactory {
 
+    // The plugin's ResourceBundle base name (lang/testplugin_<locale>.properties inside this
+    // jar) and the two languages it ships.
+    public static final String BUNDLE_BASE_NAME = "lang.testplugin";
+    public static final String LANGUAGE_ZH_CN = "zh-CN";
+    public static final String LANGUAGE_EN_US = "en-US";
+
     // Classic registry keys. The player entity, the warehouse building and the ore/ingot goods
-    // pair are the engine's built-in content, so these names delegate to the engine constants —
-    // the plugin enriches the built-in registry entries instead of replacing them.
-    public static final String METAL_TAG_NAME = "metal";
-    public static final String RAW_TAG_NAME = "raw";
-    public static final String IRON_ORE_ITEM_NAME = OcEngine.IRON_ORE_ITEM_NAME;
-    public static final String IRON_INGOT_ITEM_NAME = OcEngine.IRON_INGOT_ITEM_NAME;
-    public static final String SMELT_IRON_RECIPE_NAME = "smelt-iron";
-    public static final String PLAYER_ENTITY_NAME = OcEngine.PLAYER_ENTITY_NAME;
-    public static final String PLAYER_TEAM_NAME = OcPlayerFactionTeam.FACTION_NAME;
-    public static final String WAREHOUSE_BUILDING_NAME = OcEngine.WAREHOUSE_BUILDING_NAME;
-    public static final String BUILD_WAREHOUSE_RECIPE_NAME = "build-warehouse";
-    public static final String TRAIN_PLAYER_RECIPE_NAME = "train-player";
-    public static final String RECYCLE_ACTION_NAME = "recycle";
-    public static final String RAIN_WEATHER_NAME = "rain";
-    public static final String SUN_WEATHER_NAME = "sun";
+    // pair are the engine's built-in content, so these keys delegate to the engine constants —
+    // the plugin enriches the built-in registry entries instead of replacing them. The short
+    // NAME constants below are the texture asset names (the draft SVG paths), not identities.
+    public static final String METAL_TAG_KEY = "oc.testplugin.item-tag.metal";
+    public static final String RAW_TAG_KEY = "oc.testplugin.item-tag.raw";
+    public static final String IRON_ORE_ITEM_KEY = OcEngine.IRON_ORE_ITEM_KEY;
+    public static final String IRON_INGOT_ITEM_KEY = OcEngine.IRON_INGOT_ITEM_KEY;
+    public static final String SMELT_IRON_RECIPE_KEY = "oc.testplugin.recipe.smelt-iron";
+    public static final String PLAYER_ENTITY_KEY = OcEngine.PLAYER_ENTITY_KEY;
+    public static final String PLAYER_TEAM_KEY = OcPlayerFactionTeam.FACTION_NAME;
+    public static final String WAREHOUSE_BUILDING_KEY = OcEngine.WAREHOUSE_BUILDING_KEY;
+    public static final String BUILD_WAREHOUSE_RECIPE_KEY = "oc.testplugin.build-recipe.build-warehouse";
+    public static final String TRAIN_PLAYER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-player";
+    public static final String RECYCLE_ACTION_KEY = "oc.testplugin.action.recycle";
+    public static final String RAIN_WEATHER_KEY = "oc.testplugin.weather.rain";
+    public static final String SUN_WEATHER_KEY = "oc.testplugin.weather.sun";
 
     // Extension registry keys.
-    public static final String ROAD_TILE_NAME = "road";
-    public static final String GRASS_TILE_NAME = "grass";
-    public static final String WATER_TILE_NAME = "water";
-    public static final String LAND_TILE_TAG_NAME = "land";
-    public static final String WATER_TILE_TAG_NAME = "water";
-    public static final String BUILDABLE_TILE_TAG_NAME = "buildable";
-    public static final String CREW_TAG_NAME = "crew";
-    public static final String BASE_TRUCK_ENTITY_NAME = "base-truck";
-    public static final String BUILDER_UNIT_ENTITY_NAME = "builder-unit";
-    public static final String SOLDIER_ENTITY_NAME = "soldier";
-    public static final String TANK_ENTITY_NAME = "tank";
-    public static final String TURRET_POST_BUILDING_NAME = "turret-post";
-    public static final String IRON_MINE_BUILDING_NAME = "iron-mine";
-    public static final String SMELTER_BUILDING_NAME = "smelter";
-    public static final String CANNON_TURRET_NAME = "cannon-turret";
-    public static final String CANNON_SHELL_BULLET_NAME = "cannon-shell";
-    public static final String TANK_CANNON_TURRET_NAME = "tank-cannon";
-    public static final String TANK_SHELL_BULLET_NAME = "tank-shell";
-    public static final String LASER_DEFENSE_ANTIBULLET_NAME = "laser-defense";
-    public static final String IRON_PIPE_NAME = "iron-pipe";
-    public static final String GATE_PORTAL_NAME = "gate";
-    public static final String STORM_WEATHER_NAME = "storm";
+    public static final String ROAD_TILE_KEY = "oc.testplugin.tile.road";
+    public static final String GRASS_TILE_KEY = "oc.testplugin.tile.grass";
+    public static final String WATER_TILE_KEY = "oc.testplugin.tile.water";
+    public static final String LAND_TILE_TAG_KEY = "oc.testplugin.tile-tag.land";
+    public static final String WATER_TILE_TAG_KEY = "oc.testplugin.tile-tag.water";
+    public static final String BUILDABLE_TILE_TAG_KEY = "oc.testplugin.tile-tag.buildable";
+    public static final String CREW_TAG_KEY = "oc.testplugin.entity-tag.crew";
+    public static final String BASE_TRUCK_ENTITY_KEY = "oc.testplugin.entity.base-truck";
+    public static final String BUILDER_UNIT_ENTITY_KEY = "oc.testplugin.entity.builder-unit";
+    public static final String SOLDIER_ENTITY_KEY = "oc.testplugin.entity.soldier";
+    public static final String TANK_ENTITY_KEY = "oc.testplugin.entity.tank";
+    public static final String TURRET_POST_BUILDING_KEY = "oc.testplugin.building.turret-post";
+    public static final String IRON_MINE_BUILDING_KEY = "oc.testplugin.building.iron-mine";
+    public static final String SMELTER_BUILDING_KEY = "oc.testplugin.building.smelter";
+    public static final String CANNON_TURRET_KEY = "oc.testplugin.turret.cannon-turret";
+    public static final String CANNON_SHELL_BULLET_KEY = "oc.testplugin.bullet.cannon-shell";
+    public static final String TANK_CANNON_TURRET_KEY = "oc.testplugin.turret.tank-cannon";
+    public static final String TANK_SHELL_BULLET_KEY = "oc.testplugin.bullet.tank-shell";
+    public static final String LASER_DEFENSE_ANTIBULLET_KEY = "oc.testplugin.anti-bullet.laser-defense";
+    public static final String IRON_PIPE_KEY = "oc.testplugin.pipe.iron-pipe";
+    public static final String GATE_PORTAL_KEY = "oc.testplugin.portal.gate";
+    public static final String STORM_WEATHER_KEY = "oc.testplugin.weather.storm";
 
     // Hostile life registry keys: the undead faction and its three soldier bodies, the demon's
     // fire hurler pair and the underworld weather.
-    public static final String UNDEAD_TEAM_NAME = "undead";
-    public static final String ZOMBIE_ENTITY_NAME = "zombie";
-    public static final String DEMON_ENTITY_NAME = "demon";
-    public static final String HELLHOUND_ENTITY_NAME = "hellhound";
-    public static final String HELLFIRE_TURRET_NAME = "hellfire-turret";
-    public static final String HELLFIRE_BULLET_NAME = "hellfire";
-    public static final String INFERNO_WEATHER_NAME = "inferno";
+    public static final String UNDEAD_TEAM_KEY = "oc.testplugin.team.undead";
+    public static final String ZOMBIE_ENTITY_KEY = "oc.testplugin.entity.zombie";
+    public static final String DEMON_ENTITY_KEY = "oc.testplugin.entity.demon";
+    public static final String HELLHOUND_ENTITY_KEY = "oc.testplugin.entity.hellhound";
+    public static final String HELLFIRE_TURRET_KEY = "oc.testplugin.turret.hellfire-turret";
+    public static final String HELLFIRE_BULLET_KEY = "oc.testplugin.bullet.hellfire";
+    public static final String INFERNO_WEATHER_KEY = "oc.testplugin.weather.inferno";
 
     // The underworld registry keys: the second map the plugin hangs its hell dimension on. The
     // names live on the engine (the server's palette logic keys on them), so they delegate.
     public static final String HELL_MAP_NAME = OcEngine.HELL_MAP_NAME;
     public static final String HELL_DIMENSION_NAME = OcEngine.HELL_DIMENSION_NAME;
 
+    // The texture asset names (the readable short form the draft SVGs are filed under), kept
+    // apart from the registry keys above — identity is the key, the file name stays short.
+    public static final String IRON_ORE_ITEM_NAME = OcEngine.IRON_ORE_ITEM_NAME;
+    public static final String IRON_INGOT_ITEM_NAME = OcEngine.IRON_INGOT_ITEM_NAME;
+    public static final String PLAYER_ENTITY_NAME = OcEngine.PLAYER_ENTITY_NAME;
+    public static final String WAREHOUSE_BUILDING_NAME = OcEngine.WAREHOUSE_BUILDING_NAME;
+    public static final String ROAD_TILE_NAME = "road";
+    public static final String GRASS_TILE_NAME = "grass";
+    public static final String WATER_TILE_NAME = "water";
+    public static final String BASE_TRUCK_ENTITY_NAME = "base-truck";
+    public static final String BUILDER_UNIT_ENTITY_NAME = "builder-unit";
+    public static final String SOLDIER_ENTITY_NAME = "soldier";
+    public static final String IRON_MINE_BUILDING_NAME = "iron-mine";
+    public static final String SMELTER_BUILDING_NAME = "smelter";
+    public static final String CANNON_SHELL_BULLET_NAME = "cannon-shell";
+    public static final String TANK_SHELL_BULLET_NAME = "tank-shell";
+    public static final String LASER_DEFENSE_ANTIBULLET_NAME = "laser-defense";
+    public static final String IRON_PIPE_NAME = "iron-pipe";
+
     // The smelter's flat fill look (the plugin written single color render form).
     public static final String SMELTER_COLOR = "#8a4b20";
 
     // The approved draft SVGs ride the plugin jar under /textures/<kind>/<name>.svg; the URL
     // only travels as data through the HasTexture and HasIcon fields — the consuming side
-    // decides later what it renders from them.
+    // decides later what it renders from them. The asset names stay the readable short form.
     @NonNull
     private URL texture(@NonNull String kind, @NonNull String name) {
         URL url = OcTestContentFactory.class.getResource(
@@ -143,35 +180,52 @@ public class OcTestContentFactory {
         return url;
     }
 
-    // Builds the whole content graph and puts every entry under its name. The runnable is
+    // The plugin's two language packs: zh-CN and en-US, loaded from this plugin's own jar
+    // through the standard ResourceBundle contract (the classloader sees lang/testplugin_<locale>.
+    // properties). Both cover every plugin key and the oc.engine.* built-ins — the en-US pack
+    // replaces the engine built-in one wholesale (later registration wins in the i18n
+    // registry), so it must carry the engine keys to keep them resolvable.
+    public void registerLanguagePacks(@NonNull OcEngine engine) {
+        var loader = OcTestContentFactory.class.getClassLoader();
+        var zhCn = new OcEngineLanguagePack(LANGUAGE_ZH_CN, 0L, ResourceBundle.getBundle(
+                BUNDLE_BASE_NAME, Locale.forLanguageTag(LANGUAGE_ZH_CN), loader));
+        var enUs = new OcEngineLanguagePack(LANGUAGE_EN_US, 0L, ResourceBundle.getBundle(
+                BUNDLE_BASE_NAME, Locale.forLanguageTag(LANGUAGE_EN_US), loader));
+        engine.i18nRegistry().register(zhCn);
+        engine.i18nRegistry().register(enUs);
+    }
+
+    // Builds the whole content graph and puts every entry under its key. The runnable is
     // the recycle action's effect; the plugin passes its own counter increment so a test
     // can observe the ACTION order completion through the plugin instance.
     public void register(@NonNull OcEngine engine, @NonNull Runnable recycleLogic) {
         // The player faction: the plugin's own team for the living side (the absolute ally team
-        // stays a template), hostile to the undead by name and allied with its own bodies.
+        // stays a template), hostile to the undead by key and allied with its own bodies.
         var playerFaction = new OcPlayerFactionTeam();
 
         // Item tags: the classic filter vocabulary.
-        var metalTag = new OcEngineItemTag(METAL_TAG_NAME, "Refined metal goods.", 0L,
+        var metalTag = new OcEngineItemTag(METAL_TAG_KEY,
+                "oc.testplugin.item-tag.metal.description", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
-        var rawTag = new OcEngineItemTag(RAW_TAG_NAME, "Unprocessed raw resources.", 0L,
+        var rawTag = new OcEngineItemTag(RAW_TAG_KEY,
+                "oc.testplugin.item-tag.raw.description", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
 
         // Items: the engine ships the ore/ingot pair as built-in starting goods, so the plugin
         // enriches those registry entries in place — the filter tags and the approved draft
         // icons — instead of replacing them with its own copies.
         var ironOre = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
-                .get(IRON_ORE_ITEM_NAME);
+                .get(IRON_ORE_ITEM_KEY);
         ironOre.getTags().add(metalTag);
         ironOre.getTags().add(rawTag);
         ironOre.setIcon(texture("items", IRON_ORE_ITEM_NAME));
         var ironIngot = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
-                .get(IRON_INGOT_ITEM_NAME);
+                .get(IRON_INGOT_ITEM_KEY);
         ironIngot.getTags().add(metalTag);
         ironIngot.setIcon(texture("items", IRON_INGOT_ITEM_NAME));
 
-        var smeltIron = new OcEngineRecipe(SMELT_IRON_RECIPE_NAME,
-                "Two ore batches become one ingot.", 0L);
+        var smeltIron = new OcEngineRecipe(SMELT_IRON_RECIPE_KEY,
+                "oc.testplugin.recipe.smelt-iron.description", 0L);
         smeltIron.getInput().add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(2L)));
         smeltIron.getOutput().add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(1L)));
 
@@ -180,94 +234,101 @@ public class OcTestContentFactory {
         // build path) and one skill (the recycle action, which the ACTION order path runs). The
         // movement numbers (speed, radius, health) stay the built-in's.
         var player = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                .get(PLAYER_ENTITY_NAME);
+                .get(PLAYER_ENTITY_KEY);
         player.setTeam(playerFaction);
         player.setTexture(texture("entities", PLAYER_ENTITY_NAME));
-        var playerBag = new OcEngineInventory("player-bag", "Everything the player carries.", 0L);
+        var playerBag = new OcEngineInventory("oc.testplugin.inventory.player-bag",
+                "oc.testplugin.inventory.player-bag.description", 0L);
         playerBag.setInputBus(true);
         playerBag.setOutputBus(true);
         playerBag.setSize(OcEngineAmounts.natural(1000L));
         player.getInventories().add(playerBag);
-        var playerArm = new OcEngineBuilder("builder-arm", "The player's construction arm.", 0L);
+        var playerArm = new OcEngineBuilder("oc.testplugin.builder.builder-arm",
+                "oc.testplugin.builder.builder-arm.description", 0L);
         playerArm.setSpeed(OcEngineAmounts.natural(5L));
         player.getBuilders().add(playerArm);
-        var recycle = new OcEngineAction(RECYCLE_ACTION_NAME, "Recycles nearby scrap.", 0L,
-                recycleLogic);
+        var recycle = new OcEngineAction(RECYCLE_ACTION_KEY,
+                "oc.testplugin.action.recycle.description", 0L, recycleLogic);
         player.getActions().add(recycle);
 
         // The warehouse: the engine's built-in storage hall enriched with the draft art, the
         // assembly line that trains entities and the buildable ground constraint. The stock
         // floor (footprint, health, inventory) is already the built-in's.
         var warehouse = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
-                .get(WAREHOUSE_BUILDING_NAME);
+                .get(WAREHOUSE_BUILDING_KEY);
         warehouse.setTexture(texture("buildings", WAREHOUSE_BUILDING_NAME));
-        var assembler = new OcEngineFactory("warehouse-assembler",
-                "The warehouse assembly line.", 0L);
+        var assembler = new OcEngineFactory("oc.testplugin.factory.warehouse-assembler",
+                "oc.testplugin.factory.warehouse-assembler.description", 0L);
         assembler.setBatchSize(OcEngineAmounts.ONE);
         assembler.setSpeedMultiplier(OcEngineAmounts.ONE);
         warehouse.getFactories().add(assembler);
         // Tile surface semantics as content data: the warehouse wants buildable ground — the
         // engine's order progress system drops any of its build orders whose anchor tile
         // carries none of these tags.
-        var landTag = new OcTestTileTag(LAND_TILE_TAG_NAME,
-                "Ground units may stand here.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
-        var waterTag = new OcTestTileTag(WATER_TILE_TAG_NAME,
-                "Open water; ground units and buildings stay out.", 0L,
+        var landTag = new OcTestTileTag(LAND_TILE_TAG_KEY,
+                "oc.testplugin.tile-tag.land.description", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+        var waterTag = new OcTestTileTag(WATER_TILE_TAG_KEY,
+                "oc.testplugin.tile-tag.water.description", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
-        var buildableTag = new OcTestTileTag(BUILDABLE_TILE_TAG_NAME,
-                "Buildings may stand here.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+        var buildableTag = new OcTestTileTag(BUILDABLE_TILE_TAG_KEY,
+                "oc.testplugin.tile-tag.buildable.description", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
         warehouse.getTilesCanBeOn().add(buildableTag);
 
-        var buildWarehouse = new OcEngineBuildRecipe(BUILD_WAREHOUSE_RECIPE_NAME,
-                "Two ore raise one warehouse.", 0L, warehouse);
+        var buildWarehouse = new OcEngineBuildRecipe(BUILD_WAREHOUSE_RECIPE_KEY,
+                "oc.testplugin.build-recipe.build-warehouse.description", 0L, warehouse);
         buildWarehouse.getInput()
                 .add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(2L)));
 
         // The TRAIN recipe slot: free training of one player unit.
-        var trainPlayer = new OcEngineEntityRecipe(TRAIN_PLAYER_RECIPE_NAME,
-                "Trains one player unit.", 0L, player);
+        var trainPlayer = new OcEngineEntityRecipe(TRAIN_PLAYER_RECIPE_KEY,
+                "oc.testplugin.entity-recipe.train-player.description", 0L, player);
 
         // Weathers: the classic rain, the extension storm and the clear sky sun.
-        var rain = new OcEngineWeather(RAIN_WEATHER_NAME, "Rain wetens the land.", 0L,
+        var rain = new OcEngineWeather(RAIN_WEATHER_KEY,
+                "oc.testplugin.weather.rain.description", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
-        var storm = new OcEngineWeather(STORM_WEATHER_NAME, "A storm batters the land.", 0L,
+        var storm = new OcEngineWeather(STORM_WEATHER_KEY,
+                "oc.testplugin.weather.storm.description", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
-        var sun = new OcEngineWeather(SUN_WEATHER_NAME, "A clear sky over open land.", 0L,
+        var sun = new OcEngineWeather(SUN_WEATHER_KEY,
+                "oc.testplugin.weather.sun.description", 0L,
                 OcEngineTextures.DEFAULT_TEXTURE);
 
         // The three content tiles: dirt road and grass carry the land tag, grass alone adds
         // the buildable one, and water stays off both (its water tag names it as the blocked
-        // surface the engine passability already keys on through the tile name). The draft
+        // surface the engine passability already keys on through the tile key). The draft
         // artwork rides along as the texture URL on every tile.
-        var road = new OcEngineTile(ROAD_TILE_NAME, "A packed dirt road over open ground.", 0L,
-                "#8b6f47");
+        var road = new OcEngineTile(ROAD_TILE_KEY,
+                "oc.testplugin.tile.road.description", 0L, "#8b6f47");
         road.getTags().add(landTag);
         road.setTexture(texture("tiles", ROAD_TILE_NAME));
-        var grass = new OcEngineTile(GRASS_TILE_NAME, "Open grassland ready for building.", 0L,
-                "#7cb342");
+        var grass = new OcEngineTile(GRASS_TILE_KEY,
+                "oc.testplugin.tile.grass.description", 0L, "#7cb342");
         grass.getTags().add(landTag);
         grass.getTags().add(buildableTag);
         grass.setTexture(texture("tiles", GRASS_TILE_NAME));
-        var water = new OcEngineTile(WATER_TILE_NAME, "Deep water; impassable terrain.", 0L,
-                "#2196f3");
+        var water = new OcEngineTile(WATER_TILE_KEY,
+                "oc.testplugin.tile.water.description", 0L, "#2196f3");
         water.getTags().add(waterTag);
         water.setTexture(texture("tiles", WATER_TILE_NAME));
 
         // The entity tag the carrier and portal filters match on.
-        var crewTag = new OcEngineEntityTag(CREW_TAG_NAME,
-                "Marks units a truck bed accepts.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+        var crewTag = new OcEngineEntityTag(CREW_TAG_KEY,
+                "oc.testplugin.entity-tag.crew.description", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
 
         // The turret pairs: shared blueprints mounted on the soldier, the tank and the
-        // turret post, registered under their names.
-        var cannonShell = new OcEngineBullet(CANNON_SHELL_BULLET_NAME,
-                "A heavy shell with a long flight budget.", 0L);
+        // turret post, registered under their keys.
+        var cannonShell = new OcEngineBullet(CANNON_SHELL_BULLET_KEY,
+                "oc.testplugin.bullet.cannon-shell.description", 0L);
         cannonShell.setDamage(OcEngineAmounts.natural(25L));
         cannonShell.setSpeed(5d);
         cannonShell.setPowerNeededToDestroy(OcEngineAmounts.natural(10L));
         cannonShell.setLifespan(100L);
         cannonShell.setTexture(texture("projectiles", CANNON_SHELL_BULLET_NAME));
-        var cannonTurret = new OcEngineTurret(CANNON_TURRET_NAME,
-                "A cannon firing heavy shells.", 0L, cannonShell);
+        var cannonTurret = new OcEngineTurret(CANNON_TURRET_KEY,
+                "oc.testplugin.turret.cannon-turret.description", 0L, cannonShell);
         cannonTurret.setTicksPerAttack(5);
         // The turret barrel art of the turret post; the cannon turret is the type mounted there.
         cannonTurret.setTexture(texture("buildings", "turret-post-turret"));
@@ -275,8 +336,8 @@ public class OcTestContentFactory {
         // splashes onto the strike target's camp within a two tile radius of the hit point,
         // falling off with the squared relative distance (engine splash semantics — the
         // shooter's enemies only).
-        var tankShell = new OcEngineBullet(TANK_SHELL_BULLET_NAME,
-                "A tank shell with a splash payload.", 0L);
+        var tankShell = new OcEngineBullet(TANK_SHELL_BULLET_KEY,
+                "oc.testplugin.bullet.tank-shell.description", 0L);
         tankShell.setDamage(OcEngineAmounts.natural(60L));
         tankShell.setSpeed(4d);
         tankShell.setSplashDamage(OcEngineAmounts.natural(2L));
@@ -284,15 +345,15 @@ public class OcTestContentFactory {
         tankShell.setPowerNeededToDestroy(OcEngineAmounts.natural(20L));
         tankShell.setLifespan(120L);
         tankShell.setTexture(texture("projectiles", TANK_SHELL_BULLET_NAME));
-        var tankCannon = new OcEngineTurret(TANK_CANNON_TURRET_NAME,
-                "A tank cannon firing splash shells.", 0L, tankShell);
+        var tankCannon = new OcEngineTurret(TANK_CANNON_TURRET_KEY,
+                "oc.testplugin.turret.tank-cannon.description", 0L, tankShell);
         tankCannon.setTicksPerAttack(10);
         tankCannon.setTexture(texture("entities", "tank-turret"));
 
         // The anti bullet battery: the Rust style laser defense — a close range battery that
         // burns incoming shells out of the sky.
-        var laserDefense = new OcEngineAntiBullet(LASER_DEFENSE_ANTIBULLET_NAME,
-                "A Rust style laser defense that shreds incoming shells.", 0L);
+        var laserDefense = new OcEngineAntiBullet(LASER_DEFENSE_ANTIBULLET_KEY,
+                "oc.testplugin.anti-bullet.laser-defense.description", 0L);
         laserDefense.setRange(6d);
         laserDefense.setMaxPower(OcEngineAmounts.natural(50L));
         laserDefense.setPowerRegenerateRate(OcEngineAmounts.natural(5L));
@@ -300,8 +361,8 @@ public class OcTestContentFactory {
 
         // The base truck: the supply vehicle with one carrier component whose white list
         // only accepts crew tagged entities (the HasFilter path), plus its own bag.
-        var baseTruck = new OcEngineEntity(BASE_TRUCK_ENTITY_NAME,
-                "A base truck that carries tagged units.", 0L);
+        var baseTruck = new OcEngineEntity(BASE_TRUCK_ENTITY_KEY,
+                "oc.testplugin.entity.base-truck.description", 0L);
         baseTruck.setEntityType(EntityType.PASSIVE);
         baseTruck.setMaxSpeed(2d);
         baseTruck.setRadius(0.3d);
@@ -311,20 +372,21 @@ public class OcTestContentFactory {
         baseTruck.setTexture(texture("entities", BASE_TRUCK_ENTITY_NAME));
         baseTruck.getTags().add(crewTag);
         baseTruck.getTilesCanBeOn().add(landTag);
-        var truckBed = new OcEngineCarrier("truck-bed", "The base truck's cargo bed.", 0L);
+        var truckBed = new OcEngineCarrier("oc.testplugin.carrier.truck-bed",
+                "oc.testplugin.carrier.truck-bed.description", 0L);
         truckBed.setMaxSize(OcEngineAmounts.natural(100L));
         truckBed.getEntityWhiteList().add(crewTag);
         baseTruck.getCarriers().add(truckBed);
-        var truckBag = new OcEngineInventory("base-truck-bag", "The base truck's cargo bag.",
-                0L);
+        var truckBag = new OcEngineInventory("oc.testplugin.inventory.base-truck-bag",
+                "oc.testplugin.inventory.base-truck-bag.description", 0L);
         truckBag.setInputBus(true);
         truckBag.setOutputBus(true);
         truckBag.setSize(OcEngineAmounts.natural(500L));
         baseTruck.getInventories().add(truckBag);
 
         // The builder unit: the entity side of the BUILD path.
-        var builderUnit = new OcEngineEntity(BUILDER_UNIT_ENTITY_NAME,
-                "A unit that raises buildings from build recipes.", 0L);
+        var builderUnit = new OcEngineEntity(BUILDER_UNIT_ENTITY_KEY,
+                "oc.testplugin.entity.builder-unit.description", 0L);
         builderUnit.setEntityType(EntityType.PASSIVE);
         builderUnit.setMaxSpeed(1d);
         builderUnit.setRadius(0.3d);
@@ -332,10 +394,12 @@ public class OcTestContentFactory {
         builderUnit.setMaxShield(OcEngineAmounts.ZERO);
         builderUnit.setTeam(playerFaction);
         builderUnit.setTexture(texture("entities", BUILDER_UNIT_ENTITY_NAME));
-        var builderArm = new OcEngineBuilder("builder-arm", "The unit's construction arm.", 0L);
+        var builderArm = new OcEngineBuilder("oc.testplugin.builder.builder-arm",
+                "oc.testplugin.builder.builder-arm.description", 0L);
         builderArm.setSpeed(OcEngineAmounts.natural(5L));
         builderUnit.getBuilders().add(builderArm);
-        var builderBag = new OcEngineInventory("builder-bag", "The builder's material bag.", 0L);
+        var builderBag = new OcEngineInventory("oc.testplugin.inventory.builder-bag",
+                "oc.testplugin.inventory.builder-bag.description", 0L);
         builderBag.setInputBus(true);
         builderBag.setOutputBus(true);
         builderBag.setSize(OcEngineAmounts.natural(200L));
@@ -343,8 +407,8 @@ public class OcTestContentFactory {
 
         // The soldier: the combat path carrier on the player faction, animated through the
         // plugin's script render.
-        var soldier = new OcEngineEntity(SOLDIER_ENTITY_NAME,
-                "A line infantry unit with a cannon.", 0L);
+        var soldier = new OcEngineEntity(SOLDIER_ENTITY_KEY,
+                "oc.testplugin.entity.soldier.description", 0L);
         soldier.setEntityType(EntityType.SOLDIER);
         soldier.setMaxSpeed(3d);
         soldier.setRadius(0.3d);
@@ -359,8 +423,8 @@ public class OcTestContentFactory {
         // and turret sprites, with a set-environment command swinging the turret layer to
         // the rotation the combat system writes on the turret instance. The hull art rides
         // the entity texture, the turret art the tank cannon's.
-        var tank = new OcEngineEntity(TANK_ENTITY_NAME,
-                "An armored tank with a splash cannon.", 0L);
+        var tank = new OcEngineEntity(TANK_ENTITY_KEY,
+                "oc.testplugin.entity.tank.description", 0L);
         tank.setEntityType(EntityType.SOLDIER);
         tank.setMaxSpeed(1d);
         tank.setRadius(0.5d);
@@ -372,8 +436,8 @@ public class OcTestContentFactory {
 
         // The turret post: the building side of the turret and anti bullet paths. The base
         // art rides the building texture, the barrel art the mounted cannon turret's.
-        var turretPost = new OcEngineBuilding(TURRET_POST_BUILDING_NAME,
-                "A one by one cannon emplacement with laser defense.", 0L);
+        var turretPost = new OcEngineBuilding(TURRET_POST_BUILDING_KEY,
+                "oc.testplugin.building.turret-post.description", 0L);
         turretPost.setMaxHealth(OcEngineAmounts.natural(300L));
         turretPost.setTexture(texture("buildings", "turret-post-base"));
         turretPost.getTurrets().add(cannonTurret);
@@ -382,12 +446,12 @@ public class OcTestContentFactory {
         // The iron mine: a one by one hole in the ground with its own stock floor. The
         // auto production is not content data but the plugin's iron mine task (submitted in
         // onRegister), which feeds the first non full inventory one ore per sweep.
-        var ironMine = new OcEngineBuilding(IRON_MINE_BUILDING_NAME,
-                "A one by one mine that fills its stock with ore on its own.", 0L);
+        var ironMine = new OcEngineBuilding(IRON_MINE_BUILDING_KEY,
+                "oc.testplugin.building.iron-mine.description", 0L);
         ironMine.setMaxHealth(OcEngineAmounts.natural(200L));
         ironMine.setTexture(texture("buildings", IRON_MINE_BUILDING_NAME));
-        var mineStock = new OcEngineInventory("mine-stock",
-                "The mine's ore stock, fed by the mine task.", 0L);
+        var mineStock = new OcEngineInventory("oc.testplugin.inventory.mine-stock",
+                "oc.testplugin.inventory.mine-stock.description", 0L);
         mineStock.setInputBus(true);
         mineStock.setOutputBus(true);
         mineStock.setSize(OcEngineAmounts.natural(500L));
@@ -395,19 +459,19 @@ public class OcTestContentFactory {
 
         // The smelter: the production path on a building, rendered flat colored, and the
         // recipe user the smelt-iron recipe hangs on.
-        var smelter = new OcEngineBuilding(SMELTER_BUILDING_NAME,
-                "A two by two furnace that runs smelting recipes.", 0L);
+        var smelter = new OcEngineBuilding(SMELTER_BUILDING_KEY,
+                "oc.testplugin.building.smelter.description", 0L);
         smelter.setWidth(2);
         smelter.setHeight(2);
         smelter.setMaxHealth(OcEngineAmounts.natural(400L));
-        var smelterStock = new OcEngineInventory("smelter-stock", "The smelter's charge floor.",
-                0L);
+        var smelterStock = new OcEngineInventory("oc.testplugin.inventory.smelter-stock",
+                "oc.testplugin.inventory.smelter-stock.description", 0L);
         smelterStock.setInputBus(true);
         smelterStock.setOutputBus(true);
         smelterStock.setSize(OcEngineAmounts.natural(500L));
         smelter.getInventories().add(smelterStock);
-        var smelterAssembler = new OcEngineFactory("smelter-assembler",
-                "The smelter's batch line.", 0L);
+        var smelterAssembler = new OcEngineFactory("oc.testplugin.factory.smelter-assembler",
+                "oc.testplugin.factory.smelter-assembler.description", 0L);
         smelterAssembler.setBatchSize(OcEngineAmounts.ONE);
         smelterAssembler.setSpeedMultiplier(OcEngineAmounts.ONE);
         smelter.getFactories().add(smelterAssembler);
@@ -417,13 +481,13 @@ public class OcTestContentFactory {
 
         // The logistic pair: pipe flow budget and the portal with a crew filter, both with
         // the draft artwork wired as their texture URL.
-        var ironPipe = new OcEnginePipe(IRON_PIPE_NAME, "A pipe with a ten item flow budget.",
-                0L);
+        var ironPipe = new OcEnginePipe(IRON_PIPE_KEY,
+                "oc.testplugin.pipe.iron-pipe.description", 0L);
         ironPipe.setMaxFlow(OcEngineAmounts.natural(10L));
         ironPipe.setFlowRegenerationRate(OcEngineAmounts.natural(3L));
         ironPipe.setTexture(texture("projectiles", IRON_PIPE_NAME));
-        var gate = new OcEnginePortal(GATE_PORTAL_NAME,
-                "A gate that only crew tagged units may pass.", 0L);
+        var gate = new OcEnginePortal(GATE_PORTAL_KEY,
+                "oc.testplugin.portal.gate.description", 0L);
         gate.setMaxFlow(OcEngineAmounts.natural(20L));
         gate.setFlowRegenerationRate(OcEngineAmounts.natural(5L));
         gate.setRate(5);
@@ -432,32 +496,32 @@ public class OcTestContentFactory {
 
         // The undead faction: an absolute enemy team of its own (hostile to every non undead
         // team, allied with itself), colored the dark purple the client keys hostile bodies on.
-        var undead = new OcEngineApiAbsoluteEnemyTeam(UNDEAD_TEAM_NAME,
-                "The undead: hostile to every team that is not one of them.");
+        var undead = new OcEngineApiAbsoluteEnemyTeam(UNDEAD_TEAM_KEY,
+                "oc.testplugin.team.undead.description");
         undead.setColor(0xff8a2be2);
         undead.setCreationTime(0L);
 
         // The hostile bodies: the night zombie (the cheap main force), the hellhound (the fast
         // one) and the demon (the slow heavyweight with the hellfire turret). All three are
         // SOLDIER bodies of the undead team with no components beyond the demon's turret.
-        var hellfire = new OcEngineBullet(HELLFIRE_BULLET_NAME,
-                "A gout of hellfire with a long flight budget.", 0L);
+        var hellfire = new OcEngineBullet(HELLFIRE_BULLET_KEY,
+                "oc.testplugin.bullet.hellfire.description", 0L);
         hellfire.setDamage(OcEngineAmounts.natural(40L));
         hellfire.setSpeed(6d);
         hellfire.setSplashRadius(0d);
         hellfire.setLifespan(80L);
-        var hellfireTurret = new OcEngineTurret(HELLFIRE_TURRET_NAME,
-                "The demon's fire hurler.", 0L, hellfire);
-        var zombie = new OcEngineEntity(ZOMBIE_ENTITY_NAME,
-                "A shuffling night spawn that never tires.", 0L);
+        var hellfireTurret = new OcEngineTurret(HELLFIRE_TURRET_KEY,
+                "oc.testplugin.turret.hellfire-turret.description", 0L, hellfire);
+        var zombie = new OcEngineEntity(ZOMBIE_ENTITY_KEY,
+                "oc.testplugin.entity.zombie.description", 0L);
         zombie.setEntityType(EntityType.SOLDIER);
         zombie.setMaxSpeed(1d);
         zombie.setRadius(0.3d);
         zombie.setMaxHealth(OcEngineAmounts.natural(50L));
         zombie.setMaxShield(OcEngineAmounts.ZERO);
         zombie.setTeam(undead);
-        var demon = new OcEngineEntity(DEMON_ENTITY_NAME,
-                "A burning heavyweight that hurls hellfire.", 0L);
+        var demon = new OcEngineEntity(DEMON_ENTITY_KEY,
+                "oc.testplugin.entity.demon.description", 0L);
         demon.setEntityType(EntityType.SOLDIER);
         demon.setMaxSpeed(2d);
         demon.setRadius(0.5d);
@@ -465,8 +529,8 @@ public class OcTestContentFactory {
         demon.setMaxShield(OcEngineAmounts.ZERO);
         demon.getTurrets().add(hellfireTurret);
         demon.setTeam(undead);
-        var hellhound = new OcEngineEntity(HELLHOUND_ENTITY_NAME,
-                "A fast hound straight out of the underworld.", 0L);
+        var hellhound = new OcEngineEntity(HELLHOUND_ENTITY_KEY,
+                "oc.testplugin.entity.hellhound.description", 0L);
         hellhound.setEntityType(EntityType.SOLDIER);
         hellhound.setMaxSpeed(4d);
         hellhound.setRadius(0.4d);
@@ -475,51 +539,55 @@ public class OcTestContentFactory {
         hellhound.setTeam(undead);
 
         // The underworld weather: the hell dimension's burning sky.
-        var inferno = new OcEngineWeather(INFERNO_WEATHER_NAME,
-                "Ash falls over a burning sky.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+        var inferno = new OcEngineWeather(INFERNO_WEATHER_KEY,
+                "oc.testplugin.weather.inferno.description", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
 
-        // Every entry under its own name, the registry key contract. The player, the warehouse
+        // Every entry under its own key, the registry key contract. The player, the warehouse
         // and the goods pair are the engine's built-ins — already registered under the same
         // keys by init(), enriched in place above, so nothing is put for them here.
-        engine.registryOf(OcEngineApiItemTag.class).put(metalTag.getName(), metalTag);
-        engine.registryOf(OcEngineApiItemTag.class).put(rawTag.getName(), rawTag);
-        engine.registryOf(OcEngineApiRecipe.class).put(smeltIron.getName(), smeltIron);
+        engine.registryOf(OcEngineApiItemTag.class).put(metalTag.getNameKey(), metalTag);
+        engine.registryOf(OcEngineApiItemTag.class).put(rawTag.getNameKey(), rawTag);
+        engine.registryOf(OcEngineApiRecipe.class).put(smeltIron.getNameKey(), smeltIron);
         engine.registryOf(OcEngineApiBuildRecipe.class)
-                .put(buildWarehouse.getName(), buildWarehouse);
-        engine.registryOf(OcEngineApiEntityRecipe.class).put(trainPlayer.getName(), trainPlayer);
-        engine.registryOf(OcEngineApiWeather.class).put(rain.getName(), rain);
-        engine.registryOf(OcEngineApiWeather.class).put(storm.getName(), storm);
-        engine.registryOf(OcEngineApiWeather.class).put(sun.getName(), sun);
-        engine.registryOf(OcEngineApiTileTag.class).put(landTag.getName(), landTag);
-        engine.registryOf(OcEngineApiTileTag.class).put(waterTag.getName(), waterTag);
-        engine.registryOf(OcEngineApiTileTag.class).put(buildableTag.getName(), buildableTag);
-        engine.registryOf(OcEngineApiTile.class).put(road.getName(), road);
-        engine.registryOf(OcEngineApiTile.class).put(grass.getName(), grass);
-        engine.registryOf(OcEngineApiTile.class).put(water.getName(), water);
-        engine.registryOf(OcEngineApiEntityTag.class).put(crewTag.getName(), crewTag);
-        engine.registryOf(OcEngineApiEntity.class).put(baseTruck.getName(), baseTruck);
-        engine.registryOf(OcEngineApiEntity.class).put(builderUnit.getName(), builderUnit);
-        engine.registryOf(OcEngineApiEntity.class).put(soldier.getName(), soldier);
-        engine.registryOf(OcEngineApiEntity.class).put(tank.getName(), tank);
-        engine.registryOf(OcEngineApiBuilding.class).put(turretPost.getName(), turretPost);
-        engine.registryOf(OcEngineApiBuilding.class).put(ironMine.getName(), ironMine);
-        engine.registryOf(OcEngineApiBuilding.class).put(smelter.getName(), smelter);
-        engine.registryOf(OcEngineApiTurret.class).put(cannonTurret.getName(), cannonTurret);
-        engine.registryOf(OcEngineApiTurret.class).put(tankCannon.getName(), tankCannon);
-        engine.registryOf(OcEngineApiBullet.class).put(cannonShell.getName(), cannonShell);
-        engine.registryOf(OcEngineApiBullet.class).put(tankShell.getName(), tankShell);
+                .put(buildWarehouse.getNameKey(), buildWarehouse);
+        engine.registryOf(OcEngineApiEntityRecipe.class).put(trainPlayer.getNameKey(), trainPlayer);
+        engine.registryOf(OcEngineApiWeather.class).put(rain.getNameKey(), rain);
+        engine.registryOf(OcEngineApiWeather.class).put(storm.getNameKey(), storm);
+        engine.registryOf(OcEngineApiWeather.class).put(sun.getNameKey(), sun);
+        engine.registryOf(OcEngineApiTileTag.class).put(landTag.getNameKey(), landTag);
+        engine.registryOf(OcEngineApiTileTag.class).put(waterTag.getNameKey(), waterTag);
+        engine.registryOf(OcEngineApiTileTag.class).put(buildableTag.getNameKey(), buildableTag);
+        engine.registryOf(OcEngineApiTile.class).put(road.getNameKey(), road);
+        engine.registryOf(OcEngineApiTile.class).put(grass.getNameKey(), grass);
+        engine.registryOf(OcEngineApiTile.class).put(water.getNameKey(), water);
+        engine.registryOf(OcEngineApiEntityTag.class).put(crewTag.getNameKey(), crewTag);
+        engine.registryOf(OcEngineApiEntity.class).put(baseTruck.getNameKey(), baseTruck);
+        engine.registryOf(OcEngineApiEntity.class).put(builderUnit.getNameKey(), builderUnit);
+        engine.registryOf(OcEngineApiEntity.class).put(soldier.getNameKey(), soldier);
+        engine.registryOf(OcEngineApiEntity.class).put(tank.getNameKey(), tank);
+        engine.registryOf(OcEngineApiBuilding.class).put(turretPost.getNameKey(), turretPost);
+        engine.registryOf(OcEngineApiBuilding.class).put(ironMine.getNameKey(), ironMine);
+        engine.registryOf(OcEngineApiBuilding.class).put(smelter.getNameKey(), smelter);
+        engine.registryOf(OcEngineApiTurret.class).put(cannonTurret.getNameKey(), cannonTurret);
+        engine.registryOf(OcEngineApiTurret.class).put(tankCannon.getNameKey(), tankCannon);
+        engine.registryOf(OcEngineApiBullet.class).put(cannonShell.getNameKey(), cannonShell);
+        engine.registryOf(OcEngineApiBullet.class).put(tankShell.getNameKey(), tankShell);
         engine.registryOf(io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet.class)
-                .put(laserDefense.getName(), laserDefense);
-        engine.registryOf(OcEngineApiPipe.class).put(ironPipe.getName(), ironPipe);
-        engine.registryOf(OcEngineApiPortal.class).put(gate.getName(), gate);
-        engine.registryOf(OcEngineApiTeam.class).put(playerFaction.getName(), playerFaction);
-        engine.registryOf(OcEngineApiTeam.class).put(undead.getName(), undead);
-        engine.registryOf(OcEngineApiEntity.class).put(zombie.getName(), zombie);
-        engine.registryOf(OcEngineApiEntity.class).put(demon.getName(), demon);
-        engine.registryOf(OcEngineApiEntity.class).put(hellhound.getName(), hellhound);
-        engine.registryOf(OcEngineApiTurret.class).put(hellfireTurret.getName(), hellfireTurret);
-        engine.registryOf(OcEngineApiBullet.class).put(hellfire.getName(), hellfire);
-        engine.registryOf(OcEngineApiWeather.class).put(inferno.getName(), inferno);
+                .put(laserDefense.getNameKey(), laserDefense);
+        engine.registryOf(OcEngineApiPipe.class).put(ironPipe.getNameKey(), ironPipe);
+        engine.registryOf(OcEngineApiPortal.class).put(gate.getNameKey(), gate);
+        engine.registryOf(OcEngineApiTeam.class).put(playerFaction.getNameKey(), playerFaction);
+        engine.registryOf(OcEngineApiTeam.class).put(undead.getNameKey(), undead);
+        engine.registryOf(OcEngineApiEntity.class).put(zombie.getNameKey(), zombie);
+        engine.registryOf(OcEngineApiEntity.class).put(demon.getNameKey(), demon);
+        engine.registryOf(OcEngineApiEntity.class).put(hellhound.getNameKey(), hellhound);
+        engine.registryOf(OcEngineApiTurret.class).put(hellfireTurret.getNameKey(), hellfireTurret);
+        engine.registryOf(OcEngineApiBullet.class).put(hellfire.getNameKey(), hellfire);
+        engine.registryOf(OcEngineApiWeather.class).put(inferno.getNameKey(), inferno);
+
+        // The zh-CN and en-US language packs for every key above plus the oc.engine.* built-ins.
+        registerLanguagePacks(engine);
     }
 
     // The second map: the hell dimension under its own "hell" map, so the engine's flattened
@@ -529,7 +597,7 @@ public class OcTestContentFactory {
     // alone. Determinism: creation times stay zero like every other content entry.
     public static void registerHellWorld(@NonNull OcEngine engine) {
         var inferno = (OcEngineWeather) engine.registryOf(OcEngineApiWeather.class)
-                .get(INFERNO_WEATHER_NAME);
+                .get(INFERNO_WEATHER_KEY);
         long hellSeed = OcEngineDeterministicRandom
                 .forStream(engine.getSeed(), "hell-generator").nextLong();
         var hellDimension = new OcEngineDimension(HELL_DIMENSION_NAME,
@@ -539,4 +607,5 @@ public class OcTestContentFactory {
         hellMap.getDimensions().add(hellDimension);
         engine.getMaps().add(hellMap);
     }
+
 }

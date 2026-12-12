@@ -38,7 +38,7 @@ class OcTestContentRenderTest {
     @DisplayName("road tile 走引擎单色渲染路径：指令为 single-color 且颜色 #808080")
     void roadTileRendersThroughTheEngineSingleColorPath() {
         OcEngine engine = OcTestSupport.engine(1L);
-        var road = OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_NAME);
+        var road = OcTestSupport.tile(engine, OcTestContentFactory.ROAD_TILE_KEY);
         assertSame(OcEngineTileRender.of("#8b6f47"), road.getRender(),
                 "the engine's shared per color render, not a plugin type");
 
@@ -55,7 +55,7 @@ class OcTestContentRenderTest {
     @DisplayName("smelter 用插件单色渲染：指令为 single-color 且颜色对齐注册值")
     void smelterRendersThroughThePluginSingleColorForm() {
         OcEngine engine = OcTestSupport.engine(2L);
-        var smelter = OcTestSupport.building(engine, OcTestContentFactory.SMELTER_BUILDING_NAME);
+        var smelter = OcTestSupport.building(engine, OcTestContentFactory.SMELTER_BUILDING_KEY);
         var render = assertInstanceOf(OcTestSingleColorRender.class, smelter.getRender());
         assertEquals(OcTestContentFactory.SMELTER_COLOR, render.getColor());
 
@@ -70,7 +70,7 @@ class OcTestContentRenderTest {
         OcEngine engine = OcTestSupport.engine(3L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance soldier = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY),
                 dimension, 4L, 4L);
         var render = assertInstanceOf(OcTestAnimatedRender.class, soldier.getType().getRender());
 
@@ -105,7 +105,7 @@ class OcTestContentRenderTest {
         OcEngine engine = OcTestSupport.engine(4L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 dimension, 4L, 4L);
         // The player body keeps the engine's built-in single color look — the plugin enriches
         // the type (art, faction, components) but never swaps its render.
@@ -115,18 +115,18 @@ class OcTestContentRenderTest {
                 playerInstruction.getColor(), "the built-in striking gold");
 
         OcEngineEntityInstance truck = OcEngineInstances.instantiate(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_NAME));
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY));
         assertTrue(truck.getType().getRender().getInstruction(truck).toString()
                         .startsWith("entity:" + truck.getId()),
                 "the base truck keeps the entity kind with its instance id");
 
         OcEngineEntityInstance builder = OcEngineInstances.instantiate(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_NAME));
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY));
         assertEquals("entity:" + builder.getId(),
                 builder.getType().getRender().getInstruction(builder).toString(),
                 "kind:id contract holds");
 
-        var rain = OcTestSupport.weather(engine, OcTestContentFactory.RAIN_WEATHER_NAME);
+        var rain = OcTestSupport.weather(engine, OcTestContentFactory.RAIN_WEATHER_KEY);
         assertEquals("weather:-",
                 rain.getRender().getInstruction(null).toString(),
                 "a weather type is no instance, so the id placeholder stays");
@@ -138,7 +138,7 @@ class OcTestContentRenderTest {
         OcEngine engine = OcTestSupport.engine(5L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance tank = OcEngineInstances.spawn(engine,
-                OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_NAME),
+                OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY),
                 dimension, 4L, 4L);
         var render = assertInstanceOf(OcTestTankRender.class, tank.getType().getRender());
 

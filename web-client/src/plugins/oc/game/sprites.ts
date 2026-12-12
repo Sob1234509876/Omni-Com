@@ -167,13 +167,13 @@ function drawDefault(ctx: CanvasRenderingContext2D): void {
 }
 
 const SPRITE_PAINTERS: Record<string, (ctx: CanvasRenderingContext2D) => void> = {
-  player: drawPlayer,
-  "base-truck": drawBaseTruck,
-  "builder-unit": drawBuilderUnit,
-  soldier: drawSoldier,
-  zombie: drawZombie,
-  demon: drawDemon,
-  hellhound: drawHellhound,
+  "oc.engine.entity.player": drawPlayer,
+  "oc.testplugin.entity.base-truck": drawBaseTruck,
+  "oc.testplugin.entity.builder-unit": drawBuilderUnit,
+  "oc.testplugin.entity.soldier": drawSoldier,
+  "oc.testplugin.entity.zombie": drawZombie,
+  "oc.testplugin.entity.demon": drawDemon,
+  "oc.testplugin.entity.hellhound": drawHellhound,
 };
 
 /* ---------- 炮塔 ---------- */
@@ -286,14 +286,14 @@ export function drawEntity(
   ctx.rotate(spriteAngle(entity.rotation));
   ctx.scale(scale, scale);
   ctx.translate(-32, -32);
-  if (entity.typeName === "tank") {
+  if (entity.typeName === "oc.testplugin.entity.tank") {
     drawTankHull(ctx);
   } else {
     (SPRITE_PAINTERS[entity.typeName] ?? drawDefault)(ctx);
   }
   ctx.restore();
 
-  if (entity.typeName === "tank") {
+  if (entity.typeName === "oc.testplugin.entity.tank") {
     ctx.save();
     ctx.translate(sx, sy - bob);
     ctx.rotate(spriteAngle(entity.turretAngle));
@@ -308,10 +308,10 @@ export function drawEntity(
 
 /** 建筑类型 → 填充色（textures-draft/buildings 配色近似） */
 const BUILDING_COLORS: Record<string, { fill: string; edge: string; abbr: string }> = {
-  "iron-mine": { fill: "#6a5a4a", edge: "#8a6a3c", abbr: "IM" },
-  smelter: { fill: "#5a4a44", edge: "#ff7a29", abbr: "SM" },
-  warehouse: { fill: "#8a6d4f", edge: "#a89878", abbr: "WH" },
-  "turret-post": { fill: "#55606a", edge: "#8a8a80", abbr: "TP" },
+  "oc.testplugin.building.iron-mine": { fill: "#6a5a4a", edge: "#8a6a3c", abbr: "IM" },
+  "oc.testplugin.building.smelter": { fill: "#5a4a44", edge: "#ff7a29", abbr: "SM" },
+  "oc.engine.building.warehouse": { fill: "#8a6d4f", edge: "#a89878", abbr: "WH" },
+  "oc.testplugin.building.turret-post": { fill: "#55606a", edge: "#8a8a80", abbr: "TP" },
 };
 
 const BUILDING_DEFAULT = { fill: "#4a4a52", edge: "#70707c", abbr: "??" };

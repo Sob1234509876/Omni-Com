@@ -28,10 +28,10 @@ public class OcEngineApiAbsoluteAllyTeam implements OcEngineApiTeam {
     private int color = 0xff00ff00;
 
     @NonNull
-    private String name;
+    private String nameKey;
 
     @NonNull
-    private String description;
+    private String descriptionKey;
 
     private long creationTime = System.currentTimeMillis();
 

@@ -150,7 +150,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // The entity type name every player's unit instantiates from; the type is engine built-in
     // content (registered by init()), so the name delegates to the engine constant. Plugins may
     // enrich the built-in, but the identity is the engine's.
-    public static final String PLAYER_ENTITY_NAME = OcEngine.PLAYER_ENTITY_NAME;
+    public static final String PLAYER_ENTITY_KEY = OcEngine.PLAYER_ENTITY_KEY;
 
     // The opening base goods stocked into the built-in warehouse's floor on first spawn.
     public static final long OPENING_ORE_AMOUNT = 50L;
@@ -614,7 +614,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var name = requireText(actionName, "actionName");
 
         for (OcEngineApiAction action : entity.getType().getActions()) {
-            if (action.getName().equals(name))
+            if (action.getNameKey().equals(name))
                 return action;
         }
 
@@ -712,7 +712,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var location = instance.getLocation();
         var dto = new OcServerApiPlayerEntity();
         dto.setEntityId(resolved);
-        dto.setDimension(location.getDimension().getName());
+        dto.setDimension(location.getDimension().getNameKey());
         dto.setX(location.getX());
         dto.setY(location.getY());
         return dto;
@@ -849,14 +849,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         long[] site = openingBaseSite(dimension, playerId);
 
         var entityType = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                .get(PLAYER_ENTITY_NAME);
+                .get(PLAYER_ENTITY_KEY);
         long[] playerTile = playerTileNear(dimension, site);
         var instance = OcEngineInstances.spawn(engine, entityType, dimension,
                 playerTile[0], playerTile[1]);
         entityOwners.put(apiId(instance.getId()), playerId);
 
         var warehouseType = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
-                .get(OcEngine.WAREHOUSE_BUILDING_NAME);
+                .get(OcEngine.WAREHOUSE_BUILDING_KEY);
         var warehouse = OcEngineInstances.instantiate(engine, warehouseType);
         // The build flow's placement sequence: location first, then the chunk write that stands
         // the instance on its anchor tile.
@@ -953,9 +953,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // The built-in warehouse carries exactly one inventory, so index 0 is the floor.
     private void stockOpeningSupplies(@NonNull OcEngineBuildingInstance warehouse) {
         var ore = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
-                .get(OcEngine.IRON_ORE_ITEM_NAME);
+                .get(OcEngine.IRON_ORE_ITEM_KEY);
         var ingot = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
-                .get(OcEngine.IRON_INGOT_ITEM_NAME);
+                .get(OcEngine.IRON_INGOT_ITEM_KEY);
         var stock = (OcEngineInventoryInstance) warehouse.getInventories().get(0);
         OcEngineInventoryAccess.put(stock, ore, OcEngineAmounts.natural(OPENING_ORE_AMOUNT));
         OcEngineInventoryAccess.put(stock, ingot, OcEngineAmounts.natural(OPENING_INGOT_AMOUNT));
@@ -1014,15 +1014,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         for (OcEngineDimension dimension : engine.dimensions()) {
             var dto = new OcServerApiDimension();
             dto.setId(id);
-            dto.setName(dimension.getName());
+            dto.setName(dimension.getNameKey());
             dto.setSeed(dimension.getGenerator().getSeed());
             dimensions.add(dto);
             id++;
         }
 
         var out = new LinkedHashMap<String, Object>();
-        out.put("engineName", engine.getName());
-        out.put("mapName", engine.getMaps().iterator().next().getName());
+        out.put("engineName", engine.getNameKey());
+        out.put("mapName", engine.getMaps().iterator().next().getNameKey());
         out.put("world", worldDao.findById(ocServerPropertyComponent.getWorldId()).orElse(null));
         out.put("dimensions", dimensions);
         return out;
@@ -1046,7 +1046,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 tilePaletteService.getTileNames()))));
         // The renders carry the dimension's palette recolor: hell chunks answer with the hell
         // colors, everything else with the surface colors — indices and names stay shared.
-        view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getName())));
+        view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getNameKey())));
         view.setEntities(entitiesOf(dimensionId, chunk));
         view.setBuildings(buildingsOf(dimensionId, chunk));
         return view;
@@ -1140,7 +1140,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // The archive only stores indices, so the renders rebuild straight from the tile table;
         // the table pins the same fixed colors the generator uses, which keeps both paths
         // identical. The hell recolor applies by dimension name, exactly like the live path.
-        view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getName())));
+        view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getNameKey())));
         return view;
     }
 
@@ -1507,7 +1507,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         for (var candidate : engine.registryOf(OcEngineApiBuildRecipe.class).values()) {
             if (candidate instanceof OcEngineBuildRecipe concrete
-                    && concrete.getOutput().getName().equals(name))
+                    && concrete.getOutput().getNameKey().equals(name))
                 return concrete;
         }
 
@@ -1641,7 +1641,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var location = instance.getLocation();
         var dto = new OcServerApiEntity();
         dto.setId(apiId(instance.getId()));
-        dto.setTypeName(instance.getType().getName());
+        dto.setTypeName(instance.getType().getNameKey());
         dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
         dto.setX(location.getX());
         dto.setY(location.getY());
@@ -1660,7 +1660,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var location = instance.getLocation();
         var dto = new OcServerApiBuilding();
         dto.setId(apiId(instance.getId()));
-        dto.setTypeName(instance.getType().getName());
+        dto.setTypeName(instance.getType().getNameKey());
         dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
         dto.setX(location.getX());
         dto.setY(location.getY());

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { recipes } from "../game/registry";
+import { displayNameOf, recipes } from "../game/registry";
 
 /**
  * 可搜索配方下拉：来自 registry recipe 列表（category 提示过滤，缺席全显）。
@@ -27,6 +27,7 @@ const filtered = computed(() => {
     .filter(
       (entry) =>
         entry.name.toLowerCase().includes(query) ||
+        displayNameOf(entry).toLowerCase().includes(query) ||
         entry.description.toLowerCase().includes(query),
     )
     .slice(0, 8);
@@ -36,6 +37,12 @@ function choose(name: string): void {
   chosen.value = name;
   search.value = "";
   emit("pick", name);
+}
+
+/** 配方键 → 显示名（服务端 displayName 优先，缺席回退键本身） */
+function labelOf(name: string): string {
+  const entry = recipes(undefined).find((candidate) => candidate.name === name);
+  return entry === undefined ? name : displayNameOf(entry);
 }
 </script>
 
@@ -47,7 +54,7 @@ function choose(name: string): void {
       :placeholder="t('oc.game.panel.recipePlaceholder')"
     />
     <p v-if="chosen !== null" class="recipe-chosen">
-      {{ t("oc.game.panel.recipeChosen") }}: {{ chosen }}
+      {{ t("oc.game.panel.recipeChosen") }}: {{ labelOf(chosen) }}
     </p>
     <div v-if="search.trim() !== ''" class="recipe-list">
       <button
@@ -57,7 +64,7 @@ function choose(name: string): void {
         class="recipe-option"
         @click="choose(entry.name)"
       >
-        {{ entry.name }}
+        {{ displayNameOf(entry) }}
       </button>
       <p v-if="filtered.length === 0" class="recipe-empty">
         {{ t("oc.game.tools.noResults") }}

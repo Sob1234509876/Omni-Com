@@ -107,7 +107,7 @@ class OcServerPluginLoadingTest {
                 .filter(io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity.class::isInstance)
                 .map(io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity.class::cast)
                 .findFirst().orElseThrow();
-        assertEquals("player", entity.getTypeName());
+        assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY, entity.getTypeName());
         assertTrue(entity.getHealth().matches("\\d+"), "health must be a decimal string: "
                 + entity.getHealth());
         assertTrue(entity.getShield().matches("\\d+"), "shield must be a decimal string: "
@@ -129,19 +129,19 @@ class OcServerPluginLoadingTest {
 
         var itemTags = engine.registryOf(OcEngineApiItemTag.class);
         assertEquals(2, itemTags.size());
-        assertTrue(itemTags.containsKey("metal"));
-        assertTrue(itemTags.containsKey("raw"));
+        assertTrue(itemTags.containsKey("oc.servertest.item-tag.metal"));
+        assertTrue(itemTags.containsKey("oc.servertest.item-tag.raw"));
 
         var items = engine.registryOf(OcEngineApiItem.class);
         assertEquals(2, items.size());
-        assertTrue(items.containsKey("iron-ore"));
-        assertTrue(items.containsKey("iron-ingot"));
+        assertTrue(items.containsKey(OcEngine.IRON_ORE_ITEM_KEY));
+        assertTrue(items.containsKey(OcEngine.IRON_INGOT_ITEM_KEY));
 
         assertEquals(1, engine.registryOf(OcEngineApiRecipe.class).size());
-        assertTrue(engine.registryOf(OcEngineApiRecipe.class).containsKey("smelt-iron"));
+        assertTrue(engine.registryOf(OcEngineApiRecipe.class).containsKey(OcServerTestContent.SMELT_IRON_RECIPE_KEY));
 
         var player = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                .get(OcServerTestContent.PLAYER_ENTITY_NAME);
+                .get(OcServerTestContent.PLAYER_ENTITY_KEY);
         assertNotNull(player);
         assertEquals(1, player.getInventories().size());
         assertEquals(0L, player.getCreationTime());
@@ -149,20 +149,20 @@ class OcServerPluginLoadingTest {
                 "the player is the player's own unit: absolute ally");
 
         var warehouseType = engine.registryOf(OcEngineApiBuilding.class)
-                .get(OcServerTestContent.WAREHOUSE_BUILDING_NAME);
+                .get(OcServerTestContent.WAREHOUSE_BUILDING_KEY);
         assertNotNull(warehouseType);
 
         var buildRecipe = (OcEngineBuildRecipe) engine.registryOf(OcEngineApiBuildRecipe.class)
-                .get("build-warehouse");
+                .get(OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY);
         assertNotNull(buildRecipe);
-        assertEquals("warehouse", buildRecipe.getOutput().getName());
+        assertEquals(OcServerTestContent.WAREHOUSE_BUILDING_KEY, buildRecipe.getOutput().getNameKey());
 
         var entityRecipe = (OcEngineEntityRecipe) engine.registryOf(OcEngineApiEntityRecipe.class)
-                .get(OcServerTestContent.PLAYER_RECIPE_NAME);
+                .get(OcServerTestContent.PLAYER_RECIPE_KEY);
         assertNotNull(entityRecipe);
-        assertEquals("player", entityRecipe.getUnit().getName());
+        assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY, entityRecipe.getUnit().getNameKey());
 
-        assertTrue(engine.registryOf(OcEngineApiWeather.class).containsKey("rain"));
+        assertTrue(engine.registryOf(OcEngineApiWeather.class).containsKey("oc.servertest.weather.rain"));
     }
 
     private OcEnginePlugin plugin(Object bean) {

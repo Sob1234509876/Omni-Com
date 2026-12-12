@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { buildings, clearSelection, entities, selectOnly, selectedIds, uiVersion } from "../game/state";
 import { COMBAT_TYPES, ENGINEER_TYPES } from "../game/constants";
+import { displayNameOfType } from "../game/registry";
 
 /**
  * 右侧选择列表：按类型分组（图标 + 类型名 + 数量），优先级 = 可攻击实体 →
@@ -79,7 +80,7 @@ function upsert(
       @click="selectOnly(group.ids)"
     >
       <i :class="groupIcon[group.kind]" class="list-icon"></i>
-      <span class="list-name">{{ group.typeName }}</span>
+      <span class="list-name">{{ displayNameOfType(group.typeName) }}</span>
       <span class="list-count">{{ group.ids.length }}</span>
     </button>
     <button type="button" class="list-clear" @click="clearSelection">

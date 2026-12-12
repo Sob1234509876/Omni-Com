@@ -28,10 +28,10 @@ import java.net.URL;
 public class OcEngineBuilding implements OcEngineApiBuilding {
 
     @NonNull
-    private String name;
+    private String nameKey;
 
     @NonNull
-    private String description;
+    private String descriptionKey;
 
     private final long creationTime;
 

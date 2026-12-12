@@ -71,7 +71,7 @@ public class OcTestIronMineTask implements OcEngineApiTask {
     // Every loaded chunk of every dimension: iron-mine buildings feed their stock.
     private void sweep() {
         OcEngineItem ore = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
-                .get(OcTestContentFactory.IRON_ORE_ITEM_NAME);
+                .get(OcTestContentFactory.IRON_ORE_ITEM_KEY);
         if (ore == null) {
             // No ore item registered: nothing this plugin can produce.
             return;
@@ -82,8 +82,8 @@ public class OcTestIronMineTask implements OcEngineApiTask {
                     continue;
                 }
                 for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
-                    if (!building.getType().getName()
-                            .equals(OcTestContentFactory.IRON_MINE_BUILDING_NAME)) {
+                    if (!building.getType().getNameKey()
+                            .equals(OcTestContentFactory.IRON_MINE_BUILDING_KEY)) {
                         continue;
                     }
                     feed(building, ore);

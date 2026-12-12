@@ -198,7 +198,7 @@ class OcEngineProductionTest {
         OcEngineEntity unit = OcEngineTestSupport.entity("trained");
         OcEngineEntityRecipe recipe = OcEngineTestSupport.entityRecipe("recruit",
                 List.of(OcEngineTestSupport.stack(ore, 2L)), unit);
-        assertEquals("recruit", recipe.getName());
+        assertEquals("recruit", recipe.getNameKey());
         assertSame(unit, recipe.getUnit(), "the recipe materialises this unit type");
         assertEquals(1, recipe.getInput().size(), "two ore per batch");
         assertTrue(recipe.getRecipeUsers().isEmpty(), "no factory mounted the recipe yet");
@@ -208,7 +208,7 @@ class OcEngineProductionTest {
         var registry = engine.registryOf(
                 io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe.class);
         assertNotNull(registry, "the engine registered the entity recipe kind");
-        registry.put(recipe.getName(), recipe);
+        registry.put(recipe.getNameKey(), recipe);
         assertSame(recipe, registry.get("recruit"), "resolvable by name");
     }
 }

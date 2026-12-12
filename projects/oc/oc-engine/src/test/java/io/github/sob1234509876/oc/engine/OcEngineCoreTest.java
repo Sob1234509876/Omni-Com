@@ -45,7 +45,7 @@ class OcEngineCoreTest {
         engine.init();
         assertSame(first, engine.getMaps().iterator().next(), "init must not rebuild the world");
         assertFalse(engine.dimensions().isEmpty());
-        assertEquals("clear", engine.dimensions().get(0).getWeather().getName());
+        assertEquals("clear", engine.dimensions().get(0).getWeather().getNameKey());
 
         OcEngine cold = new OcEngine(1L);
         assertThrows(IllegalStateException.class, cold::tick);

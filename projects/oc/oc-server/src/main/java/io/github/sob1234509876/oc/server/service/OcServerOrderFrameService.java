@@ -290,7 +290,7 @@ public class OcServerOrderFrameService {
         if (order instanceof OcEngineApiTrainOrder train) {
             // The frame field stays unitName (the trained unit type's name) — the order now carries
             // the recipe, and the unit rides the recipe.
-            out.put("unitName", train.getRecipe().getUnit().getName());
+            out.put("unitName", train.getRecipe().getUnit().getNameKey());
             OcEngineApiLocation rally = train.getRally();
             if (rally != null) {
                 out.put("rallyX", rally.getX());
@@ -298,11 +298,11 @@ public class OcServerOrderFrameService {
             }
         }
         if (order instanceof OcEngineApiProductionOrder production) {
-            out.put("recipeName", production.getRecipe().getName());
+            out.put("recipeName", production.getRecipe().getNameKey());
             out.put("amount", OcServerEngineService.decimal(production.getAmount()));
         }
         if (order instanceof OcEngineApiBuildOrder build) {
-            out.put("recipeName", build.getRecipe().getName());
+            out.put("recipeName", build.getRecipe().getNameKey());
             out.put("x", build.getLocation().getX());
             out.put("y", build.getLocation().getY());
         }
@@ -315,7 +315,7 @@ public class OcServerOrderFrameService {
             out.put("y", unload.getLocation().getY());
         }
         if (order instanceof OcEngineApiActionOrder action) {
-            out.put("actionName", action.getAction().getName());
+            out.put("actionName", action.getAction().getNameKey());
         }
         return out;
     }

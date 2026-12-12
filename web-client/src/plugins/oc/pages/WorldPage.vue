@@ -24,6 +24,7 @@ import { gameCamera } from "../game/camera";
 import { startPingLoop, stopPingLoop } from "../game/debug";
 import * as ordersCache from "../game/orders";
 import * as registry from "../game/registry";
+import { loadContentTexts, resetContentTexts } from "../game/i18n";
 import * as textures from "../game/textures";
 import {
   applyChange,
@@ -46,8 +47,13 @@ import {
  * - 生命周期：登录后连接（token 走查询参数），登出断开并清空世界；断线 3s 重连
  *   （composables/event-bus）；KeepAlive 离页暂停 ping 采样。
  */
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const session = useOcSessionStore();
+
+/** 服务端语言包语言代码：vue-i18n 当前 locale 的 zh 归 zh-CN，其余 en-US */
+function contentLang(): string {
+  return locale.value.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US";
+}
 
 const unsubscribers: Array<() => void> = [];
 let entityPollTimer: number | null = null;
@@ -125,6 +131,11 @@ async function enterWorld(): Promise<void> {
   ensureEventBus(() => (session.isLoggedIn ? eventBusUrl(session.jwt) : null));
   subscribe(currentDimensionId.value);
   pendingCenter.value = true; // 相机居中 spawn
+  // 内容语言包 + 注册表按当前 locale 拉取（displayName 由服务端按 lang 解析）
+  registry.setRegistryLang(contentLang());
+  void loadContentTexts(contentLang()).catch(() => {
+    /* 语言包拉取失败静默：显示路径回退注册名键本身 */
+  });
   registry.ensureAll();
   startPingLoop();
 }
@@ -182,11 +193,22 @@ watch(
     resetWorld();
     chunks.reset();
     ordersCache.reset();
+    resetContentTexts();
     registry.reset();
     textures.reset();
     worldBootstrap.value = null;
   },
 );
+
+/* locale 切换：重拉服务端语言包，注册表缓存清掉后按新语言重取 displayName */
+watch(locale, () => {
+  const lang = contentLang();
+  registry.setRegistryLang(lang);
+  void loadContentTexts(lang).catch(() => {
+    /* 语言包拉取失败静默：显示路径回退注册名键本身 */
+  });
+  registry.ensureAll();
+});
 
 const wsStatusKey = computed(() => `oc.log.ws.${eventBusStatusRef.value}`);
 </script>

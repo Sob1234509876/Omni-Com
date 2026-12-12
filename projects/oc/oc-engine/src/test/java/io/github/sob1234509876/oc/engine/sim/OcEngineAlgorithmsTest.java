@@ -66,11 +66,11 @@ class OcEngineAlgorithmsTest {
         OcEngineNoiseChunkGenerator a = new OcEngineNoiseChunkGenerator(11L);
         OcEngineNoiseChunkGenerator b = new OcEngineNoiseChunkGenerator(11L);
         OcEngineNoiseChunkGenerator c = new OcEngineNoiseChunkGenerator(12L);
-        assertEquals(a.tileFor(7, 9).getName(), b.tileFor(7, 9).getName());
+        assertEquals(a.tileFor(7, 9).getNameKey(), b.tileFor(7, 9).getNameKey());
         int differences = 0;
         for (int x = 0; x < 40; x++) {
             for (int y = 0; y < 40; y++) {
-                if (!a.tileFor(x, y).getName().equals(c.tileFor(x, y).getName())) {
+                if (!a.tileFor(x, y).getNameKey().equals(c.tileFor(x, y).getNameKey())) {
                     differences++;
                 }
             }
@@ -231,8 +231,8 @@ class OcEngineAlgorithmsTest {
         index.insert(far);
         assertEquals(3, index.getSize());
         assertEquals(2, index.inRadius(0.5d, 0.5d, 1.5d).size());
-        assertNull(index.nearest(0d, 0d, 2d, entity -> entity.getType().getName().equals("none")));
-        assertNotNull(index.nearest(0d, 0d, 2d, entity -> entity.getType().getName().equals("b")));
+        assertNull(index.nearest(0d, 0d, 2d, entity -> entity.getType().getNameKey().equals("none")));
+        assertNotNull(index.nearest(0d, 0d, 2d, entity -> entity.getType().getNameKey().equals("b")));
         b.setLocation(new OcEnginePreciseLocation(dimension, 50d, 0d));
         index.update(b);
         assertEquals(1, index.inRadius(0.5d, 0.5d, 1.5d).size());

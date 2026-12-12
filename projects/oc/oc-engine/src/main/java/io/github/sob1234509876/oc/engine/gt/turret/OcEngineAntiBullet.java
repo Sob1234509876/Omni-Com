@@ -19,10 +19,10 @@ public class OcEngineAntiBullet
         implements io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet {
 
     @NonNull
-    private String name;
+    private String nameKey;
 
     @NonNull
-    private String description;
+    private String descriptionKey;
 
     private final long creationTime;
 

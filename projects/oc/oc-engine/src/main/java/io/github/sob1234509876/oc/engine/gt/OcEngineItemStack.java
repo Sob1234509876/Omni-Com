@@ -27,7 +27,7 @@ public class OcEngineItemStack
     // stable "stack:<item name>" id from the item.
     @NonNull
     public static String idFor(@NonNull OcEngineItem item) {
-        return "stack:" + item.getName();
+        return "stack:" + item.getNameKey();
     }
 
     // Convenience factory that builds a stack with the generated id and the given amount.

@@ -27,7 +27,7 @@ class OcServerEntityEndpointTest {
 
         assertEquals(1, entities.size());
         assertEquals(OcServerEngineService.apiId(player.getId()), entities.get(0).getId());
-        assertEquals("player", entities.get(0).getTypeName());
+        assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY, entities.get(0).getTypeName());
         assertEquals(0L, entities.get(0).getDimensionId());
     }
 

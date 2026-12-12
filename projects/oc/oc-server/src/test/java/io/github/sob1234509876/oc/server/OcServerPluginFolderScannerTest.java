@@ -68,7 +68,7 @@ class OcServerPluginFolderScannerTest {
             assertEquals(List.of(OcServerTestContent.PLUGIN_CLASS), installed);
             // onRegister took effect: the plugin content sits in the engine registries and the
             // plugin instance is a named singleton of the context, exactly like the yml path.
-            assertTrue(engine.registryOf(OcEngineApiItem.class).containsKey("iron-ore"));
+            assertTrue(engine.registryOf(OcEngineApiItem.class).containsKey(OcEngine.IRON_ORE_ITEM_KEY));
             assertNotNull(context.getBean(OcServerTestContent.PLUGIN_NAME));
 
             // The dependency contract: the plugin jar rides first on its loader and every

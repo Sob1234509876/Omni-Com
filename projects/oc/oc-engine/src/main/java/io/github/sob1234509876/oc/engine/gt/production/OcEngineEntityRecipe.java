@@ -17,10 +17,10 @@ public class OcEngineEntityRecipe
         implements OcEngineApiEntityRecipe {
 
     @NonNull
-    private String name;
+    private String nameKey;
 
     @NonNull
-    private String description;
+    private String descriptionKey;
 
     private final long creationTime;
 

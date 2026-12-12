@@ -32,7 +32,7 @@ class OcServerInstructionRestoreTest {
         doc.setMode("KEEP_STOCKED");
         doc.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
         doc.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
-        doc.setItemWhiteList(List.of("metal", "unknown-tag"));
+        doc.setItemWhiteList(List.of("oc.servertest.item-tag.metal", "unknown-tag"));
         doc.setItemBlackList(List.of());
         doc.setAmount("5");
         doc.setLoops(4);
@@ -48,7 +48,7 @@ class OcServerInstructionRestoreTest {
         assertEquals(giver.getInventories().get(0).getId(), instruction.getSource().getId());
         assertEquals(taker.getInventories().get(0).getId(), instruction.getTarget().getId());
         assertEquals(2, instruction.getEntityWhiteList().size());
-        assertEquals("metal", assertInstanceOf(OcEngineItemTag.class, instruction.getEntityWhiteList().get(0)).getName());
+        assertEquals("oc.servertest.item-tag.metal", assertInstanceOf(OcEngineItemTag.class, instruction.getEntityWhiteList().get(0)).getNameKey());
     }
 
     @Test

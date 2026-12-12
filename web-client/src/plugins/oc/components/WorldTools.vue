@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { ensureAll, entriesOf, hasFailed } from "../game/registry";
+import { displayNameOf, entriesOf, ensureAll, hasFailed } from "../game/registry";
 import {
   bootstrap,
   currentDimensionId,
@@ -56,7 +56,11 @@ function chooseDimension(id: number): void {
 /* ---------- 图鉴 ---------- */
 interface CodexEntry {
   kind: "item" | "entity" | "building";
+  /** 注册名（nameKey，搜索也匹配它） */
   name: string;
+  /** 服务端按 lang 解析好的显示名（displayNameOf 回退注册名） */
+  displayName: string;
+  /** 服务端按 lang 解析好的描述文本（键回退） */
   description: string;
   creationTime: number;
 }
@@ -69,6 +73,7 @@ const codexEntries = computed<CodexEntry[]>(() => {
       out.push({
         kind,
         name: entry.name,
+        displayName: displayNameOf(entry),
         description: entry.description,
         creationTime: entry.creationTime,
       });
@@ -83,6 +88,7 @@ const filteredCodex = computed(() => {
   return codexEntries.value.filter(
     (entry) =>
       entry.name.toLowerCase().includes(query) ||
+      entry.displayName.toLowerCase().includes(query) ||
       entry.description.toLowerCase().includes(query),
   );
 });
@@ -133,7 +139,7 @@ function formatTime(time: number): string {
           type="button"
           class="tools-item tools-item-codex"
         >
-          <span class="tools-item-name">{{ entry.name }}</span>
+          <span class="tools-item-name">{{ entry.displayName }}</span>
           <span class="tools-item-desc">{{ entry.description }}</span>
           <span class="tools-item-time">
             {{ t("oc.game.tools.discoveredAt") }}: {{ formatTime(entry.creationTime) }}

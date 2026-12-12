@@ -19,21 +19,21 @@ public class OcPlayerFactionTeam implements OcEngineApiTeam {
 
     // The faction's registry key and the ally marker: every team answering this name fights on
     // the player side.
-    public static final String FACTION_NAME = "player";
+    public static final String FACTION_NAME = "oc.testplugin.team.player";
 
     // The hostile camps by team name; the content set currently fights only the undead.
     private static final Set<String> ENEMY_TEAM_NAMES =
-            Set.of(OcTestContentFactory.UNDEAD_TEAM_NAME);
+            Set.of(OcTestContentFactory.UNDEAD_TEAM_KEY);
 
     // The client keys friendly bodies on the ally green the old ally template carried.
     private int color = 0xff00ff00;
 
     @NonNull
-    private String name = FACTION_NAME;
+    private String nameKey = FACTION_NAME;
 
     @NonNull
-    private String description =
-            "The player faction: hostile to the declared enemy camps, allied with its own.";
+    private String descriptionKey =
+            "oc.testplugin.team.player.description";
 
     // Fixed zero like every other content entry, so the registered graph stays deterministic.
     private long creationTime = 0L;
@@ -42,14 +42,14 @@ public class OcPlayerFactionTeam implements OcEngineApiTeam {
     // the instance identity (a fresh content graph builds a fresh team object per engine).
     @Override
     public boolean isEnemy(@NonNull OcEngineApiTeam team) {
-        return ENEMY_TEAM_NAMES.contains(team.getName());
+        return ENEMY_TEAM_NAMES.contains(team.getNameKey());
     }
 
     // Conservative ally judgment: only the same faction name counts, and the enemy check runs
     // first so a hostile camp can never slip in as an ally.
     @Override
     public boolean isAlly(@NonNull OcEngineApiTeam team) {
-        return !isEnemy(team) && name.equals(team.getName());
+        return !isEnemy(team) && nameKey.equals(team.getNameKey());
     }
 
     @Override

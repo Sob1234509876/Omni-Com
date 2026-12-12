@@ -12,7 +12,7 @@ import {
   entities,
   buildings,
 } from "../game/state";
-import { capsOfType, itemCapsOf } from "../game/registry";
+import { capsOfType, displayNameOfItem, displayNameOfKey, displayNameOfType, itemCapsOf } from "../game/registry";
 import { resolveTextureUrl } from "../game/textures";
 import {
   commandProduce,
@@ -130,6 +130,11 @@ function itemIconUrl(itemName: string): string | null {
   return iconUrl === undefined ? null : resolveTextureUrl(iconUrl);
 }
 
+/** 配方键 → 显示名（注册表 displayName，缺席回退键本身；placeHint 用） */
+function buildRecipeLabel(recipeName: string | null): string {
+  return recipeName === null ? "" : displayNameOfKey(recipeName);
+}
+
 function onDragStart(
   entry: SelectionEntry,
   item: { name: string; amount: string },
@@ -179,7 +184,7 @@ function orderState(representativeId: number): string {
 
       <!-- 条目头：类型名 / 血量护盾 / 订单状态 -->
       <p class="entry-header">
-        <span class="entry-type">{{ entry.typeName }}</span>
+        <span class="entry-type">{{ displayNameOfType(entry.typeName) }}</span>
         <span v-if="entry.count > 1" class="entry-count">×{{ entry.count }}</span>
         <span class="entry-hp">
           <i class="fa-solid fa-heart entry-icon"></i>
@@ -247,7 +252,7 @@ function orderState(representativeId: number): string {
             :key="cargo.typeName"
             class="entry-kv"
           >
-            {{ cargo.typeName }} ×{{ cargo.count }}
+            {{ displayNameOfItem(cargo.typeName) }} ×{{ cargo.count }}
           </p>
           <button
             type="button"
@@ -283,7 +288,7 @@ function orderState(representativeId: number): string {
               draggable="false"
             />
             <i v-else class="fa-solid fa-up-right-from-square entry-icon"></i>
-            {{ item.name }} ×{{ item.amount }}
+            {{ displayNameOfItem(item.name) }} ×{{ item.amount }}
           </p>
           <p
             v-if="(inventory.items ?? []).length === 0"
@@ -306,7 +311,7 @@ function orderState(representativeId: number): string {
               @pick="startBuild($event)"
             />
             <span v-if="buildPlacing !== null" class="entry-place-hint">
-              {{ t("oc.game.panel.placeHint", { recipe: buildPlacing }) }}
+              {{ t("oc.game.panel.placeHint", { recipe: buildRecipeLabel(buildPlacing) }) }}
             </span>
           </div>
         </div>

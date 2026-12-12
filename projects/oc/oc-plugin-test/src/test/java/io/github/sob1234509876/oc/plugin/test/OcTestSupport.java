@@ -154,7 +154,7 @@ public class OcTestSupport {
     // Stamps the loaded area up to the given tile with the road tile, so routes and spawn
     // sweeps stay noise independent — and the road tile gets exercised on every stamp.
     public void stampRoad(@NonNull OcEngine engine, long maxTileX, long maxTileY) {
-        OcEngineTile road = tile(engine, OcTestContentFactory.ROAD_TILE_NAME);
+        OcEngineTile road = tile(engine, OcTestContentFactory.ROAD_TILE_KEY);
         OcEngineDimension dimension = dimension(engine);
         for (long cx = 0L; cx <= Math.floorDiv(maxTileX, OcEngineChunk.DEFAULT_WIDTH); cx++) {
             for (long cy = 0L; cy <= Math.floorDiv(maxTileY, OcEngineChunk.DEFAULT_HEIGHT); cy++) {
@@ -171,7 +171,7 @@ public class OcTestSupport {
     // The same sweep with the grass tile: the land plus buildable ground the build order tile
     // gate needs when a test raises a building outside the noise generator's tagless palette.
     public void stampGrass(@NonNull OcEngine engine, long maxTileX, long maxTileY) {
-        OcEngineTile grass = tile(engine, OcTestContentFactory.GRASS_TILE_NAME);
+        OcEngineTile grass = tile(engine, OcTestContentFactory.GRASS_TILE_KEY);
         OcEngineDimension dimension = dimension(engine);
         for (long cx = 0L; cx <= Math.floorDiv(maxTileX, OcEngineChunk.DEFAULT_WIDTH); cx++) {
             for (long cy = 0L; cy <= Math.floorDiv(maxTileY, OcEngineChunk.DEFAULT_HEIGHT); cy++) {

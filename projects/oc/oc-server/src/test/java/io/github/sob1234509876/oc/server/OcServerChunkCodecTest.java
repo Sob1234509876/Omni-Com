@@ -44,8 +44,8 @@ class OcServerChunkCodecTest {
         assertArrayEquals(new int[]{3, 1}, indices);
 
         var tiles = OcServerChunkCodec.tilesOf(indices, palette.getTileTable());
-        assertEquals("forest", tiles.get(0).getName());
-        assertEquals("sand", tiles.get(1).getName());
+        assertEquals("forest", tiles.get(0).getNameKey());
+        assertEquals("sand", tiles.get(1).getNameKey());
     }
 
     @Test

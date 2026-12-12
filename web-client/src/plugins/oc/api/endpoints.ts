@@ -5,6 +5,7 @@ export const endpoints = {
   chunk: "/public/oc/chunk",
   entities: "/public/oc/entities",
   registry: "/public/oc/registry",
+  i18n: "/public/oc/i18n",
   player: "/private/oc/player",
   playerEntity: "/private/oc/player/entity",
   instructions: "/private/oc/instructions",

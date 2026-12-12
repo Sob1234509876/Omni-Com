@@ -22,7 +22,7 @@ public class OcEngineInventoryAccess {
             @NonNull String itemName) {
         OcGggIntegerNumber total = OcEngineAmounts.ZERO;
         for (OcEngineApiItemStack stack : inventory.getItems()) {
-            if (stack.getType().getName().equals(itemName)) {
+            if (stack.getType().getNameKey().equals(itemName)) {
                 total = OcEngineAmounts.add(total, stack.getAmount());
             }
         }
@@ -58,7 +58,7 @@ public class OcEngineInventoryAccess {
                 break;
             }
             OcEngineApiItemStack stack = inventory.getItems().get(i);
-            if (!stack.getType().getName().equals(itemName)) {
+            if (!stack.getType().getNameKey().equals(itemName)) {
                 continue;
             }
             OcGggIntegerNumber available = OcEngineAmounts.natural(stack.getAmount());
@@ -88,7 +88,7 @@ public class OcEngineInventoryAccess {
             return OcEngineAmounts.ZERO;
         }
         for (OcEngineApiItemStack stack : inventory.getItems()) {
-            if (stack.getType().getName().equals(item.getName())) {
+            if (stack.getType().getNameKey().equals(item.getNameKey())) {
                 stack.setAmount(OcEngineAmounts.add(stack.getAmount(), stored));
                 inventory.setUsedSpace(OcEngineAmounts.add(inventory.getUsedSpace(), stored));
                 return stored;

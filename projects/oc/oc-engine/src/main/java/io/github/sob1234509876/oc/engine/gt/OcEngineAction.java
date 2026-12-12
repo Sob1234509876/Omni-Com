@@ -17,10 +17,10 @@ import org.jetbrains.annotations.Nullable;
 public class OcEngineAction implements OcEngineApiAction {
 
     @NonNull
-    private final String name;
+    private final String nameKey;
 
     @NonNull
-    private final String description;
+    private final String descriptionKey;
 
     private final long creationTime;
 

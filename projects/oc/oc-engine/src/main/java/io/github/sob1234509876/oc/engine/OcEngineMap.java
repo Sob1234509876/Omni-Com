@@ -14,10 +14,10 @@ import lombok.NonNull;
 public class OcEngineMap implements OcEngineApiMap {
 
     @NonNull
-    private String name;
+    private String nameKey;
 
     @NonNull
-    private String description;
+    private String descriptionKey;
 
     private final long creationTime;
 

@@ -17,10 +17,10 @@ import lombok.NonNull;
 public class OcEngineInventory implements OcEngineApiInventory {
 
     @NonNull
-    private String name;
+    private String nameKey;
 
     @NonNull
-    private String description;
+    private String descriptionKey;
 
     private final long creationTime;
 

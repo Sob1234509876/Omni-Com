@@ -4,6 +4,7 @@ import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
+import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
@@ -193,14 +194,14 @@ class OcServerCommandTranslationTest {
 
         var command = fx.command(OcServerApiCommandType.TRAIN);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
-        command.setRecipeName("train-player");
+        command.setRecipeName(OcServerTestContent.PLAYER_RECIPE_KEY);
         command.setRallyDimensionId(0L);
         command.setRallyX(6.5);
         command.setRallyY(4.2);
 
         var order = assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(command));
-        assertEquals("train-player", order.getRecipe().getName());
-        assertEquals("player", order.getRecipe().getUnit().getName());
+        assertEquals(OcServerTestContent.PLAYER_RECIPE_KEY, order.getRecipe().getNameKey());
+        assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY, order.getRecipe().getUnit().getNameKey());
         assertEquals(fx.engine.dimensions().get(0), order.getRally().getDimension());
         assertEquals(6L, order.getRally().getX());
         assertEquals(4L, order.getRally().getY());
@@ -215,7 +216,7 @@ class OcServerCommandTranslationTest {
 
         var command = fx.command(OcServerApiCommandType.TRAIN);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
-        command.setRecipeName("train-player");
+        command.setRecipeName(OcServerTestContent.PLAYER_RECIPE_KEY);
 
         var order = assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(command));
         assertNull(order.getRally());
@@ -235,11 +236,11 @@ class OcServerCommandTranslationTest {
 
         var command = fx.command(OcServerApiCommandType.PRODUCE);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
-        command.setRecipeName("smelt-iron");
+        command.setRecipeName(OcServerTestContent.SMELT_IRON_RECIPE_KEY);
         command.setAmount("3");
 
         var order = assertInstanceOf(OcEngineProductionOrder.class, fx.engineService.submitCommand(command));
-        assertEquals("smelt-iron", order.getRecipe().getName());
+        assertEquals(OcServerTestContent.SMELT_IRON_RECIPE_KEY, order.getRecipe().getNameKey());
         assertEquals(0, order.getAmount().compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(3L))));
         // The anchored packs are the factory owner's inventories.
         assertSame(worker.getInventories().get(0), order.getInput());
@@ -255,13 +256,13 @@ class OcServerCommandTranslationTest {
 
         var command = fx.command(OcServerApiCommandType.BUILD);
         command.setComponentId(OcServerEngineService.apiId(drone.getBuilders().get(0).getId()));
-        command.setRecipeName("build-warehouse");
+        command.setRecipeName(OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY);
         command.setDimensionId(0L);
         command.setX(3.0);
         command.setY(3.0);
 
         var order = assertInstanceOf(OcEngineBuildOrder.class, fx.engineService.submitCommand(command));
-        assertEquals("build-warehouse", order.getRecipe().getName());
+        assertEquals(OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY, order.getRecipe().getNameKey());
         assertEquals(3L, order.getLocation().getX());
         assertEquals(3L, order.getLocation().getY());
         assertSame(drone.getInventories().get(0), order.getInput());
@@ -316,7 +317,7 @@ class OcServerCommandTranslationTest {
         command.setActionName("scout");
 
         var order = assertInstanceOf(OcEngineActionOrder.class, fx.engineService.submitCommand(command));
-        assertEquals("scout", order.getAction().getName());
+        assertEquals("scout", order.getAction().getNameKey());
 
         var unknown = fx.command(OcServerApiCommandType.ACTION);
         unknown.setEntityId(OcServerEngineService.apiId(scout.getId()));
@@ -381,11 +382,11 @@ class OcServerCommandTranslationTest {
         var command = fx.command(OcServerApiCommandType.TRANSFER);
         command.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
         command.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
-        command.setRecipeName("iron-ore");
+        command.setRecipeName(OcEngine.IRON_ORE_ITEM_KEY);
         command.setAmount("2");
 
         var task = assertInstanceOf(OcEngineTransferTask.class, fx.engineService.submitCommand(command));
-        assertEquals("iron-ore", task.getStack().getType().getName());
+        assertEquals(OcEngine.IRON_ORE_ITEM_KEY, task.getStack().getType().getNameKey());
         assertEquals(0, task.getStack().getAmount().compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(2L))));
     }
 
@@ -604,7 +605,7 @@ class OcServerCommandTranslationTest {
     // Places a warehouse building instance on the chunk covering the anchor tile.
     private OcEngineBuildingInstance spawnWarehouse(OcServerTestSupport.Fixture fx, long tileX, long tileY) {
         var type = (OcEngineBuilding) fx.engine.registryOf(OcEngineApiBuilding.class)
-                .get(OcServerTestContent.WAREHOUSE_BUILDING_NAME);
+                .get(OcServerTestContent.WAREHOUSE_BUILDING_KEY);
         var building = OcEngineInstances.instantiate(fx.engine, type);
         var chunk = fx.engine.dimensions().get(0).loadChunk(tileX / 64, tileY / 64);
         building.setLocation(new OcEngineLocation(chunk.getDimension(), tileX, tileY));

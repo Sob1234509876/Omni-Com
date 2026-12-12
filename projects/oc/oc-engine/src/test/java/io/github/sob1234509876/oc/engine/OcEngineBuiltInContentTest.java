@@ -28,8 +28,8 @@ class OcEngineBuiltInContentTest {
     void playerEntityIsBuiltIn() {
         OcEngine engine = OcEngineTestSupport.engine(1L);
         var type = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                .get(OcEngine.PLAYER_ENTITY_NAME);
-        assertEquals(OcEngine.PLAYER_ENTITY_NAME, type.getName());
+                .get(OcEngine.PLAYER_ENTITY_KEY);
+        assertEquals(OcEngine.PLAYER_ENTITY_KEY, type.getNameKey());
         assertEquals(1d, type.getMaxSpeed(), "the built-in player walks one tile per tick");
         assertEquals(0.3d, type.getRadius(), "the built-in player is selectable at body scale");
         OcEngineTestSupport.assertAmount(100L, type.getMaxHealth());
@@ -48,7 +48,7 @@ class OcEngineBuiltInContentTest {
     void warehouseBuildingIsBuiltIn() {
         OcEngine engine = OcEngineTestSupport.engine(2L);
         var type = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
-                .get(OcEngine.WAREHOUSE_BUILDING_NAME);
+                .get(OcEngine.WAREHOUSE_BUILDING_KEY);
         assertEquals(2, type.getWidth());
         assertEquals(2, type.getHeight());
         OcEngineTestSupport.assertAmount(500L, type.getMaxHealth());
@@ -64,11 +64,11 @@ class OcEngineBuiltInContentTest {
     void startingGoodsItemsAreBuiltIn() {
         OcEngine engine = OcEngineTestSupport.engine(3L);
         var ore = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
-                .get(OcEngine.IRON_ORE_ITEM_NAME);
+                .get(OcEngine.IRON_ORE_ITEM_KEY);
         var ingot = (OcEngineItem) engine.registryOf(OcEngineApiItem.class)
-                .get(OcEngine.IRON_INGOT_ITEM_NAME);
-        assertEquals(OcEngine.IRON_ORE_ITEM_NAME, ore.getName());
-        assertEquals(OcEngine.IRON_INGOT_ITEM_NAME, ingot.getName());
+                .get(OcEngine.IRON_INGOT_ITEM_KEY);
+        assertEquals(OcEngine.IRON_ORE_ITEM_KEY, ore.getNameKey());
+        assertEquals(OcEngine.IRON_INGOT_ITEM_KEY, ingot.getNameKey());
     }
 
     @Test
@@ -76,10 +76,10 @@ class OcEngineBuiltInContentTest {
     void builtInsArePerEngine() {
         OcEngine first = OcEngineTestSupport.engine(4L);
         OcEngine second = OcEngineTestSupport.engine(5L);
-        assertSame(first.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_NAME),
-                first.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_NAME));
-        assertNotSame(first.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_NAME),
-                second.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_NAME),
+        assertSame(first.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_KEY),
+                first.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_KEY));
+        assertNotSame(first.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_KEY),
+                second.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_KEY),
                 "each engine registered its own mutable built-in graph");
     }
 

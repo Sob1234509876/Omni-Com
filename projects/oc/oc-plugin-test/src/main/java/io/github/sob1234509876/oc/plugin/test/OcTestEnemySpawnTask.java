@@ -152,17 +152,17 @@ public class OcTestEnemySpawnTask implements OcEngineApiTask {
         int roll = placement.nextInt(
                 ZOMBIE_WEIGHT + DEMON_WEIGHT + HELLHOUND_WEIGHT);
         String name = roll < ZOMBIE_WEIGHT
-                ? OcTestContentFactory.ZOMBIE_ENTITY_NAME
+                ? OcTestContentFactory.ZOMBIE_ENTITY_KEY
                 : roll < ZOMBIE_WEIGHT + DEMON_WEIGHT
-                        ? OcTestContentFactory.DEMON_ENTITY_NAME
-                        : OcTestContentFactory.HELLHOUND_ENTITY_NAME;
+                        ? OcTestContentFactory.DEMON_ENTITY_KEY
+                        : OcTestContentFactory.HELLHOUND_ENTITY_KEY;
         return (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class).get(name);
     }
 
     // How many undead bodies are alive over all loaded chunks; the cap counter.
     public static int hostileCount(@NonNull OcEngine engine) {
         var undead = (OcEngineApiTeam) engine.registryOf(OcEngineApiTeam.class)
-                .get(OcTestContentFactory.UNDEAD_TEAM_NAME);
+                .get(OcTestContentFactory.UNDEAD_TEAM_KEY);
         if (undead == null) {
             return 0;
         }

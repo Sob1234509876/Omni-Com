@@ -34,7 +34,7 @@ class OcServerHellPaletteTest {
         var hell = palette.tileTableFor(OcEngine.HELL_DIMENSION_NAME);
         assertEquals(surface.size(), hell.size(), "same tile count");
         assertEquals(palette.getTileNames(),
-                hell.stream().map(tile -> tile.getName()).toList(),
+                hell.stream().map(tile -> tile.getNameKey()).toList(),
                 "same names in codec index order");
 
         assertEquals(HELL_WATER, hell.get(0).getColor(), "water becomes lava orange");

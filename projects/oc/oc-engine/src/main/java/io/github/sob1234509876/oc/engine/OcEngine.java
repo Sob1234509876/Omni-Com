@@ -29,6 +29,7 @@ import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBullet;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
+import io.github.sob1234509876.oc.engine.api.i18n.OcEngineApiLanguagePack;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
@@ -60,7 +61,9 @@ import lombok.NonNull;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.ResourceBundle;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -80,10 +83,10 @@ import java.util.concurrent.atomic.AtomicLong;
 public class OcEngine implements OcEngineApiEngine {
 
     @NonNull
-    private final String name;
+    private final String nameKey;
 
     @NonNull
-    private final String description;
+    private final String descriptionKey;
 
     private final long creationTime;
 
@@ -159,15 +162,24 @@ public class OcEngine implements OcEngineApiEngine {
     public static final String HELL_MAP_NAME = "hell";
     public static final String HELL_DIMENSION_NAME = "hell";
 
-    // The engine built-in content names. The player entity is the API's only built-in entity and
-    // the warehouse its storage hall; the ore/ingot pair is the minimal starting goods the
-    // opening base stocks. Content plugins enrich these types (textures, tags, components,
-    // recipes) instead of replacing them, so the built-in identity stays the one every player
-    // actually spawns from.
+    // The engine built-in content names, in two shapes: the short registry names above (the
+    // texture asset paths and log lines keep using the readable short form) and the registry
+    // keys below, which follow the oc.engine.<kind>.<name> convention. A type's nameKey IS its
+    // registry key and its lang key at once — the display text lives in the language packs
+    // (lang/engine_en_US.properties for the built-ins), not on the type.
     public static final String PLAYER_ENTITY_NAME = "player";
     public static final String WAREHOUSE_BUILDING_NAME = "warehouse";
     public static final String IRON_ORE_ITEM_NAME = "iron-ore";
     public static final String IRON_INGOT_ITEM_NAME = "iron-ingot";
+    public static final String PLAYER_ENTITY_KEY = "oc.engine.entity.player";
+    public static final String WAREHOUSE_BUILDING_KEY = "oc.engine.building.warehouse";
+    public static final String IRON_ORE_ITEM_KEY = "oc.engine.item.iron-ore";
+    public static final String IRON_INGOT_ITEM_KEY = "oc.engine.item.iron-ingot";
+
+    // The language code of the built-in default pack init() registers; plugins override or
+    // complement it with their own packs through the i18n registry.
+    public static final String DEFAULT_LANGUAGE_NAME = "en-US";
+    private static final String BUILT_IN_BUNDLE_BASE_NAME = "lang.engine";
 
     // The built-in player's flat look: bright gold reads on every one of the six noise terrain
     // colors (green grass, blue water, grey rock included).
@@ -186,8 +198,8 @@ public class OcEngine implements OcEngineApiEngine {
     // Hand-written: assembles the system pipeline, which @RequiredArgsConstructor cannot express.
     // The server batch wires its max-loaded-chunks property through this constructor.
     public OcEngine(long seed, int maxLoadedChunks) {
-        this.name = "engine";
-        this.description = "Omni Com deterministic RTS engine";
+        this.nameKey = "engine";
+        this.descriptionKey = "Omni Com deterministic RTS engine";
         this.creationTime = System.currentTimeMillis();
         this.seed = seed;
         this.maxLoadedChunks = maxLoadedChunks;
@@ -212,6 +224,7 @@ public class OcEngine implements OcEngineApiEngine {
         }
         registerContentRegistries();
         registerBuiltInContent();
+        registerBuiltInLanguagePack();
         long now = System.currentTimeMillis();
         OcEngineWeather weather = new OcEngineWeather("clear", "Clear sky, no weather effect.",
                 now, OcEngineTextures.DEFAULT_TEXTURE);
@@ -224,14 +237,16 @@ public class OcEngine implements OcEngineApiEngine {
         isInit = true;
     }
 
-    // Registers the engine's own content under the built-in names: the player entity (the API's
-    // only built-in entity, a plain walkable body — components, textures and teams are content's
-    // job), the 2x2 warehouse with its stock floor, and the minimal ore/ingot goods pair. All
-    // creation times stay 0 like every deterministic content entry. Plugins run after init() and
-    // enrich these registry entries in place; nothing here depends on any plugin.
+    // Registers the engine's own content under the built-in oc.engine.<kind>.<name> keys: the
+    // player entity (the API's only built-in entity, a plain walkable body — components,
+    // textures and teams are content's job), the 2x2 warehouse with its stock floor, and the
+    // minimal ore/ingot goods pair. A type's nameKey is its registry key and its lang key at
+    // once; the English display text lives in the built-in language pack, not here. All
+    // creation times stay 0 like every deterministic content entry. Plugins run after init()
+    // and enrich or replace these registry entries in place; nothing here depends on any plugin.
     private void registerBuiltInContent() {
-        OcEngineEntity player = new OcEngineEntity(PLAYER_ENTITY_NAME,
-                "The player's own body: the engine built-in unit every player starts as.", 0L);
+        OcEngineEntity player = new OcEngineEntity(PLAYER_ENTITY_KEY,
+                "oc.engine.entity.player.description", 0L);
         // One tile per tick (100 ms) reads as a walk; two read as a teleport blink (user report),
         // and the kinematic ramp keeps arrivals crisp at this speed anyway.
         player.setMaxSpeed(1d);
@@ -239,36 +254,50 @@ public class OcEngine implements OcEngineApiEngine {
         player.setMaxHealth(OcEngineAmounts.natural(100L));
         player.setMaxShield(OcEngineAmounts.ZERO);
         player.setRender(OcEngineSingleColorRender.of(PLAYER_RENDER_COLOR));
-        registryOf(OcEngineApiEntity.class).put(player.getName(), player);
+        registryOf(OcEngineApiEntity.class).put(player.getNameKey(), player);
 
-        OcEngineBuilding warehouse = new OcEngineBuilding(WAREHOUSE_BUILDING_NAME,
-                "The engine built-in two by two storage hall.", 0L);
+        OcEngineBuilding warehouse = new OcEngineBuilding(WAREHOUSE_BUILDING_KEY,
+                "oc.engine.building.warehouse.description", 0L);
         warehouse.setWidth(2);
         warehouse.setHeight(2);
         warehouse.setMaxHealth(OcEngineAmounts.natural(500L));
-        OcEngineInventory stock = new OcEngineInventory("warehouse-stock",
-                "The warehouse storage floor.", 0L);
+        OcEngineInventory stock = new OcEngineInventory("oc.engine.inventory.warehouse-stock",
+                "oc.engine.inventory.warehouse-stock.description", 0L);
         stock.setInputBus(true);
         stock.setOutputBus(true);
         stock.setSize(OcEngineAmounts.natural(10000L));
         warehouse.getInventories().add(stock);
-        registryOf(OcEngineApiBuilding.class).put(warehouse.getName(), warehouse);
+        registryOf(OcEngineApiBuilding.class).put(warehouse.getNameKey(), warehouse);
 
-        OcEngineItem ore = new OcEngineItem(IRON_ORE_ITEM_NAME,
-                "Raw iron ore dug from the ground.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
-        registryOf(OcEngineApiItem.class).put(ore.getName(), ore);
-        OcEngineItem ingot = new OcEngineItem(IRON_INGOT_ITEM_NAME,
-                "A smelted bar of iron.", 0L, OcEngineTextures.DEFAULT_TEXTURE);
-        registryOf(OcEngineApiItem.class).put(ingot.getName(), ingot);
+        OcEngineItem ore = new OcEngineItem(IRON_ORE_ITEM_KEY,
+                "oc.engine.item.iron-ore.description", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+        registryOf(OcEngineApiItem.class).put(ore.getNameKey(), ore);
+        OcEngineItem ingot = new OcEngineItem(IRON_INGOT_ITEM_KEY,
+                "oc.engine.item.iron-ingot.description", 0L, OcEngineTextures.DEFAULT_TEXTURE);
+        registryOf(OcEngineApiItem.class).put(ingot.getNameKey(), ingot);
+    }
+
+    // Registers the built-in default language pack: the en-US ResourceBundle the engine jar
+    // carries under lang/engine, holding the oc.engine.* keys with their English display text.
+    // Loaded through the engine's own classloader/module, so the pack is data of this jar and
+    // travels with it. Plugins register their own packs (zh-CN and more, oc.engine.* keys
+    // included where they mean to override the built-ins) through the i18n registry afterwards.
+    private void registerBuiltInLanguagePack() {
+        // The caller-module form of getBundle: as a named module the engine reads its own
+        // resources without opens, and on a plain classpath the caller classloader answers.
+        var bundle = ResourceBundle.getBundle(BUILT_IN_BUNDLE_BASE_NAME,
+                Locale.forLanguageTag(DEFAULT_LANGUAGE_NAME));
+        i18nRegistry().register(new OcEngineLanguagePack(DEFAULT_LANGUAGE_NAME, 0L, bundle));
     }
 
     // Registers one empty registry per content kind; callers (and plugins, through
     // OcEnginePlugin#onRegister) fill them via registryOf(...) or getByClass(...). The instruction
     // registry under OcEngineApiInstruction.class is what getInstructions() resolves. Tiles and
-    // tile tags are content too: plugins register them under their names, and the build order
+    // tile tags are content too: plugins register them under their keys, and the build order
     // ground check and the palette resolution work from these registries — init() pre-registers
     // no tile, the generator's six noise tiles stay engine internal constants outside any
-    // registry.
+    // registry. The language pack registry under OcEngineApiLanguagePack.class is the i18n one
+    // (OcEngineI18nRegistry), pre-filled by registerBuiltInLanguagePack().
     private void registerContentRegistries() {
         Class<?>[] kinds = {OcEngineApiEntity.class, OcEngineApiBuilding.class, OcEngineApiCarrier.class,
                 OcEngineApiInventory.class, OcEngineApiItem.class, OcEngineApiItemTag.class,
@@ -281,6 +310,7 @@ public class OcEngine implements OcEngineApiEngine {
         for (Class<?> kind : kinds) {
             registries.put(kind, new OcEngineRegistry<>());
         }
+        registries.put(OcEngineApiLanguagePack.class, new OcEngineI18nRegistry());
     }
 
     // One full simulation step. Engine thread only (see the class comment for the thread
@@ -392,7 +422,7 @@ public class OcEngine implements OcEngineApiEngine {
         long chunkY = Math.floorDiv(tileY, OcEngineChunk.DEFAULT_HEIGHT);
         OcEngineChunk chunk = dimension.loadChunk(chunkX, chunkY);
         return chunk.getTileInstance(Math.floorMod(tileX, OcEngineChunk.DEFAULT_WIDTH),
-                Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getType().getName();
+                Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getType().getNameKey();
     }
 
     // Renders every loaded world element into one instruction list, in deterministic order
@@ -449,5 +479,17 @@ public class OcEngine implements OcEngineApiEngine {
     @NonNull
     public OcEngineSystemPipeline getPipeline() {
         return pipeline;
+    }
+
+    // The typed language pack registry of this engine: register/byLanguage/languages plus the
+    // merged per language key → text projection the server's i18n surface serves.
+    @NonNull
+    public OcEngineI18nRegistry i18nRegistry() {
+        var registry = registries.get(OcEngineApiLanguagePack.class);
+        if (!(registry instanceof OcEngineI18nRegistry i18n)) {
+            throw new IllegalStateException("no i18n registry registered for "
+                    + OcEngineApiLanguagePack.class.getName());
+        }
+        return i18n;
     }
 }

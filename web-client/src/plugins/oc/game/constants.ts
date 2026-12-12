@@ -22,33 +22,33 @@ export const PAN_BOOST_FACTOR = 2;
 /** 实体半径缺省兜底（服务端 radius 字段缺席时） */
 export const DEFAULT_ENTITY_RADIUS = 0.3;
 
-/** 敌对类型集合 → 红色系渲染（oc-plugin-test 敌对单位） */
+/** 敌对类型集合 → 红色系渲染（值 = 服务端注册名，即类型的 nameKey） */
 export const HOSTILE_TYPES: ReadonlySet<string> = new Set([
-  "zombie",
-  "demon",
-  "hellhound",
+  "oc.testplugin.entity.zombie",
+  "oc.testplugin.entity.demon",
+  "oc.testplugin.entity.hellhound",
 ]);
 
 /** 可攻击单位（右侧面板分组优先级最高） */
 export const COMBAT_TYPES: ReadonlySet<string> = new Set([
-  "soldier",
-  "tank",
+  "oc.testplugin.entity.soldier",
+  "oc.testplugin.entity.tank",
 ]);
 
 /** 工程师类单位（次优先级） */
 export const ENGINEER_TYPES: ReadonlySet<string> = new Set([
-  "player",
-  "builder-unit",
+  "oc.engine.entity.player",
+  "oc.testplugin.entity.builder-unit",
 ]);
 
 /** 带独立炮塔的类型（炮塔朝向客户端独立维护） */
-export const TURRET_TYPES: ReadonlySet<string> = new Set(["tank"]);
+export const TURRET_TYPES: ReadonlySet<string> = new Set(["oc.testplugin.entity.tank"]);
 
 /** 循环两帧动画的类型（客户端帧动画表现：轻微上下浮动） */
 export const ANIMATED_TYPES: ReadonlySet<string> = new Set([
-  "zombie",
-  "demon",
-  "hellhound",
+  "oc.testplugin.entity.zombie",
+  "oc.testplugin.entity.demon",
+  "oc.testplugin.entity.hellhound",
 ]);
 
 /** 敌对系渲染主色（--oc 主题外的游戏内容色，同 tiles 兜底色表逻辑） */
