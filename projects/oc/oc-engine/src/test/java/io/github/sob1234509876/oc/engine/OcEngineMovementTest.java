@@ -245,6 +245,123 @@ class OcEngineMovementTest {
         assertTrue(entity.getOrderQueue().isEmpty(), "the order completed on arrival");
     }
 
+    @Test
+    @DisplayName("行走被地形封死（wedge）后订单必须终结：无进展预算出队，后续订单继续执行")
+    void wedgedWalkTerminatesAndTheQueueKeepsServing() {
+        OcEngine engine = OcEngineTestSupport.engine(7L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 12L);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("stranded"), dimension, 4L, 4L);
+        OcEngineMoveOrder stranded = new OcEngineMoveOrder("first",
+                new OcEngineLocation(dimension, 10L, 4L));
+        OcEngineMoveOrder wayHome = new OcEngineMoveOrder("second",
+                new OcEngineLocation(dimension, 4L, 10L));
+        entity.getOrderQueue().offer(stranded);
+        entity.getOrderQueue().offer(wayHome);
+        engine.tick();
+        assertFalse(stranded.getWaypoints().isEmpty(),
+                "the first order planned its eastward route on the open grass");
+
+        // The world closes in after planning: the water column wall rises on the east side of
+        // the walker (and north of it). The route's first waypoint sits due east behind the
+        // wall, so the steering only ever presses east (the slide primitives try the step's own
+        // axes) and can never make progress again — the production shape: a destination across
+        // water whose planned route died under a terrain change, with open ground left south.
+        OcEngineTile water = new OcEngineTile("water", "trap water", 0L, "#3b6ea5");
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        for (int ty = 2; ty <= 7; ty++) {
+            chunk.setTile(5, ty, water);
+        }
+        for (int ty = 2; ty <= 3; ty++) {
+            chunk.setTile(4, ty, water);
+        }
+
+        // Without a termination condition the wedged order stays current forever and the queued
+        // second order never executes (the reported defect); with the stall budget the first
+        // order is dropped and the walk home proceeds.
+        boolean secondExecuted = false;
+        for (int i = 0; i < 700 && !secondExecuted; i++) {
+            engine.tick();
+            secondExecuted = entity.getOrderQueue().getCurrent().get().orElse(null) == wayHome;
+        }
+        assertTrue(secondExecuted,
+                "the wedged first order terminated and the second order took over");
+        assertFalse(entity.getOrderQueue().contains(stranded),
+                "the dropped order left the queue entirely");
+        for (int i = 0; i < 60; i++) {
+            engine.tick();
+            if (entity.getOrderQueue().getCurrent().get().isEmpty()) {
+                break;
+            }
+        }
+        assertTrue(near(entity.getLocation().getX(), entity.getLocation().getY(), 4.5d, 10.5d),
+                "the entity walked home to (" + entity.getLocation().getX() + ", "
+                        + entity.getLocation().getY() + ") once the queue unblocked");
+        assertTrue(entity.getOrderQueue().getCurrent().get().isEmpty(), "the queue is idle again");
+        assertTrue(entity.getOrderQueue().isEmpty(), "both orders are gone");
+    }
+
+    @Test
+    @DisplayName("不可达目的地（岩石目标）在规划时失败即出队，后续订单照常执行")
+    void unreachableDestinationDropsTheOrderAndTheQueueKeepsServing() {
+        OcEngine engine = OcEngineTestSupport.engine(8L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 12L);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("climber"), dimension, 4L, 4L);
+        OcEngineTile rock = new OcEngineTile("rock", "goal rock", 0L, "#6b6f76");
+        dimension.loadChunk(0L, 0L).setTile(10, 4, rock);
+        OcEngineMoveOrder walled = new OcEngineMoveOrder("first",
+                new OcEngineLocation(dimension, 10L, 4L));
+        OcEngineMoveOrder reachable = new OcEngineMoveOrder("second",
+                new OcEngineLocation(dimension, 6L, 4L));
+        entity.getOrderQueue().offer(walled);
+        entity.getOrderQueue().offer(reachable);
+
+        // The walled order drops on its promotion tick (the queue goes idle for that instant),
+        // so the loop keeps ticking until the follow-up order has run its course too.
+        for (int i = 0; i < 60; i++) {
+            engine.tick();
+            if (entity.getOrderQueue().getCurrent().get().isEmpty()
+                    && entity.getOrderQueue().isEmpty()) {
+                break;
+            }
+        }
+        assertFalse(entity.getOrderQueue().contains(walled),
+                "the unplannable order was dropped out of the queue, not left at its head");
+        assertTrue(near(entity.getLocation().getX(), entity.getLocation().getY(), 6.5d, 4.5d),
+                "the entity reached the reachable destination at ("
+                        + entity.getLocation().getX() + ", " + entity.getLocation().getY() + ")");
+        assertTrue(entity.getOrderQueue().getCurrent().get().isEmpty(),
+                "the follow-up order completed normally");
+        assertTrue(entity.getOrderQueue().isEmpty(), "the queue is idle again");
+    }
+
+    @Test
+    @DisplayName("对照：可达目的地走到终点，订单移除、队列清空")
+    void reachableDestinationArrivesAndRemovesTheOrder() {
+        OcEngine engine = OcEngineTestSupport.engine(9L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 12L, 8L);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("arriver"), dimension, 3L, 3L);
+        OcEngineMoveOrder order = new OcEngineMoveOrder("test",
+                new OcEngineLocation(dimension, 8L, 6L));
+        entity.getOrderQueue().offer(order);
+
+        for (int i = 0; i < 60; i++) {
+            engine.tick();
+            if (entity.getOrderQueue().getCurrent().get().isEmpty()) {
+                break;
+            }
+        }
+        assertTrue(near(entity.getLocation().getX(), entity.getLocation().getY(), 8.5d, 6.5d),
+                "the entity arrived at the goal tile centre");
+        assertFalse(entity.getOrderQueue().contains(order), "the completed order was removed");
+        assertTrue(entity.getOrderQueue().isEmpty(), "the queue is idle after arrival");
+    }
+
     // Distance to the current route's next waypoint — the anchor the arrival brake clamps
     // against; MAX_VALUE while no move order is current and planned.
     private static double remainingToNextWaypoint(OcEngineEntityInstance entity) {

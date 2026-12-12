@@ -1,10 +1,12 @@
 package io.github.sob1234509876.oc.server.configuration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.server.api.command.OcApiCommandDao;
 import io.github.sob1234509876.oc.server.api.player.OcApiPlayerDao;
 import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
 import io.github.sob1234509876.oc.server.service.OcServerCommandService;
+import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
 import io.github.sob1234509876.oc.server.service.OcServerOsaJwksService;
@@ -57,6 +59,12 @@ public class OcServerServiceConfiguration {
     @NonNull
     public OcServerReadService ocServerReadService(@NonNull OcServerEngineService ocServerEngineService) {
         return new OcServerReadService(ocServerEngineService);
+    }
+
+    @Bean
+    @NonNull
+    public OcServerContentService ocServerContentService(@NonNull OcEngine engine) {
+        return new OcServerContentService(engine);
     }
 
     @Bean

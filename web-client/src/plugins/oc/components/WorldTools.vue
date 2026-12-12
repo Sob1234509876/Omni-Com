@@ -178,8 +178,8 @@ function formatTime(time: number): string {
 <style scoped>
 .world-tools {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  left: 24px;
+  bottom: 24px;
   z-index: 25;
   display: flex;
   flex-direction: column;

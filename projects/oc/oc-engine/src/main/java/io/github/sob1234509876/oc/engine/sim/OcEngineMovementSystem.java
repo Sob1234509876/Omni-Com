@@ -27,9 +27,12 @@ import java.util.Map;
 // writes the 0..1 rotation facing and re-buckets the entity when the step crosses a chunk border
 // (the location write itself re-buckets). Within the arrival radius of the final waypoint the
 // order completes (the entity snaps to the tile centre) and the queue goes idle for the order
-// progress system to promote the next one. An attack move order hands its tick over to combat
-// whenever an enemy stands inside weapon range; a plain move order never pauses (free fire stays
-// decoupled).
+// progress system to promote the next one. A walk that cannot close distance on its goal for the
+// stall budget's consecutive ticks is terminated the same way — the planned route has no
+// re-planning loop, so a world change or a slide trap would otherwise leave the order current
+// forever and silently block every order queued behind it. An attack move order hands its tick
+// over to combat whenever an enemy stands inside weapon range; a plain move order never pauses
+// (free fire stays decoupled).
 //
 // All speeds are tiles per tick; one tick is the whole integration step, so no delta time rides
 // along. A move order always targets a tile centre; a destination in another dimension is skipped
@@ -42,11 +45,33 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     // Movement below this many tiles in a tick is not even worth writing back.
     private static final double MOVEMENT_EPSILON = 1e-4d;
 
-    // Per entity walk state: only the speed ramp lives here, the route rides on the order.
+    // A walk that goes this many consecutive ticks without getting measurably closer to its goal
+    // is wedged and is terminated, so the orders behind it keep the queue flowing. The family
+    // backstop idea of the attack move / board / debark 600 tick timeout budgets, but measured
+    // on goal progress instead of wall ticks: a long honest walk resets the counter every tick
+    // it closes distance, while a wedged one (the world closed over a planned route, the greedy
+    // slide trapped the body in a pocket, degenerate content data cannot move at all, the
+    // executor rides out of the world) can never reset it and dies at the budget.
+    private static final long STALL_BUDGET_TICKS = 600L;
+
+    // Per entity walk state: the speed ramp plus the stall budget bookkeeping; the route rides
+    // on the order.
     private static final class Walk {
 
         private final OcEngineEntityInstance entity;
         private double currentSpeed;
+
+        // The move order this state tracks; a reused entry adopting a new order resets the
+        // stall bookkeeping, because the old route's best distance says nothing about the new
+        // one.
+        private OcEngineApiMoveOrder order;
+
+        // Best goal distance seen for the current order; progress is a strict improvement
+        // beyond the movement epsilon below it.
+        private double bestRemainingToGoal = Double.MAX_VALUE;
+
+        // Consecutive ticks without such an improvement against the current order's budget.
+        private long stalledTicks;
 
         private Walk(@NonNull OcEngineEntityInstance entity) {
             this.entity = entity;
@@ -104,6 +129,17 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
 
     private void tickWalk(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
             @NonNull OcEngineEntityInstance entity, @NonNull OcEngineApiMoveOrder move) {
+        OcEngineOrderQueue<OcEngineApiOrder> queue =
+                OcEngineOrderQueue.engine(entity.getOrderQueue());
+        Walk walk = walks.computeIfAbsent(entity.getId(), key -> new Walk(entity));
+        if (!accountProgress(entity, move, walk)) {
+            // Wedged beyond the stall budget: terminate the order here so the queue goes back
+            // to the order progress system and the next pending order takes over — the walk
+            // would otherwise stay current forever and block every later order.
+            queue.clearCurrent();
+            walks.remove(entity.getId());
+            return;
+        }
         if (entity.getChunk() == null) {
             // Loaded into a carrier or otherwise out of the world: nothing to steer.
             return;
@@ -119,9 +155,6 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             // or planning failed and the drop is pending: nothing to follow this tick.
             return;
         }
-        OcEngineOrderQueue<OcEngineApiOrder> queue =
-                OcEngineOrderQueue.engine(entity.getOrderQueue());
-        Walk walk = walks.computeIfAbsent(entity.getId(), key -> new Walk(entity));
         double x = entity.getLocation().getX();
         double y = entity.getLocation().getY();
         while (waypoints.size() > 1
@@ -189,6 +222,33 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         }
         // The location write re-buckets the entity across chunk borders on its own.
         entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
+    }
+
+    // One stall-accounting step for the walk; true while the walk may continue. Progress is the
+    // goal distance improving by more than the movement epsilon against the best seen for this
+    // order — waypoint following, plain walking and the arrival snap all improve it, while a
+    // wedged standstill (and every tick an order spends out of the world, out of its dimension
+    // or without a planned route) does not. Combat-paused attack move ticks never reach here,
+    // so an engagement does not burn the walk's budget.
+    private boolean accountProgress(@NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineApiMoveOrder move, @NonNull Walk walk) {
+        if (walk.order != move) {
+            walk.order = move;
+            walk.bestRemainingToGoal = Double.MAX_VALUE;
+            walk.stalledTicks = 0L;
+        }
+        List<OcEngineApiPreciseLocation> waypoints = move.getWaypoints();
+        double remaining = waypoints.isEmpty() ? Double.MAX_VALUE
+                : distance(entity.getLocation().getX(), entity.getLocation().getY(),
+                        waypoints.get(waypoints.size() - 1).getX(),
+                        waypoints.get(waypoints.size() - 1).getY());
+        if (remaining < walk.bestRemainingToGoal - MOVEMENT_EPSILON) {
+            walk.bestRemainingToGoal = remaining;
+            walk.stalledTicks = 0L;
+            return true;
+        }
+        walk.stalledTicks++;
+        return walk.stalledTicks < STALL_BUDGET_TICKS;
     }
 
     // Moves the entity by the step while respecting the terrain, sliding along an obstacle rather

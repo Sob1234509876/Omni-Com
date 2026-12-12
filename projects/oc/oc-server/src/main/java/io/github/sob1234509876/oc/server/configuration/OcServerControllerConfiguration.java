@@ -1,8 +1,10 @@
 package io.github.sob1234509876.oc.server.configuration;
 
 import io.github.sob1234509876.oc.server.controller.OcServerCommandController;
+import io.github.sob1234509876.oc.server.controller.OcServerContentController;
 import io.github.sob1234509876.oc.server.controller.OcServerReadController;
 import io.github.sob1234509876.oc.server.service.OcServerCommandService;
+import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
 import io.github.sob1234509876.oc.server.service.OcServerReadService;
 import lombok.Data;
@@ -30,6 +32,12 @@ public class OcServerControllerConfiguration {
     public OcServerCommandController ocServerCommandController(@NonNull OcServerCommandService ocServerCommandService,
                                                                @NonNull OcServerPlayerService ocServerPlayerService) {
         return new OcServerCommandController(ocServerCommandService, ocServerPlayerService);
+    }
+
+    @Bean
+    @NonNull
+    public OcServerContentController ocServerContentController(@NonNull OcServerContentService ocServerContentService) {
+        return new OcServerContentController(ocServerContentService);
     }
 
 }

@@ -9,6 +9,38 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Fixed
+- A move order with no way to finish wedged the entity's order queue
+  forever: the plan-then-walk pipeline terminates an order when its planning
+  fails outright, but a walking order that got stuck (the world closed over
+  the planned route, the greedy slide trapped the body in a pocket) had no
+  termination at all - it stayed current, `promote()` never continued, and
+  every later MOVE answered 200 while the entity never moved again (the
+  reporter's batch moves died exactly this way after the first walk stalled
+  11 tiles in). The movement system now kills a walk after 600 consecutive
+  ticks without a measurable reduction of the goal distance (the family
+  backstop of the attack-move budget, but measured on goal progress: an
+  honest long walk resets the counter every tick it closes distance,
+  engagement pauses of attack-move do not burn it, and a reused walk entry
+  resets the bookkeeping when a new order takes over). Reproduced in a test
+  (walled-off east route, two orders: before the fix the second never ran,
+  after it takes over), plus a planner-fail control and an arrival control.
+- `MOVE` / `ATTACK_MOVE` destinations on impassable tiles (water, rock) are
+  rejected at command time now: 400 "Destination tile is impassable" through
+  the shared description-header contract, using the same passability view as
+  the opening-base site search and the planner.
+
+### Added
+- Texture serving, the server half of the texture chain: content registry
+  entries (`/public/oc/registry?kind=...`) now carry optional `textureUrl` /
+  `iconUrl` fields - relative paths to the new public endpoint
+  `GET /public/oc/texture?kind=<entity|building|item>&name=<name>`, which
+  reads the texture reference registered on that content type (the plugins'
+  in-jar SVGs) and answers the bytes (`image/svg+xml`), cached per
+  kind/name. Unknown names, types without a texture and unreadable
+  references answer 404 "Texture not found"; unknown kinds answer 400. The
+  web client (previous entry) consumes exactly these fields.
+
 ### Added
 - The OC event bus now answers a `{"event":"subscribe","dimensionId":n}`
   frame with an immediate `snapshot` frame (`dimensionId`, `tick`,

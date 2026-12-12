@@ -393,16 +393,19 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             case MOVE -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
                 var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
+                requirePassableDestination(destination);
 
                 // Tile anchored destination (the movement system steers to the tile centre): the
                 // double payload floors into the OcEngineLocation tile. The player's move has no
-                // timeout — a walled-in goal fails on its own in the planner.
+                // timeout — the engine's stall budget terminates a walk that cannot close
+                // distance, and an impassable goal tile is refused here at command time.
                 yield (Object) offer(entity.getOrderQueue(),
                         new OcEngineMoveOrder(issuer, destination));
             }
             case ATTACK_MOVE -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
                 var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
+                requirePassableDestination(destination);
 
                 // Fight-on-the-way walk; the 600 tick budget is the engine's default so a stalled
                 // engagement cannot wedge the queue forever.
@@ -563,6 +566,18 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var dimension = requireDimension(dimensionId);
         return new OcEngineLocation(dimension, (long) Math.floor(requireNumber(x, "x")),
                 (long) Math.floor(requireNumber(y, "y")));
+    }
+
+    // The command-time ground check for the walk family, against the engine's shared passability
+    // view (the same water/rock view the opening base search and the planner use): a destination
+    // tile the walker can never stand on would be planned-then-dropped on the order's first
+    // tick, so it is refused here with the shared 400 contract instead of entering the queue.
+    private void requirePassableDestination(@NonNull OcEngineLocation destination) {
+        if (destination.getDimension() instanceof OcEngineDimension dimension
+                && !engine.passability(dimension).passable(
+                        (int) destination.getX(), (int) destination.getY())) {
+            throw OcServerCommandRejected.badRequest("Destination tile is impassable");
+        }
     }
 
     // The optional TRAIN rally point; all three slots must travel together.

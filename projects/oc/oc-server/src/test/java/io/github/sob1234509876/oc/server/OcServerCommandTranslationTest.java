@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.server;
 
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.OcEngineTile;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
@@ -94,6 +95,50 @@ class OcServerCommandTranslationTest {
         assertEquals(7L, order.getDestination().getX());
         assertEquals(8L, order.getDestination().getY());
         assertEquals(600L, order.getTimeoutTicks());
+    }
+
+    @Test
+    @DisplayName("MOVE 目的瓦片不可通行（水）拒绝 400：Destination tile is impassable")
+    void moveOntoImpassableGroundRejected() {
+        var fx = fixture();
+        var player = fx.spawnPlayer(2, 2);
+
+        // The opening area's noise pins the ground walkable, so the water tile is stamped
+        // explicitly at the command's floored destination tile.
+        var water = new OcEngineTile("water", "test water", 0L, "#3b6ea5");
+        fx.engine.dimensions().get(0).loadChunk(0L, 0L).setTile(5, 6, water);
+
+        var command = fx.command(OcApiCommandType.MOVE);
+        command.setEntityId(OcServerEngineService.apiId(player.getId()));
+        command.setDimensionId(0L);
+        command.setX(5.9);
+        command.setY(6.9);
+
+        var rejected = assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(command));
+        assertEquals(400, rejected.getStatus());
+        assertEquals("Destination tile is impassable", rejected.getMessage());
+    }
+
+    @Test
+    @DisplayName("ATTACK_MOVE 目的瓦片不可通行（岩石）同样拒绝 400")
+    void attackMoveOntoImpassableGroundRejected() {
+        var fx = fixture();
+        var player = fx.spawnPlayer(2, 2);
+
+        var rock = new OcEngineTile("rock", "test rock", 0L, "#6b6f76");
+        fx.engine.dimensions().get(0).loadChunk(0L, 0L).setTile(7, 8, rock);
+
+        var command = fx.command(OcApiCommandType.ATTACK_MOVE);
+        command.setEntityId(OcServerEngineService.apiId(player.getId()));
+        command.setDimensionId(0L);
+        command.setX(7d);
+        command.setY(8d);
+
+        var rejected = assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(command));
+        assertEquals(400, rejected.getStatus());
+        assertEquals("Destination tile is impassable", rejected.getMessage());
     }
 
     @Test

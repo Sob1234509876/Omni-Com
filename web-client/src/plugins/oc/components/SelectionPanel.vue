@@ -323,7 +323,7 @@ function orderState(representativeId: number): string {
 .selection-panel {
   position: absolute;
   left: 12px;
-  bottom: 12px;
+  bottom: 24px;
   right: 200px;
   z-index: 22;
   display: flex;

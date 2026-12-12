@@ -1,7 +1,7 @@
 import { i18n } from "../../../i18n";
 import { sendCommand } from "../api/oc";
 import type { OcCommandPayload } from "../api/types";
-import { showError, showInfo } from "../errors";
+import { showError } from "../errors";
 import {
   buildings,
   entities,
@@ -30,7 +30,7 @@ async function issue(
 ): Promise<boolean> {
   try {
     const command = await sendCommand(type, payload);
-    showInfo(i18n.global.t("oc.command.echoed", { id: command.id }));
+    // 用户要求关闭命令回显 toast：命令是否被接受由选中态/画面变化直接可见，错误仍有 showError
     return true;
   } catch (error) {
     if (!swallow) showError(error);
@@ -51,16 +51,7 @@ async function issueBatch(
     ids.map(async (entityId) => {
       try {
         const command = await sendCommand(type, make(entityId));
-        // 回显只聚合一次，避免多实体多 toast 刷屏
-        if (accepted === 0) {
-          showInfo(
-            i18n.global.t("oc.command.echoedBatch", {
-              id: command.id,
-              count: ids.length,
-              type: i18n.global.t(`oc.command.typeLabel.${type}`),
-            }),
-          );
-        }
+        // 用户要求关闭批量回显 toast（多实体时刷屏）；失败路径的 showError 保留
         accepted++;
       } catch (error) {
         firstError = firstError ?? error;
@@ -179,9 +170,7 @@ export function commandBuild(recipeName: string, x: number, y: number): void {
           x,
           y,
         });
-        if (accepted === 0) {
-          showInfo(i18n.global.t("oc.command.echoed", { id: command.id }));
-        }
+        // 用户要求关闭建造回显 toast（同批量路径）
         accepted++;
       } catch (error) {
         firstError = firstError ?? error;

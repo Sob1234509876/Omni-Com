@@ -64,8 +64,8 @@ async function locate(): Promise<void> {
 /* 圆形（border-radius: 50%），其余配色沿用 tool-button / 覆盖层同款 --oc-* 变量 */
 .player-locator {
   position: absolute;
-  left: 60px;
-  bottom: 12px;
+  left: 72px;
+  bottom: 24px;
   z-index: 25;
   width: 40px;
   height: 40px;
