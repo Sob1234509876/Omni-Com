@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.server;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
@@ -111,26 +112,32 @@ class OcServerDirtyTrackerTest {
     }
 
     @Test
-    @DisplayName("同一 tick 内的区块间移动：删除与新增同时产生")
-    void chunkCrossingProducesRemoveAndAdd() {
+    @DisplayName("同一 tick 内的区块间移动合并为一条新增行：无 remove（不触发客户端失去选中），待删除集同步清账")
+    void chunkCrossingMergesIntoOneAddLine() {
         var fx = OcServerTestSupport.fixture();
         var player = fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
         fx.tickCollector.drainEntityChanges(128);
 
-        var from = fx.engine.dimensions().get(0).loadChunk(0, 0);
-        var to = fx.engine.dimensions().get(0).loadChunk(1, 0);
-        from.getEntities().remove(player);
-        player.setChunk(to);
-        to.getEntities().add(player);
-
+        // The movement-shaped crossing: one location write pulls the instance out of chunk (0,0)
+        // and into chunk (1,0), so the old chunk's diff says remove while the new chunk's says add.
+        player.setLocation(new OcEnginePreciseLocation(fx.engine.dimensions().get(0), 65.5d, 2.5d));
         fx.dirtyTracker.afterTick(fx.engine);
 
-        assertTrue(fx.dirtyTracker.drainRemovals()
-                .contains("entity:" + OcServerEngineService.apiId(player.getId())));
-        assertTrue(fx.dirtyTracker.drainDirty()
-                .containsKey("entity:" + OcServerEngineService.apiId(player.getId())));
+        var id = OcServerEngineService.apiId(player.getId());
+        assertTrue(fx.dirtyTracker.drainRemovals().isEmpty(),
+                "the mover is alive at its new address: no pending deletion");
+        assertTrue(fx.dirtyTracker.drainDirty().containsKey("entity:" + id));
+
+        var lines = fx.tickCollector.drainEntityChanges(128).stream()
+                .filter(line -> line.get("id").equals(id))
+                .toList();
+        assertEquals(1, lines.size(),
+                "the client sees exactly one line for the mover — a remove would deselect it");
+        assertEquals("add", lines.get(0).get("kind"));
+        assertEquals(65.5d, lines.get(0).get("x"),
+                "the merged line carries the arrival position");
     }
 
     @Test

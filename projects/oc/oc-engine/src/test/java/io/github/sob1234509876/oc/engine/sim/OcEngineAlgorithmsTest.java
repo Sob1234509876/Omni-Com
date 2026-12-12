@@ -134,6 +134,84 @@ class OcEngineAlgorithmsTest {
     }
 
     @Test
+    @DisplayName("长绕行不再误报不可达：宽墙远绕的开阔地长路在预算内找到，旧 4096 预算同图放弃")
+    void longDetourAroundAWideWallPlansWithinBudget() {
+        OcEnginePathFinder.OcEnginePassability walled = new OcEnginePathFinder.OcEnginePassability() {
+            @Override
+            public boolean passable(int x, int y) {
+                return x != 150 || y < -120 || y > 120;
+            }
+
+            @Override
+            public double cost(int x, int y) {
+                return 1d;
+            }
+        };
+        OcEnginePathFinder finder = new OcEnginePathFinder(walled);
+        Optional<List<long[]>> detour = finder.findPath(0, 0, 300, 0);
+        assertTrue(detour.isPresent(),
+                "the detour over the wall tip is plain open ground: no false unreachable");
+        List<long[]> tiles = detour.get();
+        assertEquals(300L, tiles.get(tiles.size() - 1)[0]);
+        assertEquals(0L, tiles.get(tiles.size() - 1)[1]);
+        for (long[] tile : tiles) {
+            assertTrue(walled.passable((int) tile[0], (int) tile[1]), "route stays walkable");
+        }
+
+        // The diagnosis pin: admissible A* must expand every tile whose cost-plus-heuristic sits
+        // below the optimal detour cost before it reaches the goal, and on a walk this long that
+        // band alone is tens of thousands of tiles — far past the former 4096 expansion budget,
+        // which is why long walks surfaced as "Unreachable" on ground any player could see was
+        // open.
+        assertTrue(new OcEnginePathFinder(walled, 1.0d, 4096).findPath(0, 0, 300, 0).isEmpty(),
+                "the tight legacy budget still gives up here — the budget stays the guard");
+    }
+
+    @Test
+    @DisplayName("对角夹缝可走：两障碍间的对角缝与 steering 中心规则一致，不再误报不可达")
+    void diagonalGapBetweenTwoObstaclesStaysWalkable() {
+        OcEnginePathFinder.OcEnginePassability squeeze = new OcEnginePathFinder.OcEnginePassability() {
+            @Override
+            public boolean passable(int x, int y) {
+                // Only (1,0) and (0,1) are blocked: the diagonal (0,0) -> (1,1) squeezes between
+                // them, exactly what the centre rule walker steps through without ever standing
+                // on either blocked tile.
+                return !(x == 1 && y == 0) && !(x == 0 && y == 1);
+            }
+
+            @Override
+            public double cost(int x, int y) {
+                return 1d;
+            }
+        };
+        OcEnginePathFinder finder = new OcEnginePathFinder(squeeze);
+        Optional<List<long[]>> through = finder.findPath(0, 0, 1, 1);
+        assertTrue(through.isPresent(),
+                "the diagonal gap is walkable for the centre rule body, the search plans it");
+        assertEquals(1L, through.get().get(through.get().size() - 1)[0]);
+        assertEquals(1L, through.get().get(through.get().size() - 1)[1]);
+    }
+
+    @Test
+    @DisplayName("预算用尽按不可达放弃（爆炸护栏）：极小预算的同图绕行返回空")
+    void exhaustedBudgetGivesUpLikeUnreachable() {
+        OcEnginePathFinder.OcEnginePassability walled = new OcEnginePathFinder.OcEnginePassability() {
+            @Override
+            public boolean passable(int x, int y) {
+                return x != 3 || y < -3 || y > 3;
+            }
+
+            @Override
+            public double cost(int x, int y) {
+                return 1d;
+            }
+        };
+        OcEnginePathFinder finder = new OcEnginePathFinder(walled, 1.0d, 8);
+        assertTrue(finder.findPath(0, 0, 6, 0).isEmpty(),
+                "a budget too small for the detour answers empty, like unreachable");
+    }
+
+    @Test
     @DisplayName("网格空间索引：inRadius 邻域查询、nearest 过滤、update/remove")
     void spatialIndexBucketsQueries() {
         OcEngine engine = OcEngineTestSupport.engine(1L);

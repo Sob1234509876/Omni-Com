@@ -30,7 +30,7 @@ class OcEngineBuiltInContentTest {
         var type = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
                 .get(OcEngine.PLAYER_ENTITY_NAME);
         assertEquals(OcEngine.PLAYER_ENTITY_NAME, type.getName());
-        assertEquals(2d, type.getMaxSpeed(), "the built-in player can move");
+        assertEquals(1d, type.getMaxSpeed(), "the built-in player walks one tile per tick");
         assertEquals(0.3d, type.getRadius(), "the built-in player is selectable at body scale");
         OcEngineTestSupport.assertAmount(100L, type.getMaxHealth());
         assertTrue(type.getMaxShield().isZero());

@@ -179,24 +179,35 @@ public class OcServerDirtyTrackerService {
         buildingSnapshots.put(chunk, current);
     }
 
-    // Files one entity payload into the dirty/removal sets and the push line queue.
+    // Files one entity payload into the dirty/removal sets and the push line queue. The two sets
+    // reconcile per id the same way the collector merges its lines: a remove after an add/set of
+    // the same cycle drops the stale dirty payload (the id truly left the world), and an add/set
+    // after a remove clears the pending deletion — the cross chunk mover is alive at its new
+    // address and only needs its document saved.
     private void track(@NonNull String kind, @NonNull OcApiEntity payload) {
-        if (OcServerTickCollectorService.KIND_REMOVE.equals(kind))
+        if (OcServerTickCollectorService.KIND_REMOVE.equals(kind)) {
+            dirty.remove("entity:" + payload.getId());
             removals.add("entity:" + payload.getId());
-        else
+        } else {
+            removals.remove("entity:" + payload.getId());
             dirty.put("entity:" + payload.getId(), payload);
+        }
 
         tickCollector.entityChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
                 kind, payload.getX(), payload.getY(), payload.getRotation(), payload.getRadius(),
                 payload.getHealth(), payload.getShield());
     }
 
-    // Files one building payload into the dirty/removal sets and the push line queue.
+    // Files one building payload into the dirty/removal sets and the push line queue; the same
+    // per id reconciliation as the entity side.
     private void track(@NonNull String kind, @NonNull OcApiBuilding payload) {
-        if (OcServerTickCollectorService.KIND_REMOVE.equals(kind))
+        if (OcServerTickCollectorService.KIND_REMOVE.equals(kind)) {
+            dirty.remove("building:" + payload.getId());
             removals.add("building:" + payload.getId());
-        else
+        } else {
+            removals.remove("building:" + payload.getId());
             dirty.put("building:" + payload.getId(), payload);
+        }
 
         tickCollector.buildingChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
                 kind, payload.getX(), payload.getY(), payload.getWidth(), payload.getHeight(),

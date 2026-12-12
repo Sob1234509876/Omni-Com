@@ -3,7 +3,6 @@ package io.github.sob1234509876.oc.server.service;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -11,15 +10,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-// Accumulates the change lines of one tick (and the dimension-less chunk/instruction frames) so
-// the engine service can group them into websocket frames after the tick finished. Written from
+// Accumulates the change lines of one push cycle (and the dimension-less chunk/instruction frames)
+// so the engine service can group them into websocket frames after the tick finished. Written from
 // the engine/scheduler thread (dirty tracker listeners) and from REST threads (instruction
-// lifecycle frames), drained by the scheduler thread — hence the concurrent queues.
+// lifecycle frames), drained by the scheduler thread — hence the synchronized merge map and the
+// concurrent broadcast queue.
 //
 // Entity change line shape: {"id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
 // "x":..,"y":..,"rotation":..,"radius":..,"health":"..","shield":".."} (buildings carry
 // x/y/width/height as tile integers and no rotation). Frame shapes are documented on
 // OcServerEngineService.
+//
+// Final state merge. The change lines are keyed "entity:<id>" / "building:<id>" and a later line
+// for a known key replaces the earlier one wholesale, so each id drains exactly once per push
+// cycle carrying its final state. This is what keeps a cross chunk move from flickering on the
+// client: the per chunk diff reports the mover as remove (old chunk) and add (new chunk) in the
+// same cycle, and two frames in that order would make the client's applyChange("remove") delete
+// the body and drop its selection before the re-add. Merged, the client receives one line with
+// the arrival position and its selection survives. The first kind survives the same way: a line
+// pair that starts from add/set and ends in remove still drains as one remove (the id genuinely
+// left the world), so no stale body survives either direction. Batch truncation cannot split a
+// pair anymore — one merged entry is one drain unit. Order across different ids is not promised.
 @Data
 @NoArgsConstructor
 public class OcServerTickCollectorService {
@@ -28,8 +39,12 @@ public class OcServerTickCollectorService {
     public static final String KIND_SET = "set";
     public static final String KIND_REMOVE = "remove";
 
+    // The merged change lines of the current push cycle in first-touch order, keyed by the
+    // "entity:<id>" / "building:<id>" line identity (id spaces are shared across the kinds, the
+    // prefix keeps the namespaces apart anyway). Entity and building lines share one map, so a
+    // mixed cycle drains as one interleaved stream like the old queue did.
     @NonNull
-    private ConcurrentLinkedQueue<@NonNull Map<@NonNull String, @NonNull Object>> entityChanges = new ConcurrentLinkedQueue<>();
+    private LinkedHashMap<@NonNull String, @NonNull Map<@NonNull String, @NonNull Object>> entityChanges = new LinkedHashMap<>();
 
     // Chunk-loaded and instruction-update frames waiting to be pushed; dimension-less broadcasts.
     @NonNull
@@ -54,7 +69,7 @@ public class OcServerTickCollectorService {
         line.put("health", health);
         line.put("shield", shield);
 
-        entityChanges.add(line);
+        merge("entity:" + id, line);
     }
 
     // Records one building change; positions are tile integers plus the type footprint.
@@ -73,7 +88,15 @@ public class OcServerTickCollectorService {
         line.put("health", health);
         line.put("shield", shield);
 
-        entityChanges.add(line);
+        merge("building:" + id, line);
+    }
+
+    // Last line wins per key: the replacement carries the final state, so the drain sees one
+    // entry per id no matter how often it changed within the cycle.
+    private void merge(@NonNull String key, @NonNull Map<@NonNull String, @NonNull Object> line) {
+        synchronized (entityChanges) {
+            entityChanges.put(key, line);
+        }
     }
 
     // Records the first-seen frame of a freshly loaded chunk.
@@ -99,20 +122,19 @@ public class OcServerTickCollectorService {
         broadcastFrames.add(frame);
     }
 
-    // Takes up to limit change lines for this tick's entity-update frame; the rest stays queued
-    // for the next tick so a hot tick cannot produce arbitrarily large frames.
+    // Takes up to limit merged change lines for this tick's entity-update frame; the rest stays
+    // queued for the next tick so a hot tick cannot produce arbitrarily large frames. An id never
+    // splits across two drains: its single entry is taken or left whole.
     @NonNull
     public List<@NonNull Map<@NonNull String, @NonNull Object>> drainEntityChanges(int limit) {
         var out = new ArrayList<Map<String, Object>>();
 
-        while (out.size() < limit) {
-            // Queue#poll is nullable even with a @NonNull element type; null means "drained".
-            @Nullable Map<@NonNull String, @NonNull Object> line = entityChanges.poll();
-
-            if (line == null)
-                break;
-
-            out.add(line);
+        synchronized (entityChanges) {
+            var lines = entityChanges.entrySet().iterator();
+            while (out.size() < limit && lines.hasNext()) {
+                out.add(lines.next().getValue());
+                lines.remove();
+            }
         }
 
         return out;

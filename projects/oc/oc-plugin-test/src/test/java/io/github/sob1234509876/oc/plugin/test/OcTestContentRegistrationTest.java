@@ -104,7 +104,9 @@ class OcTestContentRegistrationTest {
         assertTrue(registry.containsKey(OcTestContentFactory.HELLHOUND_ENTITY_NAME));
 
         OcEngineEntity player = OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_NAME);
-        assertEquals(2d, player.getMaxSpeed());
+        // The plugin enriches the engine built-in body in place, so this pins the built-in walk
+        // speed (one tile per tick, the user tuned value) through the plugin path.
+        assertEquals(1d, player.getMaxSpeed());
         assertEquals(0.3d, player.getRadius());
         OcTestSupport.assertAmount(100L, player.getMaxHealth());
         OcTestSupport.assertAmount(0L, player.getMaxShield());

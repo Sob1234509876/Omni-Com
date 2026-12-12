@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.engine.sim;
 import lombok.NonNull;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -13,7 +14,14 @@ import java.util.Optional;
 // budget. Everything a node needs lives in flat records and one hash map, the open set is a hand
 // written binary heap over node indices, and the heap is allowed to contain stale entries for a
 // tile that was improved later. A stale entry is detected on pop by comparing its recorded cost
-// with the current best, so no entry ever has to be located and moved inside the heap.
+// with the current best, so no entry ever has to be located and moved inside the heap; the heap
+// table itself grows on demand (bounded like the node table) because a silently dropped push can
+// lose the only route to the goal and turn a reachable goal into a false "unreachable".
+//
+// Diagonal steps follow the same rule the sub-stepped steering applies: a diagonal step is legal
+// when its target tile is passable. The walk never stands on the two orthogonal neighbours, so
+// the diagonal gap between two obstacles stays walkable — the search must not be stricter than
+// the walker it plans for, or walkable ground surfaces as a false "unreachable".
 //
 // Determinism does not come from the container. Nodes are compared by cost, then by the remaining
 // heuristic, then by row and column, so two tiles with the same cost are always expanded in the
@@ -32,6 +40,14 @@ public final class OcEnginePathFinder {
     // allocate without bound, so a search that keeps growing the frontier gives up like a
     // budgeted one.
     private static final int MAX_NODES = 1 << 20;
+
+    // The production expansion budget. The former 4096 gave up on long detours over open ground
+    // (a walk around a lake sweeps a few thousand equal-cost tiles before it reaches the goal —
+    // admissible A* must expand every node closer than the optimal cost, and that set alone grew
+    // past the budget), which surfaced as the reported "visually reachable, Unreachable" defect.
+    // 65536 keeps a worst case plan bounded (at most eight new nodes per expansion, so about half
+    // a million table entries) while covering detours an order of magnitude longer.
+    public static final int DEFAULT_EXPANSION_BUDGET = 1 << 16;
 
     // The passability view this finder searches.
     @NonNull
@@ -55,7 +71,7 @@ public final class OcEnginePathFinder {
     }
 
     public OcEnginePathFinder(@NonNull OcEnginePassability map) {
-        this(map, 1.0d, 4096);
+        this(map, 1.0d, DEFAULT_EXPANSION_BUDGET);
     }
 
     // Hand-written: validates the budgets before storing them (@RequiredArgsConstructor cannot).
@@ -179,7 +195,12 @@ public final class OcEnginePathFinder {
 
         private final List<Node> nodes = new ArrayList<>();
         private final Map<Long, Integer> nodeIds = new HashMap<>();
-        private final int[] heap = new int[Math.min(maxExpansions * 8 + 16, MAX_NODES)];
+
+        // The open set table grows on demand (bounded like the node table). A fixed table sized
+        // from the expansion budget either over-allocated for small searches or had to drop
+        // pushes — a dropped push can hide the only route to the goal behind a full heap and
+        // answer "unreachable" for a walkable goal.
+        private int[] heap = new int[64];
         private int heapSize;
 
         Search(int goalX, int goalY) {
@@ -220,13 +241,9 @@ public final class OcEnginePathFinder {
                     if (dx == 0 && dy == 0) {
                         continue;
                     }
-                    if (dx != 0 && dy != 0) {
-                        // No corner cutting: a diagonal step needs both orthogonal neighbours
-                        // open.
-                        if (!map.passable(current.x + dx, current.y) || !map.passable(current.x, current.y + dy)) {
-                            continue;
-                        }
-                    }
+                    // Diagonal steps have no extra corner guard on purpose: the walker's centre
+                    // rule only ever tests the tile it stands on, so the diagonal gap between
+                    // two obstacles is walkable terrain and the search plans it like one.
                     consider(current, current.x + dx, current.y + dy);
                 }
             }
@@ -245,7 +262,7 @@ public final class OcEnginePathFinder {
 
             Integer existing = nodeIds.get(key(x, y));
             if (existing == null) {
-                if (nodes.size() >= MAX_NODES || nodes.size() >= heap.length) {
+                if (nodes.size() >= MAX_NODES) {
                     return;
                 }
                 create(x, y, tentative, current.id);
@@ -302,13 +319,28 @@ public final class OcEnginePathFinder {
             return (diagonal * SQRT_TWO + straight) * heuristicWeight;
         }
 
-        // Standard binary min heap keyed by f, ties broken by y then x for determinism.
+        // Standard binary min heap keyed by f; f ties prefer the deeper node (smaller remaining
+        // heuristic), which keeps an open ground search near linear instead of sweeping the whole
+        // equal cost band; row and column break whatever is left for determinism.
         private void push(int id) {
             if (heapSize == heap.length) {
+                grow();
+            }
+            if (heapSize == heap.length) {
+                // Only the node table ceiling can leave the table full after growth; the drop is
+                // the same allocation guard as consider()'s node ceiling, and production budgets
+                // stay orders of magnitude below it.
                 return;
             }
             heap[heapSize++] = id;
             siftUp(heapSize - 1);
+        }
+
+        // Doubles the open set table, up to the node table ceiling.
+        private void grow() {
+            if (heap.length < MAX_NODES) {
+                heap = Arrays.copyOf(heap, Math.min(heap.length * 2, MAX_NODES));
+            }
         }
 
         private int pop() {
@@ -326,6 +358,11 @@ public final class OcEnginePathFinder {
             Node right = nodes.get(rightId);
             if (left.f != right.f) {
                 return left.f < right.f;
+            }
+            double leftH = left.f - left.g;
+            double rightH = right.f - right.g;
+            if (leftH != rightH) {
+                return leftH < rightH;
             }
             if (left.y != right.y) {
                 return left.y < right.y;

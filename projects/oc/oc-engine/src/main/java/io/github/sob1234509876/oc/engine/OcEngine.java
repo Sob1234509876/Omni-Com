@@ -232,7 +232,9 @@ public class OcEngine implements OcEngineApiEngine {
     private void registerBuiltInContent() {
         OcEngineEntity player = new OcEngineEntity(PLAYER_ENTITY_NAME,
                 "The player's own body: the engine built-in unit every player starts as.", 0L);
-        player.setMaxSpeed(2d);
+        // One tile per tick (100 ms) reads as a walk; two read as a teleport blink (user report),
+        // and the kinematic ramp keeps arrivals crisp at this speed anyway.
+        player.setMaxSpeed(1d);
         player.setRadius(0.3d);
         player.setMaxHealth(OcEngineAmounts.natural(100L));
         player.setMaxShield(OcEngineAmounts.ZERO);

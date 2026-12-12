@@ -68,4 +68,47 @@ class OcServerTickCollectorTest {
         assertEquals(2, lines.get(0).get("height"));
     }
 
+    @Test
+    @DisplayName("同 id 末态合并：先 remove 后 add（跨区块移动）只出一条 add，先 set 后 remove 只出一条 remove")
+    void sameIdMergesToItsFinalState() {
+        var collector = new OcServerTickCollectorService();
+
+        // The cross chunk mover: the old chunk's diff reports remove, the new chunk's add, one
+        // cycle — the client must see one line at the arrival position, never the remove.
+        collector.entityChange(0, 7, "player", "remove", 2.5, 2.5, 0, 0.3d, "100", "0");
+        collector.entityChange(0, 7, "player", "add", 65.5, 2.5, 0, 0.3d, "100", "0");
+        // The died-this-tick body: set then remove collapses to the remove.
+        collector.entityChange(0, 8, "player", "set", 4.5, 4.5, 0, 0.3d, "50", "0");
+        collector.entityChange(0, 8, "player", "remove", 4.5, 4.5, 0, 0.3d, "0", "0");
+
+        var changes = collector.drainEntityChanges(128);
+        assertEquals(2, changes.size(), "one line per id, final state wins");
+        assertEquals(7L, changes.get(0).get("id"));
+        assertEquals("add", changes.get(0).get("kind"));
+        assertEquals(65.5, changes.get(0).get("x"));
+        assertEquals(8L, changes.get(1).get("id"));
+        assertEquals("remove", changes.get(1).get("kind"));
+        assertTrue(collector.drainEntityChanges(128).isEmpty());
+    }
+
+    @Test
+    @DisplayName("批量截断按合并后的条目计：同一 id 的合并条目不会被拆到两帧")
+    void batchLimitCountsMergedEntriesNotRawLines() {
+        var collector = new OcServerTickCollectorService();
+
+        collector.entityChange(0, 1, "player", "add", 1, 1, 0, 0.3d, "100", "0");
+        collector.entityChange(0, 1, "player", "set", 2, 1, 0, 0.3d, "100", "0");
+        collector.entityChange(0, 2, "player", "add", 3, 1, 0, 0.3d, "100", "0");
+
+        var first = collector.drainEntityChanges(1);
+        assertEquals(1, first.size());
+        assertEquals(1L, first.get(0).get("id"));
+        assertEquals("set", first.get(0).get("kind"), "id 1 drains once, final state");
+        assertEquals(2d, first.get(0).get("x"));
+
+        var second = collector.drainEntityChanges(128);
+        assertEquals(1, second.size());
+        assertEquals(2L, second.get(0).get("id"));
+    }
+
 }

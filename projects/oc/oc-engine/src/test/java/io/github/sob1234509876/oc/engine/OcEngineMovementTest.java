@@ -303,6 +303,91 @@ class OcEngineMovementTest {
     }
 
     @Test
+    @DisplayName("子步进防隧穿：路线中途立起 1 瓦宽墙，速度 2 的实体停在墙前而不是一步跨过")
+    void oneTileWideWallStopsTheWalkerInsteadOfBeingTunnelledThrough() {
+        OcEngine engine = OcEngineTestSupport.engine(10L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 14L, 8L);
+        // Speed 2 is the reported noclip shape: one tick moved two tiles and the single terrain
+        // probe only ever saw the landing tile, so a one tile wide wall between the two was
+        // tunnelled straight through.
+        OcEngineEntity type = OcEngineTestSupport.entity("sprinter");
+        type.setMaxSpeed(2d);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine, type, dimension, 4L, 4L);
+        OcEngineMoveOrder order = new OcEngineMoveOrder("test",
+                new OcEngineLocation(dimension, 12L, 4L));
+        entity.getOrderQueue().offer(order);
+        engine.tick();
+        assertFalse(order.getWaypoints().isEmpty(),
+                "the straight grass route planned on the first tick");
+
+        // Walk most of the way east, then raise a one tile wide wall exactly on the planned
+        // straight line — the production shape of the report: the world changes under a planned
+        // route and the route keeps pointing through the wall.
+        int walked = 0;
+        while (entity.getLocation().getX() < 6.5d && walked < 20) {
+            engine.tick();
+            walked++;
+        }
+        OcEngineTile rock = new OcEngineTile("rock", "late wall", 0L, "#6b6f76");
+        dimension.loadChunk(0L, 0L).setTile(8, 4, rock);
+
+        for (int i = 0; i < 60; i++) {
+            engine.tick();
+            double x = entity.getLocation().getX();
+            double y = entity.getLocation().getY();
+            assertFalse((int) Math.floor(x) == 8 && (int) Math.floor(y) == 4,
+                    "the body never stands on the wall tile (was " + x + ", " + y + ")");
+            assertFalse(x > 8.5d && (int) Math.floor(y) == 4,
+                    "the walker never crosses the wall line on its own row");
+        }
+        assertTrue(entity.getLocation().getX() < 8d,
+                "the one tile wall stopped the speed 2 walk in front of it, at "
+                        + entity.getLocation().getX());
+    }
+
+    @Test
+    @DisplayName("视觉可达的长绕行不再误报不可达：宽墙长路的订单照常规划并走到终点")
+    void visuallyReachableLongDetourPlansAndWalks() {
+        OcEngine engine = OcEngineTestSupport.engine(11L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 110L, 70L);
+        // A wall column through the middle of a wide open field, the upper tip 31 tiles off the
+        // straight row (the column reaches well below it too, so rounding the top is the shortest
+        // detour and stays inside the stamped grass): plainly walkable on screen, but an
+        // admissible A* must sweep the whole equal-cost band below the detour cost — the band
+        // that outgrew the former 4096 expansion budget and surfaced as "Unreachable" on ground
+        // the player could see was open.
+        OcEngineTile rock = new OcEngineTile("rock", "long wall", 0L, "#6b6f76");
+        for (int ty = -40; ty <= 60; ty++) {
+            dimension.loadChunk(0L, Math.floorDiv(ty, (long) OcEngineChunk.DEFAULT_HEIGHT))
+                    .setTile(50, Math.floorMod(ty, OcEngineChunk.DEFAULT_HEIGHT), rock);
+        }
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("trekker"), dimension, 20L, 30L);
+        OcEngineMoveOrder order = new OcEngineMoveOrder("test",
+                new OcEngineLocation(dimension, 90L, 30L));
+        entity.getOrderQueue().offer(order);
+        engine.tick();
+        assertFalse(order.getWaypoints().isEmpty(),
+                "the visible detour plans instead of reporting unreachable");
+        // The route really goes around: some waypoint sits high above the straight row 30, well
+        // past the wall's body (the tip corner the string puller keeps).
+        assertTrue(order.getWaypoints().stream().anyMatch(waypoint -> waypoint.getY() >= 55d),
+                "the planned route rounds the wall, it does not point through it");
+
+        boolean arrived = false;
+        for (int i = 0; i < 400 && !arrived; i++) {
+            engine.tick();
+            arrived = entity.getOrderQueue().getCurrent().get().isEmpty();
+        }
+        assertTrue(arrived, "the detour walk completed within the tick cap");
+        assertTrue(near(entity.getLocation().getX(), entity.getLocation().getY(), 90.5d, 30.5d),
+                "the entity reached the far side at (" + entity.getLocation().getX() + ", "
+                        + entity.getLocation().getY() + ")");
+    }
+
+    @Test
     @DisplayName("不可达目的地（岩石目标）在规划时失败即出队，后续订单照常执行")
     void unreachableDestinationDropsTheOrderAndTheQueueKeepsServing() {
         OcEngine engine = OcEngineTestSupport.engine(8L);

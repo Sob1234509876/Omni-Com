@@ -45,6 +45,13 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     // Movement below this many tiles in a tick is not even worth writing back.
     private static final double MOVEMENT_EPSILON = 1e-4d;
 
+    // Longest terrain probe of one move. The passability check is a tile centre test, so a step
+    // longer than half a tile can put its landing tile past a one tile wide wall that an earlier
+    // substep would have caught — the reported noclip tunnelling. Every step is therefore split
+    // into substeps of at most this length (half a tile can never jump a whole tile), and each
+    // substep's landing tile is probed with the same slide fallback.
+    private static final double MAX_SUBSTEP_LENGTH = 0.5d;
+
     // A walk that goes this many consecutive ticks without getting measurably closer to its goal
     // is wedged and is terminated, so the orders behind it keep the queue flowing. The family
     // backstop idea of the attack move / board / debark 600 tick timeout budgets, but measured
@@ -252,9 +259,38 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     }
 
     // Moves the entity by the step while respecting the terrain, sliding along an obstacle rather
-    // than stopping dead at it. The full step first, then the two full-length axis slides, then
-    // nothing. Shared with the combat system's chase march.
+    // than stopping dead at it. The step is split into substeps of at most MAX_SUBSTEP_LENGTH so
+    // no probe can straddle a one tile wide wall (each substep's landing tile is checked); every
+    // substep tries the full step first, then the two full-length axis slides, then stops the walk
+    // there (the already walked substeps stay). Shared with the combat system's chase march and
+    // the boarding march, which take their whole type speed in one call.
     static double[] resolveStep(@NonNull OcEnginePathFinder.OcEnginePassability passability,
+            double fromX, double fromY, double stepX, double stepY) {
+        double length = Math.sqrt(stepX * stepX + stepY * stepY);
+        if (length <= MOVEMENT_EPSILON) {
+            return new double[]{fromX, fromY};
+        }
+        int substeps = (int) Math.ceil(length / MAX_SUBSTEP_LENGTH);
+        double subX = stepX / substeps;
+        double subY = stepY / substeps;
+        double x = fromX;
+        double y = fromY;
+        for (int index = 0; index < substeps; index++) {
+            double[] next = singleStep(passability, x, y, subX, subY);
+            if (Math.abs(next[0] - x) <= MOVEMENT_EPSILON
+                    && Math.abs(next[1] - y) <= MOVEMENT_EPSILON) {
+                // Wedged against terrain mid-step: keep the walked prefix, never push through.
+                break;
+            }
+            x = next[0];
+            y = next[1];
+        }
+        return new double[]{x, y};
+    }
+
+    // One terrain probe of at most MAX_SUBSTEP_LENGTH: the landing tile, then the axis slides of
+    // the same substep length.
+    private static double[] singleStep(@NonNull OcEnginePathFinder.OcEnginePassability passability,
             double fromX, double fromY, double stepX, double stepY) {
         double candidateX = fromX + stepX;
         double candidateY = fromY + stepY;

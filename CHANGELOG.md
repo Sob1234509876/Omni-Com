@@ -9,6 +9,57 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+
+### Added
+- The engine gained the portal site rule the owner specified: a portal is
+  placed on a 2x2 footprint of connected buildable ground, and every tile of
+  the footprint must pass the shared passability view - on hell that refuses
+  the lava recolor of water, on the surface water and rock - so a portal can
+  never spawn on lava. `OcEngineInstances.requirePortalSite` is the gate and
+  `spawnPortal` the only sanctioned placement entry (the portal instance
+  gained its anchor location), with site tests covering pass, straddling and
+  one-tile-overlap rejections. No production path places portals yet; the
+  rule is baked in for whoever implements that.
+
+### Fixed
+- A move order whose walk gets wedged (the world closed over the planned
+  route, the greedy slide trapped the body in a pocket) blocked the entity's
+  order queue forever - it stayed current, `promote()` never continued, and
+  every later MOVE answered 200 while the entity never moved again (the
+  reporter's batch moves died exactly this way after the first walk stalled
+  11 tiles in). The movement system now kills a walk after 600 consecutive
+  ticks without a measurable reduction of the goal distance (an honest long
+  walk resets the counter every tick it closes distance, attack-move
+  engagement pauses do not burn it, and a reused walk entry resets the
+  bookkeeping when a new order takes over). Reproduced in a test (walled-off
+  route, two orders: before the fix the second never ran, after it takes
+  over).
+- Movement tunnelling: a 2-tile-per-tick step only checked its landing tile,
+  so a 1-tile-wide wall or water strip was jumped clean over (noclip).
+  `resolveStep` now sub-steps in <=0.5-tile pieces, each passability-checked -
+  movement, attack-move pursuit and boarding all benefit - and the built-in
+  player speed dropped from 2 to 1 tile per tick (the owner called the old
+  pace teleport-like).
+- False "unreachable" on visually reachable destinations: the path finder's
+  4096-expansion budget gave up on long open-ground detours (a real path
+  exists but the admissible A* must expand a huge equal-cost band first);
+  the budget is now 65536 with the exhaustion contract pinned by test, the
+  missing f-then-remaining-heuristic tie-break is implemented (the search
+  degrades to near-linear instead of sweeping the whole equal-cost band),
+  the extra no-corner-cutting guard is dropped to match the steering centre
+  rule (a diagonal gap between two obstacles stays walkable, pinned by
+  test), and the binary heap grows on demand instead of silently dropping
+  pushes past a fixed table size. The destination-vs-planner passability
+  views were verified to be the same object.
+- Entities crossing a chunk border while moving emitted a `remove` (old
+  chunk's diff) followed by an `add` (new chunk's diff); the client's remove
+  path deleted the entity and deselected it, so a walking unit flickered out
+  of existence and lost its selection on every border crossing. The tick
+  collector now merges changes per entity id to the final state within one
+  push cycle - remove+add collapses to one add carrying the new position,
+  set+remove collapses to one remove (a real death leaves no residue), and
+  batch limits count merged entries rather than raw lines. The persistence
+  bookkeeping reconciles the same way (a move lands exactly one save).
 ### Changed
 - The world page's bottom overlay elements moved out of the gameplay
   corners: the selected-unit strip (SelectionPanel) shifted right
