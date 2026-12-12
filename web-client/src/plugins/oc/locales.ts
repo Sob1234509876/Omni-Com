@@ -60,6 +60,10 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         expand: "展开",
         batchNote: "命令将发送给全部 {count} 个同型单位",
       },
+      command: {
+        selectionInvalid: "选中的单位已失效，请重新选择",
+        selectionStale: "已跳过 {count} 个失效的选中单位",
+      },
       orderState: {
         queued: "排队中",
         running: "执行中",
@@ -156,6 +160,10 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         shrink: "Collapse",
         expand: "Expand",
         batchNote: "The command will be sent to all {count} units of this type",
+      },
+      command: {
+        selectionInvalid: "The selected units are no longer valid — please select again",
+        selectionStale: "Skipped {count} invalid selected units",
       },
       orderState: {
         queued: "Queued",

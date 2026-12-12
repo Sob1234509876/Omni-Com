@@ -138,11 +138,15 @@ export class GameRenderer {
     const maxCy = Math.floor((this.camera.cy + halfH) / CHUNK_TILES);
     for (let cy = minCy; cy <= maxCy; cy++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
-        const entry = chunks.readyChunk(dimension, cx, cy);
-        if (entry === null || entry.canvas === null) continue;
-        const sx = this.camera.worldToScreenX(cx * CHUNK_TILES, this.width);
-        const sy = this.camera.worldToScreenY(cy * CHUNK_TILES, this.height);
-        ctx.drawImage(entry.canvas, sx, sy, CHUNK_TILES * ts, CHUNK_TILES * ts);
+      const entry = chunks.readyChunk(dimension, cx, cy);
+      if (entry === null || entry.canvas === null) continue;
+      // 相邻区块共用同一组整数边缘坐标（本块右/下边缘与邻块左/上边缘是同一表达式取整，
+      // 数值必然相等）：浮点目标矩形会在接缝处被亚像素混色出偶发暗缝（地图像被割裂）
+      const left = Math.round(this.camera.worldToScreenX(cx * CHUNK_TILES, this.width));
+      const top = Math.round(this.camera.worldToScreenY(cy * CHUNK_TILES, this.height));
+      const right = Math.round(this.camera.worldToScreenX((cx + 1) * CHUNK_TILES, this.width));
+      const bottom = Math.round(this.camera.worldToScreenY((cy + 1) * CHUNK_TILES, this.height));
+      ctx.drawImage(entry.canvas, left, top, right - left, bottom - top);
       }
     }
   }

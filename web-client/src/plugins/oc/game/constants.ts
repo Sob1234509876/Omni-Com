@@ -78,5 +78,8 @@ export const CHUNK_FETCH_CONCURRENCY = 6;
 /** 视野外多少个区块距离内的缓存保留（LRU 释放阈值） */
 export const CHUNK_KEEP_RANGE = 8;
 
+/** 雷达覆盖半径（瓦片，以相机为中心 ±N）：固定世界尺度，视野白框大小随缩放联动 */
+export const RADAR_RADIUS_TILES = 320;
+
 /** 面板收缩状态的 localStorage 键前缀（键 oc.panel-shrink.<typeName>） */
 export const PANEL_SHRINK_PREFIX = "oc.panel-shrink.";

@@ -26,6 +26,8 @@ function draw(): void {
   }
   const accent =
     getComputedStyle(canvas).getPropertyValue("--oc-accent").trim() || "#6060ff";
+  // 视野尺寸传画布 CSS 像素（.oc-game 区域 ≈ window 减 TopNav 48px + 左轨 56px），
+  // radar 内部按 camera.tileSize 换算瓦片
   drawRadar(ctx, SIZE, gameCamera, window.innerWidth - 56, window.innerHeight - 48, accent);
 }
 

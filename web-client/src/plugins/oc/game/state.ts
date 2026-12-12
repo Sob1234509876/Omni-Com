@@ -139,8 +139,9 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       shield: line.shield,
     });
     if (previous !== undefined && previous.typeName !== line.typeName) {
-      // 理论不发生（建筑类型不变），防御：类型变了把实体表里的旧影清掉
-      entities.delete(line.id);
+      // 理论不发生（建筑类型不变），防御：类型变了把实体表里的旧影清掉；
+      // 清实体必须联动清选中，否则 selectedIds 挂死 id（命令入口过滤后静默）
+      if (entities.delete(line.id)) removeSelected(line.id);
     }
   } else {
     const previous = entities.get(line.id);

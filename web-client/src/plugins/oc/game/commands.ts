@@ -1,13 +1,15 @@
 import { i18n } from "../../../i18n";
 import { sendCommand } from "../api/oc";
 import type { OcCommandPayload } from "../api/types";
-import { showError } from "../errors";
+import { showError, showWarning } from "../errors";
 import {
   buildings,
   entities,
   selectedIds,
   currentDimensionId,
   entityDetails,
+  clearSelection,
+  selectOnly,
 } from "./state";
 import { capsOfType } from "./registry";
 
@@ -20,6 +22,26 @@ import { capsOfType } from "./registry";
 /** 选中集合里的实体（不含建筑） */
 function selectedEntities(): number[] {
   return selectedIds.value.filter((id) => entities.has(id));
+}
+
+/**
+ * 命令入口的选中体检：selectedIds 可能残留已从实体/建筑表消失的死 id（历史 remove 帧 /
+ * 页面状态残留），此前表现为过滤后无实体可命令时整条命令静默——既无成功提示也无失败
+ * 提示。全部是死 id → 警告并清空选中；部分失效 → 剔除死 id（活单位照发、建筑选中
+ * 保留）并警告跳过条数。返回可命令的实体 id（不含建筑）。
+ */
+function pruneSelection(): number[] {
+  const units = selectedEntities();
+  const dead = selectedIds.value.filter((id) => !entities.has(id) && !buildings.has(id));
+  if (dead.length === 0) return units;
+  if (units.length === 0) {
+    showWarning(i18n.global.t("oc.game.command.selectionInvalid"));
+    clearSelection();
+    return [];
+  }
+  showWarning(i18n.global.t("oc.game.command.selectionStale", { count: dead.length }));
+  selectOnly(selectedIds.value.filter((id) => !dead.includes(id)));
+  return units;
 }
 
 /** 单条命令发送 + 回显 toast（swallow=true 时错误静默返回 false） */
@@ -43,7 +65,7 @@ async function issueBatch(
   type: string,
   make: (entityId: number) => OcCommandPayload,
 ): Promise<number> {
-  const ids = selectedEntities();
+  const ids = pruneSelection();
   if (ids.length === 0) return 0;
   let accepted = 0;
   let firstError: unknown = null;
@@ -156,7 +178,7 @@ export function commandTransfer(
 
 /** BUILD：对每个选中的建造者逐个发（componentId = 建造者实体 id） */
 export function commandBuild(recipeName: string, x: number, y: number): void {
-  const builders = selectedEntities();
+  const builders = pruneSelection();
   if (builders.length === 0) return;
   let accepted = 0;
   let firstError: unknown = null;
@@ -181,9 +203,12 @@ export function commandBuild(recipeName: string, x: number, y: number): void {
   });
 }
 
-/** 能力判定（右键移动可执行性近似）：有实体（非建筑）即可尝试 move/attack */
-export function hasMoveableSelection(): boolean {
-  return selectedEntities().length > 0;
+/**
+ * 右键命令总闸（onContextMenu 入口）：先清理死选中（必要时提示），再判断是否还有
+ * 可命令的有效实体。空选择 = 静默不放行（现状语义）；全部失效 = 已提示后清空选中。
+ */
+export function ensureCommandableSelection(): boolean {
+  return pruneSelection().length > 0;
 }
 
 /** 类型是否疑似工厂（面板「生产/训练」渲染开关；实例详情到达后以详情为准） */

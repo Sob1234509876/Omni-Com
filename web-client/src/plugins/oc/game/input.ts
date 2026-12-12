@@ -11,7 +11,7 @@ import {
   selectedIds,
   toggleSelected,
 } from "./state";
-import { commandAttack, commandAttackMove, commandBuild, commandMove, hasMoveableSelection, firstInventoryId, commandTransfer } from "./commands";
+import { commandAttack, commandAttackMove, commandBuild, commandMove, ensureCommandableSelection, firstInventoryId, commandTransfer } from "./commands";
 import { mouseScreen } from "./debug";
 import { i18n } from "../../../i18n";
 import { showInfo } from "../errors";
@@ -222,7 +222,8 @@ export function attachGameInput(
 
   function onContextMenu(event: MouseEvent): void {
     event.preventDefault();
-    if (!hasMoveableSelection()) return;
+    // 总闸内先做死选中清理（全部失效会提示并清空），再决定是否放行命令
+    if (!ensureCommandableSelection()) return;
     const world = worldOf(event.offsetX, event.offsetY);
     const entityId = hitEntity(world.x, world.y);
     if (entityId !== null) {

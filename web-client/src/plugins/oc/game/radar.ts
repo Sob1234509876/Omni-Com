@@ -1,14 +1,16 @@
 import type { Camera } from "./camera";
 import { readyKeys } from "./chunks";
 import { entities, buildings, currentDimensionId } from "./state";
-import { COMBAT_TYPES, ENGINEER_TYPES, HOSTILE_TYPES } from "./constants";
+import { COMBAT_TYPES, ENGINEER_TYPES, HOSTILE_TYPES, RADAR_RADIUS_TILES } from "./constants";
 
 /**
  * 右上角雷达图：以当前相机为中心的小地图（160×160）。
  * - 已加载 chunk 网格：淡色方块；
  * - 实体点：己方/普通 = --oc-accent，敌对 = 红，战斗/工程类型再做色相微调；
  * - 建筑点：稍大暗块；视野矩形框：白描边。
- * 覆盖半径自适应 = max(视野宽高) × 1.2 瓦片。颜色经参数注入（canvas 里读不到 CSS 变量）。
+ * 覆盖半径固定 = RADAR_RADIUS_TILES 瓦片（世界尺度恒定，白框大小随缩放联动）；调用方
+ * 传入的视野宽高是画布 CSS 像素，经 camera.tileSize 换算成瓦片。颜色经参数注入
+ * （canvas 里读不到 CSS 变量）。
  */
 
 export function drawRadar(
@@ -23,8 +25,10 @@ export function drawRadar(
   ctx.fillStyle = "rgba(10, 10, 12, 0.85)";
   ctx.fillRect(0, 0, size, size);
 
-  const rangeTiles = Math.max(viewWidth, viewHeight) * 1.2;
-  const pxPerTile = size / (rangeTiles * 2);
+  // 视野像素 → 瓦片（此前直接把像素当瓦片用，白框/区块格比例错 12~72 倍且不随缩放变化）
+  const viewTilesW = viewWidth / camera.tileSize;
+  const viewTilesH = viewHeight / camera.tileSize;
+  const pxPerTile = size / (RADAR_RADIUS_TILES * 2);
   const centerX = size / 2;
   const centerY = size / 2;
   const toX = (worldX: number): number => centerX + (worldX - camera.cx) * pxPerTile;
@@ -57,14 +61,14 @@ export function drawRadar(
     ctx.fill();
   }
 
-  // 视野矩形框
+  // 视野矩形框：真实可视瓦片范围（位置随相机平移、大小随 zoom 缩放联动）
   ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";
   ctx.lineWidth = 1;
   ctx.strokeRect(
-    toX(camera.cx - viewWidth / 2),
-    toY(camera.cy - viewHeight / 2),
-    viewWidth * pxPerTile,
-    viewHeight * pxPerTile,
+    toX(camera.cx - viewTilesW / 2),
+    toY(camera.cy - viewTilesH / 2),
+    viewTilesW * pxPerTile,
+    viewTilesH * pxPerTile,
   );
 }
 

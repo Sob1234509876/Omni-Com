@@ -15,7 +15,9 @@ import {
  *
  * LRU 策略：prune() 按区块中心到相机视野的距离释放（> CHUNK_KEEP_RANGE 个区块外的
  * 条目丢弃，含离屏 canvas）；未生成区块（服务端 404）负缓存 CHUNK_MISS_RETRY_MS 后
- * 允许重试，WS chunk 就绪帧（onChunkReady）会立即清除负缓存并重新拉取。
+ * 允许重试，WS chunk 就绪帧（onChunkReady）会立即清除负缓存并重新拉取；就绪帧到达时
+ * 若同区块请求已在途则只记 readyPending 标记——该请求可能早于生成发出而 404，落地
+ * 失败后立即重拉，避免视野里留一个区块大小的空洞（地图像被割裂）。
  */
 
 /** palette 名 → 兜底填充色（对齐服务端 *_COLOR 常量；仅旧契约无 renders 时用） */
@@ -44,6 +46,8 @@ interface ChunkEntry {
   retryAt: number;
   /** 已在请求队列排队（防重复入队） */
   queued: boolean;
+  /** 在途期间收到 WS chunk 就绪帧（请求早于生成发出而 404 时，落地后立即重拉） */
+  readyPending: boolean;
 }
 
 const cache = new Map<string, ChunkEntry>();
@@ -106,6 +110,7 @@ function entryFor(dimensionId: number, cx: number, cy: number): ChunkEntry {
       lastTouch: 0,
       retryAt: 0,
       queued: false,
+      readyPending: false,
     };
     cache.set(k, entry);
   }
@@ -120,6 +125,7 @@ async function fetchOne(entry: ChunkEntry, nowMs: number): Promise<void> {
     entry.canvas = paintChunk(view);
     entry.state = "ready";
     entry.retryAt = 0;
+    entry.readyPending = false;
   } catch (error) {
     // 404/错误 = 服务端尚未生成该区块：负缓存等 WS chunk 就绪帧或超时重试
     entry.state = "missing";
@@ -128,6 +134,15 @@ async function fetchOne(entry: ChunkEntry, nowMs: number): Promise<void> {
   } finally {
     entry.queued = false;
     inFlight--;
+    // 在途期间 WS 已宣布区块生成而本次请求失败（请求发出早于生成）：立即重拉，
+    // 不等负缓存超时，否则视野里会留一个区块大小的空洞直到重试
+    if (entry.state === "missing" && entry.readyPending) {
+      entry.readyPending = false;
+      entry.retryAt = 0;
+      entry.queued = true;
+      pendingQueue.push({ dimensionId: entry.dimensionId, cx: entry.cx, cy: entry.cy, at: nowMs });
+      pump();
+    }
   }
 }
 
@@ -181,11 +196,17 @@ export function readyChunk(
 /** WS chunk 就绪帧：清负缓存 + 立即重拉（服务端告知区块已生成） */
 export function onChunkReady(dimensionId: number, cx: number, cy: number, nowMs: number): void {
   const entry = cache.get(key(dimensionId, cx, cy));
-  if (entry === undefined || entry.queued || entry.state === "ready") return;
+  if (entry === undefined || entry.state === "ready") return;
+  if (entry.queued) {
+    // 请求在途/在队：本次请求可能早于生成发出而 404，记标记让 fetchOne 落地失败时重拉
+    entry.readyPending = true;
+    return;
+  }
   entry.state = "loading";
   entry.retryAt = 0;
   entry.lastTouch = nowMs;
   entry.queued = true;
+  entry.readyPending = false;
   pendingQueue.push({ dimensionId, cx, cy, at: nowMs });
   pump();
 }

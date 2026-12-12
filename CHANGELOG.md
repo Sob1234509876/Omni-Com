@@ -10,6 +10,32 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 
+### Fixed
+- Terrain seams at chunk borders: the terrain tiles were drawn from float
+  target rectangles, so sub-pixel rasterization blended chunk edges with the
+  dark backdrop whenever the camera sat at a fractional position - the
+  occasional tear exactly on a chunk border. Adjacent chunks now share
+  rounded edge coordinates (a chunk's right/bottom edge is the same rounded
+  expression as its neighbor's left/top), so chunks join pixel-exact. A
+  `chunk-ready` frame arriving while the REST fetch is still in flight also
+  marks the entry and retries immediately instead of waiting out the 5-second
+  negative cache (that stale hole read as a torn 64x64 gap).
+- Silent dead-selection moves: selected ids that no longer exist in the
+  entity map made `selectedEntities()` return empty and `issueBatch` return
+  without sending anything - no command, no toast, nothing. Batch command
+  entries now prune the selection first: fully dead selections warn and
+  clear, partially dead ones skip the dead ids (toast with the count) and
+  still execute on the valid units, and the right-click gate uses the same
+  cleanup. A defensive `entities.delete` in the building-branch of the frame
+  handler now also deselects, closing one path that produced dead ids.
+
+### Fixed
+- The radar's viewport rectangle ignored the camera tile size entirely (it
+  treated CSS pixels as tiles, skewing everything 12-72x and never reacting
+  to zoom). It now converts the viewport through `camera.tileSize` and covers
+  a fixed 320-tile world radius, so the white box tracks the camera and
+  scales with zoom while chunk cells stay constant.
+
 ### Added
 - The engine gained the portal site rule the owner specified: a portal is
   placed on a 2x2 footprint of connected buildable ground, and every tile of
