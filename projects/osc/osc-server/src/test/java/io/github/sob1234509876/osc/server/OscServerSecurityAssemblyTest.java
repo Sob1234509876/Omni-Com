@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // auto-configurations and registration-time conditions included) and creates no bean, so no
 // Mongo, FTP server or port is needed. Pins that @ConditionalOnMissingBean leaves the standalone
 // server untouched, and that it does back off once another server's pair was read first - the
-// contract the single-process launch (oc-plugin-test's OcPluginDevServer) relies on.
+// contract the single-process launch (oc-plugin-test's Main) relies on.
 class OscServerSecurityAssemblyTest {
 
     @Test

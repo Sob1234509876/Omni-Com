@@ -1,17 +1,17 @@
 package io.github.sob1234509876.oc.server;
 
-import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommandDao;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntityDao;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstructionDao;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayerDao;
-import io.github.sob1234509876.oc.server.api.world.OcApiWorld;
-import io.github.sob1234509876.oc.server.api.world.OcApiWorldDao;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerDao;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiWorld;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiWorldDao;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -29,25 +29,25 @@ public final class OcServerTestDaos {
     private OcServerTestDaos() {
     }
 
-    public static final class MapPlayerDao implements OcApiPlayerDao {
+    public static final class MapPlayerDao implements OcServerApiPlayerDao {
 
-        public final Map<Long, OcApiPlayer> players = new LinkedHashMap<>();
+        public final Map<Long, OcServerApiPlayer> players = new LinkedHashMap<>();
 
         @Override
-        public <S extends OcApiPlayer> S save(S entity) {
+        public <S extends OcServerApiPlayer> S save(S entity) {
             players.put(entity.getId(), entity);
             return entity;
         }
 
         @Override
-        public <S extends OcApiPlayer> Iterable<S> saveAll(Iterable<S> entities) {
+        public <S extends OcServerApiPlayer> Iterable<S> saveAll(Iterable<S> entities) {
             for (var e : entities)
                 save(e);
             return entities;
         }
 
         @Override
-        public Optional<OcApiPlayer> findById(Long id) {
+        public Optional<OcServerApiPlayer> findById(Long id) {
             return Optional.ofNullable(players.get(id));
         }
 
@@ -57,13 +57,13 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public Iterable<OcApiPlayer> findAll() {
+        public Iterable<OcServerApiPlayer> findAll() {
             return List.copyOf(players.values());
         }
 
         @Override
-        public Iterable<OcApiPlayer> findAllById(Iterable<Long> ids) {
-            var out = new ArrayList<OcApiPlayer>();
+        public Iterable<OcServerApiPlayer> findAllById(Iterable<Long> ids) {
+            var out = new ArrayList<OcServerApiPlayer>();
             for (var id : ids) {
                 var found = players.get(id);
                 if (found == null)
@@ -84,7 +84,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void delete(OcApiPlayer entity) {
+        public void delete(OcServerApiPlayer entity) {
             players.remove(entity.getId());
         }
 
@@ -95,7 +95,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void deleteAll(Iterable<? extends OcApiPlayer> entities) {
+        public void deleteAll(Iterable<? extends OcServerApiPlayer> entities) {
             for (var e : entities)
                 players.remove(e.getId());
         }
@@ -106,7 +106,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public List<OcApiPlayer> findByCurrentDimensionId(long currentDimensionId) {
+        public List<OcServerApiPlayer> findByCurrentDimensionId(long currentDimensionId) {
             return players.values().stream()
                     // currentDimensionId is @Nullable (players not yet in the world match nothing).
                     .filter(p -> p.getCurrentDimensionId() != null
@@ -115,32 +115,32 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public List<OcApiPlayer> findByJoinTimeAfter(long joinTime) {
+        public List<OcServerApiPlayer> findByJoinTimeAfter(long joinTime) {
             return players.values().stream()
                     .filter(p -> p.getJoinTime() > joinTime)
                     .toList();
         }
     }
 
-    public static final class MapWorldDao implements OcApiWorldDao {
+    public static final class MapWorldDao implements OcServerApiWorldDao {
 
-        public final Map<String, OcApiWorld> worlds = new LinkedHashMap<>();
+        public final Map<String, OcServerApiWorld> worlds = new LinkedHashMap<>();
 
         @Override
-        public <S extends OcApiWorld> S save(S entity) {
+        public <S extends OcServerApiWorld> S save(S entity) {
             worlds.put(entity.getId(), entity);
             return entity;
         }
 
         @Override
-        public <S extends OcApiWorld> Iterable<S> saveAll(Iterable<S> entities) {
+        public <S extends OcServerApiWorld> Iterable<S> saveAll(Iterable<S> entities) {
             for (var e : entities)
                 save(e);
             return entities;
         }
 
         @Override
-        public Optional<OcApiWorld> findById(String id) {
+        public Optional<OcServerApiWorld> findById(String id) {
             return Optional.ofNullable(worlds.get(id));
         }
 
@@ -150,13 +150,13 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public Iterable<OcApiWorld> findAll() {
+        public Iterable<OcServerApiWorld> findAll() {
             return List.copyOf(worlds.values());
         }
 
         @Override
-        public Iterable<OcApiWorld> findAllById(Iterable<String> ids) {
-            var out = new ArrayList<OcApiWorld>();
+        public Iterable<OcServerApiWorld> findAllById(Iterable<String> ids) {
+            var out = new ArrayList<OcServerApiWorld>();
             for (var id : ids) {
                 var found = worlds.get(id);
                 if (found == null)
@@ -177,7 +177,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void delete(OcApiWorld entity) {
+        public void delete(OcServerApiWorld entity) {
             worlds.remove(entity.getId());
         }
 
@@ -188,7 +188,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void deleteAll(Iterable<? extends OcApiWorld> entities) {
+        public void deleteAll(Iterable<? extends OcServerApiWorld> entities) {
             for (var e : entities)
                 worlds.remove(e.getId());
         }
@@ -199,32 +199,32 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public List<OcApiWorld> findBySeed(long seed) {
+        public List<OcServerApiWorld> findBySeed(long seed) {
             return worlds.values().stream()
                     .filter(w -> seed == w.getSeed())
                     .toList();
         }
     }
 
-    public static final class MapEntityDao implements OcApiEntityDao {
+    public static final class MapEntityDao implements OcServerApiEntityDao {
 
-        public final Map<Long, OcApiEntity> entities = new LinkedHashMap<>();
+        public final Map<Long, OcServerApiEntity> entities = new LinkedHashMap<>();
 
         @Override
-        public <S extends OcApiEntity> S save(S entity) {
+        public <S extends OcServerApiEntity> S save(S entity) {
             entities.put(entity.getId(), entity);
             return entity;
         }
 
         @Override
-        public <S extends OcApiEntity> Iterable<S> saveAll(Iterable<S> entities) {
+        public <S extends OcServerApiEntity> Iterable<S> saveAll(Iterable<S> entities) {
             for (var e : entities)
                 save(e);
             return entities;
         }
 
         @Override
-        public Optional<OcApiEntity> findById(Long id) {
+        public Optional<OcServerApiEntity> findById(Long id) {
             return Optional.ofNullable(entities.get(id));
         }
 
@@ -234,13 +234,13 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public Iterable<OcApiEntity> findAll() {
+        public Iterable<OcServerApiEntity> findAll() {
             return List.copyOf(entities.values());
         }
 
         @Override
-        public Iterable<OcApiEntity> findAllById(Iterable<Long> ids) {
-            var out = new ArrayList<OcApiEntity>();
+        public Iterable<OcServerApiEntity> findAllById(Iterable<Long> ids) {
+            var out = new ArrayList<OcServerApiEntity>();
             for (var id : ids) {
                 var found = entities.get(id);
                 if (found == null)
@@ -261,7 +261,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void delete(OcApiEntity entity) {
+        public void delete(OcServerApiEntity entity) {
             entities.remove(entity.getId());
         }
 
@@ -272,7 +272,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void deleteAll(Iterable<? extends OcApiEntity> removed) {
+        public void deleteAll(Iterable<? extends OcServerApiEntity> removed) {
             for (var e : removed)
                 entities.remove(e.getId());
         }
@@ -283,33 +283,33 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public List<OcApiEntity> findByDimensionIdOrderById(long dimensionId) {
+        public List<OcServerApiEntity> findByDimensionIdOrderById(long dimensionId) {
             return entities.values().stream()
                     .filter(e -> dimensionId == e.getDimensionId())
-                    .sorted(Comparator.comparingLong(OcApiEntity::getId))
+                    .sorted(Comparator.comparingLong(OcServerApiEntity::getId))
                     .toList();
         }
     }
 
-    public static final class MapBuildingDao implements OcApiBuildingDao {
+    public static final class MapBuildingDao implements OcServerApiBuildingDao {
 
-        public final Map<Long, OcApiBuilding> buildings = new LinkedHashMap<>();
+        public final Map<Long, OcServerApiBuilding> buildings = new LinkedHashMap<>();
 
         @Override
-        public <S extends OcApiBuilding> S save(S entity) {
+        public <S extends OcServerApiBuilding> S save(S entity) {
             buildings.put(entity.getId(), entity);
             return entity;
         }
 
         @Override
-        public <S extends OcApiBuilding> Iterable<S> saveAll(Iterable<S> entities) {
+        public <S extends OcServerApiBuilding> Iterable<S> saveAll(Iterable<S> entities) {
             for (var e : entities)
                 save(e);
             return entities;
         }
 
         @Override
-        public Optional<OcApiBuilding> findById(Long id) {
+        public Optional<OcServerApiBuilding> findById(Long id) {
             return Optional.ofNullable(buildings.get(id));
         }
 
@@ -319,13 +319,13 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public Iterable<OcApiBuilding> findAll() {
+        public Iterable<OcServerApiBuilding> findAll() {
             return List.copyOf(buildings.values());
         }
 
         @Override
-        public Iterable<OcApiBuilding> findAllById(Iterable<Long> ids) {
-            var out = new ArrayList<OcApiBuilding>();
+        public Iterable<OcServerApiBuilding> findAllById(Iterable<Long> ids) {
+            var out = new ArrayList<OcServerApiBuilding>();
             for (var id : ids) {
                 var found = buildings.get(id);
                 if (found == null)
@@ -346,7 +346,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void delete(OcApiBuilding entity) {
+        public void delete(OcServerApiBuilding entity) {
             buildings.remove(entity.getId());
         }
 
@@ -357,7 +357,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void deleteAll(Iterable<? extends OcApiBuilding> entities) {
+        public void deleteAll(Iterable<? extends OcServerApiBuilding> entities) {
             for (var e : entities)
                 buildings.remove(e.getId());
         }
@@ -368,33 +368,33 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public List<OcApiBuilding> findByDimensionIdOrderById(long dimensionId) {
+        public List<OcServerApiBuilding> findByDimensionIdOrderById(long dimensionId) {
             return buildings.values().stream()
                     .filter(b -> dimensionId == b.getDimensionId())
-                    .sorted(Comparator.comparingLong(OcApiBuilding::getId))
+                    .sorted(Comparator.comparingLong(OcServerApiBuilding::getId))
                     .toList();
         }
     }
 
-    public static final class MapCommandDao implements OcApiCommandDao {
+    public static final class MapCommandDao implements OcServerApiCommandDao {
 
-        public final Map<Long, OcApiCommand> commands = new LinkedHashMap<>();
+        public final Map<Long, OcServerApiCommand> commands = new LinkedHashMap<>();
 
         @Override
-        public <S extends OcApiCommand> S save(S entity) {
+        public <S extends OcServerApiCommand> S save(S entity) {
             commands.put(entity.getId(), entity);
             return entity;
         }
 
         @Override
-        public <S extends OcApiCommand> Iterable<S> saveAll(Iterable<S> entities) {
+        public <S extends OcServerApiCommand> Iterable<S> saveAll(Iterable<S> entities) {
             for (var e : entities)
                 save(e);
             return entities;
         }
 
         @Override
-        public Optional<OcApiCommand> findById(Long id) {
+        public Optional<OcServerApiCommand> findById(Long id) {
             return Optional.ofNullable(commands.get(id));
         }
 
@@ -404,13 +404,13 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public Iterable<OcApiCommand> findAll() {
+        public Iterable<OcServerApiCommand> findAll() {
             return List.copyOf(commands.values());
         }
 
         @Override
-        public Iterable<OcApiCommand> findAllById(Iterable<Long> ids) {
-            var out = new ArrayList<OcApiCommand>();
+        public Iterable<OcServerApiCommand> findAllById(Iterable<Long> ids) {
+            var out = new ArrayList<OcServerApiCommand>();
             for (var id : ids) {
                 var found = commands.get(id);
                 if (found == null)
@@ -431,7 +431,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void delete(OcApiCommand entity) {
+        public void delete(OcServerApiCommand entity) {
             commands.remove(entity.getId());
         }
 
@@ -442,7 +442,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void deleteAll(Iterable<? extends OcApiCommand> entities) {
+        public void deleteAll(Iterable<? extends OcServerApiCommand> entities) {
             for (var e : entities)
                 commands.remove(e.getId());
         }
@@ -453,33 +453,33 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public List<OcApiCommand> findByPlayerIdOrderById(long playerId) {
+        public List<OcServerApiCommand> findByPlayerIdOrderById(long playerId) {
             return commands.values().stream()
                     .filter(c -> playerId == c.getPlayerId())
-                    .sorted(Comparator.comparingLong(OcApiCommand::getId))
+                    .sorted(Comparator.comparingLong(OcServerApiCommand::getId))
                     .toList();
         }
     }
 
-    public static final class MapInstructionDao implements OcApiInstructionDao {
+    public static final class MapInstructionDao implements OcServerApiInstructionDao {
 
-        public final Map<String, OcApiInstruction> instructions = new LinkedHashMap<>();
+        public final Map<String, OcServerApiInstruction> instructions = new LinkedHashMap<>();
 
         @Override
-        public <S extends OcApiInstruction> S save(S entity) {
+        public <S extends OcServerApiInstruction> S save(S entity) {
             instructions.put(entity.getName(), entity);
             return entity;
         }
 
         @Override
-        public <S extends OcApiInstruction> Iterable<S> saveAll(Iterable<S> entities) {
+        public <S extends OcServerApiInstruction> Iterable<S> saveAll(Iterable<S> entities) {
             for (var e : entities)
                 save(e);
             return entities;
         }
 
         @Override
-        public Optional<OcApiInstruction> findById(String name) {
+        public Optional<OcServerApiInstruction> findById(String name) {
             return Optional.ofNullable(instructions.get(name));
         }
 
@@ -489,13 +489,13 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public Iterable<OcApiInstruction> findAll() {
+        public Iterable<OcServerApiInstruction> findAll() {
             return List.copyOf(instructions.values());
         }
 
         @Override
-        public Iterable<OcApiInstruction> findAllById(Iterable<String> names) {
-            var out = new ArrayList<OcApiInstruction>();
+        public Iterable<OcServerApiInstruction> findAllById(Iterable<String> names) {
+            var out = new ArrayList<OcServerApiInstruction>();
             for (var name : names) {
                 var found = instructions.get(name);
                 if (found == null)
@@ -516,7 +516,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void delete(OcApiInstruction entity) {
+        public void delete(OcServerApiInstruction entity) {
             instructions.remove(entity.getName());
         }
 
@@ -527,7 +527,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public void deleteAll(Iterable<? extends OcApiInstruction> entities) {
+        public void deleteAll(Iterable<? extends OcServerApiInstruction> entities) {
             for (var e : entities)
                 instructions.remove(e.getName());
         }
@@ -538,7 +538,7 @@ public final class OcServerTestDaos {
         }
 
         @Override
-        public List<OcApiInstruction> findByMode(String mode) {
+        public List<OcServerApiInstruction> findByMode(String mode) {
             return instructions.values().stream()
                     .filter(i -> mode.equals(i.getMode()))
                     .toList();

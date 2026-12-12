@@ -7,8 +7,8 @@ import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 // Bullet policy. Bullets ride in the same chunk entity list as entities and spawn and die in
 // large numbers every tick. They are never persisted and never pushed: the entity side of the
 // tracking works on OcEngineChunkAccess#entitiesIn(OcEngineChunk), which filters them by
-// instanceof before anything else sees them, so no bullet payload ever reaches OcApiEntity
+// instanceof before anything else sees them, so no bullet payload ever reaches OcServerApiEntity
 // persistence.
 //
 // Why everything is diffed at the tick boundary. Entities and buildings both diff against a per
@@ -80,7 +80,7 @@ public class OcServerDirtyTrackerService {
 
     // The building payload snapshot (api id to payload) of the previous tick per chunk.
     @NonNull
-    private final Map<@NonNull OcEngineChunk, @NonNull Map<@NonNull Long, @NonNull OcApiBuilding>> buildingSnapshots = new IdentityHashMap<>();
+    private final Map<@NonNull OcEngineChunk, @NonNull Map<@NonNull Long, @NonNull OcServerApiBuilding>> buildingSnapshots = new IdentityHashMap<>();
 
     // The DTO converter is the engine service's, injected as the functional surface.
     @NonNull
@@ -88,13 +88,13 @@ public class OcServerDirtyTrackerService {
 
         @Override
         @NonNull
-        public OcApiEntity entity(@NonNull OcEngineEntityInstance instance) {
+        public OcServerApiEntity entity(@NonNull OcEngineEntityInstance instance) {
             throw new IllegalStateException("converter not wired");
         }
 
         @Override
         @NonNull
-        public OcApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
+        public OcServerApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
             throw new IllegalStateException("converter not wired");
         }
     };
@@ -153,14 +153,14 @@ public class OcServerDirtyTrackerService {
     // id is a remove. A setTile on a standing building shows up as that remove; a swap on an
     // empty cell changes no payload and pushes no frame.
     private void diffBuildings(@NonNull OcEngineChunk chunk, boolean fresh) {
-        var current = new LinkedHashMap<@NonNull Long, @NonNull OcApiBuilding>();
+        var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiBuilding>();
 
         for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
             var payload = converter.building(building);
             current.put(payload.getId(), payload);
         }
 
-        Map<@NonNull Long, @NonNull OcApiBuilding> previous =
+        Map<@NonNull Long, @NonNull OcServerApiBuilding> previous =
                 fresh ? Map.of() : buildingSnapshots.getOrDefault(chunk, Map.of());
 
         for (var entry : current.entrySet()) {
@@ -184,7 +184,7 @@ public class OcServerDirtyTrackerService {
     // the same cycle drops the stale dirty payload (the id truly left the world), and an add/set
     // after a remove clears the pending deletion — the cross chunk mover is alive at its new
     // address and only needs its document saved.
-    private void track(@NonNull String kind, @NonNull OcApiEntity payload) {
+    private void track(@NonNull String kind, @NonNull OcServerApiEntity payload) {
         if (OcServerTickCollectorService.KIND_REMOVE.equals(kind)) {
             dirty.remove("entity:" + payload.getId());
             removals.add("entity:" + payload.getId());
@@ -200,7 +200,7 @@ public class OcServerDirtyTrackerService {
 
     // Files one building payload into the dirty/removal sets and the push line queue; the same
     // per id reconciliation as the entity side.
-    private void track(@NonNull String kind, @NonNull OcApiBuilding payload) {
+    private void track(@NonNull String kind, @NonNull OcServerApiBuilding payload) {
         if (OcServerTickCollectorService.KIND_REMOVE.equals(kind)) {
             dirty.remove("building:" + payload.getId());
             removals.add("building:" + payload.getId());
@@ -247,10 +247,10 @@ public class OcServerDirtyTrackerService {
     public interface OcServerEntityConverter {
 
         @NonNull
-        OcApiEntity entity(@NonNull OcEngineEntityInstance instance);
+        OcServerApiEntity entity(@NonNull OcEngineEntityInstance instance);
 
         @NonNull
-        OcApiBuilding building(@NonNull OcEngineBuildingInstance instance);
+        OcServerApiBuilding building(@NonNull OcEngineBuildingInstance instance);
     }
 
     // Identity of one tracked chunk: dimension object identity plus chunk coordinates.

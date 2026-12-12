@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.server;
 
-import io.github.sob1234509876.oc.server.api.command.OcApiCommandType;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandType;
 import io.github.sob1234509876.oc.server.service.OcServerCommandRejected;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import org.junit.jupiter.api.DisplayName;
@@ -19,7 +19,7 @@ class OcServerOwnershipTest {
         var fx = OcServerTestSupport.fixture();
         var player = fx.spawnPlayer(2, 2);
 
-        var command = fx.command(OcApiCommandType.MOVE);
+        var command = fx.command(OcServerApiCommandType.MOVE);
         command.setPlayerId(OcServerTestSupport.PLAYER + 1);
         command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
@@ -37,7 +37,7 @@ class OcServerOwnershipTest {
         var player = fx.spawnPlayer(2, 2);
         fx.engineService.getEntityOwners().clear();
 
-        var command = fx.command(OcApiCommandType.MOVE);
+        var command = fx.command(OcServerApiCommandType.MOVE);
         command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(5d);
@@ -54,7 +54,7 @@ class OcServerOwnershipTest {
         var giver = fx.spawnPlayer(2, 2);
         var taker = fx.spawnPlayer(3, 3);
 
-        var command = fx.command(OcApiCommandType.TRANSFER);
+        var command = fx.command(OcServerApiCommandType.TRANSFER);
         command.setPlayerId(OcServerTestSupport.PLAYER + 1);
         command.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
         command.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));

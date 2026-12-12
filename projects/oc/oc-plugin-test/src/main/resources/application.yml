@@ -1,4 +1,4 @@
-# The single-process dev launch (OcPluginDevServer, ':projects:oc:oc-plugin-test:run'):
+# The single-process dev launch (Main, ':projects:oc:oc-plugin-test:run'):
 # this yml is the first application.yml on the run task classpath, ahead of the oc-server,
 # osa-server and osc-server ones, so it is the one that configures the merged process. The
 # merged process listens on 8080 and the three servers read the same MongoDB instance, whose

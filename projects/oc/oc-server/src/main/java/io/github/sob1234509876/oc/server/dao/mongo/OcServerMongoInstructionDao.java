@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.server.dao.mongo;
 
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstructionDao;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -18,17 +18,17 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcServerMongoInstructionDao implements OcApiInstructionDao {
+public class OcServerMongoInstructionDao implements OcServerApiInstructionDao {
     @NonNull
     private MongoTemplate mongoTemplate;
 
     @Override
-    public <S extends OcApiInstruction> @NonNull S save(@NonNull S entity) {
+    public <S extends OcServerApiInstruction> @NonNull S save(@NonNull S entity) {
         return mongoTemplate.save(entity);
     }
 
     @Override
-    public <S extends OcApiInstruction> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
+    public <S extends OcServerApiInstruction> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
         for (var s : entities)
             save(s);
 
@@ -36,26 +36,26 @@ public class OcServerMongoInstructionDao implements OcApiInstructionDao {
     }
 
     @Override
-    public @NonNull Optional<OcApiInstruction> findById(@NonNull String s) {
-        return Optional.ofNullable(mongoTemplate.findById(s, OcApiInstruction.class));
+    public @NonNull Optional<OcServerApiInstruction> findById(@NonNull String s) {
+        return Optional.ofNullable(mongoTemplate.findById(s, OcServerApiInstruction.class));
     }
 
     @Override
     public boolean existsById(@NonNull String s) {
-        var query = Criteria.where(OcApiInstruction.NAME_FIELD)
+        var query = Criteria.where(OcServerApiInstruction.NAME_FIELD)
                 .is(s);
 
-        return mongoTemplate.exists(new Query(query), OcApiInstruction.class);
+        return mongoTemplate.exists(new Query(query), OcServerApiInstruction.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiInstruction> findAll() {
-        return mongoTemplate.findAll(OcApiInstruction.class);
+    public @NonNull Iterable<@NonNull OcServerApiInstruction> findAll() {
+        return mongoTemplate.findAll(OcServerApiInstruction.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiInstruction> findAllById(@NonNull Iterable<String> strings) {
-        var res = new LinkedList<OcApiInstruction>();
+    public @NonNull Iterable<@NonNull OcServerApiInstruction> findAllById(@NonNull Iterable<String> strings) {
+        var res = new LinkedList<OcServerApiInstruction>();
 
         for (var s : strings) {
             var r = findById(s);
@@ -71,19 +71,19 @@ public class OcServerMongoInstructionDao implements OcApiInstructionDao {
 
     @Override
     public long count() {
-        return mongoTemplate.count(new Query(), OcApiInstruction.class);
+        return mongoTemplate.count(new Query(), OcServerApiInstruction.class);
     }
 
     @Override
     public void deleteById(@NonNull String s) {
-        var query = Criteria.where(OcApiInstruction.NAME_FIELD)
+        var query = Criteria.where(OcServerApiInstruction.NAME_FIELD)
                 .is(s);
 
-        mongoTemplate.remove(new Query(query), OcApiInstruction.class);
+        mongoTemplate.remove(new Query(query), OcServerApiInstruction.class);
     }
 
     @Override
-    public void delete(@NonNull OcApiInstruction entity) {
+    public void delete(@NonNull OcServerApiInstruction entity) {
         mongoTemplate.remove(entity);
     }
 
@@ -94,21 +94,21 @@ public class OcServerMongoInstructionDao implements OcApiInstructionDao {
     }
 
     @Override
-    public void deleteAll(@NonNull Iterable<? extends OcApiInstruction> entities) {
+    public void deleteAll(@NonNull Iterable<? extends OcServerApiInstruction> entities) {
         for (var e : entities)
             delete(e);
     }
 
     @Override
     public void deleteAll() {
-        mongoTemplate.remove(new Query(), OcApiInstruction.class);
+        mongoTemplate.remove(new Query(), OcServerApiInstruction.class);
     }
 
     @Override
-    public @NonNull List<OcApiInstruction> findByMode(String mode) {
-        var query = Criteria.where(OcApiInstruction.MODE_FIELD)
+    public @NonNull List<OcServerApiInstruction> findByMode(String mode) {
+        var query = Criteria.where(OcServerApiInstruction.MODE_FIELD)
                 .is(mode);
 
-        return mongoTemplate.find(new Query(query), OcApiInstruction.class);
+        return mongoTemplate.find(new Query(query), OcServerApiInstruction.class);
     }
 }

@@ -16,7 +16,7 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcApiInstruction {
+public class OcServerApiInstruction {
 
     public static final String NAME_FIELD = "name";
     public static final String MODE_FIELD = "mode";

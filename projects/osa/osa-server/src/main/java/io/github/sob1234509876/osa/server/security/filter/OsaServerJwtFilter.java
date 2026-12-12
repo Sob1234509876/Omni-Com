@@ -22,7 +22,7 @@ import java.util.Date;
 import java.util.List;
 
 // Verifies the OSA-signed token with the local key: OSA is the issuer, so it never needs the JWKS
-// endpoint. In the single-process launch (oc-plugin-test's OcPluginDevServer) it is the one JWT
+// endpoint. In the single-process launch (oc-plugin-test's Main) it is the one JWT
 // filter of the merged context and authenticates the OC and OSC faces as well, which is why it
 // keeps the two conventions their own filters were built on: the token may travel as ?token= (a
 // websocket handshake cannot carry an Authorization header), and the principal is the unified

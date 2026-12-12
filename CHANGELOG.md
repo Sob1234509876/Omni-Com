@@ -10,6 +10,19 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 
+### Changed
+- `oc-plugin-test`'s single-process dev launcher is `Main` now (was
+  `OcPluginDevServer`), matching the plain `Main` style of the real servers;
+  tests renamed to `MainTest` / `MainAssemblyTest`, the boot `mainClass`,
+  yml comments and cross-module javadoc references updated.
+- oc-server-api type prefixes corrected to `OcServerApi` (from the mistaken
+  `OcApi`): all 16 classes across command/entity/instruction/player/world —
+  `OcServerApiPlayer`, `OcServerApiCommand`, `OcServerApiChunkMeta`, the
+  DAO interfaces and the rest — with every oc-server and oc-plugin-test
+  reference following. Token-level rename only; JSON wire keys, `*_FIELD`
+  constants, module names and logic untouched (504 references replaced,
+  grep-clean).
+
 ### Fixed
 - Terrain seams at chunk borders: the terrain tiles were drawn from float
   target rectangles, so sub-pixel rasterization blended chunk edges with the

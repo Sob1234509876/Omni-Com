@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcApiDimension {
+public class OcServerApiDimension {
 
     public static final String ID_FIELD = "id";
     public static final String NAME_FIELD = "name";

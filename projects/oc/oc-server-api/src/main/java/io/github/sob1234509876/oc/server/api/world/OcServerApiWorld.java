@@ -8,7 +8,7 @@ import org.springframework.data.annotation.Id;
 // fixed id "default"; the id stays a string so further worlds can be added without a schema break.
 @Data
 @NoArgsConstructor
-public class OcApiWorld {
+public class OcServerApiWorld {
 
     public static final String ID_FIELD = "id";
     public static final String CREATION_TIME_FIELD = "creationTime";

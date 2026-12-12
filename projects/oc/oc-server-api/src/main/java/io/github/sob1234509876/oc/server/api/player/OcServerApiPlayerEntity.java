@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcApiPlayerEntity {
+public class OcServerApiPlayerEntity {
 
     public static final String ENTITY_ID_FIELD = "entityId";
     public static final String DIMENSION_FIELD = "dimension";

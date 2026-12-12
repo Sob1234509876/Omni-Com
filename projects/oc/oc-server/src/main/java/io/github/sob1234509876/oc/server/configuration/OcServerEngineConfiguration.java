@@ -2,11 +2,11 @@ package io.github.sob1234509876.oc.server.configuration;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEnginePlugins;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntityDao;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstructionDao;
-import io.github.sob1234509876.oc.server.api.world.OcApiWorld;
-import io.github.sob1234509876.oc.server.api.world.OcApiWorldDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiWorld;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiWorldDao;
 import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
 import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
 import io.github.sob1234509876.oc.server.service.OcServerDirtyTrackerService;
@@ -58,11 +58,11 @@ public class OcServerEngineConfiguration {
     // predictable registration order with the curated entries landing last.
     @Bean
     @NonNull
-    public OcEngine ocEngine(@NonNull OcApiWorldDao worldDao,
+    public OcEngine ocEngine(@NonNull OcServerApiWorldDao worldDao,
                              @NonNull OcServerPropertyComponent ocServerPropertyComponent,
                              @NonNull ConfigurableApplicationContext context) {
         var seed = worldDao.findById(ocServerPropertyComponent.getWorldId())
-                .map(OcApiWorld::getSeed)
+                .map(OcServerApiWorld::getSeed)
                 .orElseGet(() -> ThreadLocalRandom.current().nextLong());
 
         log.info("Constructed the engine with seed {} and maxLoadedChunks {}", seed,
@@ -92,10 +92,10 @@ public class OcServerEngineConfiguration {
     @Bean
     @NonNull
     public OcServerEngineService ocServerEngineService(@NonNull OcEngine engine,
-                                                       @NonNull OcApiWorldDao worldDao,
-                                                       @NonNull OcApiEntityDao entityDao,
-                                                       @NonNull OcApiBuildingDao buildingDao,
-                                                       @NonNull OcApiInstructionDao instructionDao,
+                                                       @NonNull OcServerApiWorldDao worldDao,
+                                                       @NonNull OcServerApiEntityDao entityDao,
+                                                       @NonNull OcServerApiBuildingDao buildingDao,
+                                                       @NonNull OcServerApiInstructionDao instructionDao,
                                                        @NonNull OcServerFtpChunkDao chunkDao,
                                                        @NonNull OcServerTilePaletteService tilePaletteService,
                                                        @NonNull OcServerDirtyTrackerService dirtyTracker,

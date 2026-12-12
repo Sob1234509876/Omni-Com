@@ -28,13 +28,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // first phase of a boot — Spring's configuration-class parsing, auto-configurations and
 // registration-time conditions (@ConditionalOnMissingBean included) — and stops before any bean
 // is created, so the security merge is pinned in CI with no MongoDB, FTP server or port. The real
-// boot is OcPluginDevServerTest.
-class OcPluginDevServerAssemblyTest {
+// boot is MainTest.
+class MainAssemblyTest {
 
     @Test
     @DisplayName("merged launch: exactly one JWT filter and one chain, and both are OSA's")
     void mergedLaunchKeepsExactlyOsasFilterAndChain() {
-        var registry = parse(OcPluginDevServer.class);
+        var registry = parse(Main.class);
 
         assertEquals(List.of("osaServerJwtFilter"), jwtFilters(registry));
         assertEquals(List.of("osaServerSecurityFilterChain"), chains(registry));
@@ -61,7 +61,7 @@ class OcPluginDevServerAssemblyTest {
 
         // The merged mapper is the launcher's Boot-built definition, not OC's bare one: the
         // launcher is read after every import, and OSC's Instant fields depend on it.
-        assertEquals(OcPluginDevServer.class.getName(), declaringClass(registry, "objectMapper"));
+        assertEquals(Main.class.getName(), declaringClass(registry, "objectMapper"));
     }
 
     @Test

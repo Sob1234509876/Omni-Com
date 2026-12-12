@@ -11,7 +11,7 @@ import org.springframework.data.annotation.Id;
 // are located by the OSA user id alone.
 @Data
 @NoArgsConstructor
-public class OcApiPlayer {
+public class OcServerApiPlayer {
 
     public static final String ID_FIELD = "id";
     public static final String JOIN_TIME_FIELD = "joinTime";

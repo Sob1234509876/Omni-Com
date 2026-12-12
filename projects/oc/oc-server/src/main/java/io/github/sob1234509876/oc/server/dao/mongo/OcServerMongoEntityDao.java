@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.server.dao.mongo;
 
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntityDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -19,17 +19,17 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcServerMongoEntityDao implements OcApiEntityDao {
+public class OcServerMongoEntityDao implements OcServerApiEntityDao {
     @NonNull
     private MongoTemplate mongoTemplate;
 
     @Override
-    public <S extends OcApiEntity> @NonNull S save(@NonNull S entity) {
+    public <S extends OcServerApiEntity> @NonNull S save(@NonNull S entity) {
         return mongoTemplate.save(entity);
     }
 
     @Override
-    public <S extends OcApiEntity> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
+    public <S extends OcServerApiEntity> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
         for (var s : entities)
             save(s);
 
@@ -37,26 +37,26 @@ public class OcServerMongoEntityDao implements OcApiEntityDao {
     }
 
     @Override
-    public @NonNull Optional<OcApiEntity> findById(@NonNull Long s) {
-        return Optional.ofNullable(mongoTemplate.findById(s, OcApiEntity.class));
+    public @NonNull Optional<OcServerApiEntity> findById(@NonNull Long s) {
+        return Optional.ofNullable(mongoTemplate.findById(s, OcServerApiEntity.class));
     }
 
     @Override
     public boolean existsById(@NonNull Long s) {
-        var query = Criteria.where(OcApiEntity.ID_FIELD)
+        var query = Criteria.where(OcServerApiEntity.ID_FIELD)
                 .is(s);
 
-        return mongoTemplate.exists(new Query(query), OcApiEntity.class);
+        return mongoTemplate.exists(new Query(query), OcServerApiEntity.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiEntity> findAll() {
-        return mongoTemplate.findAll(OcApiEntity.class);
+    public @NonNull Iterable<@NonNull OcServerApiEntity> findAll() {
+        return mongoTemplate.findAll(OcServerApiEntity.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiEntity> findAllById(@NonNull Iterable<Long> strings) {
-        var res = new LinkedList<OcApiEntity>();
+    public @NonNull Iterable<@NonNull OcServerApiEntity> findAllById(@NonNull Iterable<Long> strings) {
+        var res = new LinkedList<OcServerApiEntity>();
 
         for (var s : strings) {
             var r = findById(s);
@@ -72,19 +72,19 @@ public class OcServerMongoEntityDao implements OcApiEntityDao {
 
     @Override
     public long count() {
-        return mongoTemplate.count(new Query(), OcApiEntity.class);
+        return mongoTemplate.count(new Query(), OcServerApiEntity.class);
     }
 
     @Override
     public void deleteById(@NonNull Long s) {
-        var query = Criteria.where(OcApiEntity.ID_FIELD)
+        var query = Criteria.where(OcServerApiEntity.ID_FIELD)
                 .is(s);
 
-        mongoTemplate.remove(new Query(query), OcApiEntity.class);
+        mongoTemplate.remove(new Query(query), OcServerApiEntity.class);
     }
 
     @Override
-    public void delete(@NonNull OcApiEntity entity) {
+    public void delete(@NonNull OcServerApiEntity entity) {
         mongoTemplate.remove(entity);
     }
 
@@ -95,22 +95,22 @@ public class OcServerMongoEntityDao implements OcApiEntityDao {
     }
 
     @Override
-    public void deleteAll(@NonNull Iterable<? extends OcApiEntity> entities) {
+    public void deleteAll(@NonNull Iterable<? extends OcServerApiEntity> entities) {
         for (var e : entities)
             delete(e);
     }
 
     @Override
     public void deleteAll() {
-        mongoTemplate.remove(new Query(), OcApiEntity.class);
+        mongoTemplate.remove(new Query(), OcServerApiEntity.class);
     }
 
     @Override
-    public @NonNull List<OcApiEntity> findByDimensionIdOrderById(long dimensionId) {
-        var query = new Query(Criteria.where(OcApiEntity.DIMENSION_ID_FIELD)
+    public @NonNull List<OcServerApiEntity> findByDimensionIdOrderById(long dimensionId) {
+        var query = new Query(Criteria.where(OcServerApiEntity.DIMENSION_ID_FIELD)
                 .is(dimensionId));
 
-        query.with(Sort.by(Sort.Direction.ASC, OcApiEntity.ID_FIELD));
-        return mongoTemplate.find(query, OcApiEntity.class);
+        query.with(Sort.by(Sort.Direction.ASC, OcServerApiEntity.ID_FIELD));
+        return mongoTemplate.find(query, OcServerApiEntity.class);
     }
 }

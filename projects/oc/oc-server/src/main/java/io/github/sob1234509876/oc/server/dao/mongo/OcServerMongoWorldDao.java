@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.server.dao.mongo;
 
-import io.github.sob1234509876.oc.server.api.world.OcApiWorld;
-import io.github.sob1234509876.oc.server.api.world.OcApiWorldDao;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiWorld;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiWorldDao;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -18,17 +18,17 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcServerMongoWorldDao implements OcApiWorldDao {
+public class OcServerMongoWorldDao implements OcServerApiWorldDao {
     @NonNull
     private MongoTemplate mongoTemplate;
 
     @Override
-    public <S extends OcApiWorld> @NonNull S save(@NonNull S entity) {
+    public <S extends OcServerApiWorld> @NonNull S save(@NonNull S entity) {
         return mongoTemplate.save(entity);
     }
 
     @Override
-    public <S extends OcApiWorld> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
+    public <S extends OcServerApiWorld> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
         for (var s : entities)
             save(s);
 
@@ -36,26 +36,26 @@ public class OcServerMongoWorldDao implements OcApiWorldDao {
     }
 
     @Override
-    public @NonNull Optional<OcApiWorld> findById(@NonNull String s) {
-        return Optional.ofNullable(mongoTemplate.findById(s, OcApiWorld.class));
+    public @NonNull Optional<OcServerApiWorld> findById(@NonNull String s) {
+        return Optional.ofNullable(mongoTemplate.findById(s, OcServerApiWorld.class));
     }
 
     @Override
     public boolean existsById(@NonNull String s) {
-        var query = Criteria.where(OcApiWorld.ID_FIELD)
+        var query = Criteria.where(OcServerApiWorld.ID_FIELD)
                 .is(s);
 
-        return mongoTemplate.exists(new Query(query), OcApiWorld.class);
+        return mongoTemplate.exists(new Query(query), OcServerApiWorld.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiWorld> findAll() {
-        return mongoTemplate.findAll(OcApiWorld.class);
+    public @NonNull Iterable<@NonNull OcServerApiWorld> findAll() {
+        return mongoTemplate.findAll(OcServerApiWorld.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiWorld> findAllById(@NonNull Iterable<String> strings) {
-        var res = new LinkedList<OcApiWorld>();
+    public @NonNull Iterable<@NonNull OcServerApiWorld> findAllById(@NonNull Iterable<String> strings) {
+        var res = new LinkedList<OcServerApiWorld>();
 
         for (var s : strings) {
             var r = findById(s);
@@ -71,19 +71,19 @@ public class OcServerMongoWorldDao implements OcApiWorldDao {
 
     @Override
     public long count() {
-        return mongoTemplate.count(new Query(), OcApiWorld.class);
+        return mongoTemplate.count(new Query(), OcServerApiWorld.class);
     }
 
     @Override
     public void deleteById(@NonNull String s) {
-        var query = Criteria.where(OcApiWorld.ID_FIELD)
+        var query = Criteria.where(OcServerApiWorld.ID_FIELD)
                 .is(s);
 
-        mongoTemplate.remove(new Query(query), OcApiWorld.class);
+        mongoTemplate.remove(new Query(query), OcServerApiWorld.class);
     }
 
     @Override
-    public void delete(@NonNull OcApiWorld entity) {
+    public void delete(@NonNull OcServerApiWorld entity) {
         mongoTemplate.remove(entity);
     }
 
@@ -94,21 +94,21 @@ public class OcServerMongoWorldDao implements OcApiWorldDao {
     }
 
     @Override
-    public void deleteAll(@NonNull Iterable<? extends OcApiWorld> entities) {
+    public void deleteAll(@NonNull Iterable<? extends OcServerApiWorld> entities) {
         for (var e : entities)
             delete(e);
     }
 
     @Override
     public void deleteAll() {
-        mongoTemplate.remove(new Query(), OcApiWorld.class);
+        mongoTemplate.remove(new Query(), OcServerApiWorld.class);
     }
 
     @Override
-    public @NonNull List<OcApiWorld> findBySeed(long seed) {
-        var query = Criteria.where(OcApiWorld.SEED_FIELD)
+    public @NonNull List<OcServerApiWorld> findBySeed(long seed) {
+        var query = Criteria.where(OcServerApiWorld.SEED_FIELD)
                 .is(seed);
 
-        return mongoTemplate.find(new Query(query), OcApiWorld.class);
+        return mongoTemplate.find(new Query(query), OcServerApiWorld.class);
     }
 }

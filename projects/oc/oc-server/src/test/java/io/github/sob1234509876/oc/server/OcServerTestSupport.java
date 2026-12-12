@@ -9,8 +9,8 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityReci
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommandType;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandType;
 import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
 import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
 import io.github.sob1234509876.oc.server.service.OcServerDirtyTrackerService;
@@ -122,8 +122,8 @@ public final class OcServerTestSupport {
         }
 
         // One command skeleton with the player and type filled in.
-        public OcApiCommand command(OcApiCommandType type) {
-            var command = new OcApiCommand();
+        public OcServerApiCommand command(OcServerApiCommandType type) {
+            var command = new OcServerApiCommand();
             command.setId(1L);
             command.setPlayerId(PLAYER);
             command.setType(type);

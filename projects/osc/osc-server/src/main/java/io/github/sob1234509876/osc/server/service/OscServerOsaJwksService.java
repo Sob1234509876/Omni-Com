@@ -32,7 +32,7 @@ public class OscServerOsaJwksService implements InitializingBean {
         // Best effort, not a hard invariant: when OSA is down (or not yet serving) at boot the
         // server still comes up - every verification misses into getVerifyingKey, which
         // refreshes on demand once OSA answers. This also keeps the single-process dev launch
-        // (oc-plugin-test's OcPluginDevServer) bootable: OSA serves from that same process, whose
+        // (oc-plugin-test's Main) bootable: OSA serves from that same process, whose
         // port is not listening while the beans are still being created, so a hard pull here
         // would fail the boot instead of arming the lazy refresh. Same shape as the OC service.
         try {

@@ -40,7 +40,7 @@ public class OsaServerSecurityConfiguration {
     // unconditionally, while the OC and OSC ones back off through @ConditionalOnMissingBean as
     // soon as this configuration was processed before theirs; OSA is the issuer, so its filter
     // verifies locally and spares a merged context the JWKS self-call. The price is a processing
-    // order contract: a context hosting several servers (oc-plugin-test's OcPluginDevServer) must
+    // order contract: a context hosting several servers (oc-plugin-test's Main) must
     // import OSA first. Read last, OSA would still register its pair next to the first server's
     // one, and a context holding two of either never starts.
     public SecurityFilterChain osaServerSecurityFilterChain(@NonNull HttpSecurity httpSecurity, @NonNull OsaServerJwtFilter osaServerJwtFilter) throws Exception {

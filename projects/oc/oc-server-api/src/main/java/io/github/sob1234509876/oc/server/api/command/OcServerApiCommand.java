@@ -40,7 +40,7 @@ import java.util.List;
 // componentId is the generic slot for the builder/factory/carrier/portal component.
 @Data
 @NoArgsConstructor
-public class OcApiCommand {
+public class OcServerApiCommand {
 
     public static final String ID_FIELD = "id";
     public static final String PLAYER_ID_FIELD = "playerId";
@@ -73,7 +73,7 @@ public class OcApiCommand {
     // payload to answer 400 per the public contract — see OcServerCommandService#submit); only
     // validated commands carry a type.
     @Nullable
-    private OcApiCommandType type;
+    private OcServerApiCommandType type;
     private long createTime;
     @Nullable
     private Long entityId;

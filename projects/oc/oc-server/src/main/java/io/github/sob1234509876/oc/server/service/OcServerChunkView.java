@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.server.service;
 
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -42,9 +42,9 @@ public class OcServerChunkView {
     private List<@NonNull OcEngineApiSingleColorRenderInstruction> renders = List.of();
 
     @NonNull
-    private List<@NonNull OcApiEntity> entities = List.of();
+    private List<@NonNull OcServerApiEntity> entities = List.of();
 
     @NonNull
-    private List<@NonNull OcApiBuilding> buildings = List.of();
+    private List<@NonNull OcServerApiBuilding> buildings = List.of();
 
 }

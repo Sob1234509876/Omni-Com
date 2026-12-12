@@ -1,9 +1,9 @@
 package io.github.sob1234509876.oc.server.service;
 
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayerEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -50,7 +50,7 @@ public class OcServerReadService {
     // The entities endpoint behind GET /public/oc/entities: x/y are world tile coordinates and
     // the answer is the containing chunk's live entity list (the engine service does the
     // tile-to-chunk floorDiv). Errors follow the shared contract.
-    public ResponseEntity<@Nullable List<@NonNull OcApiEntity>> getEntities(long dimensionId, long x, long y) {
+    public ResponseEntity<@Nullable List<@NonNull OcServerApiEntity>> getEntities(long dimensionId, long x, long y) {
         try {
             return ResponseEntity.ok(ocServerEngineService.entitiesOfChunk(dimensionId, x, y));
         } catch (@NonNull OcServerCommandRejected e) {
@@ -60,14 +60,14 @@ public class OcServerReadService {
 
     // Returns the caller; the opening base provisioning already ran inside the player service's
     // currentPlayer resolution, so the private surface is playable by the time this answers.
-    public ResponseEntity<@NonNull OcApiPlayer> getPlayer(@NonNull OcApiPlayer me) {
+    public ResponseEntity<@NonNull OcServerApiPlayer> getPlayer(@NonNull OcServerApiPlayer me) {
         return ResponseEntity.ok(me);
     }
 
     // The player entity snapshot behind GET /private/oc/player/entity: the client's
     // jump-to-player camera data source. Errors follow the shared contract (status code plus
     // description header).
-    public ResponseEntity<@Nullable OcApiPlayerEntity> getPlayerEntity(@NonNull OcApiPlayer me) {
+    public ResponseEntity<@Nullable OcServerApiPlayerEntity> getPlayerEntity(@NonNull OcServerApiPlayer me) {
         try {
             return ResponseEntity.ok(ocServerEngineService.playerEntityView(me.getId(),
                     me.getEntityId()));
@@ -77,8 +77,8 @@ public class OcServerReadService {
     }
 
     // Every standing instruction the player claimed with INSTRUCTION_SET (in-memory ownership).
-    public ResponseEntity<@NonNull List<@NonNull OcApiInstruction>> getInstructions(@NonNull OcApiPlayer me) {
-        var out = new ArrayList<OcApiInstruction>();
+    public ResponseEntity<@NonNull List<@NonNull OcServerApiInstruction>> getInstructions(@NonNull OcServerApiPlayer me) {
+        var out = new ArrayList<OcServerApiInstruction>();
 
         for (var doc : ocServerEngineService.getInstructionDao().findAll()) {
             var owner = ocServerEngineService.getInstructionOwners().get(doc.getName());
@@ -93,7 +93,7 @@ public class OcServerReadService {
     // One owned entity's order queue snapshot: current order summary, progress, fraction, state
     // and the pending summaries — the client order UI's data source. Ownership follows the shared
     // command checks; errors carry the shared contract.
-    public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@NonNull OcApiPlayer me, long entityId) {
+    public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@NonNull OcServerApiPlayer me, long entityId) {
         try {
             return ResponseEntity.ok(ocServerEngineService.orderSnapshot(me.getId(), entityId));
         } catch (@NonNull OcServerCommandRejected e) {

@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.server.dao.mongo;
 
-import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommandDao;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandDao;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -19,17 +19,17 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcServerMongoCommandDao implements OcApiCommandDao {
+public class OcServerMongoCommandDao implements OcServerApiCommandDao {
     @NonNull
     private MongoTemplate mongoTemplate;
 
     @Override
-    public <S extends OcApiCommand> @NonNull S save(@NonNull S entity) {
+    public <S extends OcServerApiCommand> @NonNull S save(@NonNull S entity) {
         return mongoTemplate.save(entity);
     }
 
     @Override
-    public <S extends OcApiCommand> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
+    public <S extends OcServerApiCommand> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
         for (var s : entities)
             save(s);
 
@@ -37,26 +37,26 @@ public class OcServerMongoCommandDao implements OcApiCommandDao {
     }
 
     @Override
-    public @NonNull Optional<OcApiCommand> findById(@NonNull Long s) {
-        return Optional.ofNullable(mongoTemplate.findById(s, OcApiCommand.class));
+    public @NonNull Optional<OcServerApiCommand> findById(@NonNull Long s) {
+        return Optional.ofNullable(mongoTemplate.findById(s, OcServerApiCommand.class));
     }
 
     @Override
     public boolean existsById(@NonNull Long s) {
-        var query = Criteria.where(OcApiCommand.ID_FIELD)
+        var query = Criteria.where(OcServerApiCommand.ID_FIELD)
                 .is(s);
 
-        return mongoTemplate.exists(new Query(query), OcApiCommand.class);
+        return mongoTemplate.exists(new Query(query), OcServerApiCommand.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiCommand> findAll() {
-        return mongoTemplate.findAll(OcApiCommand.class);
+    public @NonNull Iterable<@NonNull OcServerApiCommand> findAll() {
+        return mongoTemplate.findAll(OcServerApiCommand.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiCommand> findAllById(@NonNull Iterable<Long> strings) {
-        var res = new LinkedList<OcApiCommand>();
+    public @NonNull Iterable<@NonNull OcServerApiCommand> findAllById(@NonNull Iterable<Long> strings) {
+        var res = new LinkedList<OcServerApiCommand>();
 
         for (var s : strings) {
             var r = findById(s);
@@ -72,19 +72,19 @@ public class OcServerMongoCommandDao implements OcApiCommandDao {
 
     @Override
     public long count() {
-        return mongoTemplate.count(new Query(), OcApiCommand.class);
+        return mongoTemplate.count(new Query(), OcServerApiCommand.class);
     }
 
     @Override
     public void deleteById(@NonNull Long s) {
-        var query = Criteria.where(OcApiCommand.ID_FIELD)
+        var query = Criteria.where(OcServerApiCommand.ID_FIELD)
                 .is(s);
 
-        mongoTemplate.remove(new Query(query), OcApiCommand.class);
+        mongoTemplate.remove(new Query(query), OcServerApiCommand.class);
     }
 
     @Override
-    public void delete(@NonNull OcApiCommand entity) {
+    public void delete(@NonNull OcServerApiCommand entity) {
         mongoTemplate.remove(entity);
     }
 
@@ -95,22 +95,22 @@ public class OcServerMongoCommandDao implements OcApiCommandDao {
     }
 
     @Override
-    public void deleteAll(@NonNull Iterable<? extends OcApiCommand> entities) {
+    public void deleteAll(@NonNull Iterable<? extends OcServerApiCommand> entities) {
         for (var e : entities)
             delete(e);
     }
 
     @Override
     public void deleteAll() {
-        mongoTemplate.remove(new Query(), OcApiCommand.class);
+        mongoTemplate.remove(new Query(), OcServerApiCommand.class);
     }
 
     @Override
-    public @NonNull List<OcApiCommand> findByPlayerIdOrderById(long playerId) {
-        var query = new Query(Criteria.where(OcApiCommand.PLAYER_ID_FIELD)
+    public @NonNull List<OcServerApiCommand> findByPlayerIdOrderById(long playerId) {
+        var query = new Query(Criteria.where(OcServerApiCommand.PLAYER_ID_FIELD)
                 .is(playerId));
 
-        query.with(Sort.by(Sort.Direction.ASC, OcApiCommand.ID_FIELD));
-        return mongoTemplate.find(query, OcApiCommand.class);
+        query.with(Sort.by(Sort.Direction.ASC, OcServerApiCommand.ID_FIELD));
+        return mongoTemplate.find(query, OcServerApiCommand.class);
     }
 }

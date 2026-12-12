@@ -104,8 +104,8 @@ class OcServerPluginLoadingTest {
         // The warehouse rides the same dirty map as the player entity, so the entity payload is
         // picked out by type instead of taken as the first value.
         var entity = fx.dirtyTracker.drainDirty().values().stream()
-                .filter(io.github.sob1234509876.oc.server.api.entity.OcApiEntity.class::isInstance)
-                .map(io.github.sob1234509876.oc.server.api.entity.OcApiEntity.class::cast)
+                .filter(io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity.class::isInstance)
+                .map(io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity.class::cast)
                 .findFirst().orElseThrow();
         assertEquals("player", entity.getTypeName());
         assertTrue(entity.getHealth().matches("\\d+"), "health must be a decimal string: "
@@ -117,8 +117,8 @@ class OcServerPluginLoadingTest {
     }
 
     // A fresh player record the staging call mutates (flag flip) without any persistence.
-    private io.github.sob1234509876.oc.server.api.player.OcApiPlayer newPlayer() {
-        var player = new io.github.sob1234509876.oc.server.api.player.OcApiPlayer();
+    private io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer newPlayer() {
+        var player = new io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer();
         player.setId(OcServerTestSupport.PLAYER);
         return player;
     }

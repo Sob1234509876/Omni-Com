@@ -44,11 +44,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // restore and the user round trip) and an FTP server on localhost:21 (the FtpTemplate connects
 // at boot) - and nothing else may hold port 8080 while it runs, so it is gated on an environment
 // variable: CI must not depend on external services. With both up, run it by hand:
-//   OC_LIVE_INFRA=true gradlew :projects:oc:oc-plugin-test:test --tests '*OcPluginDevServerTest'
+//   OC_LIVE_INFRA=true gradlew :projects:oc:oc-plugin-test:test --tests '*MainTest'
 // The gate is a switch rather than @Disabled so the suite runs unmodified. The same assembly
-// without any infrastructure is OcPluginDevServerAssemblyTest.
+// without any infrastructure is MainAssemblyTest.
 @EnabledIfEnvironmentVariable(named = "OC_LIVE_INFRA", matches = "true")
-class OcPluginDevServerTest {
+class MainTest {
 
     private static final String BASE = "http://localhost:8080";
     private static final String OC_EVENT_BUS = "/private/oc/event-bus";
@@ -60,7 +60,7 @@ class OcPluginDevServerTest {
     @Test
     @DisplayName("单进程真启动：三家共用一个上下文，恰好一对 OSA 的过滤器和链，插件登记内容")
     void bootsOneProcessWithAllServersAndRegistersThePlugin() {
-        try (ConfigurableApplicationContext context = OcPluginDevServer.start()) {
+        try (ConfigurableApplicationContext context = Main.start()) {
             var engine = context.getBean(OcEngine.class);
 
             // The plugin registered after the refresh: its instance is a singleton and its
@@ -91,7 +91,7 @@ class OcPluginDevServerTest {
     @Test
     @DisplayName("合并端口 8080：三家公开端点可访问、私有无 token 被拒、带 token 可用、两条事件总线用 ?token= 握手成功")
     void servesAllThreeFacesOnOnePort() throws Exception {
-        try (ConfigurableApplicationContext context = OcPluginDevServer.start()) {
+        try (ConfigurableApplicationContext context = Main.start()) {
             var sender = temporaryUser(context);
             // initializeSafeUser mints ids from the wall clock: make sure the second one differs.
             while (System.currentTimeMillis() <= sender.getId())

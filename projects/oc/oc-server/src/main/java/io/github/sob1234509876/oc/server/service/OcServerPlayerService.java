@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.server.service;
 
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayerDao;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerDao;
 import io.github.sob1234509876.osa.api.OsaApiUser;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -9,7 +9,7 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 // The authenticated principal only carries the OSA user id; the player's full OC extension record
-// (OcApiPlayer) is resolved here on demand and lazily created on first sight, so controllers hand
+// (OcServerApiPlayer) is resolved here on demand and lazily created on first sight, so controllers hand
 // the business services a complete player again.
 //
 // The first sight is also the opening base moment: staging the base spawn (player entity plus
@@ -22,17 +22,17 @@ import lombok.RequiredArgsConstructor;
 public class OcServerPlayerService {
 
     @NonNull
-    private OcApiPlayerDao playerDao;
+    private OcServerApiPlayerDao playerDao;
 
     @NonNull
     private OcServerEngineService ocServerEngineService;
 
-    public @NonNull OcApiPlayer currentPlayer(@NonNull OsaApiUser me) {
+    public @NonNull OcServerApiPlayer currentPlayer(@NonNull OsaApiUser me) {
         var id = Long.parseLong(me.getUsername());
         var res = playerDao.findById(id);
 
         if (res.isEmpty()) {
-            var newPlayer = new OcApiPlayer();
+            var newPlayer = new OcServerApiPlayer();
 
             newPlayer.setId(id);
             newPlayer.setJoinTime(System.currentTimeMillis());

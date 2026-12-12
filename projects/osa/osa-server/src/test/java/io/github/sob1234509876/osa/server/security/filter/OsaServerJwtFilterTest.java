@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 
 // The JWT filter logic without a network or a database: a locally generated Ed25519 pair stands
 // in for the key pair file and the UserDetailsService is a Mockito mock handing back a stored
-// record. Pins the two properties the single-process launch (oc-plugin-test's OcPluginDevServer)
+// record. Pins the two properties the single-process launch (oc-plugin-test's Main)
 // relies on when this filter authenticates the OC and OSC faces as well: the token is read from
 // ?token= when the header is missing (the websocket handshake), and the principal is the unified
 // lightweight OsaApiUser whose id and username both carry the OSA user id string, the shape the

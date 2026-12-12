@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.server;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.security.OcServerUserHandshakeInterceptor;
 import io.github.sob1234509876.oc.server.service.OcServerCommandRejected;
 import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
@@ -47,7 +47,7 @@ class OcServerEventBusServiceTest {
     }
 
     private static OcServerEventBusService bus() {
-        var player = new OcApiEntity();
+        var player = new OcServerApiEntity();
         player.setId(7L);
         player.setTypeName("player");
         player.setHealth("10");
@@ -80,8 +80,8 @@ class OcServerEventBusServiceTest {
         var entities = assertInstanceOf(List.class, frame.get(OcServerEventBusService.ENTITIES_FIELD));
         assertEquals(1, entities.size());
         var entity = assertInstanceOf(Map.class, entities.get(0));
-        assertEquals(7, ((Number) entity.get(OcApiEntity.ID_FIELD)).intValue());
-        assertEquals("player", entity.get(OcApiEntity.TYPE_NAME_FIELD));
+        assertEquals(7, ((Number) entity.get(OcServerApiEntity.ID_FIELD)).intValue());
+        assertEquals("player", entity.get(OcServerApiEntity.TYPE_NAME_FIELD));
 
         // The interest set is registered before the snapshot answers, so the incremental frames
         // that follow route to this session like before.

@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.server;
 
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayerDao;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerDao;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
 import io.github.sob1234509876.osa.api.OsaApiUser;
@@ -23,15 +23,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // engine's owner map exactly once.
 class OcServerPlayerServiceTest {
 
-    private OcApiPlayerDao dao;
+    private OcServerApiPlayerDao dao;
     private OcServerEngineService engineService;
     private OcServerPlayerService service;
 
     @BeforeEach
     void wire() {
-        dao = Mockito.mock(OcApiPlayerDao.class);
+        dao = Mockito.mock(OcServerApiPlayerDao.class);
         engineService = Mockito.mock(OcServerEngineService.class);
-        Mockito.when(dao.save(Mockito.any(OcApiPlayer.class)))
+        Mockito.when(dao.save(Mockito.any(OcServerApiPlayer.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         service = new OcServerPlayerService(dao, engineService);
     }
@@ -59,7 +59,7 @@ class OcServerPlayerServiceTest {
     @Test
     @DisplayName("老玩家但 baseSpawned=false：补布置开局基地并保存标记（存量文档兼容）")
     void legacyPlayerWithoutBaseGetsOne() {
-        var known = new OcApiPlayer();
+        var known = new OcServerApiPlayer();
         known.setId(7L);
         known.setJoinTime(1L);
         Mockito.when(dao.findById(7L)).thenReturn(Optional.of(known));
@@ -74,7 +74,7 @@ class OcServerPlayerServiceTest {
     @Test
     @DisplayName("已布置玩家且 entityId 缺失：从引擎属主表回填并持久化一次；仍会提供补布置钩子")
     void provisionedPlayerBackFillsItsEntityId() {
-        var known = new OcApiPlayer();
+        var known = new OcServerApiPlayer();
         known.setId(7L);
         known.setJoinTime(1L);
         known.setBaseSpawned(true);
@@ -91,7 +91,7 @@ class OcServerPlayerServiceTest {
     @Test
     @DisplayName("完全布置的玩家：不再保存；仍提供补布置钩子，由引擎侧证据决定跳过")
     void fullyProvisionedPlayerAnswersWithoutWrites() {
-        var known = new OcApiPlayer();
+        var known = new OcServerApiPlayer();
         known.setId(7L);
         known.setJoinTime(1L);
         known.setBaseSpawned(true);
@@ -103,7 +103,7 @@ class OcServerPlayerServiceTest {
         assertEquals(known, player);
         assertTrue(player.isBaseSpawned());
         assertEquals(15L, player.getEntityId());
-        Mockito.verify(dao, Mockito.never()).save(Mockito.any(OcApiPlayer.class));
+        Mockito.verify(dao, Mockito.never()).save(Mockito.any(OcServerApiPlayer.class));
         Mockito.verify(engineService).stageOpeningBase(known);
     }
 

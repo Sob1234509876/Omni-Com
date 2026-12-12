@@ -13,7 +13,7 @@ import java.util.Map;
 
 // The principal is the lightweight OsaApiUser (username = the OSA user id string); the websocket
 // side only ever needs the player id, so it is parsed once here and carried as the ocUser
-// attribute instead of a full OcApiPlayer.
+// attribute instead of a full OcServerApiPlayer.
 public class OcServerUserHandshakeInterceptor implements HandshakeInterceptor {
 
     public static final String OC_USER_ATTRIBUTE = "ocUser";

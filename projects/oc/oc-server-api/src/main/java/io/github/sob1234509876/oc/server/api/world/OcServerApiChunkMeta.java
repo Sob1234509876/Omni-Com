@@ -6,7 +6,7 @@ import lombok.NoArgsConstructor;
 // Metadata of one generated chunk. Pure information carrier — no DAO is paired with it.
 @Data
 @NoArgsConstructor
-public class OcApiChunkMeta {
+public class OcServerApiChunkMeta {
 
     public static final String DIMENSION_ID_FIELD = "dimensionId";
     public static final String X_FIELD = "x";

@@ -34,7 +34,7 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 //   only sees what was registered before it, hence OSA first. A mis-ordered merge never starts,
 //   so it can not silently serve the wrong chain: two JWT filters leave the first-read chain's
 //   filter parameter ambiguous, and Spring Security 6 refuses a second catch-all chain outright
-//   anyway (UnreachableFilterChainException); OcPluginDevServerAssemblyTest pins the order.
+//   anyway (UnreachableFilterChainException); MainAssemblyTest pins the order.
 //   OSA's chain covers the OC and OSC paths with the same /public and /private rules, and
 //   OSA's filter serves the whole merged surface: it verifies with the local signing key (no JWKS
 //   self-call inside this process), reads the token from the header or ?token=, and authenticates
@@ -63,7 +63,7 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 @EnableOsaServer
 @EnableOscServer
 @EnableOcServer
-public class OcPluginDevServer {
+public class Main {
 
     // The merged ObjectMapper, see the class comment. Mirror of Boot's own jacksonObjectMapper
     // bean method (JacksonAutoConfiguration): the builder is Boot's auto-configured prototype
@@ -84,7 +84,7 @@ public class OcPluginDevServer {
     // exactly what main boots).
     @NonNull
     public static ConfigurableApplicationContext start(String... args) {
-        var application = new SpringApplication(OcPluginDevServer.class);
+        var application = new SpringApplication(Main.class);
         // The three servers define a same-named mongoTemplate (and generally same-named basic
         // infrastructure beans); last-import-wins is the merge semantic this launcher relies
         // on, so the local context must tolerate the redefinition. The same-named collections

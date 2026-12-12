@@ -2,7 +2,7 @@ package io.github.sob1234509876.oc.server.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.security.OcServerUserHandshakeInterceptor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -51,7 +51,7 @@ public class OcServerEventBusService extends TextWebSocketHandler {
     // One dimension snapshot's content: the engine tick the entity list was read at plus the
     // entity DTOs of the dimension's loaded chunks. A tick the caller cannot see yet is fine —
     // the frame only anchors the client's own catch-up point.
-    public record OcServerDimensionSnapshot(long tick, @NonNull List<@NonNull OcApiEntity> entities) {
+    public record OcServerDimensionSnapshot(long tick, @NonNull List<@NonNull OcServerApiEntity> entities) {
     }
 
     @NonNull
@@ -206,7 +206,7 @@ public class OcServerEventBusService extends TextWebSocketHandler {
     }
 
     // The handshake interceptor resolves the lightweight principal to the player id once; the
-    // bus never needs the full OcApiPlayer extension.
+    // bus never needs the full OcServerApiPlayer extension.
     private long userId(@NonNull WebSocketSession session) {
         var principal = session.getAttributes()
                 .get(OcServerUserHandshakeInterceptor.OC_USER_ATTRIBUTE);

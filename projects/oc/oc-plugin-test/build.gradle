@@ -11,7 +11,7 @@ plugins {
 // content plus extra units and buildings so every engine content path gets a
 // test. Loaded by the server through OcEnginePlugins.install, runnable
 // standalone through OcEnginePlugins.run, and developed single-process
-// through OcPluginDevServer (this module's own 'run' task).
+// through Main (this module's own 'run' task).
 group = 'io.github.sob1234509876.oc'
 version = '1.0a'
 description = 'Omni Com test game content plugin'
@@ -33,7 +33,7 @@ application {
     // The single-process development launcher: one JVM, one port (:8080), OSA, OSC and OC
     // sharing one ApplicationContext, with this plugin registered into the live engine
     // after the refresh. Run it as ':projects:oc:oc-plugin-test:run'.
-    mainClass = 'io.github.sob1234509876.oc.plugin.test.OcPluginDevServer'
+    mainClass = 'io.github.sob1234509876.oc.plugin.test.Main'
 }
 
 configurations {

@@ -1,9 +1,9 @@
 package io.github.sob1234509876.oc.server.controller;
 
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayerEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import io.github.sob1234509876.oc.server.service.OcServerChunkView;
 import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
 import io.github.sob1234509876.oc.server.service.OcServerReadService;
@@ -58,14 +58,14 @@ public class OcServerReadController {
     // tile coordinates (a camera or player position), the server maps them onto the containing
     // chunk. The /public/oc/chunk endpoint above keeps chunk coordinates (tile/64).
     @GetMapping("/public/oc/entities")
-    public ResponseEntity<@Nullable List<@NonNull OcApiEntity>> getEntities(@RequestParam("dimensionId") long dimensionId,
+    public ResponseEntity<@Nullable List<@NonNull OcServerApiEntity>> getEntities(@RequestParam("dimensionId") long dimensionId,
                                                                   @RequestParam("x") long x,
                                                                   @RequestParam("y") long y) {
         return ocServerReadService.getEntities(dimensionId, x, y);
     }
 
     @GetMapping("/private/oc/player")
-    public ResponseEntity<@NonNull OcApiPlayer> getPlayer(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+    public ResponseEntity<@NonNull OcServerApiPlayer> getPlayer(@AuthenticationPrincipal @NonNull OsaApiUser me) {
         var player = ocServerPlayerService.currentPlayer(me);
         return ocServerReadService.getPlayer(player);
     }
@@ -73,13 +73,13 @@ public class OcServerReadController {
     // The player's own entity position: the client's "jump the camera to my unit" button data
     // source. 404 (with the description header) when the entity is not spawned yet or not live.
     @GetMapping("/private/oc/player/entity")
-    public ResponseEntity<@Nullable OcApiPlayerEntity> getPlayerEntity(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+    public ResponseEntity<@Nullable OcServerApiPlayerEntity> getPlayerEntity(@AuthenticationPrincipal @NonNull OsaApiUser me) {
         var player = ocServerPlayerService.currentPlayer(me);
         return ocServerReadService.getPlayerEntity(player);
     }
 
     @GetMapping("/private/oc/instructions")
-    public ResponseEntity<@NonNull List<@NonNull OcApiInstruction>> getInstructions(@AuthenticationPrincipal @NonNull OsaApiUser me) {
+    public ResponseEntity<@NonNull List<@NonNull OcServerApiInstruction>> getInstructions(@AuthenticationPrincipal @NonNull OsaApiUser me) {
         var player = ocServerPlayerService.currentPlayer(me);
         return ocServerReadService.getInstructions(player);
     }

@@ -14,7 +14,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -146,8 +146,8 @@ class OcServerOpeningBaseTest {
 
     // ---------- helpers ----------
 
-    private OcApiPlayer player(long id) {
-        var record = new OcApiPlayer();
+    private OcServerApiPlayer player(long id) {
+        var record = new OcServerApiPlayer();
         record.setId(id);
         return record;
     }

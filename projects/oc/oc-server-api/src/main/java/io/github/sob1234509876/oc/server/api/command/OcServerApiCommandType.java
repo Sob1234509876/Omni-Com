@@ -7,13 +7,13 @@ import lombok.NonNull;
 import java.util.Locale;
 
 // The command vocabulary the game engine accepts. Each constant pairs with a fixed payload slot
-// set on OcApiCommand; see its comment for the per-type exactly-one semantics.
+// set on OcServerApiCommand; see its comment for the per-type exactly-one semantics.
 //
 // The JSON form is the kebab-case wire name ("move", "attack-move", "instruction-set", "board",
 // "debark", ...), produced by json() and consumed by fromJson(String); the deserializer also
 // accepts the legacy uppercase underscore spelling ("ATTACK_MOVE") so documents written before
 // the kebab convention keep binding.
-public enum OcApiCommandType {
+public enum OcServerApiCommandType {
     MOVE,
     BUILD,
     PRODUCE,
@@ -40,14 +40,14 @@ public enum OcApiCommandType {
     // uppercase underscore spelling maps through the same normalization. Unknown names fail
     // loudly (Jackson turns this into a 400-binding error, nothing silently defaults).
     @JsonCreator
-    public static OcApiCommandType fromJson(@NonNull String json) {
+    public static OcServerApiCommandType fromJson(@NonNull String json) {
         var normalized = json.trim().toUpperCase(Locale.ROOT).replace('-', '_');
 
         try {
             return valueOf(normalized);
         } catch (@NonNull IllegalArgumentException unknown) {
             throw new IllegalArgumentException(
-                    "unknown command type '" + json + "' (expected a kebab-case OcApiCommandType)");
+                    "unknown command type '" + json + "' (expected a kebab-case OcServerApiCommandType)");
         }
     }
 

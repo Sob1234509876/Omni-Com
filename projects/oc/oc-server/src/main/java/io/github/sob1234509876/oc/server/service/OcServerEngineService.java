@@ -60,19 +60,19 @@ import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayerEntity;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntityDao;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstructionDao;
-import io.github.sob1234509876.oc.server.api.world.OcApiChunkMeta;
-import io.github.sob1234509876.oc.server.api.world.OcApiDimension;
-import io.github.sob1234509876.oc.server.api.world.OcApiWorld;
-import io.github.sob1234509876.oc.server.api.world.OcApiWorldDao;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiChunkMeta;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiDimension;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiWorld;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiWorldDao;
 import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
 import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
 import lombok.Data;
@@ -121,7 +121,7 @@ import java.util.concurrent.TimeUnit;
 //   rides the next tick.
 // - {"event":"chunk","dimensionId":n,"x":cx,"y":cy} — first time a chunk is observed.
 // - {"event":"instruction-update","name":..,"state":"registered"|"cancelled"}.
-// - {"event":"snapshot","dimensionId":n,"tick":n,"entities":[OcApiEntity...]} — the immediate
+// - {"event":"snapshot","dimensionId":n,"tick":n,"entities":[OcServerApiEntity...]} — the immediate
 //   answer to a subscribe frame (sent by the event bus through the snapshot supplier); the
 //   entity list covers the dimension's loaded chunks only.
 // - {"event":"order-update","hostKind":..,"hostId":n,"current":{..}|null,"progress":"..",
@@ -163,16 +163,16 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     private OcEngine engine;
 
     @NonNull
-    private OcApiWorldDao worldDao;
+    private OcServerApiWorldDao worldDao;
 
     @NonNull
-    private OcApiEntityDao entityDao;
+    private OcServerApiEntityDao entityDao;
 
     @NonNull
-    private OcApiBuildingDao buildingDao;
+    private OcServerApiBuildingDao buildingDao;
 
     @NonNull
-    private OcApiInstructionDao instructionDao;
+    private OcServerApiInstructionDao instructionDao;
 
     @NonNull
     private OcServerFtpChunkDao chunkDao;
@@ -221,7 +221,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 .orElse(null);
 
         if (world == null) {
-            world = new OcApiWorld();
+            world = new OcServerApiWorld();
             world.setId(ocServerPropertyComponent.getWorldId());
             world.setSeed(engine.getSeed());
             world.setCreationTime(System.currentTimeMillis());
@@ -285,9 +285,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
             for (var entry : dirtyTracker.drainDirty().entrySet()) {
                 if (entry.getKey().startsWith("entity:"))
-                    entityDao.save((OcApiEntity) entry.getValue());
+                    entityDao.save((OcServerApiEntity) entry.getValue());
                 else if (entry.getKey().startsWith("building:"))
-                    buildingDao.save((OcApiBuilding) entry.getValue());
+                    buildingDao.save((OcServerApiBuilding) entry.getValue());
             }
 
             for (OcEngineDimension dimension : engine.dimensions()) {
@@ -318,7 +318,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             frame.put("tick", engine.getTick());
 
             var dimensionIds = changes.stream()
-                    .map(line -> (Long) line.get(OcApiChunkMeta.DIMENSION_ID_FIELD))
+                    .map(line -> (Long) line.get(OcServerApiChunkMeta.DIMENSION_ID_FIELD))
                     .distinct()
                     .toList();
             eventBusService.push(dimensionIds, frame);
@@ -352,7 +352,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // Translates a persisted instruction document back into a standing engine instruction.
     @NonNull
-    public OcEngineLogisticInstruction restoreInstruction(@NonNull OcApiInstruction doc) {
+    public OcEngineLogisticInstruction restoreInstruction(@NonNull OcServerApiInstruction doc) {
         var source = resolveInventory(doc.getSourceInventoryId());
         var target = resolveInventory(doc.getTargetInventoryId());
 
@@ -386,7 +386,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // object — the offered order, the task or the instruction (null for a cancellation) — so
     // callers and tests can see exactly what entered the engine. Throws OcServerCommandRejected
     // with the HTTP status the controller answers with.
-    public Object submitCommand(@NonNull OcApiCommand command) {
+    public Object submitCommand(@NonNull OcServerApiCommand command) {
         var issuer = String.valueOf(command.getPlayerId());
 
         var staged = switch (command.getType()) {
@@ -581,7 +581,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     // The optional TRAIN rally point; all three slots must travel together.
-    private OcEngineLocation optionalRally(@NonNull OcApiCommand command) {
+    private OcEngineLocation optionalRally(@NonNull OcServerApiCommand command) {
         if (command.getRallyX() == null && command.getRallyY() == null
                 && command.getRallyDimensionId() == null)
             return null;
@@ -698,7 +698,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // Missing instance (not spawned yet, dead, or not in a loaded chunk after a restart)
     // answers the shared 404 contract.
     @NonNull
-    public OcApiPlayerEntity playerEntityView(long playerId, @Nullable Long entityId) {
+    public OcServerApiPlayerEntity playerEntityView(long playerId, @Nullable Long entityId) {
         Long resolved = entityId != null ? entityId : ownedEntityIdOf(playerId);
 
         if (resolved == null)
@@ -710,7 +710,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             throw OcServerCommandRejected.notFound("Player entity not found");
 
         var location = instance.getLocation();
-        var dto = new OcApiPlayerEntity();
+        var dto = new OcServerApiPlayerEntity();
         dto.setEntityId(resolved);
         dto.setDimension(location.getDimension().getName());
         dto.setX(location.getX());
@@ -718,7 +718,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return dto;
     }
 
-    private OcEngineLogisticInstruction submitInstruction(@NonNull OcApiCommand command) {
+    private OcEngineLogisticInstruction submitInstruction(@NonNull OcServerApiCommand command) {
         var name = requireText(command.getInstructionName(), "instructionName");
         var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
         var target = requireInventory(command.getTargetInventoryId());
@@ -744,7 +744,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             instruction.getEntityWhiteList().add(resolveItemTag(tagName));
         }
 
-        var doc = new OcApiInstruction();
+        var doc = new OcServerApiInstruction();
         doc.setName(name);
         doc.setMode(mode.json());
         doc.setSourceInventoryId(apiId(source.getId()));
@@ -760,7 +760,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return instruction;
     }
 
-    private void cancelInstruction(@NonNull OcApiCommand command) {
+    private void cancelInstruction(@NonNull OcServerApiCommand command) {
         var name = requireText(command.getInstructionName(), "instructionName");
 
         if (!engine.getInstructions().containsKey(name))
@@ -801,7 +801,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // instances are not restored from Mongo in this milestone, so a crash between stage and
     // save costs nothing (the world resets anyway), while the reverse order could permanently
     // lock a player out of a base on a server that crashed mid staging.
-    public void stageOpeningBase(@NonNull OcApiPlayer player) {
+    public void stageOpeningBase(@NonNull OcServerApiPlayer player) {
         // Re-stage unless a base verifiably exists: the persisted flag alone cannot be trusted,
         // because a spawn that died on a non-RuntimeException used to leave baseSpawned=true with
         // no live entity. "Verifiably" means the claimed id resolves to a live instance — after a
@@ -1008,11 +1008,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // engine instance's own name, mapName the name of the map a new player lands on).
     @NonNull
     public Map<@NonNull String, @NonNull Object> bootstrap() {
-        var dimensions = new ArrayList<OcApiDimension>();
+        var dimensions = new ArrayList<OcServerApiDimension>();
         long id = 0;
 
         for (OcEngineDimension dimension : engine.dimensions()) {
-            var dto = new OcApiDimension();
+            var dto = new OcServerApiDimension();
             dto.setId(id);
             dto.setName(dimension.getName());
             dto.setSeed(dimension.getGenerator().getSeed());
@@ -1059,7 +1059,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // chunk is loaded on demand (archive or noise preview) and answers empty — its entities,
     // if any, arrive through the websocket frames once the next tick observes the chunk.
     @NonNull
-    public List<@NonNull OcApiEntity> entitiesOfChunk(long dimensionId, long x, long y) {
+    public List<@NonNull OcServerApiEntity> entitiesOfChunk(long dimensionId, long x, long y) {
         var chunkX = Math.floorDiv(x, OcEngineApiChunk.DEFAULT_WIDTH);
         var chunkY = Math.floorDiv(y, OcEngineApiChunk.DEFAULT_HEIGHT);
         var dimension = requireDimension(dimensionId);
@@ -1079,9 +1079,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // population is a known absence — it comes back through persistence if and when the chunk
     // loads.
     @NonNull
-    public List<@NonNull OcApiEntity> entitiesOfDimension(long dimensionId) {
+    public List<@NonNull OcServerApiEntity> entitiesOfDimension(long dimensionId) {
         var dimension = requireDimension(dimensionId);
-        var out = new ArrayList<@NonNull OcApiEntity>();
+        var out = new ArrayList<@NonNull OcServerApiEntity>();
 
         for (var raw : dimension.getLoadedChunks()) {
             if (!(raw instanceof OcEngineChunk chunk))
@@ -1194,8 +1194,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     @NonNull
-    private List<@NonNull OcApiEntity> entitiesOf(long dimensionId, @NonNull OcEngineChunk chunk) {
-        var out = new ArrayList<OcApiEntity>();
+    private List<@NonNull OcServerApiEntity> entitiesOf(long dimensionId, @NonNull OcEngineChunk chunk) {
+        var out = new ArrayList<OcServerApiEntity>();
 
         for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
             out.add(entity(entity));
@@ -1205,8 +1205,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     @NonNull
-    private List<@NonNull OcApiBuilding> buildingsOf(long dimensionId, @NonNull OcEngineChunk chunk) {
-        var out = new ArrayList<OcApiBuilding>();
+    private List<@NonNull OcServerApiBuilding> buildingsOf(long dimensionId, @NonNull OcEngineChunk chunk) {
+        var out = new ArrayList<OcServerApiBuilding>();
 
         for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
             out.add(building(building));
@@ -1610,8 +1610,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     @NonNull
-    private OcApiChunkMeta chunkMeta(long dimensionId, long chunkX, long chunkY) {
-        var meta = new OcApiChunkMeta();
+    private OcServerApiChunkMeta chunkMeta(long dimensionId, long chunkX, long chunkY) {
+        var meta = new OcServerApiChunkMeta();
         meta.setDimensionId(dimensionId);
         meta.setX(chunkX);
         meta.setY(chunkY);
@@ -1637,9 +1637,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // client draws selection circles with it). health/shield render as decimal
     // strings (the server only deals in exact quantities).
     @Override
-    public @NonNull OcApiEntity entity(@NonNull OcEngineEntityInstance instance) {
+    public @NonNull OcServerApiEntity entity(@NonNull OcEngineEntityInstance instance) {
         var location = instance.getLocation();
-        var dto = new OcApiEntity();
+        var dto = new OcServerApiEntity();
         dto.setId(apiId(instance.getId()));
         dto.setTypeName(instance.getType().getName());
         dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
@@ -1656,9 +1656,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // dimension id is the location dimension's ordinal, x/y the long anchor tile coordinates
     // (top left corner of the footprint).
     @Override
-    public @NonNull OcApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
+    public @NonNull OcServerApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
         var location = instance.getLocation();
-        var dto = new OcApiBuilding();
+        var dto = new OcServerApiBuilding();
         dto.setId(apiId(instance.getId()));
         dto.setTypeName(instance.getType().getName());
         dto.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));

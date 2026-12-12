@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.server;
 
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerReadService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,14 +56,14 @@ class OcServerReadEndpointsTest {
         var fixture = OcServerTestSupport.bareFixture();
         var readService = new OcServerReadService(fixture.engineService);
 
-        var record = new OcApiPlayer();
+        var record = new OcServerApiPlayer();
         record.setId(OcServerTestSupport.PLAYER);
         fixture.engineService.stageOpeningBase(record);
         fixture.engine.tick();
 
         // The persisted entityId is not written by the spawn task itself (no Mongo on the
         // engine thread), so this exercises the in-memory owner map fallback too.
-        ResponseEntity<io.github.sob1234509876.oc.server.api.player.OcApiPlayerEntity> response =
+        ResponseEntity<io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity> response =
                 readService.getPlayerEntity(record);
 
         assertEquals(200, response.getStatusCode().value());
@@ -83,12 +83,12 @@ class OcServerReadEndpointsTest {
         var fixture = OcServerTestSupport.bareFixture();
         var readService = new OcServerReadService(fixture.engineService);
 
-        var record = new OcApiPlayer();
+        var record = new OcServerApiPlayer();
         record.setId(OcServerTestSupport.PLAYER);
         record.setBaseSpawned(true);
         record.setEntityId(7L);
 
-        ResponseEntity<io.github.sob1234509876.oc.server.api.player.OcApiPlayerEntity> response =
+        ResponseEntity<io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity> response =
                 readService.getPlayerEntity(record);
 
         assertEquals(404, response.getStatusCode().value());

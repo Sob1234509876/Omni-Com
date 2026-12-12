@@ -32,7 +32,7 @@ import io.github.sob1234509876.oc.engine.order.OcEngineUnloadOrder;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommandType;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandType;
 import io.github.sob1234509876.oc.server.service.OcServerCommandRejected;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import org.junit.jupiter.api.DisplayName;
@@ -62,7 +62,7 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var player = fx.spawnPlayer(2, 2);
 
-        var command = fx.command(OcApiCommandType.MOVE);
+        var command = fx.command(OcServerApiCommandType.MOVE);
         command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(5.5);
@@ -85,7 +85,7 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var player = fx.spawnPlayer(2, 2);
 
-        var command = fx.command(OcApiCommandType.ATTACK_MOVE);
+        var command = fx.command(OcServerApiCommandType.ATTACK_MOVE);
         command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(7d);
@@ -108,7 +108,7 @@ class OcServerCommandTranslationTest {
         var water = new OcEngineTile("water", "test water", 0L, "#3b6ea5");
         fx.engine.dimensions().get(0).loadChunk(0L, 0L).setTile(5, 6, water);
 
-        var command = fx.command(OcApiCommandType.MOVE);
+        var command = fx.command(OcServerApiCommandType.MOVE);
         command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(5.9);
@@ -129,7 +129,7 @@ class OcServerCommandTranslationTest {
         var rock = new OcEngineTile("rock", "test rock", 0L, "#6b6f76");
         fx.engine.dimensions().get(0).loadChunk(0L, 0L).setTile(7, 8, rock);
 
-        var command = fx.command(OcApiCommandType.ATTACK_MOVE);
+        var command = fx.command(OcServerApiCommandType.ATTACK_MOVE);
         command.setEntityId(OcServerEngineService.apiId(player.getId()));
         command.setDimensionId(0L);
         command.setX(7d);
@@ -148,7 +148,7 @@ class OcServerCommandTranslationTest {
         var attacker = fx.spawnPlayer(2, 2);
         var target = fx.spawnPlayer(5, 5);
 
-        var command = fx.command(OcApiCommandType.ATTACK);
+        var command = fx.command(OcServerApiCommandType.ATTACK);
         command.setEntityId(OcServerEngineService.apiId(attacker.getId()));
         command.setDimensionId(0L);
         command.setX(5.5);
@@ -166,7 +166,7 @@ class OcServerCommandTranslationTest {
         var attacker = fx.spawnPlayer(2, 2);
         var building = spawnWarehouse(fx, 4, 4);
 
-        var command = fx.command(OcApiCommandType.ATTACK);
+        var command = fx.command(OcServerApiCommandType.ATTACK);
         command.setEntityId(OcServerEngineService.apiId(attacker.getId()));
         command.setDimensionId(0L);
         command.setX(5.5);
@@ -176,7 +176,7 @@ class OcServerCommandTranslationTest {
         assertSame(building, order.getTarget());
 
         // Empty ground answers the shared not-found contract.
-        var miss = fx.command(OcApiCommandType.ATTACK);
+        var miss = fx.command(OcServerApiCommandType.ATTACK);
         miss.setEntityId(OcServerEngineService.apiId(attacker.getId()));
         miss.setDimensionId(0L);
         miss.setX(20.5);
@@ -191,7 +191,7 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var worker = spawnFactory(fx, 2, 2);
 
-        var command = fx.command(OcApiCommandType.TRAIN);
+        var command = fx.command(OcServerApiCommandType.TRAIN);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
         command.setRecipeName("train-player");
         command.setRallyDimensionId(0L);
@@ -213,14 +213,14 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var worker = spawnFactory(fx, 2, 2);
 
-        var command = fx.command(OcApiCommandType.TRAIN);
+        var command = fx.command(OcServerApiCommandType.TRAIN);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
         command.setRecipeName("train-player");
 
         var order = assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(command));
         assertNull(order.getRally());
 
-        var unknown = fx.command(OcApiCommandType.TRAIN);
+        var unknown = fx.command(OcServerApiCommandType.TRAIN);
         unknown.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
         unknown.setRecipeName("no-such-recipe");
         var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(unknown));
@@ -233,7 +233,7 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var worker = spawnFactory(fx, 2, 2);
 
-        var command = fx.command(OcApiCommandType.PRODUCE);
+        var command = fx.command(OcServerApiCommandType.PRODUCE);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
         command.setRecipeName("smelt-iron");
         command.setAmount("3");
@@ -253,7 +253,7 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var drone = spawnBuilder(fx, 2, 2);
 
-        var command = fx.command(OcApiCommandType.BUILD);
+        var command = fx.command(OcServerApiCommandType.BUILD);
         command.setComponentId(OcServerEngineService.apiId(drone.getBuilders().get(0).getId()));
         command.setRecipeName("build-warehouse");
         command.setDimensionId(0L);
@@ -275,7 +275,7 @@ class OcServerCommandTranslationTest {
         var carrier = spawnCarrier(fx, 2, 2);
         var giver = fx.spawnPlayer(4, 4);
 
-        var command = fx.command(OcApiCommandType.LOAD);
+        var command = fx.command(OcServerApiCommandType.LOAD);
         command.setEntityId(OcServerEngineService.apiId(carrier.getId()));
         command.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
 
@@ -294,7 +294,7 @@ class OcServerCommandTranslationTest {
         var carrier = spawnCarrier(fx, 2, 2);
         var taker = fx.spawnPlayer(6, 3);
 
-        var command = fx.command(OcApiCommandType.UNLOAD);
+        var command = fx.command(OcServerApiCommandType.UNLOAD);
         command.setEntityId(OcServerEngineService.apiId(carrier.getId()));
         command.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
 
@@ -311,14 +311,14 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var scout = spawnActor(fx, 2, 2);
 
-        var command = fx.command(OcApiCommandType.ACTION);
+        var command = fx.command(OcServerApiCommandType.ACTION);
         command.setEntityId(OcServerEngineService.apiId(scout.getId()));
         command.setActionName("scout");
 
         var order = assertInstanceOf(OcEngineActionOrder.class, fx.engineService.submitCommand(command));
         assertEquals("scout", order.getAction().getName());
 
-        var unknown = fx.command(OcApiCommandType.ACTION);
+        var unknown = fx.command(OcServerApiCommandType.ACTION);
         unknown.setEntityId(OcServerEngineService.apiId(scout.getId()));
         unknown.setActionName("no-such-action");
         var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(unknown));
@@ -333,7 +333,7 @@ class OcServerCommandTranslationTest {
         var vehicle = spawnCarrierVehicle(fx, 6, 6);
         var carrier = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
 
-        var command = fx.command(OcApiCommandType.BOARD);
+        var command = fx.command(OcServerApiCommandType.BOARD);
         command.setEntityId(OcServerEngineService.apiId(boarder.getId()));
         command.setComponentId(OcServerEngineService.apiId(carrier.getId()));
 
@@ -343,7 +343,7 @@ class OcServerCommandTranslationTest {
         assertSame(order, boarder.getOrderQueue().peek());
 
         // A non-carrier componentId fails the type check with the shared 400 contract.
-        var wrong = fx.command(OcApiCommandType.BOARD);
+        var wrong = fx.command(OcServerApiCommandType.BOARD);
         wrong.setEntityId(OcServerEngineService.apiId(boarder.getId()));
         wrong.setComponentId(OcServerEngineService.apiId(boarder.getInventories().get(0).getId()));
         var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(wrong));
@@ -357,14 +357,14 @@ class OcServerCommandTranslationTest {
         var vehicle = spawnCarrierVehicle(fx, 6, 6);
         var carrier = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
 
-        var command = fx.command(OcApiCommandType.DEBARK);
+        var command = fx.command(OcServerApiCommandType.DEBARK);
         command.setComponentId(OcServerEngineService.apiId(carrier.getId()));
 
         var order = assertInstanceOf(OcEngineDebarkOrder.class, fx.engineService.submitCommand(command));
         assertSame(order, vehicle.getOrderQueue().peek());
 
         // Another player's vehicle refuses the debark with the shared 403 contract.
-        var foreign = fx.command(OcApiCommandType.DEBARK);
+        var foreign = fx.command(OcServerApiCommandType.DEBARK);
         foreign.setPlayerId(OcServerTestSupport.PLAYER + 1);
         foreign.setComponentId(OcServerEngineService.apiId(carrier.getId()));
         var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(foreign));
@@ -378,7 +378,7 @@ class OcServerCommandTranslationTest {
         var giver = fx.spawnPlayer(2, 2);
         var taker = fx.spawnPlayer(3, 3);
 
-        var command = fx.command(OcApiCommandType.TRANSFER);
+        var command = fx.command(OcServerApiCommandType.TRANSFER);
         command.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
         command.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
         command.setRecipeName("iron-ore");
@@ -395,7 +395,7 @@ class OcServerCommandTranslationTest {
         var fx = fixture();
         var traveller = spawnPortal(fx, 2, 2);
 
-        var command = fx.command(OcApiCommandType.PORTAL);
+        var command = fx.command(OcServerApiCommandType.PORTAL);
         command.setEntityId(OcServerEngineService.apiId(traveller.getId()));
         command.setComponentId(OcServerEngineService.apiId(traveller.getPortals().get(0).getId()));
 
@@ -410,7 +410,7 @@ class OcServerCommandTranslationTest {
         var giver = fx.spawnPlayer(2, 2);
         var taker = fx.spawnPlayer(3, 3);
 
-        var command = fx.command(OcApiCommandType.INSTRUCTION_SET);
+        var command = fx.command(OcServerApiCommandType.INSTRUCTION_SET);
         command.setInstructionName("flow");
         command.setInstructionMode("KEEP_STOCKED");
         command.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
@@ -445,7 +445,7 @@ class OcServerCommandTranslationTest {
         var giver = fx.spawnPlayer(2, 2);
         var taker = fx.spawnPlayer(3, 3);
 
-        var set = fx.command(OcApiCommandType.INSTRUCTION_SET);
+        var set = fx.command(OcServerApiCommandType.INSTRUCTION_SET);
         set.setInstructionName("flow");
         set.setInstructionMode("TRANSFER");
         set.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
@@ -456,7 +456,7 @@ class OcServerCommandTranslationTest {
         fx.engine.tick();
         assertTrue(fx.engine.getInstructions().containsKey("flow"));
 
-        var cancel = fx.command(OcApiCommandType.INSTRUCTION_CANCEL);
+        var cancel = fx.command(OcServerApiCommandType.INSTRUCTION_CANCEL);
         cancel.setInstructionName("flow");
 
         fx.engineService.submitCommand(cancel);
@@ -471,7 +471,7 @@ class OcServerCommandTranslationTest {
     void validationRejectsBadPayloads() {
         var fx = fixture();
 
-        var missing = fx.command(OcApiCommandType.MOVE);
+        var missing = fx.command(OcServerApiCommandType.MOVE);
         missing.setDimensionId(0L);
         missing.setX(1d);
         missing.setY(1d);
@@ -479,7 +479,7 @@ class OcServerCommandTranslationTest {
         var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(missing));
         assertEquals(400, rejected.getStatus());
 
-        var unknown = fx.command(OcApiCommandType.MOVE);
+        var unknown = fx.command(OcServerApiCommandType.MOVE);
         unknown.setEntityId(999L);
         unknown.setDimensionId(0L);
         unknown.setX(1d);
@@ -496,7 +496,7 @@ class OcServerCommandTranslationTest {
         var giver = fx.spawnPlayer(2, 2);
         var taker = fx.spawnPlayer(3, 3);
 
-        var first = fx.command(OcApiCommandType.INSTRUCTION_SET);
+        var first = fx.command(OcServerApiCommandType.INSTRUCTION_SET);
         first.setInstructionName("flow");
         first.setInstructionMode("TRANSFER");
         first.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
@@ -504,7 +504,7 @@ class OcServerCommandTranslationTest {
         first.setAmount("1");
         fx.engineService.submitCommand(first);
 
-        var second = fx.command(OcApiCommandType.INSTRUCTION_SET);
+        var second = fx.command(OcServerApiCommandType.INSTRUCTION_SET);
         second.setPlayerId(OcServerTestSupport.PLAYER + 1);
         second.setInstructionName("flow");
         second.setInstructionMode("TRANSFER");
@@ -523,7 +523,7 @@ class OcServerCommandTranslationTest {
         var giver = fx.spawnPlayer(2, 2);
         var taker = fx.spawnPlayer(3, 3);
 
-        var negative = fx.command(OcApiCommandType.TRANSFER);
+        var negative = fx.command(OcServerApiCommandType.TRANSFER);
         negative.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
         negative.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
         negative.setRecipeName("iron-ore");
@@ -531,7 +531,7 @@ class OcServerCommandTranslationTest {
         assertEquals(400, assertThrows(OcServerCommandRejected.class,
                 () -> fx.engineService.submitCommand(negative)).getStatus());
 
-        var garbage = fx.command(OcApiCommandType.TRANSFER);
+        var garbage = fx.command(OcServerApiCommandType.TRANSFER);
         garbage.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
         garbage.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
         garbage.setRecipeName("iron-ore");

@@ -1,8 +1,8 @@
 package io.github.sob1234509876.oc.server.service;
 
-import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommandDao;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandDao;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -30,12 +30,12 @@ public class OcServerCommandService {
     private OcServerEngineService ocServerEngineService;
 
     @NonNull
-    private OcApiCommandDao commandDao;
+    private OcServerApiCommandDao commandDao;
 
     // Validates and translates one JSON-bound command, then hands it to the engine (order offer
     // into an instance queue, staged task or instruction). Throws OcServerCommandRejected when
     // the payload does not satisfy the type's exactly-one slots or an ownership check fails.
-    public ResponseEntity<@Nullable OcApiCommand> submit(@NonNull OcApiPlayer me, @NonNull OcApiCommand command) {
+    public ResponseEntity<@Nullable OcServerApiCommand> submit(@NonNull OcServerApiPlayer me, @NonNull OcServerApiCommand command) {
         if (command.getType() == null)
             return ResponseEntity.status(400)
                     .header("description", "type is required")

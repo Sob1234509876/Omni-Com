@@ -4,7 +4,7 @@ import org.springframework.data.repository.CrudRepository;
 
 import java.util.List;
 
-public interface OcApiWorldDao extends CrudRepository<OcApiWorld, String> {
+public interface OcServerApiWorldDao extends CrudRepository<OcServerApiWorld, String> {
 
-    List<OcApiWorld> findBySeed(long seed);
+    List<OcServerApiWorld> findBySeed(long seed);
 }

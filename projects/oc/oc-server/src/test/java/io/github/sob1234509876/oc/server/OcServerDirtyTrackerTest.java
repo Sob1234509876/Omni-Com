@@ -11,8 +11,8 @@ import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ class OcServerDirtyTrackerTest {
         fx.dirtyTracker.afterTick(fx.engine);
 
         var dirty = fx.dirtyTracker.drainDirty();
-        var payload = (OcApiEntity) dirty.get("entity:" + OcServerEngineService.apiId(first.getId()));
+        var payload = (OcServerApiEntity) dirty.get("entity:" + OcServerEngineService.apiId(first.getId()));
         assertNotNull(payload);
         assertEquals("player", payload.getTypeName());
         assertEquals(2.5, payload.getX());
@@ -57,7 +57,7 @@ class OcServerDirtyTrackerTest {
         var second = fx.spawnPlayer(3, 3);
         fx.dirtyTracker.afterTick(fx.engine);
 
-        var added = (OcApiEntity) fx.dirtyTracker.drainDirty()
+        var added = (OcServerApiEntity) fx.dirtyTracker.drainDirty()
                 .get("entity:" + OcServerEngineService.apiId(second.getId()));
         assertNotNull(added);
     }
@@ -155,7 +155,7 @@ class OcServerDirtyTrackerTest {
         fx.dirtyTracker.afterTick(fx.engine);
 
         var id = OcServerEngineService.apiId(building.getId());
-        var added = (OcApiBuilding) fx.dirtyTracker.drainDirty().get("building:" + id);
+        var added = (OcServerApiBuilding) fx.dirtyTracker.drainDirty().get("building:" + id);
         assertNotNull(added);
         assertEquals("warehouse", added.getTypeName());
         assertEquals(3L, added.getX());

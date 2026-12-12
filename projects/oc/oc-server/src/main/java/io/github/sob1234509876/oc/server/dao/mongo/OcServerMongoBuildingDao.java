@@ -1,7 +1,7 @@
 package io.github.sob1234509876.oc.server.dao.mongo;
 
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuilding;
-import io.github.sob1234509876.oc.server.api.entity.OcApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -19,17 +19,17 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcServerMongoBuildingDao implements OcApiBuildingDao {
+public class OcServerMongoBuildingDao implements OcServerApiBuildingDao {
     @NonNull
     private MongoTemplate mongoTemplate;
 
     @Override
-    public <S extends OcApiBuilding> @NonNull S save(@NonNull S entity) {
+    public <S extends OcServerApiBuilding> @NonNull S save(@NonNull S entity) {
         return mongoTemplate.save(entity);
     }
 
     @Override
-    public <S extends OcApiBuilding> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
+    public <S extends OcServerApiBuilding> @NonNull Iterable<S> saveAll(@NonNull Iterable<S> entities) {
         for (var s : entities)
             save(s);
 
@@ -37,26 +37,26 @@ public class OcServerMongoBuildingDao implements OcApiBuildingDao {
     }
 
     @Override
-    public @NonNull Optional<OcApiBuilding> findById(@NonNull Long s) {
-        return Optional.ofNullable(mongoTemplate.findById(s, OcApiBuilding.class));
+    public @NonNull Optional<OcServerApiBuilding> findById(@NonNull Long s) {
+        return Optional.ofNullable(mongoTemplate.findById(s, OcServerApiBuilding.class));
     }
 
     @Override
     public boolean existsById(@NonNull Long s) {
-        var query = Criteria.where(OcApiBuilding.ID_FIELD)
+        var query = Criteria.where(OcServerApiBuilding.ID_FIELD)
                 .is(s);
 
-        return mongoTemplate.exists(new Query(query), OcApiBuilding.class);
+        return mongoTemplate.exists(new Query(query), OcServerApiBuilding.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiBuilding> findAll() {
-        return mongoTemplate.findAll(OcApiBuilding.class);
+    public @NonNull Iterable<@NonNull OcServerApiBuilding> findAll() {
+        return mongoTemplate.findAll(OcServerApiBuilding.class);
     }
 
     @Override
-    public @NonNull Iterable<@NonNull OcApiBuilding> findAllById(@NonNull Iterable<Long> strings) {
-        var res = new LinkedList<OcApiBuilding>();
+    public @NonNull Iterable<@NonNull OcServerApiBuilding> findAllById(@NonNull Iterable<Long> strings) {
+        var res = new LinkedList<OcServerApiBuilding>();
 
         for (var s : strings) {
             var r = findById(s);
@@ -72,19 +72,19 @@ public class OcServerMongoBuildingDao implements OcApiBuildingDao {
 
     @Override
     public long count() {
-        return mongoTemplate.count(new Query(), OcApiBuilding.class);
+        return mongoTemplate.count(new Query(), OcServerApiBuilding.class);
     }
 
     @Override
     public void deleteById(@NonNull Long s) {
-        var query = Criteria.where(OcApiBuilding.ID_FIELD)
+        var query = Criteria.where(OcServerApiBuilding.ID_FIELD)
                 .is(s);
 
-        mongoTemplate.remove(new Query(query), OcApiBuilding.class);
+        mongoTemplate.remove(new Query(query), OcServerApiBuilding.class);
     }
 
     @Override
-    public void delete(@NonNull OcApiBuilding entity) {
+    public void delete(@NonNull OcServerApiBuilding entity) {
         mongoTemplate.remove(entity);
     }
 
@@ -95,22 +95,22 @@ public class OcServerMongoBuildingDao implements OcApiBuildingDao {
     }
 
     @Override
-    public void deleteAll(@NonNull Iterable<? extends OcApiBuilding> entities) {
+    public void deleteAll(@NonNull Iterable<? extends OcServerApiBuilding> entities) {
         for (var e : entities)
             delete(e);
     }
 
     @Override
     public void deleteAll() {
-        mongoTemplate.remove(new Query(), OcApiBuilding.class);
+        mongoTemplate.remove(new Query(), OcServerApiBuilding.class);
     }
 
     @Override
-    public @NonNull List<OcApiBuilding> findByDimensionIdOrderById(long dimensionId) {
-        var query = new Query(Criteria.where(OcApiBuilding.DIMENSION_ID_FIELD)
+    public @NonNull List<OcServerApiBuilding> findByDimensionIdOrderById(long dimensionId) {
+        var query = new Query(Criteria.where(OcServerApiBuilding.DIMENSION_ID_FIELD)
                 .is(dimensionId));
 
-        query.with(Sort.by(Sort.Direction.ASC, OcApiBuilding.ID_FIELD));
-        return mongoTemplate.find(query, OcApiBuilding.class);
+        query.with(Sort.by(Sort.Direction.ASC, OcServerApiBuilding.ID_FIELD));
+        return mongoTemplate.find(query, OcServerApiBuilding.class);
     }
 }

@@ -1,9 +1,9 @@
 package io.github.sob1234509876.oc.server;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommand;
-import io.github.sob1234509876.oc.server.api.command.OcApiCommandType;
-import io.github.sob1234509876.oc.server.api.player.OcApiPlayer;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandType;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerCommandService;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The JSON binding of POST /private/oc/command: a camelCase JSON body binds straight onto the
-// OcApiCommand payload slots, the service stamps id/playerId/createTime server-side, the echo is
+// OcServerApiCommand payload slots, the service stamps id/playerId/createTime server-side, the echo is
 // JSON again, and a missing type answers the shared error contract without touching the engine.
 class OcServerCommandJsonTest {
 
@@ -36,9 +36,9 @@ class OcServerCommandJsonTest {
                  "type":"TRAIN"}
                 """;
 
-        var command = mapper.readValue(json, OcApiCommand.class);
+        var command = mapper.readValue(json, OcServerApiCommand.class);
 
-        assertEquals(OcApiCommandType.TRAIN, command.getType());
+        assertEquals(OcServerApiCommandType.TRAIN, command.getType());
         assertEquals(5L, command.getEntityId());
         assertEquals(7L, command.getComponentId());
         assertEquals(9L, command.getSourceInventoryId());
@@ -61,33 +61,33 @@ class OcServerCommandJsonTest {
     @Test
     @DisplayName("缺 type 的 JSON 仍能绑定（type 留 null，服务端按契约回 400）")
     void jsonWithoutTypeBindsWithTypeNull() throws Exception {
-        var command = mapper.readValue("{\"entityId\":1,\"x\":0,\"y\":0}", OcApiCommand.class);
+        var command = mapper.readValue("{\"entityId\":1,\"x\":0,\"y\":0}", OcServerApiCommand.class);
         assertNull(command.getType());
     }
 
     @Test
     @DisplayName("type 杠式 JSON：kebab 名反序列化为枚举，旧式大写下划线仍可映射")
     void kebabCommandTypeBindsAndOldStyleStillMaps() throws Exception {
-        assertEquals(OcApiCommandType.ATTACK_MOVE,
-                mapper.readValue("{\"type\":\"attack-move\"}", OcApiCommand.class).getType());
-        assertEquals(OcApiCommandType.INSTRUCTION_SET,
-                mapper.readValue("{\"type\":\"instruction-set\"}", OcApiCommand.class).getType());
-        assertEquals(OcApiCommandType.INSTRUCTION_CANCEL,
-                mapper.readValue("{\"type\":\"instruction-cancel\"}", OcApiCommand.class).getType());
-        assertEquals(OcApiCommandType.BOARD,
-                mapper.readValue("{\"type\":\"board\"}", OcApiCommand.class).getType());
-        assertEquals(OcApiCommandType.DEBARK,
-                mapper.readValue("{\"type\":\"debark\"}", OcApiCommand.class).getType());
+        assertEquals(OcServerApiCommandType.ATTACK_MOVE,
+                mapper.readValue("{\"type\":\"attack-move\"}", OcServerApiCommand.class).getType());
+        assertEquals(OcServerApiCommandType.INSTRUCTION_SET,
+                mapper.readValue("{\"type\":\"instruction-set\"}", OcServerApiCommand.class).getType());
+        assertEquals(OcServerApiCommandType.INSTRUCTION_CANCEL,
+                mapper.readValue("{\"type\":\"instruction-cancel\"}", OcServerApiCommand.class).getType());
+        assertEquals(OcServerApiCommandType.BOARD,
+                mapper.readValue("{\"type\":\"board\"}", OcServerApiCommand.class).getType());
+        assertEquals(OcServerApiCommandType.DEBARK,
+                mapper.readValue("{\"type\":\"debark\"}", OcServerApiCommand.class).getType());
         // The legacy uppercase underscore spelling keeps binding through the same creator.
-        assertEquals(OcApiCommandType.ATTACK_MOVE,
-                mapper.readValue("{\"type\":\"ATTACK_MOVE\"}", OcApiCommand.class).getType());
-        assertEquals(OcApiCommandType.TRAIN,
-                mapper.readValue("{\"type\":\"TRAIN\"}", OcApiCommand.class).getType());
+        assertEquals(OcServerApiCommandType.ATTACK_MOVE,
+                mapper.readValue("{\"type\":\"ATTACK_MOVE\"}", OcServerApiCommand.class).getType());
+        assertEquals(OcServerApiCommandType.TRAIN,
+                mapper.readValue("{\"type\":\"TRAIN\"}", OcServerApiCommand.class).getType());
 
         // Serialization emits the kebab wire name for every constant.
-        for (var type : OcApiCommandType.values()) {
+        for (var type : OcServerApiCommandType.values()) {
             // A bare command cannot carry a type (NonNull), so bind one through the document.
-            var withType = mapper.readValue("{\"type\":\"" + type.json() + "\"}", OcApiCommand.class);
+            var withType = mapper.readValue("{\"type\":\"" + type.json() + "\"}", OcServerApiCommand.class);
             assertEquals(type, withType.getType());
             assertTrue(mapper.writeValueAsString(withType).contains("\"type\":\"" + type.json() + "\""),
                     "the JSON form of " + type + " must be the kebab wire name");
@@ -101,8 +101,8 @@ class OcServerCommandJsonTest {
         var player = fx.spawnPlayer(2, 2);
         var service = new OcServerCommandService(fx.engineService, new OcServerTestDaos.MapCommandDao());
 
-        var body = new OcApiCommand();
-        body.setType(OcApiCommandType.MOVE);
+        var body = new OcServerApiCommand();
+        body.setType(OcServerApiCommandType.MOVE);
         body.setEntityId(OcServerEngineService.apiId(player.getId()));
         body.setDimensionId(0L);
         body.setX(3d);
@@ -119,7 +119,7 @@ class OcServerCommandJsonTest {
         assertTrue(echo != null && echo.getId() > 0);
         assertEquals(OcServerTestSupport.PLAYER, echo.getPlayerId());
         assertTrue(echo.getCreateTime() > 0);
-        assertEquals(OcApiCommandType.MOVE, echo.getType());
+        assertEquals(OcServerApiCommandType.MOVE, echo.getType());
     }
 
     @Test
@@ -129,7 +129,7 @@ class OcServerCommandJsonTest {
         var dao = new OcServerTestDaos.MapCommandDao();
         var service = new OcServerCommandService(fx.engineService, dao);
 
-        var response = service.submit(currentPlayer(fx), new OcApiCommand());
+        var response = service.submit(currentPlayer(fx), new OcServerApiCommand());
 
         assertEquals(400, response.getStatusCode().value());
         assertEquals("type is required", response.getHeaders().getFirst("description"));
@@ -137,7 +137,7 @@ class OcServerCommandJsonTest {
     }
 
     @Test
-    @DisplayName("回显可整体序列化为 JSON（响应仍是 JSON 的 OcApiCommand）")
+    @DisplayName("回显可整体序列化为 JSON（响应仍是 JSON 的 OcServerApiCommand）")
     void echoSerializesRoundTrip() throws Exception {
         var fx = OcServerTestSupport.fixture();
         var player = fx.spawnPlayer(2, 2);
@@ -145,20 +145,20 @@ class OcServerCommandJsonTest {
 
         var body = mapper.readValue("""
                 {"type":"ATTACK_MOVE","entityId":%d,"dimensionId":0,"x":8.5,"y":9.5}
-                """.formatted(OcServerEngineService.apiId(player.getId())), OcApiCommand.class);
+                """.formatted(OcServerEngineService.apiId(player.getId())), OcServerApiCommand.class);
 
-        ResponseEntity<OcApiCommand> response = service.submit(currentPlayer(fx), body);
+        ResponseEntity<OcServerApiCommand> response = service.submit(currentPlayer(fx), body);
 
         var json = mapper.writeValueAsString(response.getBody());
-        var back = mapper.readValue(json, OcApiCommand.class);
-        assertEquals(OcApiCommandType.ATTACK_MOVE, back.getType());
+        var back = mapper.readValue(json, OcServerApiCommand.class);
+        assertEquals(OcServerApiCommandType.ATTACK_MOVE, back.getType());
         assertEquals(8.5, back.getX());
         assertEquals(9.5, back.getY());
         assertEquals(back.getId(), body.getId());
     }
 
     // The controller pipeline: the OsaApiUser principal is resolved to the full player first.
-    private OcApiPlayer currentPlayer(OcServerTestSupport.Fixture fx) {
+    private OcServerApiPlayer currentPlayer(OcServerTestSupport.Fixture fx) {
         var players = new OcServerPlayerService(fx.playerDao, fx.engineService);
         var me = new OsaApiUser(List.of(), "", Long.toString(OcServerTestSupport.PLAYER));
         me.setId(OcServerTestSupport.PLAYER);

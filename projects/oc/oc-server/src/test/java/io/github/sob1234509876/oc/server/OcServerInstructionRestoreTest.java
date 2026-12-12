@@ -3,7 +3,7 @@ package io.github.sob1234509876.oc.server;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
-import io.github.sob1234509876.oc.server.api.instruction.OcApiInstruction;
+import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,7 +27,7 @@ class OcServerInstructionRestoreTest {
         var giver = fx.spawnPlayer(2, 2);
         var taker = fx.spawnPlayer(3, 3);
 
-        var doc = new OcApiInstruction();
+        var doc = new OcServerApiInstruction();
         doc.setName("flow");
         doc.setMode("KEEP_STOCKED");
         doc.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
@@ -58,7 +58,7 @@ class OcServerInstructionRestoreTest {
         var giver = fx.spawnPlayer(2, 2);
         var taker = fx.spawnPlayer(3, 3);
 
-        var doc = new OcApiInstruction();
+        var doc = new OcServerApiInstruction();
         doc.setName("flow");
         doc.setMode("TRANSFER");
         doc.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
@@ -70,7 +70,7 @@ class OcServerInstructionRestoreTest {
         var instruction = fx.engineService.restoreInstruction(doc);
         assertEquals(OcEngineApiInstructionMode.TRANSFER, instruction.getMode());
 
-        var lost = new OcApiInstruction();
+        var lost = new OcServerApiInstruction();
         lost.setName("lost");
         lost.setMode("TRANSFER");
         lost.setSourceInventoryId(4321L);

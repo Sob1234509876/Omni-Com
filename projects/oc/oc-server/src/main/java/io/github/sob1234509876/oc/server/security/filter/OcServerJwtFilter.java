@@ -26,7 +26,7 @@ import java.util.List;
 
 // Verifies the OSA-signed bearer token (header or ?token= query parameter, the latter keeps the
 // websocket handshake simple) and authenticates only: the principal is the lightweight OsaApiUser
-// carrying just the OSA user id (username = the id string). The player-side extension (OcApiPlayer)
+// carrying just the OSA user id (username = the id string). The player-side extension (OcServerApiPlayer)
 // is resolved from the database on demand by OcServerPlayerService, never built here.
 // The marker interface puts it on equal footing with the OSA and OSC filters: a merged context
 // keeps one of the three, and OC registers this one only while none is registered yet.

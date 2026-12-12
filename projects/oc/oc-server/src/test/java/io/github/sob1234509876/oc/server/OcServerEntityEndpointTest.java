@@ -1,6 +1,6 @@
 package io.github.sob1234509876.oc.server;
 
-import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.service.OcServerCommandRejected;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
@@ -82,7 +82,7 @@ class OcServerEntityEndpointTest {
     @Test
     @DisplayName("snapshot record 记录 tick 与实体，供事件总线组装 snapshot 帧")
     void snapshotRecordCarriesItsFieldsThrough() {
-        var entity = new OcApiEntity();
+        var entity = new OcServerApiEntity();
         entity.setId(7L);
         entity.setTypeName("player");
         entity.setHealth("10");
