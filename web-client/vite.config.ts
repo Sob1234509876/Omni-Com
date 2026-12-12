@@ -5,7 +5,10 @@ import { viteStaticCopy } from "vite-plugin-static-copy";
 import type { Target } from "vite-plugin-static-copy";
 
 const API_TARGET = "http://localhost:8080";
-const OSC_TARGET = "http://localhost:8081";
+/* 单进程开发流（默认）：OSC 也并入合一进程（@EnableOscServer，:8080），/osc-api 与
+   OC 同款指向它。若回到独立 OSC 流（osc-server bootJar 监听 :8081），把下一行
+   端口改回 8081 即可，其余配置不动。 */
+const OSC_TARGET = "http://localhost:8080";
 /* 单进程开发流（默认）：/oc-api 指向 :projects:oc:oc-plugin-test:run 启动的合一进程
    （OSA + OC 共享一个 ApplicationContext，同端口 :8080）。若回到两进程流（独立
    oc-server bootRun 监听 :8082），把下一行端口改回 8082 即可，其余配置不动。 */

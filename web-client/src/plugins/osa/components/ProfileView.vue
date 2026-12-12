@@ -337,15 +337,6 @@ watch(
             {{ t("osa.profileView.bioPlaceholder") }}
           </p>
         </div>
-        <button
-          v-if="editable"
-          type="button"
-          class="pv-icon-btn pv-bg-edit"
-          :title="t('osa.profileView.editBackground')"
-          @click="pickBackground"
-        >
-          <i class="fa-solid fa-pen"></i>
-        </button>
       </section>
       <!-- 右卡：details 只读行 -->
       <section class="pv-card pv-details">
@@ -365,6 +356,16 @@ watch(
         </dl>
       </section>
     </div>
+    <!-- 修改背景：整个资料页的右下角（贴着背景图，而非 profile 卡片） -->
+    <button
+      v-if="editable"
+      type="button"
+      class="pv-icon-btn pv-bg-edit"
+      :title="t('osa.profileView.editBackground')"
+      @click="pickBackground"
+    >
+      <i class="fa-solid fa-pen"></i>
+    </button>
     <!-- 介绍编辑器：懒加载块，只有本人且点开编辑时才渲染；保存成功经 saved 回传新原文 -->
     <BioEditorDialog
       v-if="editable && editorOpen"
@@ -395,6 +396,8 @@ watch(
 .profile-view {
   width: min(880px, calc(100vw - 64px));
   min-height: 320px;
+  /* 修改背景按钮的定位锚点：按钮挂在组件根上，贴整页右下角 */
+  position: relative;
 }
 
 /* 有背景图才包边铺图；无图时完全透明，露出页面默认背景 */
@@ -525,6 +528,7 @@ watch(
 }
 
 .pv-bg-edit {
+  /* 组件根（即资料页整体）的右下角，盖在背景图上 */
   position: absolute;
   right: var(--oc-space-sm);
   bottom: var(--oc-space-sm);

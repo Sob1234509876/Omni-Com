@@ -10,6 +10,19 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- The sidebar no longer lists OSA's "Avatar" entry either (the profile page's
+  hover-the-avatar pen covers it); the `/osa/avatar` route and page stay
+  reachable by URL. Its `osa.nav.avatar` messages were removed in both
+  locales.
+- The profile page's edit-background pen moved from the profile card's
+  bottom-right corner to the bottom-right corner of the whole page (it hangs
+  off the page root now, over the background image).
+- The dev Vite proxy now points the OSC plugin at the merged single-process
+  launch (:8080) instead of the standalone :8081 - `#osc` could never connect
+  while only the merged server runs. Going back to a standalone OSC on 8081
+  means flipping `OSC_TARGET` back in `vite.config.ts` (or setting the OSC
+  server address in the settings page), the same arrangement the OC target
+  already documents.
 - The single-process dev launch now hosts all three servers. `OcPluginDevServer`
   is annotated `@EnableOsaServer`, `@EnableOscServer`, `@EnableOcServer` (OSA,
   OSC and OC in one context on 8080), and the JWT filters of the family share a

@@ -118,12 +118,6 @@ const plugin: ClientPlugin = {
       visible: () => useSessionStore().isLoggedIn,
     },
     {
-      labelKey: "osa.nav.avatar",
-      path: "/osa/avatar",
-      icon: "fa-solid fa-image",
-      visible: () => useSessionStore().isLoggedIn,
-    },
-    {
       labelKey: "osa.nav.logout",
       path: "/osa/logout",
       icon: "fa-solid fa-arrow-right-from-bracket",
