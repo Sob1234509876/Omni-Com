@@ -363,23 +363,6 @@ export async function uploadFile(
   return resource;
 }
 
-/** bio/头像更新：缺省字段=不改；bio 传空串=置空 */
-export async function updateChatUser(
-  jwt: string,
-  input: { bio?: string; avatarFileId?: number },
-): Promise<OscChatUser> {
-  const body: Record<string, string> = {};
-  if (input.bio !== undefined) body["bio"] = input.bio;
-  if (input.avatarFileId !== undefined) {
-    body["avatarFileId"] = String(input.avatarFileId);
-  }
-  return await requestJson<OscChatUser>(endpoints.updateChatUser, {
-    method: "POST",
-    body,
-    jwt,
-  });
-}
-
 /**
  * OSA 侧公开资料（OSC 实体不含用户名——OSC 用户名就是 OSA 用户名，
  * 展示名靠 OSA /public/osa/profile 解析）。注意必须走 OSA 的裸 /public 前缀

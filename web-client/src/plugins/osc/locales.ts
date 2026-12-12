@@ -1,7 +1,7 @@
 /** osc 命名空间双语键值对；index.ts 启动时 mergeLocaleMessage 挂到全局 i18n 实例 */
 export const oscMessages: Record<"zh-CN" | "en-US", object> = {
   "zh-CN": {
-    nav: { chat: "聊天", requests: "请求", profile: "我的资料" },
+    nav: { chat: "聊天", requests: "请求" },
       common: { loading: "加载中…", empty: "暂无内容" },
       settings: { "server-address": "服务器地址" },
       login: {
@@ -56,6 +56,8 @@ export const oscMessages: Record<"zh-CN" | "en-US", object> = {
         beFriends: "请求加好友",
         joinRoom: "请求加入群聊",
         accept: "接受",
+        waiting: "等待对方处理",
+        to: "发往",
         reject: "拒绝",
         accepted: "已接受",
         rejected: "已拒绝",
@@ -115,7 +117,7 @@ export const oscMessages: Record<"zh-CN" | "en-US", object> = {
     },
   },
   "en-US": {
-    nav: { chat: "Chat", requests: "Requests", profile: "My Profile" },
+    nav: { chat: "Chat", requests: "Requests" },
     common: { loading: "Loading…", empty: "Nothing here" },
     settings: { "server-address": "Server address" },
     login: {
@@ -171,6 +173,8 @@ export const oscMessages: Record<"zh-CN" | "en-US", object> = {
       beFriends: "Friend request",
       joinRoom: "Room join request",
       accept: "Accept",
+      waiting: "Waiting for the other side",
+      to: "To",
       reject: "Reject",
       accepted: "Accepted",
       rejected: "Rejected",

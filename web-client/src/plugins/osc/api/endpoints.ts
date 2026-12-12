@@ -12,7 +12,6 @@ export const endpoints = {
   eventBus: "/private/event-bus",
   uploadMessage: "/private/upload-message",
   uploadFile: "/private/upload-file",
-  updateChatUser: "/private/update-chat-user",
   deleteChat: "/private/chat/delete-chat",
   createRoom: "/private/room/create-room",
   deleteRoom: "/private/room/delete-room",

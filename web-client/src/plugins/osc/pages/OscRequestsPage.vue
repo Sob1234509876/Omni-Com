@@ -7,6 +7,7 @@ import {
   getMyRequestIds,
   getRequest,
   getRoom,
+  getRoomUser,
   rejectRequest,
 } from "../api/osc";
 import type { OscRequest } from "../api/types";
@@ -26,6 +27,7 @@ async function loadRequests(): Promise<void> {
   if (!session.isLoggedIn) return;
   loading.value = true;
   try {
+    const myId = session.myId;
     const ids = await getMyRequestIds(session.jwt);
     const list: RequestRow[] = [];
     for (const id of ids) {
@@ -37,19 +39,31 @@ async function loadRequests(): Promise<void> {
             request,
             fromName: displayName(request.fromId),
             targetName: displayName(request.targetId),
+            // 好友请求只有目标用户能处理（服务端 403 兜底）；自己发出的一律只读
+            canHandle: myId !== null && request.targetId === myId,
           });
         } else {
           let roomName = `#${request.targetId}`;
+          // 加群请求只有房主和管理员能处理；可见者基本就是处理人，这里按同款规则判定
+          let canHandle = false;
           try {
-            roomName = (await getRoom(request.targetId)).name;
+            canHandle = (await getRoom(request.targetId)).ownerId === myId;
           } catch {
             /* 房间可能已删 */
+          }
+          if (!canHandle && myId !== null) {
+            try {
+              canHandle = (await getRoomUser(request.targetId, myId)).admin;
+            } catch {
+              /* 不是房间成员——无权处理 */
+            }
           }
           await resolveUserName(request.fromId).catch(() => null);
           list.push({
             request,
             fromName: displayName(request.fromId),
             targetName: roomName,
+            canHandle,
           });
         }
       } catch {
@@ -58,7 +72,8 @@ async function loadRequests(): Promise<void> {
     }
     rows.value = list;
     setPendingRequests(
-      list.filter((row) => row.request.status === "PENDING").length,
+      list.filter((row) => row.canHandle && row.request.status === "PENDING")
+        .length,
     );
   } catch (error) {
     showError(error);

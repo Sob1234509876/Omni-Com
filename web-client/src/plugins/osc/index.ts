@@ -25,10 +25,6 @@ const plugin: ClientPlugin = {
       path: "/osc/requests",
       component: () => import("./pages/OscRequestsPage.vue"),
     },
-    {
-      path: "/osc/profile",
-      component: () => import("./pages/OscProfilePage.vue"),
-    },
   ],
   nav: [
     {
@@ -43,12 +39,6 @@ const plugin: ClientPlugin = {
       icon: "fa-solid fa-inbox",
       visible: () => true,
       badge: () => pendingRequestsRef().value,
-    },
-    {
-      labelKey: "osc.nav.profile",
-      path: "/osc/profile",
-      icon: "fa-solid fa-address-card",
-      visible: () => true,
     },
   ],
   setup() {

@@ -10,6 +10,28 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- The OSC plugin no longer has a "My Profile" page: OSC-side profile fields
+  belong to OSA now. The route, the nav entry, the page file, the
+  `osc.nav.profile` messages and the now-unused `updateChatUser` client
+  method are gone.
+- OSA's sidebar no longer lists Logout and Delete Account - both stay in the
+  avatar dropdown menu, so nothing is lost; the routes remain reachable by
+  URL.
+- The OSC requests page now distinguishes incoming from outgoing. A request
+  you sent rendered the same accept/reject buttons as one you received
+  (clicking them just 403s - the server only lets the target handle a friend
+  request and only the owner/admins handle a room join); outgoing PENDING
+  requests show "waiting for the other side" instead, worded "to <target>"
+  rather than "from", and the buttons render only where the viewer can
+  actually handle the request (target for BE_FRIENDS, owner/admin for
+  JOIN_ROOM, mirroring the server rules). The nav badge now counts only
+  requests that need the viewer, refreshes when the OSC home page mounts and
+  live on the event bus's `request` push, so it no longer takes a visit to
+  the requests page to appear. Friends and chats stay empty until a request
+  is accepted - that part was never broken; the requests were on the
+  requests page all along.
+
+### Changed
 - The sidebar no longer lists OSA's "Avatar" entry either (the profile page's
   hover-the-avatar pen covers it); the `/osa/avatar` route and page stay
   reachable by URL. Its `osa.nav.avatar` messages were removed in both

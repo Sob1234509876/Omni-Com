@@ -7,6 +7,8 @@ export interface RequestRow {
   /** 展示名：BE_FRIENDS=发起人用户名；JOIN_ROOM=房间名 */
   fromName: string;
   targetName: string;
+  /** 我是否有权处理这条请求（好友请求=我是目标；加群请求=房主/管理员） */
+  canHandle: boolean;
 }
 
 defineProps<{
@@ -39,7 +41,8 @@ const { t } = useI18n();
               {{ row.request.type === "BE_FRIENDS" ? t("osc.requests.beFriends") : t("osc.requests.joinRoom") }}
             </span>
             <template v-if="row.request.type === 'BE_FRIENDS'">
-              {{ t("osc.requests.from") }} {{ row.fromName }}
+              {{ row.canHandle ? t("osc.requests.from") : t("osc.requests.to") }}
+              {{ row.canHandle ? row.fromName : row.targetName }}
             </template>
             <template v-else>
               {{ t("osc.requests.targetRoom") }} {{ row.targetName }} ·
@@ -51,7 +54,7 @@ const { t } = useI18n();
           </p>
         </div>
         <div
-          v-if="row.request.status === 'PENDING'"
+          v-if="row.request.status === 'PENDING' && row.canHandle"
           class="request-actions"
         >
           <button
@@ -68,6 +71,10 @@ const { t } = useI18n();
           >
             {{ t("osc.requests.reject") }}
           </button>
+        </div>
+        <div v-else-if="row.request.status === 'PENDING'" class="request-actions">
+          <!-- 自己发出的请求：只能等对方处理，不渲染接受/拒绝（点了也只会 403） -->
+          <span class="request-waiting">{{ t("osc.requests.waiting") }}</span>
         </div>
       </div>
     </div>
@@ -139,7 +146,14 @@ const { t } = useI18n();
 
 .request-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.request-waiting {
+  font-size: 12px;
+  color: var(--oc-text);
+  opacity: 0.55;
 }
 
 .request-button {

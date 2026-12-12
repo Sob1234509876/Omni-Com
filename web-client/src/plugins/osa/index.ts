@@ -117,18 +117,6 @@ const plugin: ClientPlugin = {
       icon: "fa-solid fa-user",
       visible: () => useSessionStore().isLoggedIn,
     },
-    {
-      labelKey: "osa.nav.logout",
-      path: "/osa/logout",
-      icon: "fa-solid fa-arrow-right-from-bracket",
-      visible: () => useSessionStore().isLoggedIn,
-    },
-    {
-      labelKey: "osa.nav.delete",
-      path: "/osa/delete",
-      icon: "fa-solid fa-user-minus",
-      visible: () => useSessionStore().isLoggedIn,
-    },
   ],
   setup(router) {
     configureBaseUrlAccessor(() => useSessionStore().baseUrl);

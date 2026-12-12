@@ -39,6 +39,7 @@ import {
   onEvent,
 } from "../composables/event-bus";
 import { displayName, resolveUserName } from "../composables/names";
+import { refreshPendingRequests } from "../composables/pending-requests";
 import { showError, showInfo, showWarning } from "../errors";
 import { useOscSessionStore } from "../stores/session";
 import ContactSide, { type ContactItem } from "../components/ContactSide.vue";
@@ -677,6 +678,8 @@ function wireEvents(): void {
     }),
     onEvent("request", () => {
       showInfo(t("osc.side.requestArrived"));
+      // 徽标即时跟进，不必等用户打开请求页
+      refreshPendingRequests(session.jwt).catch(() => null);
     }),
   );
 }
@@ -687,6 +690,8 @@ onMounted(() => {
   if (session.isLoggedIn) {
     session.refreshMe().catch(showError);
     loadContacts().catch(showError);
+    // 请求徽标不依赖用户打开请求页：进 OSC 首页就刷一次
+    refreshPendingRequests(session.jwt).catch(() => null);
     connectEventBus(() => {
       if (!session.isLoggedIn) return null;
       return resolveWsUrl(endpoints.eventBus, { token: session.jwt });
