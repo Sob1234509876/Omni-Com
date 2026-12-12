@@ -2,6 +2,7 @@ import type { GameBuilding, GameEntity } from "./state";
 import { entities, orderSnapshots } from "./state";
 import { ANIMATED_TYPES, HOSTILE_COLOR, HOSTILE_TYPES, TURRET_TYPES } from "./constants";
 import { capsOfType } from "./registry";
+import { loadTexture, resolveTextureUrl } from "./textures";
 
 /**
  * Canvas 矢量精灵：把 textures-draft/entities/*.svg 的造型配色移植成 path 绘制。
@@ -9,6 +10,8 @@ import { capsOfType } from "./registry";
  * 调用方统一 rotate(rotation*2π + π/2) —— rotation=0（朝 +X/东）时精灵转到朝右）。
  * tank 的炮塔独立旋转（攻击目标时瞄准目标，其余跟随移动方向）；带 animated 标记
  * （ANIMATED_TYPES）的类型两帧循环轻微浮动。
+ * 服务端在 registry 条目下发 textureUrl 且贴图已加载时优先贴图路径（造型配色由
+ * 贴图自带，类型专属矢量逻辑跳过）；未就绪/加载失败/字段缺席完整走矢量回退。
  */
 
 /** SVG 图形主体半径（64 视箱内），实体像素半径 / 此值 = 绘制缩放 */
@@ -249,6 +252,24 @@ export function drawEntity(
   const frame = entityFrame(entity.typeName, nowMs);
   const bob = frame === 1 ? entity.radius * tileSize * 0.08 : 0;
 
+  // 服务端下发贴图路径：类型名 → registry textureUrl，已加载的 Image 在同一局部
+  // 64×64 坐标系按现有 rotation/动画铺贴图；造型配色/炮塔/敌对红眼都由贴图自带，
+  // 类型专属矢量逻辑（tank 炮塔独立旋转等）跳过，选中圈仍由 render 层画在贴图外层。
+  // 加载中返回 null = 本帧走下方矢量回退，下一帧再试；失败/字段缺席永久回退。
+  const textureUrl = capsOfType(entity.typeName).textureUrl;
+  if (textureUrl !== undefined) {
+    const texture = loadTexture(resolveTextureUrl(textureUrl));
+    if (texture !== null) {
+      ctx.save();
+      ctx.translate(sx, sy - bob);
+      ctx.rotate(spriteAngle(entity.rotation));
+      ctx.scale(scale, scale);
+      ctx.drawImage(texture, -32, -32, 64, 64);
+      ctx.restore();
+      return;
+    }
+  }
+
   // 敌对地面红圈标记（敌对阵营红色系）
   if (HOSTILE_TYPES.has(entity.typeName)) {
     ctx.strokeStyle = HOSTILE_COLOR;
@@ -305,6 +326,21 @@ export function drawBuilding(
 ): void {
   const w = building.width * tileSize;
   const h = building.height * tileSize;
+  // 服务端下发贴图路径：按建筑占地（瓦数 × tileSize）整铺贴图（配色/缩写由贴图自带），
+  // 选中描边保留；未就绪/失败/字段缺席走下方矢量建筑回退。
+  const textureUrl = capsOfType(building.typeName).textureUrl;
+  if (textureUrl !== undefined) {
+    const texture = loadTexture(resolveTextureUrl(textureUrl));
+    if (texture !== null) {
+      ctx.drawImage(texture, sx, sy, w, h);
+      if (selectedAccent !== null) {
+        ctx.strokeStyle = selectedAccent;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx - 2, sy - 2, w + 4, h + 4);
+      }
+      return;
+    }
+  }
   const style = BUILDING_COLORS[building.typeName] ?? BUILDING_DEFAULT;
   ctx.fillStyle = style.fill;
   ctx.fillRect(sx, sy, w, h);

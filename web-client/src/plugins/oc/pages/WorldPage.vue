@@ -23,9 +23,11 @@ import * as chunks from "../game/chunks";
 import { startPingLoop, stopPingLoop } from "../game/debug";
 import * as ordersCache from "../game/orders";
 import * as registry from "../game/registry";
+import * as textures from "../game/textures";
 import {
   applyChange,
   applyOrderUpdate,
+  applySnapshot,
   bootstrap as worldBootstrap,
   currentDimensionId,
   pendingCenter,
@@ -37,8 +39,8 @@ import {
  * OC 游戏主页面（全屏 canvas 世界视图，叠在 TopNav + 侧轨框架内）：
  * - 引导：bootstrap（world/dimensions/engineName/mapName）→ getPlayer（avatar 生成）
  *   → WS 连接 → 订阅当前维度；
- * - WS 帧分发：entity-update → 世界状态 / chunk 就绪 → 区块缓存重拉 / order-update →
- *   订单快照热更新；
+ * - WS 帧分发：entity-update → 世界状态 / snapshot → 订阅维度全量快照替换 /
+ *   chunk 就绪 → 区块缓存重拉 / order-update → 订单快照热更新；
  * - 生命周期：登录后连接（token 走查询参数），登出断开并清空世界；断线 3s 重连
  *   （composables/event-bus）；KeepAlive 离页暂停 ping 采样。
  */
@@ -56,6 +58,10 @@ function wireEvents(): void {
     onEvent("entity-update", (frame) => {
       const now = performance.now();
       for (const line of frame.changes) applyChange(line, now);
+    }),
+    onEvent("snapshot", (frame) => {
+      // 订阅回应全量快照：清该维度旧实体后重放（实体条目走 entity-update 同款写入）
+      applySnapshot(frame.dimensionId, frame.entities, performance.now());
     }),
     onEvent("chunk", (frame) => {
       chunks.onChunkReady(frame.dimensionId, frame.x, frame.y, performance.now());
@@ -145,6 +151,7 @@ watch(
     chunks.reset();
     ordersCache.reset();
     registry.reset();
+    textures.reset();
     worldBootstrap.value = null;
   },
 );

@@ -338,6 +338,12 @@ export function buildingToLive(building: OcBuilding): OcLiveObject {
 /** 入站帧联合（按 event 字段区分；未知 event 由调用方忽略） */
 export type OcEventFrame =
   | { event: "entity-update"; changes: OcEntityChangeLine[]; tick: number }
+  /**
+   * subscribe 订阅帧的即时回应（服务端契约并行实现中）：该维度当前全部已加载区块的
+   * 实体全量快照（元素形状同 OcEntity，与 entity-update 的实体条目一致）；客户端
+   * 以此替换该维度旧实体表，解决"订阅前已存在的实体永远不可见"（刷新后世界空白）。
+   */
+  | { event: "snapshot"; dimensionId: number; tick: number; entities: OcEntity[] }
   | { event: "chunk"; dimensionId: number; x: number; y: number }
   | { event: "instruction-update"; name: string; state: string }
   | OcOrderUpdateFrame;

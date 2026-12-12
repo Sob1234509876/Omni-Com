@@ -9,6 +9,24 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Changed
+- The OC game client now handles a `snapshot` event-bus frame: after a
+  (re)subscribe the server sends the subscribing dimension's current entities
+  in one frame, and the client clears that dimension's stale entries (with
+  the same order/detail/interpolation cleanup as a removal) before replaying
+  the fresh ones - a page reloaded after entities already existed no longer
+  shows an empty world. Entities arriving through this path are treated as
+  existing (no spawn animation).
+- Entity, building and item rendering became texture-first: registry entries
+  may carry an optional `textureUrl` / `iconUrl` (the server will serve the
+  content plugins' SVG assets through a public texture endpoint), the client
+  loads each URL once and draws the image for the entity/building (rotated
+  and scaled exactly like the vector sprite, selected outline kept) and
+  `<img>` icons for inventory items. A missing field, a still-loading or a
+  failed texture falls back to the existing hardcoded vector sprites /
+  fa-icons with zero behavior change, and a permanently failed URL never
+  retries. Textures are reset on logout.
+
 ### Fixed
 - The OC server's simulation was dead on arrival in every deployment: the
   dirty tracker bean carries both a no-args and a required-args constructor,

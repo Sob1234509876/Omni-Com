@@ -12,7 +12,8 @@ import {
   entities,
   buildings,
 } from "../game/state";
-import { capsOfType } from "../game/registry";
+import { capsOfType, itemCapsOf } from "../game/registry";
+import { resolveTextureUrl } from "../game/textures";
 import {
   commandProduce,
   commandTrain,
@@ -120,6 +121,13 @@ function cargoOf(representativeId: number): Array<{ typeName: string; count: num
 /* ---------- 库存（可拖拽转移） ---------- */
 function inventoriesOf(representativeId: number) {
   return entityDetails.get(representativeId)?.inventories ?? [];
+}
+
+/* ---------- 物品图标（服务端下发 iconUrl，缺席 fa-icon 兜底） ---------- */
+/** 物品名 → 图标完整 URL（item registry 条目带 iconUrl 时经请求层解析；否则 null） */
+function itemIconUrl(itemName: string): string | null {
+  const iconUrl = itemCapsOf(itemName).iconUrl;
+  return iconUrl === undefined ? null : resolveTextureUrl(iconUrl);
 }
 
 function onDragStart(
@@ -266,7 +274,15 @@ function orderState(representativeId: number): string {
             @dragstart="onDragStart(entry, item, $event, inventory.id)"
             @dragend="pendingTransfer = null"
           >
-            <i class="fa-solid fa-up-right-from-square entry-icon"></i>
+            <!-- iconUrl 下发时贴图标（draggable=false 防止图片拖拽劫持转移拖拽），否则 fa-icon 兜底 -->
+            <img
+              v-if="itemIconUrl(item.name) !== null"
+              :src="itemIconUrl(item.name) ?? ''"
+              class="entry-item-img"
+              alt=""
+              draggable="false"
+            />
+            <i v-else class="fa-solid fa-up-right-from-square entry-icon"></i>
             {{ item.name }} ×{{ item.amount }}
           </p>
           <p
@@ -378,6 +394,13 @@ function orderState(representativeId: number): string {
   color: var(--oc-text-dim);
   font-size: 10px;
   margin-right: 2px;
+}
+
+.entry-item-img {
+  width: 12px;
+  height: 12px;
+  margin-right: 2px;
+  vertical-align: -2px;
 }
 
 .entry-order {

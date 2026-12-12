@@ -20,6 +20,10 @@ export interface RegistryCaps {
   footprint?: { width: number; height: number };
   /** 配方类别提示（produce/train/build；缺席 = 该配方出现在所有下拉） */
   category?: string;
+  /** 形态贴图（实体朝向贴图 / 建筑占地贴图，相对路径；缺席 = 矢量精灵回退） */
+  textureUrl?: string;
+  /** 图标（物品栏等 HTML <img> 用，相对路径；缺席 = fa-icon 兜底） */
+  iconUrl?: string;
 }
 
 const KINDS: OcRegistryKind[] = ["item", "entity", "building", "recipe"];
@@ -131,6 +135,10 @@ export function capsOf(entry: OcRegistryEntry): RegistryCaps {
   }
   const category = asString(raw["category"]);
   if (category !== undefined) caps.category = category;
+  const textureUrl = asString(raw["textureUrl"]);
+  if (textureUrl !== undefined) caps.textureUrl = textureUrl;
+  const iconUrl = asString(raw["iconUrl"]);
+  if (iconUrl !== undefined) caps.iconUrl = iconUrl;
   return caps;
 }
 
@@ -138,6 +146,12 @@ export function capsOf(entry: OcRegistryEntry): RegistryCaps {
 export function capsOfType(typeName: string): RegistryCaps {
   const entry = entryOf(typeName);
   return entry === null ? {} : capsOf(entry);
+}
+
+/** 物品名 → 能力提示（iconUrl 等只在 item 表携带；无条目 = 空对象） */
+export function itemCapsOf(itemName: string): RegistryCaps {
+  const entry = entriesOf("item").find((candidate) => candidate.name === itemName);
+  return entry === undefined ? {} : capsOf(entry);
 }
 
 /** 登出清理 */

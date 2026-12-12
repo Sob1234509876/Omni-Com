@@ -2,6 +2,7 @@ import { ref } from "vue";
 import type {
   OcBootstrap,
   OcDimension,
+  OcEntity,
   OcEntityChangeLine,
   OcOrderSnapshot,
   OcOrderUpdateFrame,
@@ -214,6 +215,28 @@ export function ingestBuildings(
   for (const item of list) {
     buildings.set(item.id, { ...item });
   }
+}
+
+/**
+ * WS snapshot 帧入表（subscribe 订阅帧的即时回应）：先清掉该维度旧实体再整体重放。
+ * 清理必要的场景：服务端重启/重连后补发的快照、页面未刷新时重复订阅——旧 Map 里可能
+ * 残留早已消亡的实体（订阅前服务端不会为它们推 remove）。被清条目按 entity-update 的
+ * remove 路径同款善后（订单快照/详情/插值/选中态），防止面板读到幽灵数据；建筑表不动
+ * （契约快照只带实体，建筑仍由 chunk REST 与增量帧维护，实体写入路径自带 buildings 互斥清理）。
+ * 随后逐条走 ingestEntities = applyChange("set")：radius 兜底、interp.ensure 首见即落位
+ * （显示坐标直接取服务端位置，无飞入动画），即快照实体视为"已存在"而非新增。
+ */
+export function applySnapshot(dimensionId: number, list: OcEntity[], nowMs: number): void {
+  for (const [id, entity] of entities) {
+    if (entity.dimensionId !== dimensionId) continue;
+    entities.delete(id);
+    buildings.delete(id);
+    orderSnapshots.delete(id);
+    entityDetails.delete(id);
+    interp.drop(id);
+    removeSelected(id);
+  }
+  ingestEntities(list, nowMs);
 }
 
 /* ---------- 订单帧 ---------- */
