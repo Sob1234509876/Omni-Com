@@ -10,7 +10,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.stereotype.Repository;
 
 import java.util.Collections;
 import java.util.LinkedList;
@@ -20,7 +19,6 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Repository
 public class OcServerMongoEntityDao implements OcApiEntityDao {
     @NonNull
     private MongoTemplate mongoTemplate;

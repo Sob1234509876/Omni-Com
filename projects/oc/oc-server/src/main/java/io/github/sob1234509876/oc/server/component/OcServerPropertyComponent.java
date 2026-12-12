@@ -3,15 +3,11 @@ package io.github.sob1234509876.oc.server.component;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
-import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 @Data
 @NoArgsConstructor
-@ConfigurationProperties(prefix = "oc.server")
-@Component
 public class OcServerPropertyComponent {
 
     public static final String JWKS_PATH = "/.well-known/jwks.json";

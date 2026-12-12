@@ -8,7 +8,6 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.stereotype.Repository;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -19,7 +18,6 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Repository
 public class OsaServerFtpProfileResourceDao implements InitializingBean {
 
     @NonNull

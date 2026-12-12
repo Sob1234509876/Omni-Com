@@ -54,6 +54,9 @@ public class OcServerReadController {
         return ocServerReadService.getChunk(dimensionId, x, y);
     }
 
+    // The live entities of the chunk that contains the world tile coordinate (x, y): x/y are
+    // tile coordinates (a camera or player position), the server maps them onto the containing
+    // chunk. The /public/oc/chunk endpoint above keeps chunk coordinates (tile/64).
     @GetMapping("/public/oc/entities")
     public ResponseEntity<@Nullable List<@NonNull OcApiEntity>> getEntities(@RequestParam("dimensionId") long dimensionId,
                                                                   @RequestParam("x") long x,

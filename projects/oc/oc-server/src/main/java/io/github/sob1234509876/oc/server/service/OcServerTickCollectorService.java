@@ -4,7 +4,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
-import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,7 +22,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 // OcServerEngineService.
 @Data
 @NoArgsConstructor
-@Service
 public class OcServerTickCollectorService {
 
     public static final String KIND_ADD = "add";

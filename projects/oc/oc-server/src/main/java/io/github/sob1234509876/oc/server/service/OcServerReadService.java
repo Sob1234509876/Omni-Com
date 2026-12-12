@@ -10,7 +10,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,7 +22,6 @@ import java.util.Map;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OcServerReadService {
 
     @NonNull
@@ -49,6 +47,9 @@ public class OcServerReadService {
         }
     }
 
+    // The entities endpoint behind GET /public/oc/entities: x/y are world tile coordinates and
+    // the answer is the containing chunk's live entity list (the engine service does the
+    // tile-to-chunk floorDiv). Errors follow the shared contract.
     public ResponseEntity<@Nullable List<@NonNull OcApiEntity>> getEntities(long dimensionId, long x, long y) {
         try {
             return ResponseEntity.ok(ocServerEngineService.entitiesOfChunk(dimensionId, x, y));

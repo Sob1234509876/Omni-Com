@@ -7,7 +7,6 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.WeakHashMap;
@@ -15,7 +14,6 @@ import java.util.WeakHashMap;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OsaServerUtilityService {
 
     @NonNull

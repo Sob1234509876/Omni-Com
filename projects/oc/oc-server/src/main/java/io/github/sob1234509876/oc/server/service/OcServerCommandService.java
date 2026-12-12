@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -22,7 +21,6 @@ import java.util.concurrent.atomic.AtomicLong;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OcServerCommandService {
 
     // Command id seed far above any plausible restart of a previous id space.

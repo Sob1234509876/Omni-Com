@@ -6,7 +6,6 @@ import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
-import org.springframework.stereotype.Service;
 
 import java.util.List;
 
@@ -25,7 +24,6 @@ import java.util.List;
 // which dimension it belongs to.
 @Data
 @NoArgsConstructor
-@Service
 public class OcServerTilePaletteService {
 
     // The hell recolors, "#RRGGBB" like every palette color: deep red netherrack ground, red

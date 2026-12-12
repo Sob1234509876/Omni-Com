@@ -8,12 +8,10 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OsaServerWellKnownService {
 
     public static final String CACHE_CONTROL_HEADER = "Cache-Control";

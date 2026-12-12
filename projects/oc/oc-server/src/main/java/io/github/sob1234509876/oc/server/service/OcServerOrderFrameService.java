@@ -31,7 +31,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -72,7 +71,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OcServerOrderFrameService {
 
     // The kind of host a queue hangs off; decides the frame's hostKind field.

@@ -89,11 +89,20 @@ public final class OcServerTestSupport {
             properties.setTickRateMillis(1_000_000_000L);
             properties.setSaveIntervalMillis(1_000_000_000L);
 
+            // The snapshot function resolves through this fixture (the engine service field is
+            // assigned right after the bus), mirroring the production wiring where the bus calls
+            // the engine service's snapshotOfDimension lazily.
+            var eventBus = new OcServerEventBusService(new ObjectMapper(), this::snapshotOfDimension);
+
             engineService = new OcServerEngineService(engine, worldDao, entityDao, buildingDao,
                     instructionDao, new OcServerFtpChunkDao(), tilePalette, dirtyTracker,
-                    tickCollector, orderFrameService,
-                    new OcServerEventBusService(new ObjectMapper()), properties);
+                    tickCollector, orderFrameService, eventBus, properties);
             engineService.afterPropertiesSet();
+        }
+
+        private OcServerEventBusService.OcServerDimensionSnapshot snapshotOfDimension(long dimensionId) {
+            return new OcServerEventBusService.OcServerDimensionSnapshot(engine.getTick(),
+                    engineService.entitiesOfDimension(dimensionId));
         }
 
         // Spawns one player-type instance and claims it for the player, test thread = engine thread.

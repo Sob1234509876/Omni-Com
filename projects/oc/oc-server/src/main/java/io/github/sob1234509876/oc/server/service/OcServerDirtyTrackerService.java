@@ -12,7 +12,6 @@ import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
 import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -58,7 +57,6 @@ import java.util.concurrent.ConcurrentHashMap;
 // until something that actually needs ticks, like the opening-base spawn, exposed it).
 @Data
 @RequiredArgsConstructor
-@Service
 public class OcServerDirtyTrackerService {
 
     @NonNull

@@ -18,7 +18,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -27,7 +26,6 @@ import java.util.LinkedHashMap;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OscServerUpdateService {
 
     public static final long CHECK_IN_POINTS = 2;

@@ -83,7 +83,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -122,6 +121,9 @@ import java.util.concurrent.TimeUnit;
 //   rides the next tick.
 // - {"event":"chunk","dimensionId":n,"x":cx,"y":cy} — first time a chunk is observed.
 // - {"event":"instruction-update","name":..,"state":"registered"|"cancelled"}.
+// - {"event":"snapshot","dimensionId":n,"tick":n,"entities":[OcApiEntity...]} — the immediate
+//   answer to a subscribe frame (sent by the event bus through the snapshot supplier); the
+//   entity list covers the dimension's loaded chunks only.
 // - {"event":"order-update","hostKind":..,"hostId":n,"current":{..}|null,"progress":"..",
 //   "fraction":..,"state":..} — one frame per order queue whose executing order changed, or
 //   whose progress moved on the throttle stride; the frame shape is documented on
@@ -143,7 +145,6 @@ import java.util.concurrent.TimeUnit;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OcServerEngineService implements InitializingBean, DisposableBean, OcServerDirtyTrackerService.OcServerEntityConverter {
 
     // The entity type name every player's unit instantiates from; the type is engine built-in
@@ -1036,9 +1037,16 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return view;
     }
 
-    // The live entity list of one chunk (bullets filtered out by the chunk access helper).
+    // The live entity list of the chunk that contains the world tile coordinate (x, y): the
+    // chunk coordinates are floorDiv(x, width) / floorDiv(y, height) of the tile position, so
+    // the GET /public/oc/entities caller passes camera- or player-style tile coordinates, not
+    // chunk coordinates (the /public/oc/chunk endpoint keeps chunk coordinates). An unloaded
+    // chunk is loaded on demand (archive or noise preview) and answers empty — its entities,
+    // if any, arrive through the websocket frames once the next tick observes the chunk.
     @NonNull
-    public List<@NonNull OcApiEntity> entitiesOfChunk(long dimensionId, long chunkX, long chunkY) {
+    public List<@NonNull OcApiEntity> entitiesOfChunk(long dimensionId, long x, long y) {
+        var chunkX = Math.floorDiv(x, OcEngineApiChunk.DEFAULT_WIDTH);
+        var chunkY = Math.floorDiv(y, OcEngineApiChunk.DEFAULT_HEIGHT);
         var dimension = requireDimension(dimensionId);
 
         if (!dimension.isLoadedChunk(chunkX, chunkY)) {
@@ -1048,6 +1056,36 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var chunk = dimension.loadChunk(chunkX, chunkY);
         return entitiesOf(dimensionId, chunk);
+    }
+
+    // Every entity of one dimension's loaded chunks as DTOs (bullets filtered out by the chunk
+    // access helper), the subscription snapshot's content. Loaded chunks only by definition:
+    // entities are live instances anchored in chunk lists, so an unloaded chunk's former
+    // population is a known absence — it comes back through persistence if and when the chunk
+    // loads.
+    @NonNull
+    public List<@NonNull OcApiEntity> entitiesOfDimension(long dimensionId) {
+        var dimension = requireDimension(dimensionId);
+        var out = new ArrayList<@NonNull OcApiEntity>();
+
+        for (var raw : dimension.getLoadedChunks()) {
+            if (!(raw instanceof OcEngineChunk chunk))
+                continue;
+
+            out.addAll(entitiesOf(dimensionId, chunk));
+        }
+
+        return out;
+    }
+
+    // The subscription snapshot the event bus serves on a subscribe frame: the current engine
+    // tick plus entitiesOfDimension's list. The bus reaches this through the supplier function
+    // wired at assembly, so the bus does not hold this service (its tick push runs the other
+    // way, and a direct reference would be a construction cycle).
+    @NonNull
+    public OcServerEventBusService.OcServerDimensionSnapshot snapshotOfDimension(long dimensionId) {
+        return new OcServerEventBusService.OcServerDimensionSnapshot(engine.getTick(),
+                entitiesOfDimension(dimensionId));
     }
 
     private void ensureChunkLoaded(@NonNull OcEngineDimension dimension, long dimensionId, long chunkX, long chunkY) {

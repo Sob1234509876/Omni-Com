@@ -7,14 +7,12 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
 // The JWT filter only authenticates, so the OSC chat-user extension is resolved here:
 // lazily registered on first sight of an OSA identity, then fetched from the database.
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OscServerChatUserService {
 
     @NonNull

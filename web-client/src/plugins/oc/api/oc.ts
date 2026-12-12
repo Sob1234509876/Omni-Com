@@ -44,7 +44,7 @@ export function getChunk(
   return requestJson<OcChunkView>(endpoints.chunk, { query });
 }
 
-/** 单区块的实体列表（不含子弹） */
+/** 所在区块的实体列表（不含子弹；x/y 是世界瓦片坐标，服务端换算到包含它的区块） */
 export function getEntities(
   dimensionId: number,
   x: number,

@@ -10,7 +10,6 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.stereotype.Repository;
 
 import java.util.Collections;
 import java.util.LinkedList;
@@ -19,7 +18,6 @@ import java.util.Optional;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Repository
 public class OsaServerFtpAvatarDao implements OsaApiAvatarDao, InitializingBean {
 
     @NonNull

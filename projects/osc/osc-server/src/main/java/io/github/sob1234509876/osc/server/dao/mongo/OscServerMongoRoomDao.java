@@ -10,7 +10,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.stereotype.Repository;
 
 import java.util.Collections;
 import java.util.LinkedList;
@@ -21,7 +20,6 @@ import java.util.regex.Pattern;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Repository
 public class OscServerMongoRoomDao implements OscApiRoomDao {
     @NonNull
     private MongoTemplate mongoTemplate;

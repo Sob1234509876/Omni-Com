@@ -9,6 +9,35 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Added
+- The OC event bus now answers a `{"event":"subscribe","dimensionId":n}`
+  frame with an immediate `snapshot` frame (`dimensionId`, `tick`,
+  `entities`) listing every entity of that dimension's loaded chunks, built
+  live from the engine (the supplier is wired to the engine service through
+  `@Lazy` - the engine service needs the event bus for its push scan, so an
+  eager reference would be a construction cycle). A client that reloads after
+  entities already existed now sees them immediately instead of an empty
+  world; only future deltas ride the `entity-update` frames as before.
+- `GET /public/oc/entities?dimensionId&x&y` takes **world tile coordinates**
+  now and serves the entities of the containing chunk (`floorDiv` by the
+  chunk size): the coordinates used to be interpreted as chunk indices, so a
+  client asking around its camera tile (-702, 570) queried chunk (-702, 570)
+  and always received an empty list.
+
+### Changed
+- Every Spring bean of the three server modules (oc/osa/osc-server) is
+  hand-wired now: all `@Service` / `@Component` / `@Repository` stereotypes
+  are gone (47 removed across the modules) and every bean is constructed by
+  an explicit `@Bean` method with explicit constructor arguments in its
+  module's configuration classes - exactly the ambiguity class that let the
+  dirty tracker's no-arg constructor win and null its tick collector.
+  `@ConfigurationProperties` components moved to annotated `@Bean` methods
+  (binding unchanged), the event bus receives the dimension-snapshot supplier
+  as a constructor function, and the `@RestController` / Mongo repository
+  interface / `@ConditionalOnMissingBean` annotations stay by design (MVC
+  handler detection, interface proxies and the merged-chain conditional
+  pairs need them). Tests construct services directly and are unaffected.
+
 ### Changed
 - The OC game client now handles a `snapshot` event-bus frame: after a
   (re)subscribe the server sends the subscribing dimension's current entities

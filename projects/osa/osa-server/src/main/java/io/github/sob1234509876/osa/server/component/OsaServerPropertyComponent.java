@@ -3,10 +3,8 @@ package io.github.sob1234509876.osa.server.component;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.stereotype.Component;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -19,8 +17,6 @@ import java.util.List;
 
 @Data
 @NoArgsConstructor
-@ConfigurationProperties(prefix = "osa.server")
-@Component
 public class OsaServerPropertyComponent {
 
     public static final String JWT_KEY_ALGORITHM = "Ed25519";

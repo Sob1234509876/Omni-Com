@@ -22,20 +22,20 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import java.nio.file.Path;
 import java.util.concurrent.ThreadLocalRandom;
 
+// Every bean of the engine side is declared here as an explicit @Bean method — no stereotype
+// annotations and no class @Imports. The imports went away with the same reasoning that moved
+// the engine service onto its @Bean method below: an @Import-ed class carries no constructor
+// argument, so Spring picked the no-args constructor whenever the class had several (the dirty
+// tracker's null tickCollector incident) and there was no way to see the wiring at one place.
 @Slf4j
 @Data
 @NoArgsConstructor
 @Configuration
-@Import({OcServerDirtyTrackerService.class,
-        OcServerOrderFrameService.class,
-        OcServerTickCollectorService.class,
-        OcServerTilePaletteService.class})
 public class OcServerEngineConfiguration {
 
     // The engine is constructed with the persisted world's seed so a restart regenerates the same
@@ -106,6 +106,35 @@ public class OcServerEngineConfiguration {
         return new OcServerEngineService(engine, worldDao, entityDao, buildingDao, instructionDao,
                 chunkDao, tilePaletteService, dirtyTracker, tickCollector, orderFrameService,
                 eventBusService, ocServerPropertyComponent);
+    }
+
+    @Bean
+    @NonNull
+    public OcServerTickCollectorService ocServerTickCollectorService() {
+        return new OcServerTickCollectorService();
+    }
+
+    @Bean
+    @NonNull
+    // Deliberately takes the collector as a constructor argument: the tracker is the one bean
+    // whose class used to carry a no-args constructor beside the real one, and Spring's
+    // constructor resolution for @Import-ed classes picked the empty one — tickCollector stayed
+    // null and the first fresh chunk NPE'd the whole tick loop. The explicit call makes the
+    // wiring impossible to mis-pick.
+    public OcServerDirtyTrackerService ocServerDirtyTrackerService(@NonNull OcServerTickCollectorService tickCollector) {
+        return new OcServerDirtyTrackerService(tickCollector);
+    }
+
+    @Bean
+    @NonNull
+    public OcServerTilePaletteService ocServerTilePaletteService() {
+        return new OcServerTilePaletteService();
+    }
+
+    @Bean
+    @NonNull
+    public OcServerOrderFrameService ocServerOrderFrameService(@NonNull OcServerPropertyComponent ocServerPropertyComponent) {
+        return new OcServerOrderFrameService(ocServerPropertyComponent);
     }
 
 }

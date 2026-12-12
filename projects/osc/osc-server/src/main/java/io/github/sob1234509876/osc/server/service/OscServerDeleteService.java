@@ -14,14 +14,12 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
 
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OscServerDeleteService {
 
     @NonNull

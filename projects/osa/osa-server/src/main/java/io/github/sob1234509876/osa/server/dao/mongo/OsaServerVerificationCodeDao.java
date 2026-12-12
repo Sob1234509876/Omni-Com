@@ -12,12 +12,10 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.stereotype.Repository;
 
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Repository
 public class OsaServerVerificationCodeDao implements InitializingBean {
 
     @NonNull

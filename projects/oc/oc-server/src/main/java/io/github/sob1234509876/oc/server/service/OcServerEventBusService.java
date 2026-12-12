@@ -2,13 +2,13 @@ package io.github.sob1234509876.oc.server.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.sob1234509876.oc.server.api.entity.OcApiEntity;
 import io.github.sob1234509876.oc.server.security.OcServerUserHandshakeInterceptor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -16,28 +16,51 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 // The websocket event bus: keeps the userId to open sessions table from osc-server and adds a
 // per-session dimension interest set. Unlike osc (which never reads inbound frames), a client
 // narrows its interest with one inbound JSON frame {"event":"subscribe","dimensionId":n}; until
 // such a frame arrives the session receives every dimension, so plain clients and tests stay
 // simple. Frames without dimension routing (instruction updates) are broadcast to every session.
+//
+// The subscribe frame is also the snapshot point: right after the interest is registered the
+// session gets one {"event":"snapshot","dimensionId":n,"tick":t,"entities":[...]} frame so a
+// (re)subscriber learns the entities that already exist. The entities come from the snapshot
+// supplier wired at assembly — a function into the engine service's live enumeration, kept
+// indirect on purpose: the engine service's tick push needs this bus, so the bus must not need
+// the engine service bean (a direct reference is a construction cycle).
 @SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter")
 @Slf4j
 @EqualsAndHashCode(callSuper = true)
 @Data
 @RequiredArgsConstructor
-@Service
 public class OcServerEventBusService extends TextWebSocketHandler {
 
     public static final String SUBSCRIBE_EVENT = "subscribe";
+    public static final String SNAPSHOT_EVENT = "snapshot";
     public static final String DIMENSION_ID_FIELD = "dimensionId";
+    public static final String TICK_FIELD = "tick";
+    public static final String ENTITIES_FIELD = "entities";
+
+    // One dimension snapshot's content: the engine tick the entity list was read at plus the
+    // entity DTOs of the dimension's loaded chunks. A tick the caller cannot see yet is fine —
+    // the frame only anchors the client's own catch-up point.
+    public record OcServerDimensionSnapshot(long tick, @NonNull List<@NonNull OcApiEntity> entities) {
+    }
 
     @NonNull
     private ObjectMapper objectMapper;
+
+    // The dimension snapshot supplier (bound to the engine service's snapshotOfDimension at
+    // assembly); resolved lazily per subscribe frame, never at construction.
+    @NonNull
+    private Function<@NonNull Long, @NonNull OcServerDimensionSnapshot> snapshots;
 
     @NonNull
     private Map<@NonNull Long, @NonNull Set<@NonNull WebSocketSession>> sessions = new ConcurrentHashMap<>();
@@ -86,6 +109,7 @@ public class OcServerEventBusService extends TextWebSocketHandler {
 
         dimensionSubscriptions.computeIfAbsent(session, k -> ConcurrentHashMap.newKeySet())
                 .add(number.longValue());
+        sendSnapshot(session, number.longValue());
     }
 
     // Serializes the frame once and pushes it to every open session of the user whose interest set
@@ -142,6 +166,43 @@ public class OcServerEventBusService extends TextWebSocketHandler {
         }
 
         return false;
+    }
+
+    // Answers the fresh subscription with the current snapshot of the dimension, to the
+    // subscribing session only (the incremental frames that follow route by interest like every
+    // other push). A supplier failure — an unknown dimension id is the realistic one — is
+    // logged and answered with no snapshot rather than tearing the session down: the
+    // interest set is already registered and the next subscribe retry re-asks.
+    private void sendSnapshot(@NonNull WebSocketSession session, long dimensionId) {
+        OcServerDimensionSnapshot snapshot;
+        try {
+            snapshot = snapshots.apply(dimensionId);
+        } catch (@NonNull RuntimeException e) {
+            log.warn("Failed to build the subscription snapshot for dimension {}", dimensionId, e);
+            return;
+        }
+
+        var frame = new LinkedHashMap<String, Object>();
+        frame.put("event", SNAPSHOT_EVENT);
+        frame.put(DIMENSION_ID_FIELD, dimensionId);
+        frame.put(TICK_FIELD, snapshot.tick());
+        frame.put(ENTITIES_FIELD, snapshot.entities());
+
+        String json;
+        try {
+            json = objectMapper.writeValueAsString(frame);
+        } catch (@NonNull JsonProcessingException e) {
+            throw new RuntimeException(e);
+        }
+
+        try {
+            synchronized (session) {
+                if (session.isOpen())
+                    session.sendMessage(new TextMessage(json));
+            }
+        } catch (@NonNull IOException e) {
+            log.warn("Failed to push the subscription snapshot to session {}", session.getId(), e);
+        }
     }
 
     // The handshake interceptor resolves the lightweight principal to the player id once; the

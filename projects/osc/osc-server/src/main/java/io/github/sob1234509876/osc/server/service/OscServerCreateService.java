@@ -26,7 +26,6 @@ import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -37,7 +36,6 @@ import java.util.LinkedHashMap;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-@Service
 public class OscServerCreateService implements InitializingBean {
 
     public static final long CHECK_IN_POINTS = 2;

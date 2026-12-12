@@ -16,6 +16,7 @@ import lombok.NonNull;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Lazy;
 
 @Data
 @NoArgsConstructor
@@ -41,10 +42,15 @@ public class OcServerServiceConfiguration {
         return new OcServerOsaJwksService(ocServerPropertyComponent);
     }
 
+    // The snapshot supplier rides in as a constructor argument, bound to the engine service's
+    // snapshotOfDimension — but through a @Lazy proxy, because the engine service's constructor
+    // needs this event bus (pushFrames) and an eager reference would be a construction cycle.
+    // The proxy defers the first resolution to the first subscribe frame, when both beans exist.
     @Bean
     @NonNull
-    public OcServerEventBusService ocServerEventBusService(@NonNull ObjectMapper objectMapper) {
-        return new OcServerEventBusService(objectMapper);
+    public OcServerEventBusService ocServerEventBusService(@NonNull ObjectMapper objectMapper,
+                                                           @Lazy @NonNull OcServerEngineService ocServerEngineService) {
+        return new OcServerEventBusService(objectMapper, ocServerEngineService::snapshotOfDimension);
     }
 
     @Bean
