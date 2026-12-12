@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.server.security.filter;
 
 import io.github.sob1234509876.oc.server.service.OcServerOsaJwksService;
+import io.github.sob1234509876.osa.api.OsaApiJwtTokenFilter;
 import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
@@ -27,12 +28,14 @@ import java.util.List;
 // websocket handshake simple) and authenticates only: the principal is the lightweight OsaApiUser
 // carrying just the OSA user id (username = the id string). The player-side extension (OcApiPlayer)
 // is resolved from the database on demand by OcServerPlayerService, never built here.
+// The marker interface puts it on equal footing with the OSA and OSC filters: a merged context
+// keeps one of the three, and OC registers this one only while none is registered yet.
 @Slf4j
 @EqualsAndHashCode(callSuper = true)
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcServerJwtFilter extends OncePerRequestFilter {
+public class OcServerJwtFilter extends OncePerRequestFilter implements OsaApiJwtTokenFilter {
 
     public static final String AUTHENTICATION_HEADER = "Authorization";
     public static final String BEARER_PREFIX = "Bearer ";

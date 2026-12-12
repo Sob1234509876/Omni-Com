@@ -10,7 +10,6 @@ import lombok.NonNull;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
@@ -37,10 +36,13 @@ public class OsaServerSecurityConfiguration {
 
     @Bean
     @NonNull
-    // Order 2: the OC chain (order 1) takes precedence when both servers share one
-    // ApplicationContext (oc-plugin-test's single-process dev launch); standalone OSA keeps
-    // exactly one chain, so the value changes nothing there.
-    @Order(2)
+    // OSA's chain and JWT filter are the priority pair of the family. They register
+    // unconditionally, while the OC and OSC ones back off through @ConditionalOnMissingBean as
+    // soon as this configuration was processed before theirs; OSA is the issuer, so its filter
+    // verifies locally and spares a merged context the JWKS self-call. The price is a processing
+    // order contract: a context hosting several servers (oc-plugin-test's OcPluginDevServer) must
+    // import OSA first. Read last, OSA would still register its pair next to the first server's
+    // one, and a context holding two of either never starts.
     public SecurityFilterChain osaServerSecurityFilterChain(@NonNull HttpSecurity httpSecurity, @NonNull OsaServerJwtFilter osaServerJwtFilter) throws Exception {
         httpSecurity.authorizeHttpRequests(authorizationManagerRequestMatcherRegistry -> authorizationManagerRequestMatcherRegistry.requestMatchers(HttpMethod.OPTIONS, "/**")
                         .permitAll()
@@ -66,6 +68,11 @@ public class OsaServerSecurityConfiguration {
                     cfg.setAllowedMethods(List.of("*"));
                     cfg.setAllowedOrigins(List.of("*"));
                     cfg.setAllowedHeaders(List.of("*"));
+                    // The shared error contract rides on the description header. A merged context
+                    // serves the OC and OSC faces behind this chain too, and their clients read
+                    // that header on every failure, so it has to be CORS-exposed like in their own
+                    // chains.
+                    cfg.setExposedHeaders(List.of("description"));
 
                     var src = new UrlBasedCorsConfigurationSource();
                     src.registerCorsConfiguration("/**", cfg);
@@ -94,6 +101,9 @@ public class OsaServerSecurityConfiguration {
 
     @Bean
     @NonNull
+    // Unconditional like the chain above: in a merged context this is the filter that survives
+    // and the chain adds it directly. The interface it implements is what the OC and OSC
+    // security configurations look for before registering their own.
     public OsaServerJwtFilter osaServerJwtFilter(@NonNull OsaServerPropertyComponent osaServerPropertyComponent,
                                                  @NonNull UserDetailsService userDetailsService) {
         return new OsaServerJwtFilter(osaServerPropertyComponent, userDetailsService);

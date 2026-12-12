@@ -1,5 +1,6 @@
 package io.github.sob1234509876.osc.server.security.filter;
 
+import io.github.sob1234509876.osa.api.OsaApiJwtTokenFilter;
 import io.github.sob1234509876.osa.api.OsaApiUser;
 import io.github.sob1234509876.osc.server.service.OscServerOsaJwksService;
 import io.jsonwebtoken.Claims;
@@ -22,12 +23,14 @@ import java.util.List;
 // Authentication only: the principal is a lightweight OSA identity carrying just the OSA
 // user id (username = id string); the OSC chat-user extension is looked up in the database
 // on demand by the service layer.
+// The marker interface puts it on equal footing with the OSA and OC filters: a merged context
+// keeps one of the three, and OSC registers this one only while none is registered yet.
 @Slf4j
 @EqualsAndHashCode(callSuper = true)
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OscServerJwtFilter extends OncePerRequestFilter {
+public class OscServerJwtFilter extends OncePerRequestFilter implements OsaApiJwtTokenFilter {
 
     public static final String AUTHENTICATION_HEADER = "Authorization";
     public static final String BEARER_PREFIX = "Bearer ";

@@ -1,9 +1,12 @@
 # The single-process dev launch (OcPluginDevServer, ':projects:oc:oc-plugin-test:run'):
-# this yml sits in front of the oc-server and osa-server ones on the run task classpath, so
-# its values win wherever they overlap. The merged process listens on 8080 and both servers
-# read the same MongoDB instance, whose collections merge into one dev database (a single
-# process keeps one process-wide MongoTemplate; the collections the two servers touch have
-# distinct names, so sharing the database is functionally sound for development).
+# this yml is the first application.yml on the run task classpath, ahead of the oc-server,
+# osa-server and osc-server ones, so it is the one that configures the merged process. The
+# merged process listens on 8080 and the three servers read the same MongoDB instance, whose
+# collections merge into one dev database (a single process keeps one process-wide
+# MongoTemplate; the collections the three servers touch have distinct names, so sharing the
+# database is functionally sound for development). The servers' own ymls define nothing beyond
+# the keys below, and the osc.server.* / oc.server.* defaults already point at this very port
+# for OSA, so the merged launch needs no server-specific key here.
 server:
   port: 8080
 

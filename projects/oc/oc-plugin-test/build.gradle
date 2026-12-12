@@ -1,5 +1,5 @@
 plugins {
-    // This module hosts two Spring Boot server modules in one dev JVM, so the Boot plugin
+    // This module hosts three Spring Boot server modules in one dev JVM, so the Boot plugin
     // plus io.spring.dependency-management version every Spring artifact on the classpath
     // from the 3.5.6 BOM — no per-dependency version numbers.
     id 'org.springframework.boot' version '3.5.6'
@@ -22,7 +22,7 @@ java {
     }
     // The module-info.java is gone on purpose: production loads this jar through a
     // URLClassLoader as an unnamed module, so JPMS metadata buys nothing, and the dev
-    // launcher below hosts two Spring Boot server modules in one plain-classpath JVM.
+    // launcher below hosts three Spring Boot server modules in one plain-classpath JVM.
     // inferModulePath stays explicitly false so this module and all of its dependencies
     // (the boot servers included) ride the classpath and the Boot-plus-module-path
     // combination is sidestepped entirely.
@@ -30,7 +30,7 @@ java {
 }
 
 application {
-    // The single-process development launcher: one JVM, one port (:8080), OSA and OC
+    // The single-process development launcher: one JVM, one port (:8080), OSA, OSC and OC
     // sharing one ApplicationContext, with this plugin registered into the live engine
     // after the refresh. Run it as ':projects:oc:oc-plugin-test:run'.
     mainClass = 'io.github.sob1234509876.oc.plugin.test.OcPluginDevServer'
@@ -51,11 +51,12 @@ dependencies {
     // The plugin seam (OcEnginePlugin/OcEnginePlugins/OcEngine) and every API
     // type the content definitions touch travel with the engine module.
     implementation project(':projects:oc:oc-engine')
-    // The two server modules the dev launcher hosts together: the launcher imports their
-    // configuration classes (the OSA controller/service/misc-security configurations plus
-    // OcServerConfiguration), so both must sit on this module's compile and runtime
-    // classpath. Both publish a plain jar variant for exactly this consumption.
+    // The three server modules the dev launcher hosts together: the launcher enables them
+    // through their @Enable* annotations (which import the OSA, OSC and OC configurations), so
+    // all three must sit on this module's compile and runtime classpath. All three publish a
+    // plain jar variant for exactly this consumption.
     implementation project(':projects:osa:osa-server')
+    implementation project(':projects:osc:osc-server')
     implementation project(':projects:oc:oc-server')
     // The launcher method signature references OsaApiUserDao directly; plain java projects
     // leak no implementation deps to consumers, so the api module is declared here itself.

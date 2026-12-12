@@ -10,6 +10,51 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- The single-process dev launch now hosts all three servers. `OcPluginDevServer`
+  is annotated `@EnableOsaServer`, `@EnableOscServer`, `@EnableOcServer` (OSA,
+  OSC and OC in one context on 8080), and the JWT filters of the family share a
+  new marker interface `io.github.sob1234509876.osa.api.OsaApiJwtTokenFilter`.
+  The ownership rule the owner specified: OSA's filter and chain are the
+  priority pair and register unconditionally (OSA is the issuer - it verifies
+  with the local key, no JWKS self-call inside the merged process); the OC and
+  OSC filter and chain beans back off through `@ConditionalOnMissingBean`
+  keyed on the chain / the marker, and their chain binds whichever
+  `OsaApiJwtTokenFilter` survived, so the rules (`/public/**` open,
+  `/private/**` authenticated) stay identical whichever face a request hits.
+  The annotation declaration order is part of the contract and is pinned by an
+  assembly test - a mis-ordered merge fails loudly instead of serving the
+  wrong chain (two filters of one marker type leave the chain's filter
+  parameter ambiguous, and Spring Security 6 refuses a second catch-all chain
+  anyway). To make OSA's filter serve the whole merged surface it gained the
+  two conventions the OC and OSC filters were built on: the token also travels
+  as `?token=` (websocket handshakes cannot send an Authorization header) and
+  the principal is the unified lightweight `OsaApiUser` (id and username both
+  the OSA user id string) after the stored record proved the user still
+  exists; its CORS config now exposes the `description` header for the OC and
+  OSC faces riding the same chain. The OSC JWKS startup pull became
+  best-effort like the OC one (a down OSA logs instead of failing the boot).
+  The launcher test round-trips a real token: throwaway OSA accounts created
+  through the context's own DAO, login on `/anonymous/osa/login`, private
+  requests on all three faces with and without the token, and both event-bus
+  websocket handshakes through `?token=`. Standalone-mode regression: each
+  server still registers its own filter and chain when it is the only one in
+  the context (assembly tests per server). The launcher also declares the
+  merged ObjectMapper now: OC's bare `new ObjectMapper()` bean used to disable
+  Boot's Jackson auto-configuration context-wide, so every OSC response with
+  `java.time.Instant` fields answered 500 (each message push included); the
+  override builds the mapper from Boot's own auto-configured builder.
+- The osc-server build regains its plain jar variant (`jar` task re-enabled
+  with the `plain` classifier) so the dev launcher can consume it as a project
+  dependency like the OSA and OC servers.
+
+### Fixed
+- OSC's username search proxied OSA on the pre-namespacing path
+  `/public/user/search`, which stopped existing when OSA's mappings moved
+  under `/public/osa/user/search` - every search answered 500 "OSA search
+  failed" (found while live-probing the merged launch; it affected standalone
+  OSC against the current OSA just the same).
+
+### Changed
 - The sidebar no longer lists OSA's "Edit Profile" (the old `/osa/profile`
   form): the profile page edits the username, avatar, bio and background in
   place and the user center menu links the Security and Personal Info pages,

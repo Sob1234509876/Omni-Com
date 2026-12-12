@@ -12,7 +12,10 @@ import org.springframework.stereotype.Component;
 public class OscServerPropertyComponent {
 
     public static final String JWKS_PATH = "/.well-known/jwks.json";
-    public static final String USER_SEARCH_PATH = "/public/user/search";
+
+    // OSA's username search after the controller-path namespacing (the pre-namespacing
+    // /public/user/search stopped existing when OSA's mappings moved under /public/osa).
+    public static final String USER_SEARCH_PATH = "/public/osa/user/search";
 
     private long messagePageSize = 64;
 
