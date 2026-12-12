@@ -178,6 +178,46 @@ public class OcEngineInstances {
         return new OcEnginePortalInstance(engine.nextInstanceId(), type);
     }
 
+    // The portal footprint: a portal stands on a 2x2 patch of connected buildable ground, so
+    // the site rule's "several connected tiles" is the rectangle itself.
+    public static final int PORTAL_FOOTPRINT = 2;
+
+    // The portal site rule every portal placement must satisfy (this factory owns placement
+    // rules alongside instance creation): the PORTAL_FOOTPRINT patch at (tileX, tileY) must be
+    // entirely passable buildable ground -- on hell that refuses the lava recolor of water, on
+    // the surface water and rock -- so a portal can never spawn on lava. A rectangular
+    // footprint is connected by construction, which covers the rule's connected-tiles half; the
+    // per-tile passability check is what actually rejects lava/water/rock sites. Throws
+    // IllegalStateException naming the offending tile. The queried chunks load on demand (the
+    // tile read goes through the dimension), so callers may probe unloaded sites.
+    public void requirePortalSite(@NonNull OcEngine engine,
+            @NonNull OcEngineDimension dimension, long tileX, long tileY) {
+        var passability = engine.passability(dimension);
+        for (var dy = 0; dy < PORTAL_FOOTPRINT; dy++) {
+            for (var dx = 0; dx < PORTAL_FOOTPRINT; dx++) {
+                var x = tileX + dx;
+                var y = tileY + dy;
+                if (!passability.passable((int) x, (int) y)) {
+                    throw new IllegalStateException("Portal site tile (" + x + "," + y
+                            + ") is not buildable ground");
+                }
+            }
+        }
+    }
+
+    // Spawns a portal instance anchored at (tileX, tileY) -- the footprint's top-left tile --
+    // after the site rule passed. Every future portal placement path must go through this
+    // method: skipping it bypasses the site rule and would let a portal stand on lava.
+    @NonNull
+    public OcEnginePortalInstance spawnPortal(@NonNull OcEngine engine,
+            @NonNull OcEngineDimension dimension, @NonNull OcEnginePortal type,
+            long tileX, long tileY) {
+        requirePortalSite(engine, dimension, tileX, tileY);
+        var instance = instantiate(engine, type);
+        instance.setLocation(new OcEngineLocation(dimension, tileX, tileY));
+        return instance;
+    }
+
     @NonNull
     public OcEngineTurretInstance instantiate(@NonNull OcEngine engine,
             @NonNull OcEngineTurret type) {

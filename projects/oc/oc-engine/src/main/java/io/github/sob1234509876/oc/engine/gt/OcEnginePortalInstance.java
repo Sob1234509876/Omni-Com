@@ -24,6 +24,11 @@ public class OcEnginePortalInstance
     @Nullable
     private OcEngineApiLocation destination;
 
+    // The tile the portal stands on (the footprint's top-left tile), set when the portal is
+    // placed; null while the portal exists only as an unplaced instance.
+    @Nullable
+    private OcEngineApiLocation location;
+
     @NonNull
     private OcGggIntegerNumber flow;
 
