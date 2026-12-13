@@ -1,6 +1,8 @@
 package io.github.sob1234509876.oc.server;
 
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
+import io.github.sob1234509876.oc.engine.OcEngineTextures;
+import io.github.sob1234509876.oc.engine.gt.OcEngineTileTag;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiChunkMeta;
 import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
 import io.github.sob1234509876.oc.server.service.OcServerChunkCodec;
@@ -132,6 +134,37 @@ class OcServerChunkArchiveTest {
         OcServerChunkView view = fx.engineService.chunkView(0L, 1L, 0L);
 
         assertFalse(allTilesAre(view, 0), "the stale seed archive must not be served");
+    }
+
+    @Test
+    @DisplayName("命中存档恢复的瓦片与活生成器瓦片同源：绑定的调色板让恢复地面携带 enrichment 标签")
+    void servedArchiveTilesCarryTheEnrichedTags() {
+        var dao = memoryChunkDao();
+        var fx = OcServerTestSupport.archiveFixture(dao);
+        // Stamp the enrichment a production content plugin applies to the generator's own
+        // tiles (buildable on grass), then bind the palette onto those tiles — the same
+        // two steps the engine service runs, in the same order, against real content.
+        var buildable = new OcEngineTileTag("oc.servertest.tile-tag.buildable",
+                "oc.servertest.tile-tag.buildable.description", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
+        var grass = fx.engine.dimensions().get(0).getGenerator().getGrass();
+        grass.getTags().add(buildable);
+        fx.tilePalette.bindLiveTiles(
+                fx.engine.dimensions().get(0).getGenerator().getSpawnPalette());
+
+        // Index 2 is grass: the tile the stamp enriched.
+        seedArchive(fx, dao, fx.engine.getSeed(),
+                OcServerEngineService.CHUNK_GENERATION_VERSION, 2);
+
+        fx.engineService.chunkView(0L, 1L, 0L);
+        fx.engine.tick();
+        var chunk = fx.engine.dimensions().get(0).loadChunk(1L, 0L);
+        var tileType = chunk.getTileInstance(0, 0).getType();
+
+        assertTrue(tileType.getTags().stream()
+                        .anyMatch(tag -> tag.getNameKey().endsWith("buildable")),
+                "restored tiles must share identity with the live enriched generator tiles "
+                        + "(bound palette) or every build order on restored ground drops");
     }
 
 }

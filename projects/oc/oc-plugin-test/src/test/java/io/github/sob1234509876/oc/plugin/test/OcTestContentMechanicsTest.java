@@ -168,8 +168,8 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("gate portal：base-truck 过白名单付 rate 跨维度；player 被白名单拒绝留在原地")
-    void gatePortalMovesBaseTrucksAndRefusesPlayers() {
+    @DisplayName("gate portal：crew 单位（truck/player）过白名单付 rate 跨维度；无 crew 的僵尸被拒绝留在原地")
+    void gatePortalMovesCrewBodiesAndRefusesTheUntagged() {
         OcEngine engine = OcTestSupport.engine(5L);
         OcTestSupport.stampRoad(engine, 10L, 6L);
         OcEngineDimension surface = OcTestSupport.dimension(engine);
@@ -183,7 +183,8 @@ class OcTestContentMechanicsTest {
                 OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 moon, 1L, 1L);
 
-        // The truck carries a gate portal instance; the white list only admits crew tags.
+        // The truck carries a gate portal instance; the white list admits crew tags — which
+        // every player-faction body carries (truck, player, builder unit, soldier, tank).
         OcEngineEntityInstance traveller = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 surface, 3L, 3L);
@@ -199,7 +200,7 @@ class OcTestContentMechanicsTest {
         assertSame(moon.loadChunk(0L, 0L), traveller.getChunk());
         OcTestSupport.assertAmount(15L, gate.getFlow(), "flow 20 - rate 5");
 
-        // The player carries no crew tag: the gate refuses, nothing is spent.
+        // The player faction counts as crew now: the player crosses too.
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 surface, 9L, 9L);
@@ -210,10 +211,27 @@ class OcTestContentMechanicsTest {
         playerGate.setDestination(new io.github.sob1234509876.oc.engine.OcEngineLocation(moon, 2L, 2L));
         engine.submit(new OcEnginePortalTask("test", 1L, playerGate, player));
         engine.tick();
-        assertSame(surface.loadChunk(0L, 0L), player.getChunk(),
-                "the player was refused by the white list");
-        assertEquals(9.5d, player.getLocation().getX());
-        OcTestSupport.assertAmount(20L, playerGate.getFlow(), "no budget was spent");
+        assertSame(moon.loadChunk(0L, 0L), player.getChunk(),
+                "the player's faction bodies are crew and cross");
+        assertEquals(2.5d, player.getLocation().getX());
+        OcTestSupport.assertAmount(15L, playerGate.getFlow(), "the player's own gate instance starts fresh: 20 - rate 5");
+
+        // The zombie carries no crew tag: the gate refuses, nothing is spent — the undead
+        // stay locked out on both sides of the pair.
+        OcEngineEntityInstance zombie = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
+                surface, 12L, 12L);
+        zombie.getPortals().add(OcEngineInstances.instantiate(engine,
+                (io.github.sob1234509876.oc.engine.gt.OcEnginePortal)
+                        OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_KEY)));
+        var zombieGate = (OcEnginePortalInstance) zombie.getPortals().get(0);
+        zombieGate.setDestination(new io.github.sob1234509876.oc.engine.OcEngineLocation(moon, 7L, 7L));
+        engine.submit(new OcEnginePortalTask("test", 2L, zombieGate, zombie));
+        engine.tick();
+        assertSame(surface.loadChunk(0L, 0L), zombie.getChunk(),
+                "the crew-less zombie was refused by the white list");
+        assertEquals(12.5d, zombie.getLocation().getX());
+        OcTestSupport.assertAmount(20L, zombieGate.getFlow(), "no budget was spent");
     }
 
     @Test
@@ -382,26 +400,36 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("board 过滤：player 没有 crew 标签，登车订单被丢弃并留在世界")
-    void playerIsRefusedByTheCrewWhitelist() {
+    @DisplayName("board 过滤：无 crew 标签的僵尸登车订单被丢弃并留在世界；player 是 crew 可正常登车")
+    void theCrewWhitelistFiltersBoarding() {
         OcEngine engine = OcTestSupport.engine(11L);
         OcTestSupport.stampRoad(engine, 16L, 10L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         OcEngineEntityInstance vehicle = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
                 dimension, 8L, 4L);
+        // The zombie carries no crew tag: its board order is dropped, it stays in the world.
+        OcEngineEntityInstance zombie = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
+                dimension, 8L, 4L);
+        var bed = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
+        zombie.getOrderQueue().offer(new OcEngineBoardOrder("test", bed));
+
+        engine.tick();
+        assertNotNull(zombie.getChunk(), "the refused zombie stays in the world");
+        assertTrue(OcEngineChunkAccess.entitiesIn(dimension.loadChunk(0L, 0L)).contains(zombie));
+        assertEquals(0, bed.getEntities().size(), "nothing boarded");
+        assertTrue(zombie.getOrderQueue().getCurrent().get().isEmpty(),
+                "the filtered board order was dropped");
+
+        // The player's faction bodies are crew: boarding the player's own truck succeeds.
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 dimension, 8L, 4L);
-        var bed = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
         player.getOrderQueue().offer(new OcEngineBoardOrder("test", bed));
-
         engine.tick();
-        assertNotNull(player.getChunk(), "the refused player stays in the world");
-        assertTrue(OcEngineChunkAccess.entitiesIn(dimension.loadChunk(0L, 0L)).contains(player));
-        assertEquals(0, bed.getEntities().size(), "nothing boarded");
-        assertTrue(player.getOrderQueue().getCurrent().get().isEmpty(),
-                "the filtered board order was dropped");
+        assertTrue(bed.getEntities().contains(player),
+                "the crew-tagged player boarded the truck bed");
     }
 
     @Test

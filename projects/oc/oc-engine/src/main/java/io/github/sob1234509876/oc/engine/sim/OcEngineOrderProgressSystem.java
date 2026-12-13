@@ -458,6 +458,9 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         }
         OcEngineEntityInstance trained = OcEngineInstances.spawn(engine,
                 (OcEngineEntity) order.getRecipe().getUnit(), dimension, spawnX, spawnY);
+        // Stamp the issuing player so the server can claim the unit on its first add frame —
+        // trained units have no spawn task to register ownership for them.
+        trained.setIssuedBy(order.getIssuer());
         if (order.getRally() != null) {
             trained.getOrderQueue().offer(new OcEngineMoveOrder(order.getIssuer(), order.getRally()));
         }

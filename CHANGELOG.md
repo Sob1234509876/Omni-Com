@@ -11,6 +11,33 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 
 ### Added
+- Chunk-load restore: reloading an evicted chunk pulls its entities and
+  buildings back out of Mongo (type/position/rotation/health/shield and
+  the full untruncated inventory contents), so roaming past the streaming
+  budget no longer dissolves the opening base. Player avatars stay on the
+  provisioning path; unregistered types skip with a warning.
+- A debug/normal toast mode: the F3 overlay gains a persisted toggle, and
+  diagnostic toasts (order dropped, command sent/accepted flow) go
+  through a debug-only channel that stays silent in normal mode.
+- Command-time input pre-checks: PRODUCE and BUILD translate now reject
+  with `400 insufficient inputs for <recipe>: <item x<shortfall>>` before
+  the order enters any queue, so ordering without materials answers with
+  the exact shortfall instead of a silently stalled order.
+- Undetected order drops are visible: the order-frame scan classifies a
+  cleared current order as `dropped` when the remaining work exceeds one
+  executor tick's gain bound (completion paths always finish inside the
+  clearing tick, so the bound keeps normal `done` frames intact), and the
+  client toasts it per unit. Movement-family orders (move, attack-move,
+  attack) exempt from the bound: a march's arrival tick consumes several
+  waypoints and clears in the same breath, so every arrival misread as
+  dropped — the owner's report, now fixed.
+- Trained units are owned: the engine stamps the issuing player on every
+  trained spawn and the server claims the unit on its first add frame —
+  previously a freshly trained engineer answered 403 to every command,
+  making the whole training path unusable.
+- The gate portal admits the whole player faction: every player-faction
+  body carries the crew tag now (previously only the base truck did, so
+  the player's own units were locked out of hell).
 - A full production loop for the army: the warehouse assembler trains the
   player and the new builder unit (train-engineer: iron ore x5), the
   smelter (now buildable through the new build-smelter recipe, iron ore
@@ -24,8 +51,8 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 - The selection panel's order line reads the live order snapshot: order
   type label (move/attack/produce/train/build/board/...), state, progress
   percent while running, and a queued count (`+N`) — plus a new `dropped`
-  order state (warning toast, deduplicated per unit) so silent drops are
-  visible.
+  order state (debug-mode warning toast, deduplicated per unit) so silent
+  drops are visible.
 - Building rows now carry component summaries end to end (`factory` with the
   component id / batch / running recipe, `inventories` with items truncated
   at 8 per floor), so the selection panel renders working produce/train and
@@ -57,17 +84,29 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 - Chunk archives are generation-stamped on top of the seed stamp: the meta
   records the generator version and loading invalidates archives whose
   seed or generation does not match the live engine, regenerating and
-  overwriting them (generation 2 opens the height-map era).
+  overwriting them (generation 2 opens the height-map era; generation 3
+  retires the mirrored-terrain archives the transposed apply window
+  wrote — see below).
+- The FTP tile palette is bound to the live dimension generator's tile
+  objects after content registration: the construction-time palette held
+  value copies of a throwaway generator, so the plugins' tile-tag
+  enrichment (buildable) never reached archives served from FTP and every
+  build order on restored ground was silently dropped by the ground gate.
 
 ### Fixed
 - Chunk archive replay transposed the tile array (`i/WIDTH, i%WIDTH`
   against the codec's row-major `i = y*WIDTH + x` contract), so restored
   chunks were diagonally mirrored relative to the live view - a second,
   structural source of the owner's torn-map-at-chunk-boundaries report.
+  Worse, the save pass then encoded those mirrored live tiles back, so a
+  generation-2 window of archives holds mirrored terrain outright; the
+  client and the engine stayed consistent per chunk while both disagreed
+  with freshly generated neighbours (seams) and with the build gate's
+  ground tags. Generation 3 regenerates the whole window.
 - The FTP palette mirror rebuilt tiles without their generation metadata,
   so archives restored through it failed the value equality the fresh
-  generator tiles carry; the palette now copies the generator's spawn
-  palette directly.
+  generator tiles carry; the palette now sources from the generator's own
+  spawn palette (bound to the live instances after content registration).
 - Walking units stream their movement now: the dirty tracker diffs entities
   by api id over the payload value (mirroring the buildings scan), so a
   position/health/rotation change emits a `set` line at tick rate. The old

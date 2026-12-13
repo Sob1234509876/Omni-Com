@@ -47,7 +47,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 // queues a frame when
 //
 // - the executing order changed (a new order became current, or the queue cleared — completion,
-//   timeout or cancellation), or
+//   timeout, cancellation or an engine-side drop), or
 // - the progress of the unchanged current order moved and the tick is a multiple of
 //   OcServerPropertyComponent#getOrderProgressStrideTicks().
 //
@@ -55,9 +55,17 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 // the bus with near-identical frames; the stride trades smoothness for volume and is configurable
 // for exactly that trade-off. Current-change frames always go out immediately.
 //
+// A queue that cleared reports what became of the order it last saw executing: done on a normal
+// completion, timeout when the budget had run out, and dropped when the order cannot have finished
+// even in its final tick (the engine's tile gate, a vanished chase target or a wedged walk drop
+// orders the scan never sees leave — a promote+drop pair inside one tick shows no current change
+// between two scans). The dropped read is best-effort: it compares the last scan's progress record
+// against the executor's per-tick work bound, so a completion whose final tick gained more than
+// that bound still reads done.
+//
 // Frame shape (JSON, one map per frame, pushed to the host's dimension subscribers):
 // {"event":"order-update","hostKind":"entity|factory|builder","hostId":n,
-// "current":{...}|null,"progress":"12","fraction":0.42,"state":"queued|running|done|timeout"}.
+// "current":{...}|null,"progress":"12","fraction":0.42,"state":"queued|running|done|timeout|dropped"}.
 // The current payload is a hand-built map of JSON-safe fields (summarizeOrder) — the engine order
 // objects are never handed to Jackson directly, they would drag the whole engine graph into the
 // serializer.
@@ -98,9 +106,15 @@ public class OcServerOrderFrameService {
         // Identity of the order that was current at the last scan; null when idle.
         OcEngineApiOrder current;
 
-        // The progress value at the last scan.
+        // The progress value at the last frame-emitting scan (the stride throttle's baseline).
         @NonNull
         OcGggIntegerNumber progress = OcEngineAmounts.ZERO;
+
+        // The progress value at the last scan of any kind. The dropped diagnosis at a clear reads
+        // this fresher record: the queue progress resets the moment the order leaves, so the
+        // framed record can lag the true progress by a whole throttle stride.
+        @NonNull
+        OcGggIntegerNumber observedProgress = OcEngineAmounts.ZERO;
 
         // The started tick and timeout budget of current when it was current.
         long startedTick = -1L;
@@ -133,7 +147,7 @@ public class OcServerOrderFrameService {
 
                 for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
                     observe(engine, HostKind.ENTITY, apiId(entity.getId()), dimensionId,
-                            entity.getOrderQueue(), seen);
+                            entity.getOrderQueue(), OcEngineAmounts.ONE, seen);
                     observeComponents(engine, entity, dimensionId, seen);
                 }
                 for (var building : dedupedBuildings(chunk)) {
@@ -152,11 +166,11 @@ public class OcServerOrderFrameService {
             long dimensionId, @NonNull Set<@NonNull Object> seen) {
         for (OcEngineApiFactoryInstance factory : owner.getFactories()) {
             observe(engine, HostKind.FACTORY, apiId(factory.getId()), dimensionId,
-                    factory.getOrderQueue(), seen);
+                    factory.getOrderQueue(), factoryGainPerTick(factory), seen);
         }
         for (OcEngineApiBuilderInstance builder : owner.getBuilders()) {
             observe(engine, HostKind.BUILDER, apiId(builder.getId()), dimensionId,
-                    builder.getOrderQueue(), seen);
+                    builder.getOrderQueue(), builderGainPerTick(builder), seen);
         }
     }
 
@@ -165,19 +179,21 @@ public class OcServerOrderFrameService {
             long dimensionId, @NonNull Set<@NonNull Object> seen) {
         for (OcEngineApiFactoryInstance factory : owner.getFactories()) {
             observe(engine, HostKind.FACTORY, apiId(factory.getId()), dimensionId,
-                    factory.getOrderQueue(), seen);
+                    factory.getOrderQueue(), factoryGainPerTick(factory), seen);
         }
         for (OcEngineApiBuilderInstance builder : owner.getBuilders()) {
             observe(engine, HostKind.BUILDER, apiId(builder.getId()), dimensionId,
-                    builder.getOrderQueue(), seen);
+                    builder.getOrderQueue(), builderGainPerTick(builder), seen);
         }
     }
 
     // Diffs one queue against its snapshot and queues the frame when the executing order changed
-    // or the throttled progress step fired.
+    // or the throttled progress step fired. gainPerTick is the executor's per-tick work bound (the
+    // order progress system's advancement rate for this queue): the dropped diagnosis at a clear
+    // compares the cleared order's remaining work against it.
     private void observe(@NonNull OcEngine engine, @NonNull HostKind kind, long hostId,
             long dimensionId, @NonNull OcEngineApiOrderQueue<OcEngineApiOrder> queue,
-            @NonNull Set<@NonNull Object> seen) {
+            @NonNull OcGggIntegerNumber gainPerTick, @NonNull Set<@NonNull Object> seen) {
         seen.add(queue);
 
         long tick = engine.getTick() - 1L; // engine.tick() already advanced; this is the in-tick value
@@ -191,16 +207,40 @@ public class OcServerOrderFrameService {
         // compareTo is the value compare; the wire renders progress as decimal strings either way.
         boolean progressChanged = snapshot.progress.compareTo(progress) != 0;
 
+        // The scan record must refresh on every scan, frame or no frame: the dropped diagnosis at
+        // a clear reads the previous scan's value, so a throttled stretch must not leave it stale.
+        var observedProgress = snapshot.observedProgress;
+        snapshot.observedProgress = progress;
+
         if (!currentChanged && !(progressChanged && strideFired))
             return;
 
         String state;
         if (currentChanged && current == null) {
-            // The queue just cleared: done on a normal completion, timeout when the budget of the
-            // order we last saw had already run out (best-effort — see the class comment).
-            state = snapshot.timeoutTicks > 0L && snapshot.startedTick >= 0L
-                    && snapshot.startedTick + snapshot.timeoutTicks < tick
-                    ? "timeout" : "done";
+            // The queue just cleared: timeout when the budget of the order we last saw had already
+            // run out (best-effort — see the class comment), dropped when that order cannot have
+            // finished even in its final tick, done otherwise.
+            if (snapshot.timeoutTicks > 0L && snapshot.startedTick >= 0L
+                    && snapshot.startedTick + snapshot.timeoutTicks < tick) {
+                state = "timeout";
+            } else if (movementOwned(snapshot.current)) {
+                // The movement and combat systems own these orders' progress: a march consumes
+                // waypoints at the walker's speed and its arrival tick both finishes the last
+                // stretch and clears the queue, so the remaining-work bound (one progress unit)
+                // cannot read them — every arrival would misread as dropped, which the owner
+                // reported on every move. Their genuine failures are same-tick promotion drops
+                // the scan never sees; the stall-budget kill stays silent, as it always was.
+                state = "done";
+            } else {
+                // The queue progress resets the moment the order leaves, so the previous scan's
+                // record is the freshest observation of it. Since then the executor gained at
+                // most one tick's worth of work; remaining work beyond that marks an order the
+                // engine dropped — the promote+drop pair inside one tick never shows as a current
+                // change between two scans, so this read is the only feedback the client gets.
+                var remaining = OcEngineAmounts.subtractClamped(
+                        snapshot.current.getTotalWork(), observedProgress);
+                state = remaining.compareTo(gainPerTick) > 0 ? "dropped" : "done";
+            }
         } else if (current != null) {
             state = isComplete(current, progress) ? "done" : "running";
         } else {
@@ -229,6 +269,32 @@ public class OcServerOrderFrameService {
             snapshot.startedTick = -1L;
             snapshot.timeoutTicks = 0L;
         }
+    }
+
+    // Whether the cleared order belongs to the movement/combat family whose progress the
+    // movement and combat systems own at the walker's pace: the remaining-work bound cannot
+    // read them (see the clear branch in observe).
+    private static boolean movementOwned(@NonNull OcEngineApiOrder order) {
+        return order instanceof OcEngineApiMoveOrder
+                || order instanceof OcEngineApiAttackMoveOrder
+                || order instanceof OcEngineApiAttackOrder;
+    }
+
+    // The per-tick work bound of a factory queue's executor: batch size times speed multiplier,
+    // floored at one exactly like the order progress system's capacity floor.
+    @NonNull
+    private static OcGggIntegerNumber factoryGainPerTick(@NonNull OcEngineApiFactoryInstance factory) {
+        var capacity = OcEngineAmounts.natural(factory.getType().getBatchSize())
+                .multiply(OcEngineAmounts.natural(factory.getType().getSpeedMultiplier()));
+        return capacity.isZero() ? OcEngineAmounts.ONE : capacity;
+    }
+
+    // The per-tick work bound of a builder queue's executor: the builder speed, floored at one
+    // (a zero speed never advances an order, so the floor only keeps the comparison honest).
+    @NonNull
+    private static OcGggIntegerNumber builderGainPerTick(@NonNull OcEngineApiBuilderInstance builder) {
+        var speed = OcEngineAmounts.natural(builder.getType().getSpeed());
+        return speed.isZero() ? OcEngineAmounts.ONE : speed;
     }
 
     // ------------------------------------------------------------------

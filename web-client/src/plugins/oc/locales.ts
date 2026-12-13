@@ -11,6 +11,9 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         map: "Map",
         dimension: "Dimension",
         position: "Position",
+        mode: "Debug 模式",
+        modeOn: "开（弹任务流转）",
+        modeOff: "关",
         hint: "F3 开关 · Server 行悬浮显示真实地址",
       },
       tools: {
@@ -64,6 +67,8 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
       command: {
         selectionInvalid: "选中的单位已失效，请重新选择",
         selectionStale: "已跳过 {count} 个失效的选中单位",
+        accepted: "{typeLabel} → 已受理",
+        batch: "{typeLabel}：发送 {sent} 条，受理 {accepted} 条",
       },
       orderState: {
         queued: "排队中",
@@ -129,6 +134,9 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         map: "Map",
         dimension: "Dimension",
         position: "Position",
+        mode: "Debug mode",
+        modeOn: "On (task flow toasts)",
+        modeOff: "Off",
         hint: "F3 to toggle · hover the Server row for the real address",
       },
       tools: {
@@ -182,6 +190,8 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
       command: {
         selectionInvalid: "The selected units are no longer valid — please select again",
         selectionStale: "Skipped {count} invalid selected units",
+        accepted: "{typeLabel} accepted",
+        batch: "{typeLabel}: {sent} sent, {accepted} accepted",
       },
       orderState: {
         queued: "Queued",

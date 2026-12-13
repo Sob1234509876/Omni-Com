@@ -14,6 +14,7 @@ import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -169,8 +170,8 @@ public class OcServerDirtyTrackerService {
         portalSnapshots.put(dimension, current);
     }
 
-    // Files one portal payload into the push line queue (portals are not persisted — engine
-    // instances are not restored from Mongo in this milestone, so there is no dirty document).
+    // Files one portal payload into the push line queue (portals are not persisted — they live
+    // on the dimension's placed list and survive eviction, so there is no dirty document).
     private void trackPortal(@NonNull String kind, @NonNull OcServerApiPortal payload) {
         tickCollector.portalChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
                 kind, payload.getX(), payload.getY(), payload.getDestinationDimensionId(),
@@ -180,13 +181,16 @@ public class OcServerDirtyTrackerService {
     // The entity delta of this tick against the previous snapshot, bullets already filtered.
     // Keyed by api id over the payload value like the buildings: unseen id is an add, a changed
     // payload is a set — that set is the walking unit's position stream — and a missing id is a
-    // remove (framed from the stored payload, so a gone instance is never reconverted).
+    // remove (framed from the stored payload, so a gone instance is never reconverted). The doc
+    // variants ride alongside so the dirty map files the uncapped persistence payloads.
     private void diffEntities(@NonNull OcEngineChunk chunk, boolean fresh) {
         var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiEntity>();
+        var docs = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiEntity>();
 
         for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
             var payload = converter.entity(entity);
             current.put(payload.getId(), payload);
+            docs.put(payload.getId(), converter.entityDoc(entity));
         }
 
         Map<@NonNull Long, @NonNull OcServerApiEntity> previous =
@@ -196,13 +200,13 @@ public class OcServerDirtyTrackerService {
             var before = previous.get(entry.getKey());
 
             if (before == null)
-                track(OcServerTickCollectorService.KIND_ADD, entry.getValue());
+                track(OcServerTickCollectorService.KIND_ADD, entry.getValue(), docs.get(entry.getKey()));
             else if (!before.equals(entry.getValue()))
-                track(OcServerTickCollectorService.KIND_SET, entry.getValue());
+                track(OcServerTickCollectorService.KIND_SET, entry.getValue(), docs.get(entry.getKey()));
         }
         for (var entry : previous.entrySet()) {
             if (!current.containsKey(entry.getKey()))
-                track(OcServerTickCollectorService.KIND_REMOVE, entry.getValue());
+                track(OcServerTickCollectorService.KIND_REMOVE, entry.getValue(), null);
         }
 
         entitySnapshots.put(chunk, current);
@@ -212,13 +216,16 @@ public class OcServerDirtyTrackerService {
     // move (their anchor tile is fixed for their lifetime), so the payload value comparison
     // decides everything: unseen id is an add, changed payload (health, shield) is a set, vanished
     // id is a remove. A setTile on a standing building shows up as that remove; a swap on an
-    // empty cell changes no payload and pushes no frame.
+    // empty cell changes no payload and pushes no frame. The doc variants ride alongside so the
+    // dirty map files the uncapped persistence payloads.
     private void diffBuildings(@NonNull OcEngineChunk chunk, boolean fresh) {
         var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiBuilding>();
+        var docs = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiBuilding>();
 
         for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
             var payload = converter.building(building);
             current.put(payload.getId(), payload);
+            docs.put(payload.getId(), converter.buildingDoc(building));
         }
 
         Map<@NonNull Long, @NonNull OcServerApiBuilding> previous =
@@ -228,13 +235,13 @@ public class OcServerDirtyTrackerService {
             var before = previous.get(entry.getKey());
 
             if (before == null)
-                track(OcServerTickCollectorService.KIND_ADD, entry.getValue());
+                track(OcServerTickCollectorService.KIND_ADD, entry.getValue(), docs.get(entry.getKey()));
             else if (!before.equals(entry.getValue()))
-                track(OcServerTickCollectorService.KIND_SET, entry.getValue());
+                track(OcServerTickCollectorService.KIND_SET, entry.getValue(), docs.get(entry.getKey()));
         }
         for (var entry : previous.entrySet()) {
             if (!current.containsKey(entry.getKey()))
-                track(OcServerTickCollectorService.KIND_REMOVE, entry.getValue());
+                track(OcServerTickCollectorService.KIND_REMOVE, entry.getValue(), null);
         }
 
         buildingSnapshots.put(chunk, current);
@@ -244,14 +251,16 @@ public class OcServerDirtyTrackerService {
     // reconcile per id the same way the collector merges its lines: a remove after an add/set of
     // the same cycle drops the stale dirty payload (the id truly left the world), and an add/set
     // after a remove clears the pending deletion — the cross chunk mover is alive at its new
-    // address and only needs its document saved.
-    private void track(@NonNull String kind, @NonNull OcServerApiEntity payload) {
+    // address and only needs its document saved. The dirty map takes the doc variant (uncapped
+    // inventory lists); the push line keeps the capped wire shape.
+    private void track(@NonNull String kind, @NonNull OcServerApiEntity payload,
+            @Nullable OcServerApiEntity doc) {
         if (OcServerTickCollectorService.KIND_REMOVE.equals(kind)) {
             dirty.remove("entity:" + payload.getId());
             removals.add("entity:" + payload.getId());
         } else {
             removals.remove("entity:" + payload.getId());
-            dirty.put("entity:" + payload.getId(), payload);
+            dirty.put("entity:" + payload.getId(), doc);
         }
 
         tickCollector.entityChange(kind, payload);
@@ -260,14 +269,16 @@ public class OcServerDirtyTrackerService {
     // Files one building payload into the dirty/removal sets and the push line queue; the same
     // per id reconciliation as the entity side. The component summary slots (factory,
     // inventories) ride the payload, so a floor whose contents changed this tick diffs as a set
-    // and the client's building panel refreshes without a re-fetch.
-    private void track(@NonNull String kind, @NonNull OcServerApiBuilding payload) {
+    // and the client's building panel refreshes without a re-fetch. The dirty map takes the doc
+    // variant (uncapped inventory lists); the push line keeps the capped wire shape.
+    private void track(@NonNull String kind, @NonNull OcServerApiBuilding payload,
+            @Nullable OcServerApiBuilding doc) {
         if (OcServerTickCollectorService.KIND_REMOVE.equals(kind)) {
             dirty.remove("building:" + payload.getId());
             removals.add("building:" + payload.getId());
         } else {
             removals.remove("building:" + payload.getId());
-            dirty.put("building:" + payload.getId(), payload);
+            dirty.put("building:" + payload.getId(), doc);
         }
 
         tickCollector.buildingChange(kind, payload);
@@ -304,6 +315,10 @@ public class OcServerDirtyTrackerService {
     }
 
     // Converts one engine instance into the persisted API DTO; implemented by the engine service.
+    // The doc variants are the persistence shapes of the same payloads: identical fields except
+    // the inventory item lists ride uncapped (the wire variants truncate at the converter's cap
+    // to keep pushed rows slim). The dirty map stores the doc variants so a chunk reload or a
+    // restart restores the full floor contents; the push lines keep the capped shape.
     public interface OcServerEntityConverter {
 
         @NonNull
@@ -314,6 +329,14 @@ public class OcServerDirtyTrackerService {
 
         @NonNull
         OcServerApiPortal portal(@NonNull OcEnginePortalInstance portal);
+
+        default @NonNull OcServerApiEntity entityDoc(@NonNull OcEngineEntityInstance instance) {
+            return entity(instance);
+        }
+
+        default @NonNull OcServerApiBuilding buildingDoc(@NonNull OcEngineBuildingInstance building) {
+            return building(building);
+        }
     }
 
     // Identity of one tracked chunk: dimension object identity plus chunk coordinates.

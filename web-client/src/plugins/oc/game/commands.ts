@@ -1,7 +1,7 @@
 import { i18n } from "../../../i18n";
 import { sendCommand } from "../api/oc";
 import type { OcCommandPayload } from "../api/types";
-import { showError, showWarning } from "../errors";
+import { debugToast, showError, showWarning } from "../errors";
 import {
   buildings,
   entities,
@@ -16,7 +16,8 @@ import { capsOfType } from "./registry";
 /**
  * 命令派发：所有玩家命令走 POST /private/oc/command（OcApiCommand JSON）。批量语义 =
  * 对「可执行该命令的选择」逐个发送（不能执行的跳过：服务端校验拒绝时静默，
- * 全部失败才 toast）。成功回显按批次聚合成一条 toast。
+ * 全部失败才 toast）。debug 模式下弹「已发送/已受理/批量受理数」的任务流转 toast
+ * （诊断信息，normal 模式保持安静），错误 toast 两种模式都弹。
  */
 
 /** 选中集合里的实体（不含建筑） */
@@ -52,7 +53,9 @@ async function issue(
 ): Promise<boolean> {
   try {
     const command = await sendCommand(type, payload);
-    // 用户要求关闭命令回显 toast：命令是否被接受由选中态/画面变化直接可见，错误仍有 showError
+    // 用户要求关闭命令回显 toast：normal 模式由选中态/画面变化直接可见；debug 模式
+    // 弹「已受理」流转信息，错误仍有 showError（两种模式都弹）
+    debugToast(i18n.global.t("oc.game.command.accepted", { typeLabel: typeLabel(type) }));
     return true;
   } catch (error) {
     if (!swallow) showError(error);
@@ -60,7 +63,7 @@ async function issue(
   }
 }
 
-/** 批量：逐实体发同型命令，回显聚合成一条；返回成功条数 */
+/** 批量：逐实体发同型命令，debug 模式聚合一流转 toast；返回成功条数 */
 async function issueBatch(
   type: string,
   make: (entityId: number) => OcCommandPayload,
@@ -80,10 +83,22 @@ async function issueBatch(
       }
     }),
   );
+  debugToast(
+    i18n.global.t("oc.game.command.batch", {
+      typeLabel: typeLabel(type),
+      sent: ids.length,
+      accepted,
+    }),
+  );
   if (accepted === 0 && firstError !== null) {
     showError(firstError);
   }
   return accepted;
+}
+
+/** 命令类型的展示名（command.typeLabel 翻译表；未知类型回退 wire 名） */
+function typeLabel(type: string): string {
+  return i18n.global.t(`command.typeLabel.${type}`, type);
 }
 
 /* ---------- 移动 / 攻击 ---------- */

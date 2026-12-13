@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 
+import java.util.ArrayList;
 import java.util.List;
 
 // The server's fixed tile palette: the six noise tiles in generator field order, copied from the
@@ -33,11 +34,13 @@ public class OcServerTilePaletteService {
     public static final String HELL_SAND_COLOR = "#8a4a3a";
     public static final String HELL_WATER_COLOR = "#e25822";
 
-    // The fixed tile index table of the chunk codec, in generator field order.
+    // The fixed tile index table of the chunk codec, in generator field order. Mutable by
+    // design: bindLiveTiles re-sources it onto the live dimension generator's tile objects
+    // once content plugins have enriched them.
     @NonNull
     private final List<@NonNull OcEngineTile> tileTable =
-            new OcEngineNoiseChunkGenerator(0L).getSpawnPalette().stream()
-                    .map(OcServerTilePaletteService::copyOf).toList();
+            new ArrayList<>(new OcEngineNoiseChunkGenerator(0L).getSpawnPalette().stream()
+                    .map(OcServerTilePaletteService::copyOf).toList());
 
     // The hell recolor of the same table: same names, same order, three swapped colors. Built
     // from tileTable so the untouched entries can never drift from the surface table.
@@ -74,6 +77,28 @@ public class OcServerTilePaletteService {
         tile.setSpawnHeightMax(source.getSpawnHeightMax());
         tile.setSpawnDimensionNames(source.getSpawnDimensionNames());
         return tile;
+    }
+
+    // Re-sources the surface table onto the live dimension generator's tile objects. The
+    // construction-time table holds value copies of a throwaway generator, so content added
+    // after the copy (the plugins' tile-tag enrichment — buildable and friends) never reached
+    // restored archives: a chunk served from FTP carried tag-less tile types and the build
+    // gate dropped every order on restored ground. Binding swaps the table entries for the
+    // generator's own instances, so archive restores and live generation answer identical
+    // tile identity. The order must stay the codec's; anything else is a programming error.
+    public void bindLiveTiles(@NonNull List<@NonNull OcEngineTile> spawnPalette) {
+        if (spawnPalette.size() != tileTable.size()) {
+            throw new IllegalStateException("spawn palette size " + spawnPalette.size()
+                    + " does not match the codec table " + tileTable.size());
+        }
+        for (int i = 0; i < spawnPalette.size(); i++) {
+            if (!spawnPalette.get(i).getNameKey().equals(tileTable.get(i).getNameKey())) {
+                throw new IllegalStateException("spawn palette entry " + i + " is '"
+                        + spawnPalette.get(i).getNameKey() + "' but the codec table expects '"
+                        + tileTable.get(i).getNameKey() + "'");
+            }
+            tileTable.set(i, spawnPalette.get(i));
+        }
     }
 
     // A copy of the table entry at the codec index with one replaced render color.

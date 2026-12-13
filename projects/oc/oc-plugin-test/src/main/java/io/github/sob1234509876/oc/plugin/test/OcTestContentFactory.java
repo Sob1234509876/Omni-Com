@@ -473,6 +473,14 @@ public class OcTestContentFactory {
         tank.getTurrets().add(tankCannon);
         tank.setRender(OcTestTankRender.getInstance());
 
+        // Every player-faction body counts as crew: the gate portal's whitelist admits exactly
+        // these, so every unit the player commands can cross while the undead stay locked out
+        // on both sides of the pair. (Previously only the base truck carried the tag, which
+        // locked the player's own units out of hell.)
+        for (var crewBody : new OcEngineEntity[]{player, builderUnit, soldier, tank}) {
+            crewBody.getTags().add(crewTag);
+        }
+
         // The turret post: the building side of the turret and anti bullet paths. The base
         // art rides the building texture, the barrel art the mounted cannon turret's.
         var turretPost = new OcEngineBuilding(TURRET_POST_BUILDING_KEY,

@@ -3,9 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   SERVER_MASKED,
+  debugMode,
   mouseScreen,
   pingMs,
   serverAddress,
+  setDebugMode,
 } from "../game/debug";
 import { gameCamera } from "../game/camera";
 import { bootstrap, currentDimension } from "../game/state";
@@ -14,7 +16,8 @@ import { bootstrap, currentDimension } from "../game/state";
  * F3 调试浮层（左上角）：F3 切换显示/隐藏（preventDefault）。行数据源：
  * Server（默认打码，悬浮显示 oc.base-url 或同源代理说明）/ Ping（5s 采样 RTT）/
  * Engine / Map（bootstrap）/ Dimension（当前维度名）/ Position（鼠标世界坐标，
- * 由输入模块的画布屏幕坐标经相机换算）。
+ * 由输入模块的画布屏幕坐标经相机换算）。末行为 Debug 模式开关：开 = 弹诊断类
+ * toast（任务发送/受理/丢弃流转），关 = normal 模式安静；localStorage 持久化。
  */
 const { t } = useI18n();
 
@@ -77,6 +80,17 @@ const rows = computed(() => [
       <span class="debug-label">{{ row.label }}</span>
       <span class="debug-value">{{ row.value }}</span>
     </p>
+    <p class="debug-row">
+      <span class="debug-label">{{ t("oc.game.debug.mode") }}</span>
+      <button
+        type="button"
+        class="debug-toggle"
+        :data-on="debugMode"
+        @click="setDebugMode(!debugMode)"
+      >
+        {{ debugMode ? t("oc.game.debug.modeOn") : t("oc.game.debug.modeOff") }}
+      </button>
+    </p>
     <p class="debug-hint">{{ t("oc.game.debug.hint") }}</p>
   </div>
 </template>
@@ -117,5 +131,20 @@ const rows = computed(() => [
   margin: 4px 0 0;
   color: var(--oc-text-dim);
   font-size: 10px;
+}
+
+.debug-toggle {
+  padding: 0 8px;
+  border: 1px solid var(--oc-border);
+  border-radius: 999px;
+  background-color: transparent;
+  color: var(--oc-text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.debug-toggle[data-on="true"] {
+  color: var(--oc-accent);
+  border-color: var(--oc-accent);
 }
 </style>

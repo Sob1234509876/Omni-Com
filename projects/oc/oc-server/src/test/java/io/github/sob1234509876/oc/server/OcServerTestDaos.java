@@ -289,6 +289,17 @@ public final class OcServerTestDaos {
                     .sorted(Comparator.comparingLong(OcServerApiEntity::getId))
                     .toList();
         }
+
+        @Override
+        public List<OcServerApiEntity> findByDimensionIdAndXBetweenAndYBetween(long dimensionId,
+                double minX, double maxX, double minY, double maxY) {
+            return entities.values().stream()
+                    .filter(e -> dimensionId == e.getDimensionId()
+                            && e.getX() >= minX && e.getX() < maxX
+                            && e.getY() >= minY && e.getY() < maxY)
+                    .sorted(Comparator.comparingLong(OcServerApiEntity::getId))
+                    .toList();
+        }
     }
 
     public static final class MapBuildingDao implements OcServerApiBuildingDao {
@@ -371,6 +382,17 @@ public final class OcServerTestDaos {
         public List<OcServerApiBuilding> findByDimensionIdOrderById(long dimensionId) {
             return buildings.values().stream()
                     .filter(b -> dimensionId == b.getDimensionId())
+                    .sorted(Comparator.comparingLong(OcServerApiBuilding::getId))
+                    .toList();
+        }
+
+        @Override
+        public List<OcServerApiBuilding> findByDimensionIdAndXBetweenAndYBetween(long dimensionId,
+                long minX, long maxX, long minY, long maxY) {
+            return buildings.values().stream()
+                    .filter(b -> dimensionId == b.getDimensionId()
+                            && b.getX() >= minX && b.getX() < maxX
+                            && b.getY() >= minY && b.getY() < maxY)
                     .sorted(Comparator.comparingLong(OcServerApiBuilding::getId))
                     .toList();
         }

@@ -111,9 +111,11 @@ public class OcServerApiEntity {
         private long count;
     }
 
-    // One inventory component with its item entries. The server truncates the item list per
-    // inventory (see the converter's cap) and flags the cut with truncated, so a full floor
-    // never bloats a frame.
+    // One inventory component with its item entries. The wire payloads (REST chunk rows, WS
+    // frames) truncate the item list per inventory (see the converter's cap) and flag the cut
+    // with truncated, so a full floor never bloats a frame; the persisted documents carry the
+    // uncapped list instead — they are what a chunk load restore rebuilds the stock from, and
+    // saving and restoring stay symmetric over this one field.
     @Data
     @NoArgsConstructor
     @RequiredArgsConstructor

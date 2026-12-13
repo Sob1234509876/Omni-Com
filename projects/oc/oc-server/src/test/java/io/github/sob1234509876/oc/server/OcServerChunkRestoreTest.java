@@ -1,0 +1,364 @@
+package io.github.sob1234509876.oc.server;
+
+import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEngineInstances;
+import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
+import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.OcEngineTextures;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
+import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.world.OcServerApiChunkMeta;
+import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
+import io.github.sob1234509876.oc.server.service.OcServerEngineService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigInteger;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// The chunk load restore: a reloaded chunk (engine LRU eviction, restart) re-stands its
+// persisted entities and buildings from the Mongo documents the dirty tracker saved, with the
+// full inventory contents (the doc variants ride uncapped where the wire rows truncate). The
+// eviction is simulated at the dimension seam — strip the chunk's instances and drop it from
+// the loaded set — exactly what the engine's LRU pass does to an empty-candidate chunk, then
+// the server's load path (chunkView → staged task) rebuilds it.
+class OcServerChunkRestoreTest {
+
+    // The in-memory FTP edge (the archive test's stub): the real chunk DAO talks FTP through the
+    // property component, which the pure fixture does not wire, so the tile archive round-trips
+    // through a map instead.
+    private static OcServerFtpChunkDao memoryChunkDao() {
+        var files = new LinkedHashMap<String, OcServerFtpChunkDao.OcServerArchivedChunk>();
+        return new OcServerFtpChunkDao() {
+            @Override
+            public void save(OcServerApiChunkMeta meta, byte[] tiles) {
+                files.put(meta.getDimensionId() + "/" + meta.getX() + "_" + meta.getY(),
+                        new OcServerFtpChunkDao.OcServerArchivedChunk(
+                                tiles, meta.getSeed(), meta.getGeneration()));
+            }
+
+            @Override
+            public Optional<OcServerFtpChunkDao.OcServerArchivedChunk> find(
+                    OcServerApiChunkMeta meta) {
+                return Optional.ofNullable(files.get(
+                        meta.getDimensionId() + "/" + meta.getX() + "_" + meta.getY()));
+            }
+
+            @Override
+            public boolean exists(OcServerApiChunkMeta meta) {
+                return files.containsKey(
+                        meta.getDimensionId() + "/" + meta.getX() + "_" + meta.getY());
+            }
+        };
+    }
+
+    // The fixture every restore test runs on: content plugin + stubbed FTP edge, so saveOnce
+    // archives the tiles the reload then serves.
+    private static OcServerTestSupport.Fixture restoreFixture() {
+        return new OcServerTestSupport.Fixture(42L, true, memoryChunkDao());
+    }
+
+    // The stocked warehouse's chunk: everything happens in (1, 0) so the origin chunk every
+    // tick re-loads stays out of the way.
+    private static final long CHUNK_X = 1L;
+    private static final long CHUNK_Y = 0L;
+    private static final long WAREHOUSE_X = 70L;
+    private static final long WAREHOUSE_Y = 3L;
+    private static final long HAULER_X = 70L;
+    private static final long HAULER_Y = 9L;
+
+    @Test
+    @DisplayName("建筑带库存内容：驱逐重载后建筑与地板库存原样恢复（实例为新 id）")
+    void buildingWithStockSurvivesTheChunkReload() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var warehouse = placeWarehouse(fx, WAREHOUSE_X, WAREHOUSE_Y);
+        warehouse.setHealth(OcGggBigIntegerNumber.of(BigInteger.valueOf(321L)));
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+
+        // The eviction seam: lift the building off its tile and drop the chunk from the loaded
+        // set, the same nothing-alive contract the engine's LRU pass honours.
+        var chunk = dimension.loadChunk(CHUNK_X, CHUNK_Y);
+        chunk.removeBuilding(warehouse);
+        dimension.unloadChunk(CHUNK_X, CHUNK_Y);
+
+        fx.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
+        fx.engine.tick();
+
+        var restored = onlyBuilding(fx, dimension);
+        assertNotNull(restored, "the reloaded chunk carries the warehouse again");
+        assertEquals(OcServerTestContent.WAREHOUSE_BUILDING_KEY, restored.getType().getNameKey());
+        assertEquals(WAREHOUSE_X, restored.getLocation().getX());
+        assertEquals(WAREHOUSE_Y, restored.getLocation().getY());
+        assertEquals(0L, restored.getHealth()
+                        .compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(321L))),
+                "the persisted health rides back");
+        assertNotEquals(warehouse.getId(), restored.getId(),
+                "the restore re-mints the instance id");
+        var stock = (OcEngineInventoryInstance) restored.getInventories().get(0);
+        assertStock(stock, OcEngine.IRON_ORE_ITEM_KEY, 30L);
+        assertStock(stock, OcEngine.IRON_INGOT_ITEM_KEY, 12L);
+    }
+
+    @Test
+    @DisplayName("实体带背包：驱逐重载后非玩家实体、精确位置、朝向、生命与背包内容恢复")
+    void entityWithBagSurvivesTheChunkReload() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var hauler = spawnHauler(fx, HAULER_X, HAULER_Y);
+        hauler.setRotation(1.25d);
+        hauler.setHealth(OcGggBigIntegerNumber.of(BigInteger.valueOf(25L)));
+        hauler.setShield(OcGggBigIntegerNumber.of(BigInteger.valueOf(11L)));
+        var bag = (OcEngineInventoryInstance) hauler.getInventories().get(0);
+        OcEngineInventoryAccess.put(bag, fxItem(fx, OcEngine.IRON_ORE_ITEM_KEY),
+                OcGggBigIntegerNumber.of(BigInteger.valueOf(7L)));
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+
+        var chunk = dimension.loadChunk(CHUNK_X, CHUNK_Y);
+        chunk.getEntities().remove(hauler);
+        dimension.unloadChunk(CHUNK_X, CHUNK_Y);
+
+        fx.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
+        fx.engine.tick();
+
+        var restored = onlyEntityOfType(fx, dimension, OcServerTestContent.HAULER_ENTITY_KEY);
+        assertNotNull(restored, "the reloaded chunk carries the hauler again");
+        assertEquals(HAULER_X + 0.5d, restored.getLocation().getX(),
+                "the precise position rides back, not the tile centre snap");
+        assertEquals(HAULER_Y + 0.5d, restored.getLocation().getY());
+        assertEquals(1.25d, restored.getRotation());
+        assertEquals(0L, restored.getHealth()
+                        .compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(25L))),
+                "the persisted health rides back");
+        assertEquals(0L, restored.getShield()
+                        .compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(11L))),
+                "the persisted shield rides back");
+        assertNotEquals(hauler.getId(), restored.getId(),
+                "the restore re-mints the instance id");
+        var restoredBag = (OcEngineInventoryInstance) restored.getInventories().get(0);
+        assertStock(restoredBag, OcEngine.IRON_ORE_ITEM_KEY, 7L);
+    }
+
+    @Test
+    @DisplayName("去重：同一区块两次触发加载路径只恢复一份（同类型同坐标跳过）")
+    void twiceStagedLoadRestoresThePopulationOnce() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        placeWarehouse(fx, WAREHOUSE_X, WAREHOUSE_Y);
+        spawnHauler(fx, HAULER_X, HAULER_Y);
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+
+        var chunk = dimension.loadChunk(CHUNK_X, CHUNK_Y);
+        chunk.getEntities().clear();
+        for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+            chunk.removeBuilding(building);
+        }
+        dimension.unloadChunk(CHUNK_X, CHUNK_Y);
+
+        // Two racing REST views stage the load twice; both bodies run on the same tick.
+        fx.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
+        fx.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
+        fx.engine.tick();
+
+        assertEquals(1, countEntitiesOfType(fx, dimension, OcServerTestContent.HAULER_ENTITY_KEY),
+                "one hauler, not one per staged load");
+        assertEquals(1, countBuildingsOfType(fx, dimension,
+                OcServerTestContent.WAREHOUSE_BUILDING_KEY), "one warehouse, not one per staged load");
+    }
+
+    @Test
+    @DisplayName("玩家 avatar 不被双生：avatar 文档被恢复路径跳过，供给路径独占生成")
+    void playerAvatarDocumentDoesNotSpawnATwin() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var avatar = fx.spawnPlayer(HAULER_X, HAULER_Y);
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+
+        assertTrue(fx.entityDao.entities
+                        .containsKey(OcServerEngineService.apiId(avatar.getId())),
+                "the avatar's document was persisted like any entity's");
+
+        var chunk = dimension.loadChunk(CHUNK_X, CHUNK_Y);
+        chunk.getEntities().remove(avatar);
+        dimension.unloadChunk(CHUNK_X, CHUNK_Y);
+
+        fx.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
+        fx.engine.tick();
+
+        assertEquals(0, countEntitiesOfType(fx, dimension, OcServerEngineService.PLAYER_ENTITY_KEY),
+                "the restore path must not twin the avatar; the supply path owns the body");
+        assertTrue(fx.entityDao.entities
+                        .containsKey(OcServerEngineService.apiId(avatar.getId())),
+                "the avatar's document stays dormant, never restored nor deleted");
+    }
+
+    @Test
+    @DisplayName("文档保真：脏表存 uncapped 库存清单，推送行保持截断摘要")
+    void dirtyMapFilesTheUncappedDocWhileTheWireLineTruncates() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var hauler = spawnHauler(fx, 2L, 2L);
+        var bag = (OcEngineInventoryInstance) hauler.getInventories().get(0);
+
+        // Ten distinct stacks: beyond the wire summary's cap.
+        for (int i = 0; i < 10; i++) {
+            var item = new OcEngineItem("oc.servertest.item.part-" + i, "test part " + i, 0L,
+                    OcEngineTextures.DEFAULT_TEXTURE);
+            OcEngineInventoryAccess.put(bag, item,
+                    OcGggBigIntegerNumber.of(BigInteger.valueOf(i + 1L)));
+        }
+
+        var wire = fx.engineService.entity(hauler);
+        assertNotNull(wire.getInventories());
+        assertEquals(1, wire.getInventories().size());
+        assertEquals(OcServerEngineService.INVENTORY_ITEMS_CAP, wire.getInventories().get(0)
+                .getItems().size(), "the wire summary truncates at the cap");
+        assertTrue(wire.getInventories().get(0).isTruncated(), "the cut is flagged");
+
+        var doc = fx.engineService.entityDoc(hauler);
+        assertNotNull(doc.getInventories());
+        assertEquals(10, doc.getInventories().get(0).getItems().size(),
+                "the persistence document carries the whole floor");
+        assertFalse(doc.getInventories().get(0).isTruncated());
+        assertEquals("oc.servertest.item.part-0", doc.getInventories().get(0).getItems().get(0)
+                .getName());
+        assertEquals("10", doc.getInventories().get(0).getItems().get(9).getAmount());
+
+        fx.dirtyTracker.afterTick(fx.engine);
+
+        var dirty = fx.dirtyTracker.drainDirty();
+        var filed = (OcServerApiEntity) dirty.get("entity:"
+                + OcServerEngineService.apiId(hauler.getId()));
+        assertNotNull(filed);
+        assertNotNull(filed.getInventories());
+        assertEquals(10, filed.getInventories().get(0).getItems().size(),
+                "the dirty map files the doc variant the save pass persists");
+
+        // The push line keeps the capped shape — the wire never carries the uncapped floor.
+        var line = fx.tickCollector.drainEntityChanges(128).stream()
+                .filter(candidate -> candidate.get("id")
+                        .equals(OcServerEngineService.apiId(hauler.getId())))
+                .findFirst().orElseThrow();
+        @SuppressWarnings("unchecked")
+        var lineInventories = (List<OcServerApiEntity.Inventory>)
+                line.get(OcServerApiEntity.INVENTORIES_FIELD);
+        assertEquals(OcServerEngineService.INVENTORY_ITEMS_CAP,
+                lineInventories.get(0).getItems().size(),
+                "the pushed row truncates at the cap");
+        assertTrue(lineInventories.get(0).isTruncated(), "the pushed row flags the cut");
+    }
+
+    // ---------- helpers ----------
+
+    // Places the warehouse type on the tile grid, engine thread style.
+    private OcEngineBuildingInstance placeWarehouse(OcServerTestSupport.Fixture fx,
+            long tileX, long tileY) {
+        var dimension = fx.engine.dimensions().get(0);
+        var type = (OcEngineBuilding) fx.engine.registryOf(OcEngineApiBuilding.class)
+                .get(OcServerTestContent.WAREHOUSE_BUILDING_KEY);
+        var building = OcEngineInstances.instantiate(fx.engine, type);
+        building.setLocation(new OcEngineLocation(dimension, tileX, tileY));
+        dimension.loadChunk(Math.floorDiv(tileX, OcEngineApiChunk.DEFAULT_WIDTH),
+                Math.floorDiv(tileY, OcEngineApiChunk.DEFAULT_HEIGHT)).placeBuilding(building);
+        var stock = (OcEngineInventoryInstance) building.getInventories().get(0);
+        OcEngineInventoryAccess.put(stock, fxItem(fx, OcEngine.IRON_ORE_ITEM_KEY),
+                OcGggBigIntegerNumber.of(BigInteger.valueOf(30L)));
+        OcEngineInventoryAccess.put(stock, fxItem(fx, OcEngine.IRON_INGOT_ITEM_KEY),
+                OcGggBigIntegerNumber.of(BigInteger.valueOf(12L)));
+        return building;
+    }
+
+    // Spawns the hauler type, engine thread style.
+    private OcEngineEntityInstance spawnHauler(OcServerTestSupport.Fixture fx,
+            long tileX, long tileY) {
+        var type = (OcEngineEntity) fx.engine.registryOf(OcEngineApiEntity.class)
+                .get(OcServerTestContent.HAULER_ENTITY_KEY);
+        return OcEngineInstances.spawn(fx.engine, type, fx.engine.dimensions().get(0),
+                tileX, tileY);
+    }
+
+    // The registry's item instance for the named good; the registry put order guarantees the
+    // plugin's pair (the ore/ingot the tests stock with).
+    private OcEngineItem fxItem(OcServerTestSupport.Fixture fx, String nameKey) {
+        return (OcEngineItem) fx.engine.registryOf(OcEngineApiItem.class).get(nameKey);
+    }
+
+    private OcEngineBuildingInstance onlyBuilding(OcServerTestSupport.Fixture fx,
+            OcEngineDimension dimension) {
+        var buildings = OcEngineChunkAccess.buildingsIn(dimension.loadChunk(CHUNK_X, CHUNK_Y));
+        assertEquals(1, buildings.size(), "exactly one building in the reloaded chunk");
+        return buildings.get(0);
+    }
+
+    private OcEngineEntityInstance onlyEntityOfType(OcServerTestSupport.Fixture fx,
+            OcEngineDimension dimension, String typeName) {
+        OcEngineEntityInstance found = null;
+        for (var entity : OcEngineChunkAccess.entitiesIn(dimension.loadChunk(CHUNK_X, CHUNK_Y))) {
+            if (entity.getType().getNameKey().equals(typeName)) {
+                if (found != null) {
+                    throw new AssertionError("more than one " + typeName + " in the chunk");
+                }
+                found = entity;
+            }
+        }
+        return found;
+    }
+
+    private int countEntitiesOfType(OcServerTestSupport.Fixture fx, OcEngineDimension dimension,
+            String typeName) {
+        int total = 0;
+        for (var entity : OcEngineChunkAccess.entitiesIn(dimension.loadChunk(CHUNK_X, CHUNK_Y))) {
+            if (entity.getType().getNameKey().equals(typeName)) {
+                total++;
+            }
+        }
+        return total;
+    }
+
+    private int countBuildingsOfType(OcServerTestSupport.Fixture fx, OcEngineDimension dimension,
+            String typeName) {
+        int total = 0;
+        for (var building : OcEngineChunkAccess.buildingsIn(dimension.loadChunk(CHUNK_X, CHUNK_Y))) {
+            if (building.getType().getNameKey().equals(typeName)) {
+                total++;
+            }
+        }
+        return total;
+    }
+
+    // The engine quantities compare by value, never by identity.
+    private void assertStock(OcEngineInventoryInstance inventory, String itemName, long expected) {
+        assertEquals(0L, OcEngineInventoryAccess.amountOf(inventory, itemName)
+                        .compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(expected))),
+                "the restored floor holds " + expected + " " + itemName);
+    }
+
+}

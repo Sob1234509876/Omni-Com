@@ -49,6 +49,7 @@ public final class OcServerTestContent {
     // oc.servertest prefix.
     public static final String PLAYER_ENTITY_KEY = OcEngine.PLAYER_ENTITY_KEY;
     public static final String WAREHOUSE_BUILDING_KEY = OcEngine.WAREHOUSE_BUILDING_KEY;
+    public static final String HAULER_ENTITY_KEY = "oc.servertest.entity.hauler";
     public static final String PLAYER_RECIPE_KEY = "oc.servertest.entity-recipe.train-player";
     public static final String SMELT_IRON_RECIPE_KEY = "oc.servertest.recipe.smelt-iron";
     public static final String BUILD_WAREHOUSE_RECIPE_KEY = "oc.servertest.build-recipe.build-warehouse";
@@ -100,6 +101,22 @@ public final class OcServerTestContent {
             playerBag.setSize(OcGggBigIntegerNumber.of(BigInteger.valueOf(1000L)));
             player.getInventories().add(playerBag);
 
+            // The hauler: a plain non player entity with one inventory bag, so the persistence
+            // tests can exercise entity documents that are not the avatar's (the avatar skip
+            // must not eat every entity document).
+            var hauler = new OcEngineEntity(HAULER_ENTITY_KEY,
+                    "oc.servertest.entity.hauler.description", 0L);
+            hauler.setMaxSpeed(1.5d);
+            hauler.setRadius(0.4d);
+            hauler.setMaxHealth(OcGggBigIntegerNumber.of(BigInteger.valueOf(60L)));
+            hauler.setMaxShield(OcGggBigIntegerNumber.of(BigInteger.valueOf(20L)));
+            var haulerBag = new OcEngineInventory("oc.servertest.inventory.hauler-bag",
+                    "oc.servertest.inventory.hauler-bag.description", 0L);
+            haulerBag.setInputBus(true);
+            haulerBag.setOutputBus(true);
+            haulerBag.setSize(OcGggBigIntegerNumber.of(BigInteger.valueOf(500L)));
+            hauler.getInventories().add(haulerBag);
+
             var warehouse = new OcEngineBuilding(WAREHOUSE_BUILDING_KEY,
                     "oc.engine.building.warehouse.description", 0L);
             warehouse.setWidth(2);
@@ -136,6 +153,7 @@ public final class OcServerTestContent {
             engine.registryOf(OcEngineApiItem.class).put(ironIngot.getNameKey(), ironIngot);
             engine.registryOf(OcEngineApiRecipe.class).put(smeltIron.getNameKey(), smeltIron);
             engine.registryOf(OcEngineApiEntity.class).put(player.getNameKey(), player);
+            engine.registryOf(OcEngineApiEntity.class).put(hauler.getNameKey(), hauler);
             engine.registryOf(OcEngineApiBuilding.class).put(warehouse.getNameKey(), warehouse);
             engine.registryOf(OcEngineApiBuildRecipe.class).put(buildWarehouse.getNameKey(), buildWarehouse);
             engine.registryOf(OcEngineApiEntityRecipe.class).put(trainPlayer.getNameKey(), trainPlayer);

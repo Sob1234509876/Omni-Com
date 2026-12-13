@@ -3,7 +3,11 @@ package io.github.sob1234509876.oc.server;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
+import io.github.sob1234509876.oc.engine.OcEngineAmounts;
+import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
@@ -13,6 +17,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
+import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
@@ -233,6 +238,9 @@ class OcServerCommandTranslationTest {
     void produceTranslatesToProductionOrder() {
         var fx = fixture();
         var worker = spawnFactory(fx, 2, 2);
+        // The command-time input gate refuses an under-stocked order, so the owner's pack carries
+        // the full job's inputs (3 batches at 2 ore each).
+        stockOre(fx, worker.getInventories().get(0), 6L);
 
         var command = fx.command(OcServerApiCommandType.PRODUCE);
         command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
@@ -253,6 +261,8 @@ class OcServerCommandTranslationTest {
     void buildTranslatesToBuildOrder() {
         var fx = fixture();
         var drone = spawnBuilder(fx, 2, 2);
+        // The command-time input gate refuses an under-stocked order: the recipe pays 2 ore once.
+        stockOre(fx, drone.getInventories().get(0), 2L);
 
         var command = fx.command(OcServerApiCommandType.BUILD);
         command.setComponentId(OcServerEngineService.apiId(drone.getBuilders().get(0).getId()));
@@ -267,6 +277,119 @@ class OcServerCommandTranslationTest {
         assertEquals(3L, order.getLocation().getY());
         assertSame(drone.getInventories().get(0), order.getInput());
         assertSame(order, drone.getBuilders().get(0).getOrderQueue().peek());
+    }
+
+    @Test
+    @DisplayName("PRODUCE 缺物资拒绝（400）：description 列出 insufficient inputs 与缺失项")
+    void produceWithoutInputsRejected() {
+        var fx = fixture();
+        var worker = spawnFactory(fx, 2, 2);
+
+        var command = fx.command(OcServerApiCommandType.PRODUCE);
+        command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
+        command.setRecipeName(OcServerTestContent.SMELT_IRON_RECIPE_KEY);
+        command.setAmount("3");
+
+        var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(command));
+        assertEquals(400, rejected.getStatus());
+        assertTrue(rejected.getMessage().contains("insufficient inputs for "
+                + OcServerTestContent.SMELT_IRON_RECIPE_KEY));
+        // 3 batches at 2 ore each against an empty pack: the whole shortfall is named.
+        assertTrue(rejected.getMessage().contains("oc.engine.item.iron-ore x6"));
+        // The refused order never enters the queue.
+        assertNull(worker.getFactories().get(0).getOrderQueue().peek());
+    }
+
+    @Test
+    @DisplayName("PRODUCE 部分缺物资拒绝：缺口只列不足的 stack")
+    void producePartiallyStockedInputsRejected() {
+        var fx = fixture();
+        var worker = spawnFactory(fx, 2, 2);
+        stockOre(fx, worker.getInventories().get(0), 5L);
+
+        var command = fx.command(OcServerApiCommandType.PRODUCE);
+        command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
+        command.setRecipeName(OcServerTestContent.SMELT_IRON_RECIPE_KEY);
+        command.setAmount("3");
+
+        var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(command));
+        assertEquals(400, rejected.getStatus());
+        assertTrue(rejected.getMessage().contains("oc.engine.item.iron-ore x1"));
+    }
+
+    @Test
+    @DisplayName("BUILD 缺物资拒绝（400）：description 列出 insufficient inputs 与缺失项")
+    void buildWithoutInputsRejected() {
+        var fx = fixture();
+        var drone = spawnBuilder(fx, 2, 2);
+
+        var command = fx.command(OcServerApiCommandType.BUILD);
+        command.setComponentId(OcServerEngineService.apiId(drone.getBuilders().get(0).getId()));
+        command.setRecipeName(OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY);
+        command.setDimensionId(0L);
+        command.setX(3.0);
+        command.setY(3.0);
+
+        var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(command));
+        assertEquals(400, rejected.getStatus());
+        assertTrue(rejected.getMessage().contains("insufficient inputs for "
+                + OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY));
+        assertTrue(rejected.getMessage().contains("oc.engine.item.iron-ore x2"));
+        assertNull(drone.getBuilders().get(0).getOrderQueue().peek());
+    }
+
+    @Test
+    @DisplayName("PRODUCE 物资足够照常受理并推进完成（回归保障）")
+    void produceWithStockedInputsRunsToCompletion() {
+        var fx = fixture();
+        var worker = spawnFactory(fx, 2, 2);
+        stockOre(fx, worker.getInventories().get(0), 6L);
+
+        var command = fx.command(OcServerApiCommandType.PRODUCE);
+        command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
+        command.setRecipeName(OcServerTestContent.SMELT_IRON_RECIPE_KEY);
+        command.setAmount("3");
+
+        var order = assertInstanceOf(OcEngineProductionOrder.class, fx.engineService.submitCommand(command));
+        assertSame(order, worker.getFactories().get(0).getOrderQueue().peek());
+
+        // Batch size one: three ticks run the three batches, consuming 6 ore and pushing 3 ingots.
+        for (var i = 0; i < 3; i++) {
+            fx.engine.tick();
+        }
+        assertNull(worker.getFactories().get(0).getOrderQueue().getCurrent().get().orElse(null));
+        var pack = worker.getInventories().get(0);
+        assertEquals(0L, OcEngineInventoryAccess.amountOf(pack, OcEngine.IRON_ORE_ITEM_KEY)
+                .compareTo(OcEngineAmounts.ZERO));
+        assertEquals(0L, OcEngineInventoryAccess.amountOf(pack, OcEngine.IRON_INGOT_ITEM_KEY)
+                .compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(3L))));
+    }
+
+    @Test
+    @DisplayName("BUILD 物资足够照常受理并建成建筑（回归保障）")
+    void buildWithStockedInputsPlacesBuilding() {
+        var fx = fixture();
+        var drone = spawnBuilder(fx, 2, 2);
+        stockOre(fx, drone.getInventories().get(0), 2L);
+
+        var command = fx.command(OcServerApiCommandType.BUILD);
+        command.setComponentId(OcServerEngineService.apiId(drone.getBuilders().get(0).getId()));
+        command.setRecipeName(OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY);
+        command.setDimensionId(0L);
+        command.setX(4.0);
+        command.setY(4.0);
+
+        var order = assertInstanceOf(OcEngineBuildOrder.class, fx.engineService.submitCommand(command));
+        assertSame(order, drone.getBuilders().get(0).getOrderQueue().peek());
+
+        // Default build work of ten at speed one: ten ticks place the warehouse on its anchor.
+        for (var i = 0; i < 10; i++) {
+            fx.engine.tick();
+        }
+        assertNull(drone.getBuilders().get(0).getOrderQueue().getCurrent().get().orElse(null));
+        var chunk = fx.engine.dimensions().get(0).loadChunk(0L, 0L);
+        assertTrue(chunk.getTileInstance(4, 4).getBuilding().orElse(null) != null,
+                "the warehouse stands on its anchor tile");
     }
 
     @Test
@@ -542,6 +665,13 @@ class OcServerCommandTranslationTest {
     }
 
     // ---------- component-carrying entity builders ----------
+
+    // Stocks one pack with the engine's built-in ore item: the command-time input gate reads live
+    // inventory amounts, so the PRODUCE/BUILD tests pay their recipes from here.
+    private void stockOre(OcServerTestSupport.Fixture fx, OcEngineApiInventoryInstance pack, long amount) {
+        var ore = (OcEngineItem) fx.engine.registryOf(OcEngineApiItem.class).get(OcEngine.IRON_ORE_ITEM_KEY);
+        OcEngineInventoryAccess.put(pack, ore, OcEngineAmounts.natural(amount));
+    }
 
     private OcEngineEntityInstance spawnBuilder(OcServerTestSupport.Fixture fx, long tileX, long tileY) {
         var type = new OcEngineEntity("builder-drone-" + TYPE_IDS.incrementAndGet(), "test builder drone", 0L);

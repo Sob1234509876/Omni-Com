@@ -25,6 +25,16 @@ export const mouseScreen = ref({ x: 0, y: 0, inside: false });
 /** 鼠标悬停的世界坐标（瓦片）——DebugOverlay 按相机换算 */
 export const mouseWorld = ref({ x: 0, y: 0 });
 
+/** debug/normal 模式：debug 模式弹诊断类 toast（任务发送/受理/丢弃流转），normal 保持安静 */
+const DEBUG_MODE_KEY = "oc.debug";
+export const debugMode = ref(localStorage.getItem(DEBUG_MODE_KEY) === "1");
+
+/** 切换 debug 模式并持久化（F3 调试浮层的开关行） */
+export function setDebugMode(on: boolean): void {
+  debugMode.value = on;
+  localStorage.setItem(DEBUG_MODE_KEY, on ? "1" : "0");
+}
+
 let timer: number | null = null;
 
 async function samplePing(): Promise<void> {

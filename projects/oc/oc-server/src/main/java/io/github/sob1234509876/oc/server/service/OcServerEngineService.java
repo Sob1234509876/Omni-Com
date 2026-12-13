@@ -7,6 +7,7 @@ import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
@@ -16,6 +17,7 @@ import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
@@ -110,7 +112,8 @@ import java.util.concurrent.TimeUnit;
 // REST threads only touch the handoff surface: engine.submit/engine.register/engine
 // .cancelInstruction stage into concurrent queues the next tick drains, and reading the observable
 // collections is safe everywhere. The two deliberate engine-thread staging points reachable from
-// REST are foreign Runnable tasks: player spawn and the FTP-restored tile application, both
+// REST are foreign Runnable tasks: player spawn and the FTP-restored tile application (which now
+// also re-stands the chunk's persisted entities and buildings from Mongo after the tiles), both
 // scheduled through engine.submit so they run at a well defined point.
 //
 // Data flow. REST command → ownership/payload validation → engine task or instruction via handoff
@@ -172,8 +175,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // to the seed, and unloadedChunkView serves only archives matching both — bumping it
     // invalidates every archive of the old scheme at once. Version 1 was the single noise
     // threshold scheme; version 2 is the multi noise height map with sea level bands and
-    // variety bits.
-    public static final long CHUNK_GENERATION_VERSION = 2L;
+    // variety bits. Version 3 exists because version-2 archives were written through the
+    // transposed tile apply for a window: every restore re- mirrored freshly generated
+    // ground into the save pass, so the archived fields are diagonal mirrors of the true
+    // generator output — consistent per chunk, but seamed against any freshly generated
+    // neighbor and tile-gate wrong for builds (grass stamped where the generator puts hill).
+    public static final long CHUNK_GENERATION_VERSION = 3L;
 
     // The per-inventory item entry cap of the entity component summary; more entries truncate
     // the list and set the truncated flag instead of bloating every pushed row.
@@ -249,6 +256,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // The engine bean already ran init() (and installed the content plugins); this call is
         // idempotent and keeps the fixture path (which constructs the service directly) working.
         engine.init();
+
+        // Re-source the palette's surface table onto the live dimension generator's tiles: the
+        // plugins enrich those instances after the palette's throwaway-generator copies were
+        // made, and restored archives must carry the same tags (buildable) as live ground.
+        tilePaletteService.bindLiveTiles(
+                engine.dimensions().get(0).getGenerator().getSpawnPalette());
 
         var world = worldDao.findById(ocServerPropertyComponent.getWorldId())
                 .orElse(null);
@@ -353,6 +366,25 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var changes = tickCollector.drainEntityChanges(ocServerPropertyComponent.getSnapshotBatchSize());
 
         if (!changes.isEmpty()) {
+            // Trained units carry the issuing player on the instance (no spawn task claims
+            // them): their first add line registers the ownership every command requires.
+            for (var line : changes) {
+                if (!OcServerTickCollectorService.KIND_ADD.equals(line.get("kind"))) {
+                    continue;
+                }
+                var instance = resolveEntity(((Number) line.get("id")).longValue());
+                if (instance == null || instance.getIssuedBy() == null
+                        || entityOwners.containsKey(((Number) line.get("id")).longValue())) {
+                    continue;
+                }
+                try {
+                    claim(((Number) line.get("id")).longValue(),
+                            Long.parseLong(instance.getIssuedBy()));
+                } catch (@NonNull NumberFormatException ignored) {
+                    // A foreign issuer string is not a player id; the unit stays unclaimed.
+                }
+            }
+
             var frame = new LinkedHashMap<String, Object>();
             frame.put("event", "entity-update");
             frame.put("changes", changes);
@@ -382,9 +414,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 engine.register(restoreInstruction(doc));
                 log.info("Restored the persisted instruction '{}'", doc.getName());
             } catch (@NonNull RuntimeException e) {
-                // The engine instances the instruction references are spawned by live commands, not
-                // restored from Mongo in this milestone; an instruction whose inventories are not
-                // loaded yet is skipped here and re-registered by its owner with INSTRUCTION_SET.
+                // The engine instances the instruction references come back through the chunk load
+                // restore, which runs per chunk when its tiles arrive — at boot nothing is loaded
+                // yet, so an instruction whose inventories sit in an unloaded chunk is skipped
+                // here and re-registered by its owner with INSTRUCTION_SET.
                 log.warn("Skipped the persisted instruction '{}' ({}): {}", doc.getName(),
                         doc.getSourceInventoryId(), e.getMessage());
             }
@@ -416,6 +449,164 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         }
 
         return instruction;
+    }
+
+    // ---------- chunk instance restore ----------
+
+    // The engine thread body of a chunk load, run after the staged tile application: translates
+    // the chunk's persisted documents back into live instances, the same document to engine
+    // shape restoreInstructions uses for the instruction registry. A reloaded chunk (eviction,
+    // restart) keeps its entities and buildings this way; the docs were queried on the view's
+    // REST thread and are detached DTOs, so nothing here races a tick.
+    //
+    // Restore semantics. Restored: type (by registry name), position (anchor/precise),
+    // rotation, health, shield and the full inventory contents of every inventory component.
+    // Not restored: ownership claims (server side session state, lost on restart by existing
+    // semantics), order queues, component runtime state (factory progress, portal destinations,
+    // boarded passengers) — the documents carry none of it, matching what the dirty tracker
+    // saves. An instance always stands where its document says even if the served tiles
+    // disagree (a stale archive was regenerated over the site): placeBuilding and spawn are
+    // placement primitives without a ground check, and the next save pass re-archives the
+    // tiles the restored world actually stands on. A document that names an unregistered type
+    // (content plugin removed, plugin load order changed) or a malformed quantity is skipped
+    // with a warning, one bad document never blocks the rest.
+    private void restoreChunkInstances(@NonNull OcEngineDimension dimension,
+            @NonNull OcEngineChunk chunk,
+            @NonNull List<@NonNull OcServerApiEntity> entityDocs,
+            @NonNull List<@NonNull OcServerApiBuilding> buildingDocs) {
+        for (var doc : entityDocs) {
+            try {
+                restoreEntity(dimension, chunk, doc);
+            } catch (@NonNull RuntimeException e) {
+                log.warn("Skipped the persisted entity {} ({}): {}", doc.getId(), doc.getTypeName(),
+                        e.getMessage());
+            }
+        }
+
+        for (var doc : buildingDocs) {
+            try {
+                restoreBuilding(dimension, chunk, doc);
+            } catch (@NonNull RuntimeException e) {
+                log.warn("Skipped the persisted building {} ({}): {}", doc.getId(),
+                        doc.getTypeName(), e.getMessage());
+            }
+        }
+    }
+
+    // Re-spawns one entity document. The player avatar is skipped: its body is the player supply
+    // path's responsibility (stageOpeningBase re-grounds the player), so restoring the document
+    // would twin the body. An already present instance with the same id, or the same type on the
+    // same tile (a twice staged load, or a previous reload's instance under a re-minted id) is
+    // skipped too — component ids re-mint on every instantiation, so the tile is the stable
+    // correspondence.
+    private void restoreEntity(@NonNull OcEngineDimension dimension, @NonNull OcEngineChunk chunk,
+            @NonNull OcServerApiEntity doc) {
+        if (PLAYER_ENTITY_KEY.equals(doc.getTypeName()))
+            return;
+
+        var registered = engine.registryOf(OcEngineApiEntity.class).get(doc.getTypeName());
+
+        if (!(registered instanceof OcEngineEntity type))
+            throw new IllegalStateException("the entity type is not registered");
+
+        long tileX = (long) Math.floor(doc.getX());
+        long tileY = (long) Math.floor(doc.getY());
+
+        for (var existing : OcEngineChunkAccess.entitiesIn(chunk)) {
+            if (apiId(existing.getId()) == doc.getId())
+                return;
+
+            var location = existing.getLocation();
+            if (existing.getType().getNameKey().equals(doc.getTypeName())
+                    && (long) Math.floor(location.getX()) == tileX
+                    && (long) Math.floor(location.getY()) == tileY)
+                return;
+        }
+
+        var instance = OcEngineInstances.spawn(engine, type, dimension, tileX, tileY);
+        instance.setRotation(doc.getRotation());
+        instance.setHealth(naturalQuantity(doc.getHealth()));
+        instance.setShield(naturalQuantity(doc.getShield()));
+        restoreInventories(doc.getInventories(), instance.getInventories());
+        // The document carries the precise position (the spawn helper snaps to the tile centre);
+        // the floored tile above already anchored the instance in this chunk.
+        instance.setLocation(new OcEnginePreciseLocation(dimension, doc.getX(), doc.getY()));
+    }
+
+    // Re-stands one building document on its anchor tile, following the build flow's placement
+    // sequence (location first, then the chunk write). Same skip rules as restoreEntity, tile
+    // keyed by the anchor coordinates — buildings never move, so the anchor is exact.
+    private void restoreBuilding(@NonNull OcEngineDimension dimension,
+            @NonNull OcEngineChunk chunk, @NonNull OcServerApiBuilding doc) {
+        var registered = engine.registryOf(OcEngineApiBuilding.class).get(doc.getTypeName());
+
+        if (!(registered instanceof OcEngineBuilding type))
+            throw new IllegalStateException("the building type is not registered");
+
+        for (var existing : OcEngineChunkAccess.buildingsIn(chunk)) {
+            if (apiId(existing.getId()) == doc.getId())
+                return;
+
+            var location = existing.getLocation();
+            if (existing.getType().getNameKey().equals(doc.getTypeName())
+                    && location.getX() == doc.getX() && location.getY() == doc.getY())
+                return;
+        }
+
+        var instance = OcEngineInstances.instantiate(engine, type);
+        instance.setLocation(new OcEngineLocation(dimension, doc.getX(), doc.getY()));
+        chunk.placeBuilding(instance);
+        instance.setHealth(naturalQuantity(doc.getHealth()));
+        instance.setShield(naturalQuantity(doc.getShield()));
+        restoreInventories(doc.getInventories(), instance.getInventories());
+    }
+
+    // Fills the live inventory components from the document's inventory list, index aligned:
+    // component ids re-mint on every instantiation, so the list order — the type's component
+    // order, which the converter preserves — is the only stable correspondence. Unknown item
+    // names resolve through the registry's placeholder convention (match by name), and a stack
+    // beyond the type's capacity stores partially (the access helper's free space rule), both
+    // logged rather than fatal so a content change cannot block a floor's neighbors.
+    private void restoreInventories(@Nullable List<OcServerApiEntity.Inventory> docs,
+            @NonNull List<? extends @NonNull OcEngineApiInventoryInstance> inventories) {
+        if (docs == null)
+            return;
+
+        int shared = Math.min(docs.size(), inventories.size());
+
+        for (int i = 0; i < shared; i++) {
+            var inventory = (OcEngineInventoryInstance) inventories.get(i);
+
+            for (var entry : docs.get(i).getItems()) {
+                var wanted = naturalQuantity(entry.getAmount());
+                var stored = OcEngineInventoryAccess.put(inventory, resolveItem(entry.getName()),
+                        wanted);
+
+                if (stored.compareTo(wanted) < 0)
+                    log.warn("Restored {}/{} of {} into the inventory of {} {}: the type's "
+                                    + "capacity cannot hold the persisted stock", stored, wanted,
+                            entry.getName(), docs.get(i).getId(), inventory.getId());
+            }
+        }
+    }
+
+    // The exact quantity a document's decimal string carries; a malformed or negative value
+    // fails the document's restore (the caller logs and skips) instead of spawning a half
+    // restored instance at type default values.
+    @NonNull
+    private OcGggBigIntegerNumber naturalQuantity(@NonNull String decimal) {
+        BigInteger value;
+
+        try {
+            value = new BigInteger(decimal);
+        } catch (@NonNull NumberFormatException e) {
+            throw new IllegalStateException("quantity '" + decimal + "' is not a natural number");
+        }
+
+        if (value.signum() < 0)
+            throw new IllegalStateException("quantity '" + decimal + "' is not a natural number");
+
+        return OcGggBigIntegerNumber.of(value);
     }
 
     // Validates and translates one command, then hands it to the engine: the order family commands
@@ -513,6 +704,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var output = requireOwnerInventory(factory.getOwner(), false, "factory output");
                 var input = requireOwnerInventory(factory.getOwner(), true, "factory input");
 
+                // The whole job must be payable at command time: the engine's production advance
+                // simply stops when the inputs stop covering the next batch, which used to leave
+                // the order sitting in the queue with zero feedback. Refusing here turns that
+                // silent stall into the shared 400 contract.
+                requireCoveredInputs(input, recipe.getInput(), amount, recipe.getNameKey());
+
                 yield (Object) offer(factory.getOrderQueue(),
                         new OcEngineProductionOrder(issuer, recipe, amount, output, input));
             }
@@ -527,7 +724,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var input = requireOwnerInventory(builder.getOwner(), true, "builder input");
 
                 // The order anchors the input/output packs (the owner's buses) and the build
-                // location; the builder consumes the recipe inputs from the input pack once.
+                // location; the builder consumes the recipe inputs from the input pack once. The
+                // inputs must be payable at command time: the engine's build advance stops before
+                // paying while the pack cannot cover the recipe, which used to leave the order
+                // sitting in the queue with zero feedback — the shared 400 contract replaces it.
+                requireCoveredInputs(input, recipe.getInput(), OcEngineAmounts.ONE, recipe.getNameKey());
+
                 yield (Object) offer(builder.getOrderQueue(), new OcEngineBuildOrder(issuer, recipe,
                         new OcEngineLocation(dimension, x, y), output, input));
             }
@@ -695,6 +897,37 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return List.of();
     }
 
+    // The command-time input gate of PRODUCE/BUILD: the order progress system's coversInputs
+    // semantics (same per-stack hasAtLeast comparison, batches times over), evaluated against the
+    // anchored input pack before the order is offered. Without it an under-stocked order would
+    // enter the queue and stall with zero feedback — the production advance skips every tick the
+    // inputs cannot cover and the build advance never pays — so this check is the only feedback
+    // the command API gives. The rejection lists every short stack as "item x<shortfall>" under
+    // the shared 400 contract.
+    private void requireCoveredInputs(@NonNull OcEngineInventoryInstance input,
+            @NonNull Iterable<OcEngineApiItemStack> inputs,
+            @NonNull OcGggIntegerNumber batches, @NonNull String recipeKey) {
+        var missing = new ArrayList<String>();
+
+        for (OcEngineApiItemStack stack : inputs) {
+            var needed = OcEngineAmounts.natural(stack.getAmount()).multiply(batches);
+            var available = OcEngineInventoryAccess.amountOf(input, stack.getType().getNameKey());
+            var shortfall = OcEngineAmounts.subtractClamped(needed, available);
+
+            if (shortfall.isZero())
+                continue;
+            // A beyond-scale requirement (a googology amount against a real stock) has no exact
+            // twin to render; the bare item name still names the offender.
+            missing.add(stack.getType().getNameKey() + shortfall.asBigIntegerNumber()
+                    .map(exact -> " x" + exact.getBigInteger().toString())
+                    .orElse(""));
+        }
+
+        if (!missing.isEmpty())
+            throw OcServerCommandRejected.badRequest("insufficient inputs for " + recipeKey
+                    + ": " + String.join(", ", missing));
+    }
+
     // The carrier's anchor pack (first inventory); the goods side of LOAD/UNLOAD.
     @NonNull
     private OcEngineInventoryInstance requireEntityPack(@NonNull OcEngineEntityInstance entity) {
@@ -838,17 +1071,17 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // player record was flipped to baseSpawned, so this is a once-per-player handoff; the
     // in-memory staging set absorbs the double calls the persistence window allows, and the
     // task re-checks hasAvatar so a re-staged task after a lost flag still spawns nothing twice.
-    // Idempotency note: the flag is persisted AFTER staging (not before) on purpose — engine
-    // instances are not restored from Mongo in this milestone, so a crash between stage and
-    // save costs nothing (the world resets anyway), while the reverse order could permanently
+    // Idempotency note: the flag is persisted AFTER staging (not before) on purpose — a crash
+    // between stage and save costs nothing (no document was written for the base yet, and the
+    // avatar body itself is never instance-restored), while the reverse order could permanently
     // lock a player out of a base on a server that crashed mid staging.
     public void stageOpeningBase(@NonNull OcServerApiPlayer player) {
         // Re-stage unless a base verifiably exists: the persisted flag alone cannot be trusted,
         // because a spawn that died on a non-RuntimeException used to leave baseSpawned=true with
         // no live entity. "Verifiably" means the claimed id resolves to a live instance — after a
-        // restart the engine holds no instances, so the persisted id is stale evidence and the
-        // player gets a fresh base (the world reset already erased the old one), which is exactly
-        // what a player opening a fresh server wants. The in-task hasAvatar guard still rules out
+        // restart the engine holds no instances until their chunks load (and the avatar body is
+        // never instance-restored), so the persisted id is stale evidence and the player gets a
+        // fresh base on the deterministic site. The in-task hasAvatar guard still rules out
         // double spawns, and the staging set absorbs the double calls the persistence window
         // allows.
         var claimedId = player.getEntityId() != null
@@ -1212,18 +1445,42 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         }
 
         var tilesToApply = indices;
+        // The chunk's persisted population, queried on this REST thread and handed to the staged
+        // task as detached documents: after the tiles are applied the task re-stands them as live
+        // instances, so a reloaded chunk (eviction, restart) keeps its entities and buildings.
+        // Tile application first, restore second — setTile replaces the cell's tile instance and
+        // would silently unstand a building placed before it.
+        var originX = chunkX * OcEngineApiChunk.DEFAULT_WIDTH;
+        var originY = chunkY * OcEngineApiChunk.DEFAULT_HEIGHT;
+        var entityDocs = entityDao.findByDimensionIdAndXBetweenAndYBetween(dimensionId, originX,
+                originX + OcEngineApiChunk.DEFAULT_WIDTH, originY,
+                originY + OcEngineApiChunk.DEFAULT_HEIGHT);
+        var buildingDocs = buildingDao.findByDimensionIdAndXBetweenAndYBetween(dimensionId, originX,
+                originX + OcEngineApiChunk.DEFAULT_WIDTH, originY,
+                originY + OcEngineApiChunk.DEFAULT_HEIGHT);
+
         engine.submit(stagedTask(() -> {
+            // A chunk two racing REST views staged loads runs this body twice; the second run
+            // must not replay the archive over the first run's ground — setTile replaces the
+            // cell's tile instance and would silently unstand the buildings the first run just
+            // restored. Tile application only when this task's load is the one creating the
+            // chunk; the restore dedupes its instances either way.
+            var fresh = !dimension.isLoadedChunk(chunkX, chunkY);
             var chunk = dimension.loadChunk(chunkX, chunkY);
-            var tiles = OcServerChunkCodec.tilesOf(tilesToApply, tilePaletteService.getTileTable());
-            // Row major decode, matching the codec's contract (index = y * width + x, the same
-            // order indicesOf and tileTypesOf use): column i % width first, row i / width
-            // second. The previous transposed order silently mirrored every restored chunk
-            // across its diagonal — the client kept drawing the archive grid correctly while
-            // the engine world walked on different terrain.
-            for (int i = 0; i < tiles.size(); i++) {
-                chunk.setTile(i % OcEngineApiChunk.DEFAULT_WIDTH,
-                        i / OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
+
+            if (fresh) {
+                var tiles = OcServerChunkCodec.tilesOf(tilesToApply, tilePaletteService.getTileTable());
+                // Row major decode, matching the codec's contract (index = y * width + x, the
+                // same order indicesOf and tileTypesOf use): column i % width first, row i /
+                // width second. The previous transposed order silently mirrored every restored
+                // chunk across its diagonal — the client kept drawing the archive grid correctly
+                // while the engine world walked on different terrain.
+                for (int i = 0; i < tiles.size(); i++) {
+                    chunk.setTile(i % OcEngineApiChunk.DEFAULT_WIDTH,
+                            i / OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
+                }
             }
+            restoreChunkInstances(dimension, chunk, entityDocs, buildingDocs);
         }));
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
@@ -1890,6 +2147,49 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         summary.setId(apiId(first.getId()));
         summary.setSpeed(decimal(first.getType().getSpeed()));
         return summary;
+    }
+
+    // The persistence variant of entity(): the same document shape with the inventory item lists
+    // uncapped. The wire rows truncate at INVENTORY_ITEMS_CAP to keep every pushed row slim, but
+    // the saved document must carry the whole floor — it is the only source a chunk reload (or a
+    // restart) restores the stock from. truncated stays false: nothing was cut.
+    @Override
+    public @NonNull OcServerApiEntity entityDoc(@NonNull OcEngineEntityInstance instance) {
+        var doc = entity(instance);
+        doc.setInventories(fullInventoryDocs(instance.getInventories()));
+        return doc;
+    }
+
+    // The persistence variant of building(): entityDoc's contract on the building payload.
+    @Override
+    public @NonNull OcServerApiBuilding buildingDoc(@NonNull OcEngineBuildingInstance instance) {
+        var doc = building(instance);
+        doc.setInventories(fullInventoryDocs(instance.getInventories()));
+        return doc;
+    }
+
+    // One uncapped inventory document per inventory component: the full items list of the live
+    // instance. Save and restore are symmetric — this is the write half, restoreInventories the
+    // read half.
+    @NonNull
+    private List<OcServerApiEntity.Inventory> fullInventoryDocs(
+            @NonNull List<? extends @NonNull OcEngineApiInventoryInstance> inventories) {
+        var docs = new ArrayList<OcServerApiEntity.Inventory>(inventories.size());
+
+        for (var inventory : inventories) {
+            var doc = new OcServerApiEntity.Inventory();
+            doc.setId(apiId(inventory.getId()));
+            var items = new ArrayList<OcServerApiEntity.ItemEntry>();
+            for (var stack : inventory.getItems()) {
+                items.add(new OcServerApiEntity.ItemEntry(stack.getType().getNameKey(),
+                        decimal(stack.getAmount())));
+            }
+            doc.setItems(items);
+            doc.setTruncated(false);
+            docs.add(doc);
+        }
+
+        return docs;
     }
 
     // The building payload straight off the instance's anchor location (getLocation()): the

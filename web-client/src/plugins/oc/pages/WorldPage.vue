@@ -17,7 +17,7 @@ import {
   onEvent,
   subscribe,
 } from "../composables/event-bus";
-import { showError, showWarning } from "../errors";
+import { debugToast, showError } from "../errors";
 import { useOcSessionStore } from "../stores/session";
 import * as chunks from "../game/chunks";
 import { gameCamera } from "../game/camera";
@@ -86,12 +86,12 @@ function wireEvents(): void {
       applyOrderUpdate(frame, now);
       if (frame.hostKind !== "entity") return;
       ordersCache.markFresh(frame.hostId, now);
-      // 订单失败（dropped）：面板状态显示「失败」+ 警告 toast 一次（成功类回显此前
-      // 已按产品要求移除，这里只补失败提示）；同一实体连续 dropped 帧去重防刷屏
+      // 订单失败（dropped）：面板状态显示「失败」+ debug 模式警告 toast 一次（诊断
+      // 信息归 debug 通道，normal 模式安静；同一实体连续 dropped 帧去重防刷屏）
       if (frame.state === "dropped") {
         if (!droppedToasted.has(frame.hostId)) {
           droppedToasted.add(frame.hostId);
-          showWarning(t("oc.game.orderDropped"));
+          debugToast(t("oc.game.orderDropped"));
         }
       } else {
         droppedToasted.delete(frame.hostId);

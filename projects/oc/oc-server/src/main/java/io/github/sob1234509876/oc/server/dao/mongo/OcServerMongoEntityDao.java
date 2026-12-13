@@ -113,4 +113,16 @@ public class OcServerMongoEntityDao implements OcServerApiEntityDao {
         query.with(Sort.by(Sort.Direction.ASC, OcServerApiEntity.ID_FIELD));
         return mongoTemplate.find(query, OcServerApiEntity.class);
     }
+
+    @Override
+    public @NonNull List<OcServerApiEntity> findByDimensionIdAndXBetweenAndYBetween(long dimensionId,
+            double minX, double maxX, double minY, double maxY) {
+        var query = new Query(Criteria.where(OcServerApiEntity.DIMENSION_ID_FIELD)
+                .is(dimensionId)
+                .and(OcServerApiEntity.X_FIELD).gte(minX).lt(maxX)
+                .and(OcServerApiEntity.Y_FIELD).gte(minY).lt(maxY));
+
+        query.with(Sort.by(Sort.Direction.ASC, OcServerApiEntity.ID_FIELD));
+        return mongoTemplate.find(query, OcServerApiEntity.class);
+    }
 }

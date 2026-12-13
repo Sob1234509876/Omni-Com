@@ -1,6 +1,9 @@
 package io.github.sob1234509876.oc.server;
 
+import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
+import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
@@ -8,6 +11,8 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
 import io.github.sob1234509876.oc.engine.order.OcEngineActionOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.server.service.OcServerCommandRejected;
@@ -156,6 +161,121 @@ class OcServerOrderFrameTest {
     }
 
     @Test
+    @DisplayName("未完成即清除补发 dropped 帧：上次扫描进度未达 totalWork 判丢单")
+    void clearedBelowTotalWorkReportsDropped() {
+        var fx = OcServerTestSupport.fixture();
+        var player = spawnActor(fx, 2, 2);
+        player.getOrderQueue().offer(new OcEngineActionOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)), 0L,
+                new OcEngineAction("scout", "test action", 0L, () -> {
+                })));
+
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+        assertEquals("running", fx.orderFrameService.drainFrames().get(0).frame().get("state"));
+
+        // The engine drops orders exactly like this (the build tile gate, a vanished chase
+        // target): the current order leaves while its progress still trails the total work.
+        OcEngineOrderQueue.engine(player.getOrderQueue()).clearCurrent();
+
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+
+        var frames = fx.orderFrameService.drainFrames();
+        assertEquals(1, frames.size());
+        assertNull(frames.get(0).frame().get("current"));
+        assertEquals("dropped", frames.get(0).frame().get("state"));
+    }
+
+    @Test
+    @DisplayName("正常完成的清空仍报 done（上次进度已贴齐 totalWork 的一个执行 tick 内）")
+    void clearedAtCompletableProgressReportsDone() {
+        var fx = OcServerTestSupport.fixture();
+        var player = spawnActor(fx, 2, 2);
+        player.getOrderQueue().offer(new OcEngineActionOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(5L)),
+                0L, new OcEngineAction("scout", "test action", 0L, () -> {
+        })));
+
+        // Ticks 1..4 advance silently past the first frame; tick 5 completes the order.
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+        fx.orderFrameService.drainFrames();
+        for (var i = 0; i < 3; i++) {
+            fx.engine.tick();
+            fx.orderFrameService.afterTick(fx.engine);
+            fx.orderFrameService.drainFrames();
+        }
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+
+        var frames = fx.orderFrameService.drainFrames();
+        assertEquals(1, frames.size());
+        assertNull(frames.get(0).frame().get("current"));
+        assertEquals("done", frames.get(0).frame().get("state"));
+    }
+
+    @Test
+    @DisplayName("移动订单完成报 done：行进一次消耗多个路点，跳过剩余工作上界（修复抵达误报 dropped）")
+    void movementCompletionNeverReportsDropped() {
+        var fx = OcServerTestSupport.fixture();
+        var player = spawnActor(fx, 2, 2);
+        var dimension = fx.engine.dimensions().get(0);
+        var move = new OcEngineMoveOrder("42", new OcEngineLocation(dimension, 6L, 2L));
+        // Mimic planRoute: five tile-center waypoints, total work = five.
+        move.getWaypoints().clear();
+        for (long wx = 2L; wx <= 6L; wx++) {
+            move.getWaypoints().add(new OcEnginePreciseLocation(dimension, wx, 2.5d));
+        }
+        move.setTotalWork(OcEngineAmounts.natural(5L));
+        player.getOrderQueue().offer(move);
+
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+        assertEquals("running", fx.orderFrameService.drainFrames().get(0).frame().get("state"));
+
+        // The walker consumed two waypoints across the scans (progress 2 of 5) ...
+        OcEngineOrderQueue.engine(player.getOrderQueue()).addProgress(OcEngineAmounts.natural(2L));
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+        fx.orderFrameService.drainFrames();
+
+        // ... and its arrival tick finished the last three and cleared in the same breath —
+        // exactly the movement system's final step, which the one-unit gain bound cannot read.
+        OcEngineOrderQueue.engine(player.getOrderQueue()).addProgress(OcEngineAmounts.natural(3L));
+        OcEngineOrderQueue.engine(player.getOrderQueue()).clearCurrent();
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+
+        var frames = fx.orderFrameService.drainFrames();
+        assertEquals(1, frames.size());
+        assertNull(frames.get(0).frame().get("current"));
+        assertEquals("done", frames.get(0).frame().get("state"),
+                "a completed march must not toast the owner's task as dropped");
+    }
+
+    @Test
+    @DisplayName("按批推进的 factory 清空仍报 done：批容量进入 dropped 判定的单 tick 上界")
+    void batchedCompletionStillReportsDone() {
+        var fx = OcServerTestSupport.fixture();
+        var worker = spawnFactory(fx, 2, 2, BigInteger.valueOf(5L));
+        worker.getFactories().get(0).getOrderQueue()
+                .offer(new OcEngineTrainOrder("42", OcGggBigIntegerNumber.of(BigInteger.valueOf(10L)), 0L,
+                        fx.playerRecipe(), null));
+
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+        assertEquals("5", fx.orderFrameService.drainFrames().get(0).frame().get("progress"));
+
+        // Tick 2 pays the second batch and completes: remaining work 5 within the batch capacity.
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+
+        var frames = fx.orderFrameService.drainFrames();
+        assertEquals(1, frames.size());
+        assertNull(frames.get(0).frame().get("current"));
+        assertEquals("done", frames.get(0).frame().get("state"));
+    }
+
+    @Test
     @DisplayName("GET /private/oc/orders 快照：current、progress、pending 摘要与属主校验")
     void orderSnapshotCarriesPendingAndChecksOwnership() {
         var fx = OcServerTestSupport.fixture();
@@ -204,11 +324,16 @@ class OcServerOrderFrameTest {
     }
 
     private OcEngineEntityInstance spawnFactory(OcServerTestSupport.Fixture fx, long tileX, long tileY) {
+        return spawnFactory(fx, tileX, tileY, BigInteger.ONE);
+    }
+
+    private OcEngineEntityInstance spawnFactory(OcServerTestSupport.Fixture fx, long tileX, long tileY,
+            BigInteger batchSize) {
         var type = new OcEngineEntity("frame-factory-" + TYPE_IDS.incrementAndGet(), "test factory", 0L);
         var bag = new OcEngineInventory("frame-factory-bag", "test bag", 0L);
         type.getInventories().add(bag);
         var factory = new OcEngineFactory("frame-assembler", "test factory", 0L);
-        factory.setBatchSize(OcGggBigIntegerNumber.of(BigInteger.ONE));
+        factory.setBatchSize(OcGggBigIntegerNumber.of(batchSize));
         factory.setSpeedMultiplier(OcGggBigIntegerNumber.of(BigInteger.ONE));
         type.getFactories().add(factory);
 

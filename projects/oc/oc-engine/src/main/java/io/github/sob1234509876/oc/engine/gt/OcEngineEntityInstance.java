@@ -75,6 +75,14 @@ public class OcEngineEntityInstance
     @NonNull
     private OcEngineApiOrderQueue<OcEngineApiOrder> orderQueue = new OcEngineOrderQueue<>();
 
+    // The issuer string of the train order that spawned this unit, stamped by spawnTrained.
+    // Training-produced units have no spawn task to claim them, so the server reads this to
+    // register the player ownership the commands require. Null for task/command spawned units.
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    @Nullable
+    private String issuedBy;
+
     @NonNull
     private OccObservableList<@NonNull OcEngineApiFactoryInstance> factories = Occ.list();
 

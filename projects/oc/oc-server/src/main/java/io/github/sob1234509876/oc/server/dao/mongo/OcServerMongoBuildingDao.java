@@ -113,4 +113,16 @@ public class OcServerMongoBuildingDao implements OcServerApiBuildingDao {
         query.with(Sort.by(Sort.Direction.ASC, OcServerApiBuilding.ID_FIELD));
         return mongoTemplate.find(query, OcServerApiBuilding.class);
     }
+
+    @Override
+    public @NonNull List<OcServerApiBuilding> findByDimensionIdAndXBetweenAndYBetween(long dimensionId,
+            long minX, long maxX, long minY, long maxY) {
+        var query = new Query(Criteria.where(OcServerApiBuilding.DIMENSION_ID_FIELD)
+                .is(dimensionId)
+                .and(OcServerApiBuilding.X_FIELD).gte(minX).lt(maxX)
+                .and(OcServerApiBuilding.Y_FIELD).gte(minY).lt(maxY));
+
+        query.with(Sort.by(Sort.Direction.ASC, OcServerApiBuilding.ID_FIELD));
+        return mongoTemplate.find(query, OcServerApiBuilding.class);
+    }
 }
