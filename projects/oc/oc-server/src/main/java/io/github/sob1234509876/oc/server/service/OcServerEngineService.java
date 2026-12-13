@@ -19,6 +19,7 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiProductionOrder;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
@@ -120,9 +121,9 @@ import java.util.concurrent.TimeUnit;
 //
 // Frame formats (JSON, pushed per subscribed session):
 // - {"event":"entity-update","changes":[{...}],"tick":n} — change line shape documented on
-//   OcServerTickCollectorService (the component summary slots factory/carrier/inventories/builder
-//   ride every line); truncated to snapshotBatchSize lines per frame, the remainder rides the
-//   next tick.
+//   OcServerTickCollectorService (entities carry the four component summary slots
+//   factory/carrier/inventories/builder, buildings their two factory/inventories slots); truncated
+//   to snapshotBatchSize lines per frame, the remainder rides the next tick.
 // - {"event":"chunk","dimensionId":n,"x":cx,"y":cy} — first time a chunk is observed.
 // - {"event":"portal-update","id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
 //   "x":tx,"y":ty,"destinationDimensionId":n|null,"destinationX":n|null,"destinationY":n|null} —
@@ -210,6 +211,19 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private Map<@NonNull Long, @NonNull Long> entityOwners = new ConcurrentHashMap<>();
 
+    // Inventory component api id to owning player id; populated when a host's claim covers its
+    // components (opening base spawn, claim()). The TRANSFER/LOAD/INSTRUCTION_SET source gate
+    // validates straight off this map — inventories carry no back reference to a host player,
+    // so the claim is registered per component instead of derived per command.
+    @NonNull
+    private Map<@NonNull Long, @NonNull Long> inventoryOwners = new ConcurrentHashMap<>();
+
+    // Host api id (entity or building) to the inventory api ids claimed alongside it; the cleanup
+    // index that lets a host removal drop its inventories' claims without a world scan. The maps
+    // are in-memory only, mirroring the engine instances they describe (a restart resets both).
+    @NonNull
+    private Map<@NonNull Long, @NonNull List<@NonNull Long>> hostInventories = new ConcurrentHashMap<>();
+
     // Instruction name to owning player id; in-memory, re-derivable from the persisted docs.
     @NonNull
     private Map<@NonNull String, @NonNull Long> instructionOwners = new ConcurrentHashMap<>();
@@ -286,12 +300,20 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     public void saveOnce() {
         try {
             // Removals first: an entity that moved between chunks this tick is deleted from its old
-            // chunk bookkeeping and then re-saved through the dirty payload of its new one.
+            // chunk bookkeeping and then re-saved through the dirty payload of its new one. A real
+            // removal also releases the ownership claims (the host's and its inventories'), so a
+            // dead player's base can re-stage and a removed building's floor stops answering as
+            // owned.
             for (var key : dirtyTracker.drainRemovals()) {
-                if (key.startsWith("entity:"))
-                    entityDao.deleteById(Long.parseLong(key.substring("entity:".length())));
-                else if (key.startsWith("building:"))
-                    buildingDao.deleteById(Long.parseLong(key.substring("building:".length())));
+                if (key.startsWith("entity:")) {
+                    long id = Long.parseLong(key.substring("entity:".length()));
+                    entityDao.deleteById(id);
+                    releaseClaims(id);
+                } else if (key.startsWith("building:")) {
+                    long id = Long.parseLong(key.substring("building:".length()));
+                    buildingDao.deleteById(id);
+                    releaseClaims(id);
+                }
             }
 
             for (var entry : dirtyTracker.drainDirty().entrySet()) {
@@ -865,6 +887,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var instance = OcEngineInstances.spawn(engine, entityType, dimension,
                 playerTile[0], playerTile[1]);
         entityOwners.put(apiId(instance.getId()), playerId);
+        claimInventories(apiId(instance.getId()), playerId, instance.getInventories());
 
         var warehouseType = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
                 .get(OcEngine.WAREHOUSE_BUILDING_KEY);
@@ -875,6 +898,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dimension.loadChunk(Math.floorDiv(site[0], OcEngineApiChunk.DEFAULT_WIDTH),
                 Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT)).placeBuilding(warehouse);
         stockOpeningSupplies(warehouse);
+        // The warehouse floor is claimed for the base's owner: the stock is the player's opening
+        // estate, and the inventory gates (TRANSFER/LOAD/INSTRUCTION_SET sources) validate
+        // through the inventory claim.
+        claimInventories(apiId(warehouse.getId()), playerId, warehouse.getInventories());
 
         log.info("Spawned the opening base for player {} at ({}, {}): player entity {}, "
                         + "warehouse {} with supplies", playerId, site[0], site[1],
@@ -1007,9 +1034,43 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return entityOwners.containsValue(playerId);
     }
 
-    // Registers an instance claim; used by the player spawn task and available to tests.
+    // Registers an instance claim; used by the player spawn task and available to tests. The
+    // entity's inventory components ride along (the inventory gates validate through
+    // inventoryOwners); an instance that has already left the world claims as a bare entity.
     public void claim(long apiEntityId, long playerId) {
         entityOwners.put(apiEntityId, playerId);
+        var instance = resolveEntity(apiEntityId);
+        if (instance != null)
+            claimInventories(apiEntityId, playerId, instance.getInventories());
+    }
+
+    // Registers one claim per inventory component of a host, and records the component ids under
+    // the host's id so the host's removal can release them. Call again to re-claim (a re-spawn
+    // replaces the host's inventory set wholesale).
+    private void claimInventories(long hostApiId, long playerId,
+            @NonNull List<? extends @NonNull OcEngineApiInventoryInstance> inventories) {
+        var claimed = new ArrayList<Long>();
+        for (var inventory : inventories) {
+            long inventoryId = apiId(inventory.getId());
+            inventoryOwners.put(inventoryId, playerId);
+            claimed.add(inventoryId);
+        }
+        hostInventories.put(hostApiId, claimed);
+    }
+
+    // Drops a host's ownership claims: the entity claim and, through the cleanup index, every
+    // inventory claim the host carried. Mirrors the dirty tracker's removal keys — this is the
+    // death/removal hook for both owner maps.
+    private void releaseClaims(long hostApiId) {
+        entityOwners.remove(hostApiId);
+        var claimed = hostInventories.remove(hostApiId);
+
+        if (claimed == null)
+            return;
+
+        for (long inventoryId : claimed) {
+            inventoryOwners.remove(inventoryId);
+        }
     }
 
     // ---------- world / chunk reads ----------
@@ -1122,12 +1183,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private OcServerChunkView unloadedChunkView(@NonNull OcEngineDimension dimension, long dimensionId, long chunkX, long chunkY) {
         var meta = chunkMeta(dimensionId, chunkX, chunkY);
+        meta.setSeed(engine.getSeed());
         var saved = chunkDao.find(meta);
 
         int[] indices;
-        if (saved.isPresent()) {
+        // 种子校验：存档的世界种子与当前世界种子不同 = 旧世界的陈旧地形，按无存档处理
+        // （重新生成并以当前种子覆盖存档），否则新旧世界的区块会在交界处硬缝拼接。
+        if (saved.isPresent() && saved.get().seed() == engine.getSeed()) {
             indices = OcServerChunkCodec.decode(OcEngineApiChunk.DEFAULT_WIDTH,
-                    OcEngineApiChunk.DEFAULT_HEIGHT, saved.get());
+                    OcEngineApiChunk.DEFAULT_HEIGHT, saved.get().tiles());
         } else {
             // Noise generation is pure (no engine state touched), so the REST thread may preview it;
             // the engine thread applies the same tiles again through the staging task below.
@@ -1311,11 +1375,21 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return inventory;
     }
 
+    // The source inventory gate of TRANSFER/LOAD/INSTRUCTION_SET: the inventory must carry an
+    // inventory claim for the issuing player. Claims are registered when a host is claimed
+    // (opening base spawn, claim()) and released when the host leaves the world, so an unclaimed
+    // inventory — a foreign base's floor, a host that was never claimed — belongs to nobody and
+    // answers the shared 403 contract.
     @NonNull
     private OcEngineApiInventoryInstance requireOwnedInventory(Long inventoryId, long playerId) {
         var inventory = requireInventory(inventoryId);
 
-        requireOwnedOwner(ownerOf(inventory), playerId);
+        var owner = inventoryOwners.get(apiId(inventory.getId()));
+
+        if (owner == null || owner != playerId)
+            throw OcServerCommandRejected.forbidden("inventory i" + apiId(inventory.getId())
+                    + " does not belong to player " + playerId);
+
         return inventory;
     }
 
@@ -1658,11 +1732,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     @NonNull
+    // The world seed rides the chunk meta: an archive from an older world (a fresh world doc
+    // means a fresh seed) is stale terrain and must not seam against live-generated chunks.
     private OcServerApiChunkMeta chunkMeta(long dimensionId, long chunkX, long chunkY) {
         var meta = new OcServerApiChunkMeta();
         meta.setDimensionId(dimensionId);
         meta.setX(chunkX);
         meta.setY(chunkY);
+        meta.setSeed(engine.getSeed());
         return meta;
     }
 
@@ -1700,20 +1777,22 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setRadius(instance.getType().getRadius());
         dto.setHealth(decimal(instance.getHealth()));
         dto.setShield(decimal(instance.getShield()));
-        dto.setFactory(factorySummary(instance));
+        dto.setFactory(factorySummary(instance.getFactories()));
         dto.setCarrier(carrierSummary(instance));
-        dto.setInventories(inventorySummaries(instance));
+        dto.setInventories(inventorySummaries(instance.getInventories()));
         dto.setBuilder(builderSummary(instance));
         return dto;
     }
 
     // The first factory component as the panel's production slot; null without one. The recipe
     // slot mirrors the executing order (production or train) and nulls while the queue is idle.
-    private OcServerApiEntity.Factory factorySummary(@NonNull OcEngineEntityInstance instance) {
-        if (instance.getFactories().isEmpty())
+    // Shared by the entity and the building payloads — both hosts expose the same component list.
+    private OcServerApiEntity.Factory factorySummary(
+            @NonNull List<? extends @NonNull OcEngineApiFactoryInstance> factories) {
+        if (factories.isEmpty())
             return null;
 
-        var first = (OcEngineFactoryInstance) instance.getFactories().get(0);
+        var first = (OcEngineFactoryInstance) factories.get(0);
         var summary = new OcServerApiEntity.Factory();
         summary.setId(apiId(first.getId()));
         summary.setBatchSize(decimal(first.getType().getBatchSize()));
@@ -1758,14 +1837,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // One summary per inventory component with up to INVENTORY_ITEMS_CAP item entries; more
     // entries truncate the list and set the truncated flag, so a stocked warehouse floor never
-    // bloats a frame. Null when the entity carries no inventory.
+    // bloats a frame. Null when the host carries no inventory. Shared by the entity and the
+    // building payloads — both hosts expose the same component list.
     private List<OcServerApiEntity.Inventory> inventorySummaries(
-            @NonNull OcEngineEntityInstance instance) {
-        if (instance.getInventories().isEmpty())
+            @NonNull List<? extends @NonNull OcEngineApiInventoryInstance> inventories) {
+        if (inventories.isEmpty())
             return null;
 
         var summaries = new ArrayList<OcServerApiEntity.Inventory>();
-        for (var inventory : instance.getInventories()) {
+        for (var inventory : inventories) {
             var summary = new OcServerApiEntity.Inventory();
             summary.setId(apiId(inventory.getId()));
             var stacks = inventory.getItems();
@@ -1796,7 +1876,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // The building payload straight off the instance's anchor location (getLocation()): the
     // dimension id is the location dimension's ordinal, x/y the long anchor tile coordinates
-    // (top left corner of the footprint).
+    // (top left corner of the footprint). The component summary (factory, inventories) mirrors
+    // the entity payload's and is filled from the building's live components — every payload
+    // path (REST chunk rows, WS building change lines, persisted documents) shares this
+    // converter, so the client's building panel reads the factory slot and the floor contents
+    // straight off the rows it already receives.
     @Override
     public @NonNull OcServerApiBuilding building(@NonNull OcEngineBuildingInstance instance) {
         var location = instance.getLocation();
@@ -1810,6 +1894,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setHeight(instance.getType().getHeight());
         dto.setHealth(decimal(instance.getHealth()));
         dto.setShield(decimal(instance.getShield()));
+        dto.setFactory(factorySummary(instance.getFactories()));
+        dto.setInventories(inventorySummaries(instance.getInventories()));
         return dto;
     }
 

@@ -7,6 +7,7 @@ import {
   entityDetails,
   orderSnapshots,
   pendingTransfer,
+  portals,
   selectedIds,
   uiVersion,
   entities,
@@ -15,6 +16,7 @@ import {
 import { capsOfType, displayNameOfItem, displayNameOfKey, displayNameOfType, itemCapsOf } from "../game/registry";
 import { resolveTextureUrl } from "../game/textures";
 import {
+  commandPortal,
   commandProduce,
   commandTrain,
   commandUnload,
@@ -164,6 +166,32 @@ function startBuild(recipeName: string | null): void {
 function orderState(representativeId: number): string {
   return orderSnapshots.get(representativeId)?.state ?? "none";
 }
+
+/* ---------- 进入传送门 ---------- */
+/** 代表性单位 1.5 瓦内且有已放置传送门时返回其组件 id（PORTAL 命令槽位） */
+function nearPortalId(representativeId: number): number | null {
+  const live = entities.get(representativeId);
+  if (live === undefined) return null;
+  let nearest: number | null = null;
+  let best = 1.5 * 1.5;
+  for (const portal of portals.values()) {
+    if (portal.dimensionId !== live.dimensionId) continue;
+    const dx = portal.x + 0.5 - live.x;
+    const dy = portal.y + 0.5 - live.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= best) {
+      best = d2;
+      nearest = portal.id;
+    }
+  }
+  return nearest;
+}
+
+function onEnterPortal(entry: SelectionEntry): void {
+  const portalId = nearPortalId(entry.representativeId);
+  if (portalId === null) return;
+  commandPortal(entry.representativeId, portalId);
+}
 </script>
 
 <template>
@@ -263,6 +291,20 @@ function orderState(representativeId: number): string {
           </button>
         </div>
 
+        <!-- 进入传送门：单位站在门的 1.5 瓦内出现 -->
+        <div
+          v-if="nearPortalId(entry.representativeId) !== null"
+          class="entry-section"
+        >
+          <button
+            type="button"
+            class="entry-button"
+            @click="onEnterPortal(entry)"
+          >
+            {{ t("oc.game.panel.enterPortal") }}
+          </button>
+        </div>
+
         <!-- Inventory：物品条目（拖拽到画布单位 = TRANSFER） -->
         <div
           v-for="inventory in inventoriesOf(entry.representativeId)"
@@ -298,12 +340,12 @@ function orderState(representativeId: number): string {
           </p>
         </div>
 
-        <!-- Building：占地 + 建造放置 -->
-        <div v-if="entry.isBuilding" class="entry-section">
+        <!-- 建造：有建造臂（builder 组件）的实体条目显示建造放置 -->
+        <div
+          v-if="!entry.isBuilding && (entities.get(entry.representativeId)?.builder ?? null) !== null"
+          class="entry-section"
+        >
           <p class="entry-caption">{{ t("oc.game.panel.building") }}</p>
-          <p class="entry-kv">
-            {{ buildings.get(entry.representativeId)?.width }}×{{ buildings.get(entry.representativeId)?.height }}
-          </p>
           <div class="entry-row">
             <RecipePicker
               category="build"
@@ -314,6 +356,14 @@ function orderState(representativeId: number): string {
               {{ t("oc.game.panel.placeHint", { recipe: buildRecipeLabel(buildPlacing) }) }}
             </span>
           </div>
+        </div>
+
+        <!-- Building：占地信息（建筑条目） -->
+        <div v-if="entry.isBuilding" class="entry-section">
+          <p class="entry-caption">{{ t("oc.game.panel.building") }}</p>
+          <p class="entry-kv">
+            {{ buildings.get(entry.representativeId)?.width }}×{{ buildings.get(entry.representativeId)?.height }}
+          </p>
         </div>
       </template>
 

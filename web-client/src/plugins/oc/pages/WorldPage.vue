@@ -29,6 +29,7 @@ import * as textures from "../game/textures";
 import {
   applyChange,
   applyOrderUpdate,
+  applyPortalUpdate,
   applySnapshot,
   bootstrap as worldBootstrap,
   currentDimensionId,
@@ -74,6 +75,9 @@ function wireEvents(): void {
     }),
     onEvent("chunk", (frame) => {
       chunks.onChunkReady(frame.dimensionId, frame.x, frame.y, performance.now());
+    }),
+    onEvent("portal-update", (frame) => {
+      applyPortalUpdate(frame, performance.now());
     }),
     onEvent("order-update", (frame) => {
       const now = performance.now();

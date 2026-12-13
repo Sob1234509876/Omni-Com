@@ -1,6 +1,6 @@
 import type { Camera } from "./camera";
 import { readyKeys } from "./chunks";
-import { entities, buildings, currentDimensionId } from "./state";
+import { entities, buildings, currentDimensionId, portals } from "./state";
 import { COMBAT_TYPES, ENGINEER_TYPES, HOSTILE_TYPES, RADAR_RADIUS_TILES } from "./constants";
 
 /**
@@ -58,6 +58,15 @@ export function drawRadar(
     ctx.fillStyle = dotColor(entity.typeName, accent);
     ctx.beginPath();
     ctx.arc(toX(entity.x), toY(entity.y), 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 传送门点（accent 描边点）
+  for (const portal of portals.values()) {
+    if (portal.dimensionId !== dimension) continue;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(toX(portal.x + 0.5), toY(portal.y + 0.5), 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
 

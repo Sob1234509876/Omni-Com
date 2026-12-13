@@ -4,11 +4,22 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jetbrains.annotations.Nullable;
 import org.springframework.data.annotation.Id;
+
+import java.util.List;
 
 // A placed building. health and shield travel as decimal integer strings (parseable non-negative,
 // possibly beyond long) because the quantities may exceed long; the server renders them off the
 // engine's exact quantity values.
+//
+// Component summary (both nullable — a building without the component carries null and the client
+// panel skips the section): the same live component snapshot the entity payload carries, read off
+// the building's own components. The nested types are shared with OcServerApiEntity on purpose —
+// the wire shapes are identical and the panel renders the same sections for either host. The
+// snapshot is filled by the server's building converter at every payload build (REST chunk rows
+// and the WS building change lines alike), so a selected warehouse answers factory and floor
+// inventories without a second fetch.
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -23,6 +34,8 @@ public class OcServerApiBuilding {
     public static final String HEIGHT_FIELD = "height";
     public static final String HEALTH_FIELD = "health";
     public static final String SHIELD_FIELD = "shield";
+    public static final String FACTORY_FIELD = "factory";
+    public static final String INVENTORIES_FIELD = "inventories";
 
     @Id
     private long id;
@@ -37,5 +50,15 @@ public class OcServerApiBuilding {
     private String health;
     @NonNull
     private String shield;
+    // The first factory component of the building (the PRODUCE/TRAIN command's componentId slot);
+    // null while the type mounts no factory.
+    @Nullable
+    private OcServerApiEntity.Factory factory;
+    // One entry per inventory component of the building (the LOAD/UNLOAD/TRANSFER inventory id
+    // slots); null while the type mounts none. The element nullability is the shared entity
+    // nested type's own invariant (its fields carry the @NonNull guarantees), so the qualified
+    // type-use annotation the entity DTO writes stays implicit here.
+    @Nullable
+    private List<OcServerApiEntity.Inventory> inventories;
 
 }

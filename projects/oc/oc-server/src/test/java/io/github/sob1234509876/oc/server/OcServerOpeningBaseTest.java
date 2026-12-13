@@ -14,12 +14,16 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
+import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
+import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandType;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -142,6 +146,66 @@ class OcServerOpeningBaseTest {
                 "the player body stands in the surface dimension");
         assertSame(surface(fx), spawnedWarehouse(fx).getChunk().getDimension(),
                 "the warehouse stands in the surface dimension");
+    }
+
+    @Test
+    @DisplayName("库存认领：仓库地板与玩家背包登记给属主，属主 TRANSFER 通过（200 语义）")
+    void theWarehouseFloorIsClaimedForTheOwner() {
+        var fx = OcServerTestSupport.fixture();
+
+        fx.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        fx.engine.tick();
+
+        var warehouse = spawnedWarehouse(fx);
+        var spawned = spawnedPlayer(fx);
+        long floorId = OcServerEngineService.apiId(warehouse.getInventories().get(0).getId());
+        long bagId = OcServerEngineService.apiId(spawned.getInventories().get(0).getId());
+        assertEquals(OcServerTestSupport.PLAYER,
+                fx.engineService.getInventoryOwners().get(floorId),
+                "the stock floor is claimed for the base's owner");
+        assertEquals(OcServerTestSupport.PLAYER,
+                fx.engineService.getInventoryOwners().get(bagId),
+                "the player entity's bag is claimed alongside its body");
+
+        // The browser transfer flow: opening ore moves from the warehouse floor into the own bag,
+        // the source gate validates through the floor's claim and the task stages.
+        var command = new OcServerApiCommand();
+        command.setId(1L);
+        command.setPlayerId(OcServerTestSupport.PLAYER);
+        command.setType(OcServerApiCommandType.TRANSFER);
+        command.setCreateTime(0L);
+        command.setSourceInventoryId(floorId);
+        command.setTargetInventoryId(bagId);
+        command.setRecipeName(OcEngine.IRON_ORE_ITEM_KEY);
+        command.setAmount("2");
+
+        var staged = fx.engineService.submitCommand(command);
+        assertTrue(staged instanceof OcEngineTransferTask,
+                "the owner's warehouse transfer stages as a task");
+    }
+
+    @Test
+    @DisplayName("清理：仓库离场后其地板的库存归属一并释放")
+    void warehouseRemovalReleasesTheFloorClaim() {
+        var fx = OcServerTestSupport.bareFixture();
+
+        fx.engineService.stageOpeningBase(player(OcServerTestSupport.PLAYER));
+        fx.engine.tick();
+
+        var warehouse = spawnedWarehouse(fx);
+        long floorId = OcServerEngineService.apiId(warehouse.getInventories().get(0).getId());
+        assertEquals(OcServerTestSupport.PLAYER,
+                fx.engineService.getInventoryOwners().get(floorId));
+
+        // Mirror the dirty tracker's removal key: the persistence pass releases the claims.
+        fx.dirtyTracker.getRemovals().add("building:" + OcServerEngineService.apiId(warehouse.getId()));
+        fx.engineService.saveOnce();
+
+        assertFalse(fx.engineService.getInventoryOwners().containsKey(floorId),
+                "the floor claim follows the warehouse out of the world");
+        assertFalse(fx.engineService.getHostInventories()
+                        .containsKey(OcServerEngineService.apiId(warehouse.getId())),
+                "the cleanup index drops the host entry");
     }
 
     // ---------- helpers ----------

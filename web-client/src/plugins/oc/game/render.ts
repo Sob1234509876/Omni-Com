@@ -10,6 +10,7 @@ import {
   currentDimensionId,
   entities,
   orderSnapshots,
+  portals,
   selectedIds,
 } from "./state";
 import { waypointsOf } from "./orders";
@@ -119,6 +120,7 @@ export class GameRenderer {
     ctx.fillStyle = "#141414";
     ctx.fillRect(0, 0, this.width, this.height);
     this.drawTerrain(ctx);
+    this.drawPortals(ctx);
     this.drawBuildings(ctx);
     this.drawOrderPaths(ctx);
     this.drawEntities(ctx, now);
@@ -148,6 +150,29 @@ export class GameRenderer {
       const bottom = Math.round(this.camera.worldToScreenY((cy + 1) * CHUNK_TILES, this.height));
       ctx.drawImage(entry.canvas, left, top, right - left, bottom - top);
       }
+    }
+  }
+
+  // 传送门地面标记：双层圆环（accent 外圈 + 白色内圈），进入交互在选中面板
+  private drawPortals(ctx: CanvasRenderingContext2D): void {
+    const dimension = currentDimensionId.value;
+    const ts = this.camera.tileSize;
+    for (const portal of portals.values()) {
+      if (portal.dimensionId !== dimension) continue;
+      const sx = this.camera.worldToScreenX(portal.x + 0.5, this.width);
+      const sy = this.camera.worldToScreenY(portal.y + 0.5, this.height);
+      if (sx < -64 || sy < -64 || sx > this.width + 64 || sy > this.height + 64) continue;
+      const r = ts * 0.6;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = this.accent();
+      ctx.lineWidth = Math.max(1.5, ts * 0.08);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * 0.55, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = Math.max(1, ts * 0.05);
+      ctx.stroke();
     }
   }
 

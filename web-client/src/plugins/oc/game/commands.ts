@@ -110,6 +110,14 @@ export function commandAttack(targetId: number): void {
   }));
 }
 
+/** PORTAL：选中实体走进传送门（componentId = 传送门实例 id，距离门槛在 UI 层） */
+export function commandPortal(entityId: number, portalComponentId: number): void {
+  void issue("portal", {
+    entityId,
+    componentId: portalComponentId,
+  }, false);
+}
+
 /** 双击空地：全体 ATTACK_MOVE */
 export function commandAttackMove(x: number, y: number): void {
   void issueBatch("attack-move", (entityId) => ({

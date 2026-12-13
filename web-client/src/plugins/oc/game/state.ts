@@ -1,11 +1,17 @@
 import { ref } from "vue";
 import type {
   OcBootstrap,
+  OcCarrierDetail,
+  OcBuilderDetail,
   OcDimension,
   OcEntity,
   OcEntityChangeLine,
+  OcFactoryDetail,
+  OcInventoryDetail,
   OcOrderSnapshot,
   OcOrderUpdateFrame,
+  OcPortal,
+  OcPortalUpdateFrame,
 } from "../api/types";
 import { DEFAULT_ENTITY_RADIUS } from "./constants";
 import * as interp from "./interp";
@@ -32,6 +38,13 @@ export interface GameEntity {
   health: string;
   shield: string;
   radius: number;
+  /* 实时组件实例详情（实体行统一携带；无该组件 = null）：
+   * factory/carrier/builder.id 与 inventories[].id 是 PRODUCE/TRAIN/BUILD/DEBARK/
+   * TRANSFER 等命令真正执行的组件槽位 id，面板段落与命令 payload 都按它取 */
+  factory: OcFactoryDetail | null;
+  carrier: OcCarrierDetail | null;
+  inventories: OcInventoryDetail[] | null;
+  builder: OcBuilderDetail | null;
 }
 
 /** 游戏内建筑（占地 width×height 瓦片） */
@@ -47,15 +60,16 @@ export interface GameBuilding {
   shield: string;
 }
 
-/** 实时实例详情（Factory/Carrier/Inventory 组件等）——服务端契约并行实现中，
- *  到达时写入 entityDetails 供底部面板渲染；缺席时面板相应区块不渲染 */
+/** 游戏内传送门（= OcServerApiPortal；锚点瓦片整数坐标，目的地未配对时三槽位 null） */
+export type GamePortal = OcPortal;
+
+/** 实时实例详情镜像（Factory/Carrier/Inventory/Builder 组件）：实体行详情的二级来源，
+ *  与 GameEntity 上的详情槽位同步写入；面板段落优先读实体字段，此处兜底 */
 export interface OcEntityDetails {
-  factory?: { id?: number; batchSize?: string; speedMultiplier?: string };
-  carrier?: { cargo?: Array<{ typeName: string; count: number }> };
-  inventories?: Array<{
-    id: number;
-    items?: Array<{ name: string; amount: string }>;
-  }>;
+  factory?: OcFactoryDetail;
+  carrier?: OcCarrierDetail;
+  inventories?: OcInventoryDetail[];
+  builder?: OcBuilderDetail;
   building?: { width: number; height: number };
 }
 
@@ -91,6 +105,8 @@ export const pendingTransfer = ref<PendingTransfer | null>(null);
 export const entities = new Map<number, GameEntity>();
 export const buildings = new Map<number, GameBuilding>();
 export const entityDetails = new Map<number, OcEntityDetails>();
+/** 已放置的传送门（组件实例 id → 门；chunk view 与 portal-update 帧共同维护） */
+export const portals = new Map<number, GamePortal>();
 
 /** 选中实体的订单快照（GET /private/oc/orders 缓存 + order-update 帧热更新） */
 export const orderSnapshots = new Map<number, OcOrderSnapshot>();
@@ -157,8 +173,13 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       health: line.health,
       shield: line.shield,
       radius: line.radius ?? previous?.radius ?? DEFAULT_ENTITY_RADIUS,
+      factory: line.factory ?? null,
+      carrier: line.carrier ?? null,
+      inventories: line.inventories ?? null,
+      builder: line.builder ?? null,
     };
     entities.set(line.id, entity);
+    mirrorDetails(line.id, entity);
     interp.ensure(line.id, line.x, line.y, nowMs);
     interp.applyServer(line.id, line.x, line.y, nowMs);
     buildings.delete(line.id);
@@ -166,21 +187,27 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
   bumpUi(nowMs);
 }
 
-/** REST 快照入表（chunk/entities 拉取结果；WS 帧在其上继续维护） */
-export function ingestEntities(
-  list: Array<{
-    id: number;
-    typeName: string;
-    dimensionId: number;
-    x: number;
-    y: number;
-    rotation: number;
-    health: string;
-    shield: string;
-    radius?: number;
-  }>,
-  nowMs: number,
-): void {
+/** 实体行详情 → entityDetails 镜像（二级来源；四个槽位全空 = 组件已消失，清条目） */
+function mirrorDetails(id: number, entity: GameEntity): void {
+  if (
+    entity.factory === null &&
+    entity.carrier === null &&
+    entity.inventories === null &&
+    entity.builder === null
+  ) {
+    entityDetails.delete(id);
+    return;
+  }
+  entityDetails.set(id, {
+    ...(entity.factory !== null ? { factory: entity.factory } : {}),
+    ...(entity.carrier !== null ? { carrier: entity.carrier } : {}),
+    ...(entity.inventories !== null ? { inventories: entity.inventories } : {}),
+    ...(entity.builder !== null ? { builder: entity.builder } : {}),
+  });
+}
+
+/** REST 快照入表（entities 拉取/snapshot 帧；组件详情槽位随行带进 applyChange） */
+export function ingestEntities(list: OcEntity[], nowMs: number): void {
   for (const item of list) {
     applyChange(
       {
@@ -194,6 +221,10 @@ export function ingestEntities(
         ...(item.radius !== undefined ? { radius: item.radius } : {}),
         health: item.health,
         shield: item.shield,
+        factory: item.factory ?? null,
+        carrier: item.carrier ?? null,
+        inventories: item.inventories ?? null,
+        builder: item.builder ?? null,
       },
       nowMs,
     );
@@ -238,6 +269,39 @@ export function applySnapshot(dimensionId: number, list: OcEntity[], nowMs: numb
     removeSelected(id);
   }
   ingestEntities(list, nowMs);
+}
+
+/* ---------- 传送门 ---------- */
+
+/**
+ * chunk view 的传送门列表入表（upsert）：视野区块拉取时随视图顺带维护；
+ * 拆门只由 portal-update 的 remove 帧负责（视图不带删除语义）。
+ */
+export function ingestPortals(list: OcPortal[]): void {
+  if (list.length === 0) return;
+  for (const portal of list) {
+    portals.set(portal.id, portal);
+  }
+  uiVersion.value++;
+}
+
+/** portal-update 帧入表：add/set upsert 一扇门，remove 拆除 */
+export function applyPortalUpdate(frame: OcPortalUpdateFrame, nowMs: number): void {
+  if (frame.kind === "remove") {
+    portals.delete(frame.id);
+  } else {
+    portals.set(frame.id, {
+      id: frame.id,
+      typeName: frame.typeName,
+      dimensionId: frame.dimensionId,
+      x: frame.x,
+      y: frame.y,
+      destinationDimensionId: frame.destinationDimensionId,
+      destinationX: frame.destinationX,
+      destinationY: frame.destinationY,
+    });
+  }
+  bumpUi(nowMs);
 }
 
 /* ---------- 订单帧 ---------- */
@@ -301,11 +365,13 @@ export function selectedBuildingIds(): number[] {
 export function switchDimension(dimensionId: number): void {
   if (dimensionId === currentDimensionId.value) return;
   currentDimensionId.value = dimensionId;
-  // 维度切换 = 换一套世界内容：清表（chunk 缓存由 chunks 模块按维度分键自清）
+  // 维度切换 = 换一套世界内容：清表（chunk 缓存由 chunks 模块按维度分键自清；
+  // 传送门按维度标记但一起清，新维度的门由 chunk view 重新喂入）
   entities.clear();
   buildings.clear();
   orderSnapshots.clear();
   entityDetails.clear();
+  portals.clear();
   interp.reset();
   clearSelection();
 }
@@ -317,6 +383,7 @@ export function resetWorld(): void {
   buildings.clear();
   orderSnapshots.clear();
   entityDetails.clear();
+  portals.clear();
   interp.reset();
   clearSelection();
   buildPlacing.value = null;

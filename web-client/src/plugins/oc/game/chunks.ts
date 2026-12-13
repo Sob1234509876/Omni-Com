@@ -7,6 +7,7 @@ import {
   CHUNK_MISS_RETRY_MS,
   CHUNK_TILES,
 } from "./constants";
+import { ingestPortals } from "./state";
 
 /**
  * 地形区块缓存：GET /public/oc/chunk → palette + indices（行主序 64×64）→ 每区块一张
@@ -126,6 +127,8 @@ async function fetchOne(entry: ChunkEntry, nowMs: number): Promise<void> {
     entry.state = "ready";
     entry.retryAt = 0;
     entry.readyPending = false;
+    // 锚点落在本区块的传送门随视图入表（upsert；upsert 幂等，拆门走 portal-update remove 帧）
+    if (view.portals !== undefined) ingestPortals(view.portals);
   } catch (error) {
     // 404/错误 = 服务端尚未生成该区块：负缓存等 WS chunk 就绪帧或超时重试
     entry.state = "missing";

@@ -68,8 +68,49 @@ export interface OcPlayerEntity {
   y: number;
 }
 
+/* ---------- 实体组件实例详情（OcServerApiEntity 的四个可空汇总槽位） ---------- */
+
+/**
+ * 工厂组件快照：id 是组件实例 id = PRODUCE/TRAIN 命令的 componentId 槽位；
+ * batchSize/speedMultiplier 为十进制字符串；recipeName = 执行中订单的配方（空闲 null）。
+ */
+export interface OcFactoryDetail {
+  id: number;
+  batchSize: string;
+  speedMultiplier: string;
+  recipeName: string | null;
+}
+
+/** 载具组件快照：id 是组件实例 id = BOARD/DEBARK 命令的 componentId 槽位；cargo 按乘员体型分组 */
+export interface OcCarrierDetail {
+  id: number;
+  cargo: Array<{ typeName: string; count: number }>;
+}
+
+/** 库存组件快照：id 是库存实例 id = LOAD/UNLOAD/TRANSFER 命令的 inventoryId 槽位；amount 十进制字符串 */
+export interface OcInventoryDetail {
+  id: number;
+  items: Array<{ name: string; amount: string }>;
+  /** 服务端按条数上限截断物品列表时的标记（完整地面不进帧） */
+  truncated: boolean;
+}
+
+/** 建造者组件快照：id 是组件实例 id = BUILD 命令的 componentId 槽位；speed 十进制字符串 */
+export interface OcBuilderDetail {
+  id: number;
+  speed: string;
+}
+
+/** 组件详情槽位（实体行统一携带；实体无该组件时为 null，建筑行缺席） */
+interface OcEntityComponentSlots {
+  factory?: OcFactoryDetail | null;
+  carrier?: OcCarrierDetail | null;
+  inventories?: OcInventoryDetail[] | null;
+  builder?: OcBuilderDetail | null;
+}
+
 /** GET /public/oc/chunk 的实体条目（OcApiEntity；radius 为新增字段，缺席按 0.3 兜底） */
-export interface OcEntity {
+export interface OcEntity extends OcEntityComponentSlots {
   id: number;
   typeName: string;
   dimensionId: number;
@@ -95,6 +136,22 @@ export interface OcBuilding {
 }
 
 /**
+ * 已放置的传送门（OcServerApiPortal）：x/y 是锚点瓦片整数坐标（2×2 占地的左上角），
+ * 目的地三槽位在门未配对时为 null（客户端按惰性门渲染）；id 是组件实例 id =
+ * PORTAL 命令的 componentId 槽位。传送门不持久化（服务端重启即无）。
+ */
+export interface OcPortal {
+  id: number;
+  typeName: string;
+  dimensionId: number;
+  x: number;
+  y: number;
+  destinationDimensionId: number | null;
+  destinationX: number | null;
+  destinationY: number | null;
+}
+
+/**
  * GET /public/oc/chunk 渲染指令条目（SingleColorRenderInstruction，服务端按 palette 类型下发）。
  * type 恒为 "single-color"；renders 与 palette 一一对应，第 i 条描述 palette[i] 类型瓦片；
  * color 为 "#RRGGBB"，每格颜色 = renders[indices[cell]].color，直接作为画布 fillStyle。
@@ -117,6 +174,8 @@ export interface OcChunkView {
   renders: SingleColorRenderInstruction[];
   entities: OcEntity[];
   buildings: OcBuilding[];
+  /** 锚点落在本区块的传送门（新契约字段；旧服务端缺席按无门处理） */
+  portals?: OcPortal[];
 }
 
 /** GET /private/oc/instructions 条目（OcApiInstruction，name 兼作存储 id） */
@@ -258,10 +317,11 @@ export interface OcOrderSnapshot {
 }
 
 /**
- * entity-update 帧的单条变更行。实体行带 rotation 无 width/height；建筑行带
- * width/height（瓦片整数）无 rotation（OcServerTickCollectorService 两种行共用数组）。
+ * entity-update 帧的单条变更行。实体行带 rotation 无 width/height，且统一携带四个组件
+ * 详情槽位（无组件时为 null）；建筑行带 width/height（瓦片整数）无 rotation、无详情槽位
+ * （OcServerTickCollectorService 两种行共用数组）。
  */
-export interface OcEntityChangeLine {
+export interface OcEntityChangeLine extends OcEntityComponentSlots {
   id: number;
   typeName: string;
   kind: "add" | "set" | "remove";
@@ -275,6 +335,23 @@ export interface OcEntityChangeLine {
   radius?: number;
   health: string;
   shield: string;
+}
+
+/**
+ * portal-update 帧：一个传送门的放置/目的地变更（每个门一帧，不挤 entity-update）。
+ * kind = add|set 为放置/目的地更新（upsert），remove = 拆除；目的地三槽位未配对时为 null。
+ */
+export interface OcPortalUpdateFrame {
+  event: "portal-update";
+  id: number;
+  typeName: string;
+  kind: "add" | "set" | "remove";
+  dimensionId: number;
+  x: number;
+  y: number;
+  destinationDimensionId: number | null;
+  destinationX: number | null;
+  destinationY: number | null;
 }
 
 /** WS 变更行与 REST 实体/建筑统一后的本地实时对象视图（width 非空 = 建筑） */
@@ -350,6 +427,7 @@ export type OcEventFrame =
   | { event: "snapshot"; dimensionId: number; tick: number; entities: OcEntity[] }
   | { event: "chunk"; dimensionId: number; x: number; y: number }
   | { event: "instruction-update"; name: string; state: string }
+  | OcPortalUpdateFrame
   | OcOrderUpdateFrame;
 
 /** 事件日志条目（调试用：WS 原始帧摘要） */

@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.server.service;
 
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import lombok.Data;
@@ -22,8 +23,12 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 // "x":..,"y":..,"rotation":..,"radius":..,"health":"..","shield":"..","factory":..|null,
 // "carrier":..|null,"inventories":[..]|null,"builder":..|null} — the four trailing component
 // summary slots mirror the OcServerApiEntity fields (null = the entity has no such component).
-// Buildings carry x/y/width/height as tile integers and no rotation; portal updates travel as
-// their own event (see portalChange). Frame shapes are documented on OcServerEngineService.
+// Building change line shape: {"id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
+// "x":..,"y":..,"width":n,"height":n,"health":"..","shield":"..","factory":..|null,
+// "inventories":[..]|null} — buildings carry x/y/width/height as tile integers, no rotation, and
+// the two component summary slots their payload carries (a building type mounts no carrier or
+// builder, so those slots do not exist on the building line); portal updates travel as their own
+// event (see portalChange). Frame shapes are documented on OcServerEngineService.
 //
 // Final state merge. The change lines are keyed "entity:<id>" / "building:<id>" and a later line
 // for a known key replaces the earlier one wholesale, so each id drains exactly once per push
@@ -81,23 +86,27 @@ public class OcServerTickCollectorService {
         merge("entity:" + payload.getId(), line);
     }
 
-    // Records one building change; positions are tile integers plus the type footprint.
-    public void buildingChange(long dimensionId, long id, @NonNull String typeName, @NonNull String kind,
-            long x, long y, int width, int height, @NonNull String health, @NonNull String shield) {
+    // Records one building change straight off the converted DTO (positions are tile integers
+    // plus the type footprint): the scalar slots ride next to the component summary slots the
+    // building payload carries, so a client that fills its building details from lines never
+    // needs a second fetch — the same contract the entity line already honours.
+    public void buildingChange(@NonNull String kind, @NonNull OcServerApiBuilding payload) {
         var line = new LinkedHashMap<String, Object>();
 
-        line.put("id", id);
-        line.put("typeName", typeName);
+        line.put(OcServerApiBuilding.ID_FIELD, payload.getId());
+        line.put(OcServerApiBuilding.TYPE_NAME_FIELD, payload.getTypeName());
         line.put("kind", kind);
-        line.put("dimensionId", dimensionId);
-        line.put("x", x);
-        line.put("y", y);
-        line.put("width", width);
-        line.put("height", height);
-        line.put("health", health);
-        line.put("shield", shield);
+        line.put(OcServerApiBuilding.DIMENSION_ID_FIELD, payload.getDimensionId());
+        line.put(OcServerApiBuilding.X_FIELD, payload.getX());
+        line.put(OcServerApiBuilding.Y_FIELD, payload.getY());
+        line.put(OcServerApiBuilding.WIDTH_FIELD, payload.getWidth());
+        line.put(OcServerApiBuilding.HEIGHT_FIELD, payload.getHeight());
+        line.put(OcServerApiBuilding.HEALTH_FIELD, payload.getHealth());
+        line.put(OcServerApiBuilding.SHIELD_FIELD, payload.getShield());
+        line.put(OcServerApiBuilding.FACTORY_FIELD, payload.getFactory());
+        line.put(OcServerApiBuilding.INVENTORIES_FIELD, payload.getInventories());
 
-        merge("building:" + id, line);
+        merge("building:" + payload.getId(), line);
     }
 
     // Records one portal placement/destination change as its own broadcast frame (portals are

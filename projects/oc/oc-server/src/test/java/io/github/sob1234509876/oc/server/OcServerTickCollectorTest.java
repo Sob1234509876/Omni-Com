@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.server;
 
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import io.github.sob1234509876.oc.server.service.OcServerTickCollectorService;
@@ -26,6 +27,21 @@ class OcServerTickCollectorTest {
         payload.setRotation(0);
         payload.setRadius(0.3d);
         payload.setHealth(health);
+        payload.setShield("0");
+        return payload;
+    }
+
+    // A minimal building payload for the line recorder (2x2 footprint at tile (3, 3)).
+    private static OcServerApiBuilding buildingPayload(long id) {
+        var payload = new OcServerApiBuilding();
+        payload.setId(id);
+        payload.setTypeName("warehouse");
+        payload.setDimensionId(0);
+        payload.setX(3);
+        payload.setY(3);
+        payload.setWidth(2);
+        payload.setHeight(2);
+        payload.setHealth("500");
         payload.setShield("0");
         return payload;
     }
@@ -57,7 +73,7 @@ class OcServerTickCollectorTest {
         collector.entityChange("add", payload(1, 1, "100"));
         collector.chunkLoaded(0, 0, 0);
         collector.instructionChanged("flow", "registered");
-        collector.buildingChange(0, 9, "warehouse", "set", 3, 3, 2, 2, "500", "0");
+        collector.buildingChange("set", buildingPayload(9));
 
         assertEquals(2, collector.drainBroadcastFrames().size());
         assertEquals(2, collector.drainEntityChanges(128).size());
@@ -66,11 +82,24 @@ class OcServerTickCollectorTest {
     }
 
     @Test
-    @DisplayName("建筑行携带占地尺寸")
-    void buildingLinesCarryFootprint() {
+    @DisplayName("建筑行携带占地尺寸与组件摘要槽位；无组件时槽位为 null")
+    void buildingLinesCarryFootprintAndTheSummarySlots() {
         var collector = new OcServerTickCollectorService();
 
-        collector.buildingChange(0, 9, "warehouse", "add", 3, 3, 2, 2, "500", "0");
+        var bare = buildingPayload(9);
+        collector.buildingChange("add", bare);
+        var withComponents = buildingPayload(10);
+        var factory = new OcServerApiEntity.Factory();
+        factory.setId(91);
+        factory.setBatchSize("1");
+        factory.setSpeedMultiplier("1");
+        withComponents.setFactory(factory);
+        var inventory = new OcServerApiEntity.Inventory();
+        inventory.setId(92);
+        inventory.setItems(java.util.List.of());
+        inventory.setTruncated(false);
+        withComponents.setInventories(java.util.List.of(inventory));
+        collector.buildingChange("add", withComponents);
         collector.chunkLoaded(0, 1, 1);
         collector.instructionChanged("flow", "cancelled");
 
@@ -82,9 +111,13 @@ class OcServerTickCollectorTest {
         assertTrue(frames.get(1).containsKey("name"));
 
         var lines = collector.drainEntityChanges(128);
-        assertEquals(1, lines.size());
+        assertEquals(2, lines.size());
         assertEquals(2, lines.get(0).get("width"));
         assertEquals(2, lines.get(0).get("height"));
+        assertNull(lines.get(0).get("factory"), "a bare warehouse mounts no factory");
+        assertNull(lines.get(0).get("inventories"));
+        assertSameFactory(factory, lines.get(1).get("factory"));
+        assertEquals(java.util.List.of(inventory), lines.get(1).get("inventories"));
     }
 
     @Test

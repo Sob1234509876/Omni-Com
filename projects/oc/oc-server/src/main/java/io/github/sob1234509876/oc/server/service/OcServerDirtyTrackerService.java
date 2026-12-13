@@ -250,7 +250,9 @@ public class OcServerDirtyTrackerService {
     }
 
     // Files one building payload into the dirty/removal sets and the push line queue; the same
-    // per id reconciliation as the entity side.
+    // per id reconciliation as the entity side. The component summary slots (factory,
+    // inventories) ride the payload, so a floor whose contents changed this tick diffs as a set
+    // and the client's building panel refreshes without a re-fetch.
     private void track(@NonNull String kind, @NonNull OcServerApiBuilding payload) {
         if (OcServerTickCollectorService.KIND_REMOVE.equals(kind)) {
             dirty.remove("building:" + payload.getId());
@@ -260,9 +262,7 @@ public class OcServerDirtyTrackerService {
             dirty.put("building:" + payload.getId(), payload);
         }
 
-        tickCollector.buildingChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
-                kind, payload.getX(), payload.getY(), payload.getWidth(), payload.getHeight(),
-                payload.getHealth(), payload.getShield());
+        tickCollector.buildingChange(kind, payload);
     }
 
     // Removes and returns every dirty payload; called by the periodic persistence pass.

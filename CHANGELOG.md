@@ -10,6 +10,30 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 
+### Added
+- Placed portals are exposed end to end: chunk views carry a `portals`
+  array, the event bus broadcasts `portal-update` frames (add/set/remove
+  with the destination reference), and the client tracks them in a portal
+  map with ground rendering and radar dots.
+- Building payloads carry component summaries (factory batch/recipe,
+  inventory floor items truncated at 8) so the selection panel renders
+  produce/inventory sections for buildings too.
+
+### Fixed
+- Chunk archives are seed-stamped now: the chunk meta records the world seed
+  it was generated under, and loading validates it against the live world
+  seed - an archive from an older world regenerates instead of seaming
+  against freshly generated chunks (the owner's torn-map report: this
+  session's fresh world doc vs old-seed FTP archives).
+- The opening base claims the warehouse stock floor's inventory ownership for
+  the player, so TRANSFER commands out of the warehouse no longer answer 403.
+
+### Changed
+- The selection panel's build section renders for entities carrying the
+  builder component (the player with the builder arm), not only for
+  building entries - closing the "builder box missing" report. The building
+  branch keeps its footprint info only.
+
 ### Fixed
 - Noise-generated tiles carried no tile tags, so every BUILD order's ground
   check failed and the browser build test would have dropped all placements:
