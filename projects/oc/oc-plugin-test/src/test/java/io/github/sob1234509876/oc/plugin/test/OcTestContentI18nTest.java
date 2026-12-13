@@ -34,6 +34,11 @@ class OcTestContentI18nTest {
         assertEquals("丧尸", merged.getProperty(OcTestContentFactory.ZOMBIE_ENTITY_KEY));
         assertEquals("熔炉", merged.getProperty(OcTestContentFactory.SMELTER_BUILDING_KEY));
         assertEquals("熔炼铁锭", merged.getProperty(OcTestContentFactory.SMELT_IRON_RECIPE_KEY));
+        // The production-loop recipes read Chinese too: train the engineer, train the tank,
+        // build the smelter.
+        assertEquals("训练工程单位", merged.getProperty(OcTestContentFactory.TRAIN_ENGINEER_RECIPE_KEY));
+        assertEquals("训练坦克", merged.getProperty(OcTestContentFactory.TRAIN_TANK_RECIPE_KEY));
+        assertEquals("建造熔炉", merged.getProperty(OcTestContentFactory.BUILD_SMELTER_RECIPE_KEY));
         // Engine built-in keys ride the plugin pack: the client default language reads Chinese.
         assertEquals("玩家", merged.getProperty(OcEngine.PLAYER_ENTITY_KEY));
         assertEquals("仓库", merged.getProperty(OcEngine.WAREHOUSE_BUILDING_KEY));

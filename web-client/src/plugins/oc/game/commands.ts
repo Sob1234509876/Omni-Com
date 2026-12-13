@@ -139,6 +139,11 @@ function factoryComponentId(entityId: number): number {
   );
 }
 
+/** 建造者组件 id：实体详情的 builder 槽位优先，回退实体 id 本身 */
+function builderComponentId(entityId: number): number {
+  return entityDetails.get(entityId)?.builder?.id ?? entityId;
+}
+
 /** PRODUCE：代表性实体发起点，amount = batchSize 或输入值（natural 字符串） */
 export function commandProduce(entityId: number, recipeName: string, amount: string): void {
   void issue("produce", {
@@ -187,7 +192,7 @@ export function commandTransfer(
 
 /* ---------- 建造（放置模式结束后由画布左键触发） ---------- */
 
-/** BUILD：对每个选中的建造者逐个发（componentId = 建造者实体 id） */
+/** BUILD：对每个选中的建造者逐个发（componentId = 建造者组件 id） */
 export function commandBuild(recipeName: string, x: number, y: number): void {
   const builders = pruneSelection();
   if (builders.length === 0) return;
@@ -197,7 +202,7 @@ export function commandBuild(recipeName: string, x: number, y: number): void {
     builders.map(async (builderId) => {
       try {
         const command = await sendCommand("build", {
-          componentId: builderId,
+          componentId: builderComponentId(builderId),
           recipeName,
           dimensionId: currentDimensionId.value,
           x,

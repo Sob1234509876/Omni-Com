@@ -11,6 +11,21 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 
 ### Added
+- A full production loop for the army: the warehouse assembler trains the
+  player and the new builder unit (train-engineer: iron ore x5), the
+  smelter (now buildable through the new build-smelter recipe, iron ore
+  x10) smelts ore and assembles tanks (train-tank: iron ingots x10), and
+  the tank entity finally carries the player faction so its cannon fights
+  for the player. All new recipes carry zh-CN/en-US language pack entries.
+- Inventory drag-transfer now accepts buildings as the drop target: the
+  canvas drop falls back from the entity hit to the building hit, so the
+  player can throw ore back into the warehouse floor (the reverse of the
+  warehouse-to-unit drag), with dedicated miss/no-target hints.
+- The selection panel's order line reads the live order snapshot: order
+  type label (move/attack/produce/train/build/board/...), state, progress
+  percent while running, and a queued count (`+N`) — plus a new `dropped`
+  order state (warning toast, deduplicated per unit) so silent drops are
+  visible.
 - Building rows now carry component summaries end to end (`factory` with the
   component id / batch / running recipe, `inventories` with items truncated
   at 8 per floor), so the selection panel renders working produce/train and

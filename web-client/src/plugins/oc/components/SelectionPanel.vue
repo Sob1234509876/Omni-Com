@@ -172,9 +172,43 @@ function startBuild(recipeName: string | null): void {
   buildRecipe.value = recipeName;
 }
 
-/* ---------- 订单状态 ---------- */
-function orderState(representativeId: number): string {
-  return orderSnapshots.get(representativeId)?.state ?? "none";
+/* ---------- 订单状态 ----------
+ * 面单一行聚合当前订单的全部可见信息：「订单: 类型 · 状态 · 进度% · +N 排队」。
+ * 数据源 orderSnapshots（REST 快照 + WS order-update 热更新）：current.type 映射
+ * oc.game.orderType.* 类型标签，state 映射 oc.game.orderState.*（dropped = 失败），
+ * running 态追加 fraction 百分比，pending > 0 时追加排队计数。
+ */
+/** 订单类型 wire 名 → i18n key（服务端 typeName 兜底是类名，未知类型直接显示原始值） */
+const ORDER_TYPE_KEYS: Record<string, string> = {
+  move: "oc.game.orderType.move",
+  "attack-move": "oc.game.orderType.attackMove",
+  attack: "oc.game.orderType.attack",
+  produce: "oc.game.orderType.produce",
+  train: "oc.game.orderType.train",
+  build: "oc.game.orderType.build",
+  board: "oc.game.orderType.board",
+  debark: "oc.game.orderType.debark",
+  load: "oc.game.orderType.load",
+  unload: "oc.game.orderType.unload",
+  action: "oc.game.orderType.action",
+};
+
+function orderLabel(representativeId: number): string {
+  void uiVersion.value; // 快照 Map 非响应式：依赖 uiVersion bump 触发重算
+  const snapshot = orderSnapshots.get(representativeId);
+  const parts: string[] = [];
+  const type = snapshot?.current?.type;
+  if (type !== undefined) {
+    const key = ORDER_TYPE_KEYS[type];
+    parts.push(key === undefined ? type : t(key));
+  }
+  parts.push(t(`oc.game.orderState.${snapshot?.state ?? "none"}`));
+  if (snapshot !== undefined && snapshot.current !== null && snapshot.state === "running") {
+    parts.push(`${Math.round(snapshot.fraction * 100)}%`);
+  }
+  const pendingCount = snapshot?.pending.length ?? 0;
+  if (pendingCount > 0) parts.push(t("oc.game.orderState.queueCount", { count: pendingCount }));
+  return parts.join(" · ");
 }
 
 /* ---------- 进入传送门 ---------- */
@@ -233,7 +267,7 @@ function onEnterPortal(entry: SelectionEntry): void {
           {{ (entities.get(entry.representativeId) ?? buildings.get(entry.representativeId))?.shield ?? "-" }}
         </span>
         <span class="entry-order">
-          {{ t("oc.game.panel.order") }}: {{ t(`oc.game.orderState.${orderState(entry.representativeId)}`) }}
+          {{ t("oc.game.panel.order") }}: {{ orderLabel(entry.representativeId) }}
         </span>
       </p>
 

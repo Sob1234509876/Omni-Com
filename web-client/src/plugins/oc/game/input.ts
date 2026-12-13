@@ -19,7 +19,7 @@ import { showInfo } from "../errors";
 /**
  * 画布输入：左键点击命中选择（shift 加选）、左键拖拽框选、右键 MOVE/ATTACK、
  * 左键双击空地 ATTACK_MOVE、滚轮以鼠标为中心缩放、边缘滚动状态采集、
- * 建造放置模式（下一左键发 BUILD）、库存条目 HTML5 拖放到画布单位 → TRANSFER。
+ * 建造放置模式（下一左键发 BUILD）、库存条目 HTML5 拖放到画布单位/建筑 → TRANSFER。
  * 相机键盘滚动由 window 级 keydown/keyup 采集（pressKeys），渲染循环消费：
  * 方向键与 WASD 两套并存，按住 Control 的加速在消费处判断（keys 集合里跟踪 "Control"）。
  */
@@ -260,35 +260,59 @@ export function attachGameInput(
     input.dragBox = null;
   }
 
-  /** 库存条目拖放到画布：命中友好单位（≠ 源实体）→ TRANSFER */
+  /** 库存条目拖放到画布：可投放（友好单位或带库存的建筑）时显示 move 光标 */
   function onDragOver(event: DragEvent): void {
     if (pendingTransfer.value === null) return;
     event.preventDefault();
     if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "move";
   }
 
+  /**
+   * 库存条目拖放到画布 → TRANSFER。目标判定两级：命中友好实体（≠ 源）走实体路径
+   * （详情镜像取库存）；实体未命中时兜底 hitBuilding —— 仓库等建筑是合法接收方
+   * （≠ 源宿主），目标库存 id 取建筑行 inventories 的第一个槽位（契约未下发容量，
+   * 满仓与否由服务端校验，拒绝时走命令错误 toast）；两级都落空 → miss 提示。
+   */
   function onDrop(event: DragEvent): void {
     const pending = pendingTransfer.value;
     if (pending === null) return;
     event.preventDefault();
     const world = worldOf(event.offsetX, event.offsetY);
+    // 实体路径：友好单位（≠ 源实体）→ 对方详情镜像的第一个库存槽位
     const entityId = hitEntity(world.x, world.y);
-    const target = entityId !== null ? entities.get(entityId) : undefined;
-    if (
-      entityId === null ||
-      target === undefined ||
-      entityId === pending.sourceEntityId ||
-      HOSTILE_TYPES.has(target.typeName)
-    ) {
+    if (entityId !== null) {
+      const target = entities.get(entityId);
+      if (
+        target === undefined ||
+        entityId === pending.sourceEntityId ||
+        HOSTILE_TYPES.has(target.typeName)
+      ) {
+        showInfo(i18n.global.t("oc.game.panel.transferDropMiss"));
+        return;
+      }
+      const targetInventoryId = firstInventoryId(entityId);
+      if (targetInventoryId === null) {
+        showInfo(i18n.global.t("oc.game.panel.transferNoTarget"));
+        return;
+      }
+      commandTransfer(pending.sourceInventoryId, targetInventoryId, pending.itemName, pending.amount);
+      pendingTransfer.value = null;
+      return;
+    }
+    // 建筑兜底：拖到仓库等建筑上也能转进（库存槽位在 buildings 表条目上）
+    const buildingId = hitBuilding(world.x, world.y);
+    if (buildingId === null || buildingId === pending.sourceEntityId) {
+      // 未命中任何接收方（空地/拖回自身宿主）→ miss 提示
       showInfo(i18n.global.t("oc.game.panel.transferDropMiss"));
       return;
     }
-    const targetInventoryId = firstInventoryId(entityId);
-    if (targetInventoryId === null) {
+    const buildingSlot = buildings.get(buildingId)?.inventories?.[0];
+    if (buildingSlot === undefined) {
+      // 建筑没有可用库存槽位 → no-target 提示
       showInfo(i18n.global.t("oc.game.panel.transferNoTarget"));
       return;
     }
-    commandTransfer(pending.sourceInventoryId, targetInventoryId, pending.itemName, pending.amount);
+    commandTransfer(pending.sourceInventoryId, buildingSlot.id, pending.itemName, pending.amount);
     pendingTransfer.value = null;
   }
 

@@ -17,7 +17,7 @@ import {
   onEvent,
   subscribe,
 } from "../composables/event-bus";
-import { showError } from "../errors";
+import { showError, showWarning } from "../errors";
 import { useOcSessionStore } from "../stores/session";
 import * as chunks from "../game/chunks";
 import { gameCamera } from "../game/camera";
@@ -59,6 +59,8 @@ function contentLang(): string {
 const unsubscribers: Array<() => void> = [];
 let entityPollTimer: number | null = null;
 let wired = false;
+/** 已警告过 dropped 的实体 id：连续 dropped 帧只警告一次，离开失败态后重新武装 */
+const droppedToasted = new Set<number>();
 
 /* ---------- WS 帧接线（幂等；处理器集合随页面卸载解绑） ---------- */
 function wireEvents(): void {
@@ -82,7 +84,18 @@ function wireEvents(): void {
     onEvent("order-update", (frame) => {
       const now = performance.now();
       applyOrderUpdate(frame, now);
-      if (frame.hostKind === "entity") ordersCache.markFresh(frame.hostId, now);
+      if (frame.hostKind !== "entity") return;
+      ordersCache.markFresh(frame.hostId, now);
+      // 订单失败（dropped）：面板状态显示「失败」+ 警告 toast 一次（成功类回显此前
+      // 已按产品要求移除，这里只补失败提示）；同一实体连续 dropped 帧去重防刷屏
+      if (frame.state === "dropped") {
+        if (!droppedToasted.has(frame.hostId)) {
+          droppedToasted.add(frame.hostId);
+          showWarning(t("oc.game.orderDropped"));
+        }
+      } else {
+        droppedToasted.delete(frame.hostId);
+      }
     }),
     // instruction-update 无专用 UI（物流指令面板不在游戏页），忽略
   );
@@ -197,6 +210,7 @@ watch(
     resetWorld();
     chunks.reset();
     ordersCache.reset();
+    droppedToasted.clear(); // 登出清空失败警告去重表，重新登录后同一实体重新武装
     resetContentTexts();
     registry.reset();
     textures.reset();

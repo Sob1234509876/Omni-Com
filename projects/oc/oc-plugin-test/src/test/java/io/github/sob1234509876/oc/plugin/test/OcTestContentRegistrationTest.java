@@ -168,6 +168,9 @@ class OcTestContentRegistrationTest {
         assertEquals(1d, tank.getMaxSpeed());
         assertEquals(0.5d, tank.getRadius());
         OcTestSupport.assertAmount(500L, tank.getMaxHealth());
+        // The trained tank fights for the player faction (combat reads the type's team).
+        assertSame(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY),
+                tank.getTeam(), "the tank fights for the player faction");
         assertEquals(1, tank.getTurrets().size());
         assertSame(OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_KEY),
                 tank.getTurrets().get(0));
@@ -221,10 +224,16 @@ class OcTestContentRegistrationTest {
         OcTestSupport.assertAmount(400L, smelter.getMaxHealth());
         assertEquals(1, smelter.getFactories().size());
         assertEquals(1, smelter.getInventories().size());
+        assertEquals(1, smelter.getTilesCanBeOn().size(),
+                "the smelter sits on buildable ground like the warehouse");
+        assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_KEY,
+                smelter.getTilesCanBeOn().get(0).getNameKey());
     }
 
     @Test
-    @DisplayName("build 与 train recipe：build-warehouse 2 ore → warehouse；train-player 免费 → player")
+    @DisplayName("build 与 train recipe：build-warehouse 2 ore → warehouse、build-smelter 10 ore → smelter；"
+            + "train-player 免费 → player、train-engineer 5 ore → builder-unit、train-tank 10 ingot → tank，"
+            + "train 挂 factory、build 挂 builder 臂")
     void buildAndTrainRecipesAreRegistered() {
         OcEngine engine = OcTestSupport.engine(8L);
         var buildRecipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
@@ -233,14 +242,63 @@ class OcTestContentRegistrationTest {
         OcTestSupport.assertAmount(2L, buildRecipe.getInput().get(0).getAmount());
         assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY),
                 buildRecipe.getOutput());
+        // The build recipes mount both builder arms: the player's construction arm and the
+        // builder unit's arm raise both buildings.
+        assertEquals(2, buildRecipe.getRecipeUsers().size());
+        assertEquals("oc.testplugin.builder.builder-arm",
+                buildRecipe.getRecipeUsers().get(0).getNameKey());
+        assertEquals("oc.testplugin.builder.builder-arm",
+                buildRecipe.getRecipeUsers().get(1).getNameKey());
+
+        var buildSmelter = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
+                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_SMELTER_RECIPE_KEY);
+        assertEquals(1, buildSmelter.getInput().size());
+        OcTestSupport.assertAmount(10L, buildSmelter.getInput().get(0).getAmount());
+        assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY,
+                ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
+                        buildSmelter.getInput().get(0)).getType().getNameKey());
+        assertSame(OcTestSupport.building(engine, OcTestContentFactory.SMELTER_BUILDING_KEY),
+                buildSmelter.getOutput());
+        assertEquals(2, buildSmelter.getRecipeUsers().size());
 
         var trainPlayer = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
                 OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_PLAYER_RECIPE_KEY);
         assertTrue(trainPlayer.getInput().isEmpty(), "the classic training recipe is free");
         assertSame(OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 trainPlayer.getUnit());
-        assertEquals(1, engine.registryOf(OcEngineApiBuildRecipe.class).size());
-        assertEquals(1, engine.registryOf(OcEngineApiEntityRecipe.class).size());
+        assertEquals(1, trainPlayer.getRecipeUsers().size(), "the warehouse trains players");
+        assertEquals("oc.testplugin.factory.warehouse-assembler",
+                trainPlayer.getRecipeUsers().get(0).getNameKey());
+
+        var trainEngineer = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
+                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_ENGINEER_RECIPE_KEY);
+        assertEquals(1, trainEngineer.getInput().size());
+        OcTestSupport.assertAmount(5L, trainEngineer.getInput().get(0).getAmount());
+        assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY,
+                ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
+                        trainEngineer.getInput().get(0)).getType().getNameKey());
+        assertSame(OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY),
+                trainEngineer.getUnit());
+        assertEquals(1, trainEngineer.getRecipeUsers().size(),
+                "the warehouse trains engineers");
+        assertEquals("oc.testplugin.factory.warehouse-assembler",
+                trainEngineer.getRecipeUsers().get(0).getNameKey());
+
+        var trainTank = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
+                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_TANK_RECIPE_KEY);
+        assertEquals(1, trainTank.getInput().size());
+        OcTestSupport.assertAmount(10L, trainTank.getInput().get(0).getAmount());
+        assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY,
+                ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
+                        trainTank.getInput().get(0)).getType().getNameKey());
+        assertSame(OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY),
+                trainTank.getUnit());
+        assertEquals(1, trainTank.getRecipeUsers().size(), "the smelter assembles tanks");
+        assertEquals("oc.testplugin.factory.smelter-assembler",
+                trainTank.getRecipeUsers().get(0).getNameKey());
+
+        assertEquals(2, engine.registryOf(OcEngineApiBuildRecipe.class).size());
+        assertEquals(3, engine.registryOf(OcEngineApiEntityRecipe.class).size());
     }
 
     @Test
@@ -450,7 +508,8 @@ class OcTestContentRegistrationTest {
         for (String name : List.of(OcTestContentFactory.PLAYER_ENTITY_KEY,
                 OcTestContentFactory.BASE_TRUCK_ENTITY_KEY,
                 OcTestContentFactory.SOLDIER_ENTITY_KEY,
-                OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY)) {
+                OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY,
+                OcTestContentFactory.TANK_ENTITY_KEY)) {
             assertSame(playerFaction, OcTestSupport.entity(engine, name).getTeam(),
                     name + " fights for the player faction");
         }

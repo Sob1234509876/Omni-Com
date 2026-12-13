@@ -310,7 +310,8 @@ export interface OcOrderUpdateFrame {
   current: OcOrderSummary | null;
   progress: string;
   fraction: number;
-  state: "queued" | "running" | "done" | "timeout";
+  /** dropped = 订单失败被丢弃（引擎侧拒绝：满仓/容器离场等）；旧服务端不下发该值 */
+  state: "queued" | "running" | "done" | "timeout" | "dropped";
 }
 
 /** GET /private/oc/orders 响应（订单队列快照：current + progress + pending 摘要） */

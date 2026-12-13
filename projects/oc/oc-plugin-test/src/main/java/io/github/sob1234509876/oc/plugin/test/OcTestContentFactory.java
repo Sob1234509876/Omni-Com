@@ -100,7 +100,10 @@ public class OcTestContentFactory {
     public static final String PLAYER_TEAM_KEY = OcPlayerFactionTeam.FACTION_NAME;
     public static final String WAREHOUSE_BUILDING_KEY = OcEngine.WAREHOUSE_BUILDING_KEY;
     public static final String BUILD_WAREHOUSE_RECIPE_KEY = "oc.testplugin.build-recipe.build-warehouse";
+    public static final String BUILD_SMELTER_RECIPE_KEY = "oc.testplugin.build-recipe.build-smelter";
     public static final String TRAIN_PLAYER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-player";
+    public static final String TRAIN_ENGINEER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-engineer";
+    public static final String TRAIN_TANK_RECIPE_KEY = "oc.testplugin.entity-recipe.train-tank";
     public static final String RECYCLE_ACTION_KEY = "oc.testplugin.action.recycle";
     public static final String RAIN_WEATHER_KEY = "oc.testplugin.weather.rain";
     public static final String SUN_WEATHER_KEY = "oc.testplugin.weather.sun";
@@ -304,9 +307,11 @@ public class OcTestContentFactory {
         buildWarehouse.getInput()
                 .add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(2L)));
 
-        // The TRAIN recipe slot: free training of one player unit.
+        // The TRAIN recipe slot: free training of one player unit, mounted on the warehouse
+        // assembler — the recipe user contract that makes the assembly line offer it.
         var trainPlayer = new OcEngineEntityRecipe(TRAIN_PLAYER_RECIPE_KEY,
                 "oc.testplugin.entity-recipe.train-player.description", 0L, player);
+        trainPlayer.getRecipeUsers().add(assembler);
 
         // Weathers: the classic rain, the extension storm and the clear sky sun.
         var rain = new OcEngineWeather(RAIN_WEATHER_KEY,
@@ -429,6 +434,15 @@ public class OcTestContentFactory {
         builderBag.setSize(OcEngineAmounts.natural(200L));
         builderUnit.getInventories().add(builderBag);
 
+        // The engineer's TRAIN recipe: five ore batches train one builder unit — the missing
+        // production path the warehouse assembler mounts, so the storage hall trains engineers
+        // the same way it trains players.
+        var trainEngineer = new OcEngineEntityRecipe(TRAIN_ENGINEER_RECIPE_KEY,
+                "oc.testplugin.entity-recipe.train-engineer.description", 0L, builderUnit);
+        trainEngineer.getInput()
+                .add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(5L)));
+        trainEngineer.getRecipeUsers().add(assembler);
+
         // The soldier: the combat path carrier on the player faction, animated through the
         // plugin's script render.
         var soldier = new OcEngineEntity(SOLDIER_ENTITY_KEY,
@@ -454,6 +468,7 @@ public class OcTestContentFactory {
         tank.setRadius(0.5d);
         tank.setMaxHealth(OcEngineAmounts.natural(500L));
         tank.setMaxShield(OcEngineAmounts.ZERO);
+        tank.setTeam(playerFaction);
         tank.setTexture(texture("entities", "tank-hull"));
         tank.getTurrets().add(tankCannon);
         tank.setRender(OcTestTankRender.getInstance());
@@ -501,7 +516,31 @@ public class OcTestContentFactory {
         smelter.getFactories().add(smelterAssembler);
         smelter.setTexture(texture("buildings", SMELTER_BUILDING_NAME));
         smelter.setRender(OcTestSingleColorRender.of(SMELTER_COLOR));
+        // The smelter sits on buildable ground like the warehouse — the build order ground
+        // check drops anchor tiles that carry none of these tags.
+        smelter.getTilesCanBeOn().add(buildableTag);
         smeltIron.getRecipeUsers().add(smelterAssembler);
+
+        // The tank's TRAIN recipe: ten ingots assemble one tank — the smelter assembler mounts
+        // it, so the heavy metal work (smelting and tank assembly) stays on the smelter while
+        // the warehouse trains the softer bodies.
+        var trainTank = new OcEngineEntityRecipe(TRAIN_TANK_RECIPE_KEY,
+                "oc.testplugin.entity-recipe.train-tank.description", 0L, tank);
+        trainTank.getInput()
+                .add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(10L)));
+        trainTank.getRecipeUsers().add(smelterAssembler);
+
+        // The smelter's BUILD recipe: ten ore raise one smelter — the engineer's construction
+        // menu grows past the warehouse. The build recipes' users are the builder arms: both
+        // the player's construction arm and the builder unit's arm raise both buildings.
+        var buildSmelter = new OcEngineBuildRecipe(BUILD_SMELTER_RECIPE_KEY,
+                "oc.testplugin.build-recipe.build-smelter.description", 0L, smelter);
+        buildSmelter.getInput()
+                .add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(10L)));
+        buildWarehouse.getRecipeUsers().add(playerArm);
+        buildWarehouse.getRecipeUsers().add(builderArm);
+        buildSmelter.getRecipeUsers().add(playerArm);
+        buildSmelter.getRecipeUsers().add(builderArm);
 
         // The logistic pair: pipe flow budget and the portal with a crew filter, both with
         // the draft artwork wired as their texture URL.
@@ -591,7 +630,12 @@ public class OcTestContentFactory {
         engine.registryOf(OcEngineApiRecipe.class).put(smeltIron.getNameKey(), smeltIron);
         engine.registryOf(OcEngineApiBuildRecipe.class)
                 .put(buildWarehouse.getNameKey(), buildWarehouse);
+        engine.registryOf(OcEngineApiBuildRecipe.class)
+                .put(buildSmelter.getNameKey(), buildSmelter);
         engine.registryOf(OcEngineApiEntityRecipe.class).put(trainPlayer.getNameKey(), trainPlayer);
+        engine.registryOf(OcEngineApiEntityRecipe.class)
+                .put(trainEngineer.getNameKey(), trainEngineer);
+        engine.registryOf(OcEngineApiEntityRecipe.class).put(trainTank.getNameKey(), trainTank);
         engine.registryOf(OcEngineApiWeather.class).put(rain.getNameKey(), rain);
         engine.registryOf(OcEngineApiWeather.class).put(storm.getNameKey(), storm);
         engine.registryOf(OcEngineApiWeather.class).put(sun.getNameKey(), sun);
