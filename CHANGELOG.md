@@ -19,8 +19,6 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   friendly unit on the canvas issues TRANSFER from the warehouse floor.
   Building rows on the wire, the client building map, and the panel sections
   are shape-aligned (details nullable for servers without the feature).
-
-### Added
 - Placed portals are exposed end to end: chunk views carry a `portals`
   array, the event bus broadcasts `portal-update` frames (add/set/remove
   with the destination reference), and the client tracks them in a portal
@@ -30,6 +28,13 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   produce/inventory sections for buildings too.
 
 ### Fixed
+- Walking units stream their movement now: the dirty tracker diffs entities
+  by api id over the payload value (mirroring the buildings scan), so a
+  position/health/rotation change emits a `set` line at tick rate. The old
+  identity-only diff never pushed a movement — clients saw units teleport
+  between chunk views — while stationary entities still push nothing.
+  Removals frame from the stored payload, so a gone instance is never
+  reconverted.
 - Chunk archives are seed-stamped now: the chunk meta records the world seed
   it was generated under, and loading validates it against the live world
   seed - an archive from an older world regenerates instead of seaming

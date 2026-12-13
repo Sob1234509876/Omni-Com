@@ -141,6 +141,34 @@ class OcServerDirtyTrackerTest {
     }
 
     @Test
+    @DisplayName("同区块内移动产生 set 帧：行走单位以 tick 率推送位置流")
+    void walkingEntityStreamsPositionSets() {
+        var fx = OcServerTestSupport.fixture();
+        var player = fx.spawnPlayer(2, 2);
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.dirtyTracker.drainDirty();
+        fx.tickCollector.drainEntityChanges(128);
+
+        // Stationary entity: equal payloads → no line at all.
+        fx.dirtyTracker.afterTick(fx.engine);
+        assertTrue(fx.tickCollector.drainEntityChanges(128).isEmpty());
+
+        // Same-chunk movement: the payload value diff catches the position write → one set.
+        player.setLocation(new OcEnginePreciseLocation(fx.engine.dimensions().get(0), 5.5d, 2.5d));
+        fx.dirtyTracker.afterTick(fx.engine);
+
+        var id = OcServerEngineService.apiId(player.getId());
+        var lines = fx.tickCollector.drainEntityChanges(128).stream()
+                .filter(line -> line.get("id").equals(id))
+                .toList();
+        assertEquals(1, lines.size());
+        assertEquals("set", lines.get(0).get("kind"));
+        assertEquals(5.5d, lines.get(0).get("x"));
+        assertTrue(fx.dirtyTracker.drainDirty().containsKey("entity:" + id));
+        assertTrue(fx.dirtyTracker.drainRemovals().isEmpty());
+    }
+
+    @Test
     @DisplayName("建筑 tile 扫描 diff：落成 add、受损 set、离格 remove；空格 tile 替换不发帧")
     void buildingScanDiffTracksTileStanding() {
         var fx = OcServerTestSupport.fixture();

@@ -15,12 +15,10 @@ import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,9 +35,11 @@ import java.util.concurrent.ConcurrentHashMap;
 // persistence.
 //
 // Why everything is diffed at the tick boundary. Entities and buildings both diff against a per
-// chunk snapshot taken at the end of the previous tick. Entities come from entitiesIn (identity
-// diff: add/remove; field mutations ride the next chunk view or the next add, movement notifiers
-// were never part of the push cadence). Buildings come from
+// chunk snapshot taken at the end of the previous tick, keyed by api id over the payload value.
+// Entities come from entitiesIn: unseen id is an add, a changed payload is a set, a missing id is
+// a remove — the value diff is what makes walking units stream position sets at tick rate (the
+// old identity-only diff never pushed a movement, so clients only saw units move when the next
+// chunk view or add happened to refresh them). Buildings come from
 // OcEngineChunkAccess#buildingsIn(OcEngineChunk) — since the TileInstance rework the chunk keeps
 // no building list at all, buildings stand on tile instances and the grid walk is the only
 // enumeration — keyed by building id with a payload value diff: first sight is an add, a changed
@@ -76,9 +76,9 @@ public class OcServerDirtyTrackerService {
     @NonNull
     private Set<@NonNull ChunkKey> subscribedChunks = ConcurrentHashMap.newKeySet();
 
-    // The entity snapshot of the previous tick per chunk, identity keyed.
+    // The entity payload snapshot (api id to payload) of the previous tick per chunk.
     @NonNull
-    private final Map<@NonNull OcEngineChunk, @NonNull List<@NonNull OcEngineEntityInstance>> entitySnapshots = new IdentityHashMap<>();
+    private final Map<@NonNull OcEngineChunk, @NonNull Map<@NonNull Long, @NonNull OcServerApiEntity>> entitySnapshots = new IdentityHashMap<>();
 
     // The building payload snapshot (api id to payload) of the previous tick per chunk.
     @NonNull
@@ -178,26 +178,34 @@ public class OcServerDirtyTrackerService {
     }
 
     // The entity delta of this tick against the previous snapshot, bullets already filtered.
+    // Keyed by api id over the payload value like the buildings: unseen id is an add, a changed
+    // payload is a set — that set is the walking unit's position stream — and a missing id is a
+    // remove (framed from the stored payload, so a gone instance is never reconverted).
     private void diffEntities(@NonNull OcEngineChunk chunk, boolean fresh) {
-        var current = OcEngineChunkAccess.entitiesIn(chunk);
-        var previous = fresh ? List.<@NonNull OcEngineEntityInstance>of()
-                : entitySnapshots.getOrDefault(chunk, List.of());
+        var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiEntity>();
 
-        var currentIdentity = Collections.newSetFromMap(new IdentityHashMap<>());
-        currentIdentity.addAll(current);
-        var previousIdentity = Collections.newSetFromMap(new IdentityHashMap<>());
-        previousIdentity.addAll(previous);
-
-        for (var entity : current) {
-            if (!previousIdentity.contains(entity))
-                track(OcServerTickCollectorService.KIND_ADD, converter.entity(entity));
-        }
-        for (var entity : previous) {
-            if (!currentIdentity.contains(entity))
-                track(OcServerTickCollectorService.KIND_REMOVE, converter.entity(entity));
+        for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+            var payload = converter.entity(entity);
+            current.put(payload.getId(), payload);
         }
 
-        entitySnapshots.put(chunk, List.copyOf(current));
+        Map<@NonNull Long, @NonNull OcServerApiEntity> previous =
+                fresh ? Map.of() : entitySnapshots.getOrDefault(chunk, Map.of());
+
+        for (var entry : current.entrySet()) {
+            var before = previous.get(entry.getKey());
+
+            if (before == null)
+                track(OcServerTickCollectorService.KIND_ADD, entry.getValue());
+            else if (!before.equals(entry.getValue()))
+                track(OcServerTickCollectorService.KIND_SET, entry.getValue());
+        }
+        for (var entry : previous.entrySet()) {
+            if (!current.containsKey(entry.getKey()))
+                track(OcServerTickCollectorService.KIND_REMOVE, entry.getValue());
+        }
+
+        entitySnapshots.put(chunk, current);
     }
 
     // The building delta of this tick against the previous scan, keyed by api id. Buildings never
