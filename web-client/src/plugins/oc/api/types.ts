@@ -101,7 +101,7 @@ export interface OcBuilderDetail {
   speed: string;
 }
 
-/** 组件详情槽位（实体行统一携带；实体无该组件时为 null，建筑行缺席） */
+/** 组件详情槽位（实体行统一携带；实体无该组件时为 null；建筑行只带 factory/inventories） */
 interface OcEntityComponentSlots {
   factory?: OcFactoryDetail | null;
   carrier?: OcCarrierDetail | null;
@@ -122,7 +122,11 @@ export interface OcEntity extends OcEntityComponentSlots {
   radius?: number;
 }
 
-/** GET /public/oc/chunk 的建筑条目（OcApiBuilding，x/y 是瓦片整数坐标） */
+/**
+ * GET /public/oc/chunk 的建筑条目（OcApiBuilding，x/y 是瓦片整数坐标）。WS
+ * entity-update 的建筑行同形，工厂/库存详情槽位随行携带（面板建筑条目的
+ * 生产/库存段数据源；无该组件 = null/缺席，旧服务端两槽位都缺席）。
+ */
 export interface OcBuilding {
   id: number;
   typeName: string;
@@ -133,6 +137,8 @@ export interface OcBuilding {
   height: number;
   health: string;
   shield: string;
+  factory?: OcFactoryDetail | null;
+  inventories?: OcInventoryDetail[] | null;
 }
 
 /**
@@ -318,8 +324,8 @@ export interface OcOrderSnapshot {
 
 /**
  * entity-update 帧的单条变更行。实体行带 rotation 无 width/height，且统一携带四个组件
- * 详情槽位（无组件时为 null）；建筑行带 width/height（瓦片整数）无 rotation、无详情槽位
- * （OcServerTickCollectorService 两种行共用数组）。
+ * 详情槽位（无组件时为 null）；建筑行带 width/height（瓦片整数）无 rotation，详情槽位
+ * 只带 factory/inventories（OcServerTickCollectorService 两种行共用数组）。
  */
 export interface OcEntityChangeLine extends OcEntityComponentSlots {
   id: number;

@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import RecipePicker from "./RecipePicker.vue";
+import type { OcFactoryDetail, OcInventoryDetail } from "../api/types";
 import {
   buildPlacing,
   entityDetails,
@@ -27,8 +28,9 @@ import { PANEL_SHRINK_PREFIX } from "../game/constants";
  * 底部选择面板：每个选中的类型一条目（多选同型只渲染代表性单位详情，命令对
  * 全部可执行者逐个发送）。条目内容按实时实例详情 / 类型能力提示渲染：
  * Factory → 生产/训练；Carrier → 载货 + 卸下；Inventory → 物品（可拖拽到画布
- * 单位上发 TRANSFER）；Building → 建造放置。每条目左上角 +/− 收缩，按类型名
- * 持久化到 localStorage（键 oc.panel-shrink.<typeName>）。
+ * 单位上发 TRANSFER）；Building → 建造放置。建筑条目同款段落走建筑行详情
+ * （工厂 → 生产/训练 + 库存 → 拖拽转出，componentId/库存 id 用建筑行携带的实例 id）。
+ * 每条目左上角 +/− 收缩，按类型名持久化到 localStorage（键 oc.panel-shrink.<typeName>）。
  */
 const { t } = useI18n();
 
@@ -89,16 +91,21 @@ function factoryInfo(typeName: string, representativeId: number) {
   return capsOfType(typeName).factory ?? null;
 }
 
-function batchSizeOf(typeName: string, representativeId: number): string {
-  return (
-    factoryInfo(typeName, representativeId)?.batchSize ??
-    entityDetails.get(representativeId)?.factory?.batchSize ??
-    "1"
-  );
+/** 建筑行工厂详情（buildings Map 条目上的实时实例详情；无 = null） */
+function buildingFactoryOf(representativeId: number): OcFactoryDetail | null {
+  return buildings.get(representativeId)?.factory ?? null;
+}
+
+/** 默认生产数量：建筑条目读建筑行工厂详情，实体条目读实例详情/类型能力提示 */
+function batchSizeOf(entry: SelectionEntry): string {
+  const factory = entry.isBuilding
+    ? buildingFactoryOf(entry.representativeId)
+    : factoryInfo(entry.typeName, entry.representativeId);
+  return factory?.batchSize ?? "1";
 }
 
 function amountOf(entry: SelectionEntry): string {
-  return amountDraft[entry.typeName] ?? batchSizeOf(entry.typeName, entry.representativeId);
+  return amountDraft[entry.typeName] ?? batchSizeOf(entry);
 }
 
 function setAmount(entry: SelectionEntry, value: string): void {
@@ -121,8 +128,11 @@ function cargoOf(representativeId: number): Array<{ typeName: string; count: num
 }
 
 /* ---------- 库存（可拖拽转移） ---------- */
-function inventoriesOf(representativeId: number) {
-  return entityDetails.get(representativeId)?.inventories ?? [];
+/** 库存列表：实体条目读详情镜像，建筑条目读建筑行详情（TRANSFER 拖拽两路同款） */
+function inventoriesOf(entry: SelectionEntry): OcInventoryDetail[] {
+  return entry.isBuilding
+    ? (buildings.get(entry.representativeId)?.inventories ?? [])
+    : (entityDetails.get(entry.representativeId)?.inventories ?? []);
 }
 
 /* ---------- 物品图标（服务端下发 iconUrl，缺席 fa-icon 兜底） ---------- */
@@ -228,12 +238,62 @@ function onEnterPortal(entry: SelectionEntry): void {
       </p>
 
       <template v-if="!isShrunk(entry.typeName)">
-        <!-- Factory：详情 + 生产 / 训练 -->
-        <div v-if="factoryInfo(entry.typeName, entry.representativeId) !== null" class="entry-section">
+        <!-- Factory（实体）：详情 + 生产 / 训练 -->
+        <div
+          v-if="!entry.isBuilding && factoryInfo(entry.typeName, entry.representativeId) !== null"
+          class="entry-section"
+        >
           <p class="entry-caption">{{ t("oc.game.panel.factory") }}</p>
           <p class="entry-kv">
             batchSize: {{ factoryInfo(entry.typeName, entry.representativeId)?.batchSize ?? "-" }}
             · speedMultiplier: {{ factoryInfo(entry.typeName, entry.representativeId)?.speedMultiplier ?? "-" }}
+          </p>
+          <div class="entry-row">
+            <RecipePicker
+              category="produce"
+              kind="item"
+              @pick="produceRecipe[entry.typeName] = $event"
+            />
+            <input
+              class="entry-amount"
+              :value="amountOf(entry)"
+              @input="setAmount(entry, ($event.target as HTMLInputElement).value)"
+            />
+            <button
+              type="button"
+              class="entry-button"
+              :disabled="produceRecipe[entry.typeName] === undefined"
+              @click="onProduce(entry, produceRecipe[entry.typeName] ?? null)"
+            >
+              {{ t("oc.game.panel.produce") }}
+            </button>
+          </div>
+          <div class="entry-row">
+            <RecipePicker
+              category="train"
+              kind="entity"
+              @pick="trainRecipe[entry.typeName] = $event"
+            />
+            <button
+              type="button"
+              class="entry-button"
+              :disabled="trainRecipe[entry.typeName] === undefined"
+              @click="onTrain(entry, trainRecipe[entry.typeName] ?? null)"
+            >
+              {{ t("oc.game.panel.train") }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Factory（建筑）：建筑行工厂详情 + 生产 / 训练（componentId = factory.id，命令层从 buildings 表解析） -->
+        <div
+          v-if="entry.isBuilding && buildingFactoryOf(entry.representativeId) !== null"
+          class="entry-section"
+        >
+          <p class="entry-caption">{{ t("oc.game.panel.factory") }}</p>
+          <p class="entry-kv">
+            batchSize: {{ buildingFactoryOf(entry.representativeId)?.batchSize ?? "-" }}
+            · speedMultiplier: {{ buildingFactoryOf(entry.representativeId)?.speedMultiplier ?? "-" }}
           </p>
           <div class="entry-row">
             <RecipePicker
@@ -305,9 +365,9 @@ function onEnterPortal(entry: SelectionEntry): void {
           </button>
         </div>
 
-        <!-- Inventory：物品条目（拖拽到画布单位 = TRANSFER） -->
+        <!-- Inventory：物品条目（实体读详情镜像 / 建筑读建筑行详情，拖拽到画布单位 = TRANSFER） -->
         <div
-          v-for="inventory in inventoriesOf(entry.representativeId)"
+          v-for="inventory in inventoriesOf(entry)"
           :key="inventory.id"
           class="entry-section"
         >

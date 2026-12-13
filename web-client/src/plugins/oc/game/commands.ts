@@ -130,10 +130,13 @@ export function commandAttackMove(x: number, y: number): void {
 
 /* ---------- 生产 / 训练（工厂组件） ---------- */
 
-/** 工厂组件 id：实例详情优先（服务端并行契约），回退实体 id 本身 */
+/** 工厂组件 id：实体/建筑实例详情优先（建筑详情在 buildings 表条目上），回退实体 id 本身 */
 function factoryComponentId(entityId: number): number {
-  const details = entityDetails.get(entityId);
-  return details?.factory?.id ?? entityId;
+  return (
+    entityDetails.get(entityId)?.factory?.id ??
+    buildings.get(entityId)?.factory?.id ??
+    entityId
+  );
 }
 
 /** PRODUCE：代表性实体发起点，amount = batchSize 或输入值（natural 字符串） */

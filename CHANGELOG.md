@@ -11,6 +11,16 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 
 ### Added
+- Building rows now carry component summaries end to end (`factory` with the
+  component id / batch / running recipe, `inventories` with items truncated
+  at 8 per floor), so the selection panel renders working produce/train and
+  inventory-drag sections for selected buildings: `factory.id` rides
+  PRODUCE/TRAIN as `componentId`, and dragging a stock-floor entry onto a
+  friendly unit on the canvas issues TRANSFER from the warehouse floor.
+  Building rows on the wire, the client building map, and the panel sections
+  are shape-aligned (details nullable for servers without the feature).
+
+### Added
 - Placed portals are exposed end to end: chunk views carry a `portals`
   array, the event bus broadcasts `portal-update` frames (add/set/remove
   with the destination reference), and the client tracks them in a portal

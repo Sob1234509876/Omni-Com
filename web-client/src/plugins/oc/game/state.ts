@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import type {
   OcBootstrap,
+  OcBuilding,
   OcCarrierDetail,
   OcBuilderDetail,
   OcDimension,
@@ -58,6 +59,11 @@ export interface GameBuilding {
   height: number;
   health: string;
   shield: string;
+  /* 实时组件实例详情（建筑行统一携带；无该组件 = null）：
+   * factory.id 是 PRODUCE/TRAIN 命令的组件槽位 id，inventories[].id 是 TRANSFER
+   * 命令的源库存槽位 id，面板建筑条目的工厂/库存段落按它渲染与发命令 */
+  factory: OcFactoryDetail | null;
+  inventories: OcInventoryDetail[] | null;
 }
 
 /** 游戏内传送门（= OcServerApiPortal；锚点瓦片整数坐标，目的地未配对时三槽位 null） */
@@ -141,7 +147,7 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     return;
   }
   if (line.width !== null && line.width !== undefined) {
-    // 建筑行：带 width/height 无 rotation
+    // 建筑行：带 width/height 无 rotation；工厂/库存详情随行写入（订单/库存变化随下一行刷新）
     const previous = buildings.get(line.id);
     buildings.set(line.id, {
       id: line.id,
@@ -153,6 +159,8 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       height: line.height ?? 1,
       health: line.health,
       shield: line.shield,
+      factory: line.factory ?? null,
+      inventories: line.inventories ?? null,
     });
     if (previous !== undefined && previous.typeName !== line.typeName) {
       // 理论不发生（建筑类型不变），防御：类型变了把实体表里的旧影清掉；
@@ -231,21 +239,14 @@ export function ingestEntities(list: OcEntity[], nowMs: number): void {
   }
 }
 
-export function ingestBuildings(
-  list: Array<{
-    id: number;
-    typeName: string;
-    dimensionId: number;
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    health: string;
-    shield: string;
-  }>,
-): void {
+/** REST 建筑列表入表（chunk view；详情槽位缺席归一为 null，与建筑行写入路径同形） */
+export function ingestBuildings(list: OcBuilding[]): void {
   for (const item of list) {
-    buildings.set(item.id, { ...item });
+    buildings.set(item.id, {
+      ...item,
+      factory: item.factory ?? null,
+      inventories: item.inventories ?? null,
+    });
   }
 }
 
