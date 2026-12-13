@@ -17,11 +17,13 @@ import java.util.Optional;
 // probes the file. The path layout is chunkFtpPathPrefix + "/" + dimensionId + "/" + x + "_" + y
 // + ".bin"; the byte format is documented on OcServerChunkCodec.
 //
-// Each archive carries a seed sidecar (same layout, ".seed"): the world seed the tiles were
-// generated under, stored next to the bytes because the .bin format is the codec's documented
-// contract and stays untouched. The caller rejects an archive whose seed differs from the live
-// world (stale terrain of a previous world) and regenerates; a legacy archive without a sidecar
-// reads as NO_SEED and takes the same path.
+// Each archive carries two sidecars (same layout, ".seed" and ".generation"): the world seed
+// and the terrain generation scheme the tiles were generated under, stored next to the bytes
+// because the .bin format is the codec's documented contract and stays untouched. The caller
+// rejects an archive whose seed differs from the live world (stale terrain of a previous
+// world) or whose generation differs from the live scheme (stale terrain of a previous
+// scheme) and regenerates; a legacy archive missing a sidecar reads as NO_SEED /
+// NO_GENERATION and takes the same path.
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -45,8 +47,14 @@ public class OcServerFtpChunkDao implements InitializingBean {
                 + "/" + meta.getX() + "_" + meta.getY() + ".seed";
     }
 
-    // Stores the encoded tile bytes for the chunk with its generation seed, creating the
-    // dimension directory on demand.
+    @NonNull
+    public String generationPathOf(@NonNull OcServerApiChunkMeta meta) {
+        return ocServerPropertyComponent.getChunkFtpPathPrefix() + "/" + meta.getDimensionId()
+                + "/" + meta.getX() + "_" + meta.getY() + ".generation";
+    }
+
+    // Stores the encoded tile bytes for the chunk with their generation seed and scheme,
+    // creating the dimension directory on demand.
     public void save(@NonNull OcServerApiChunkMeta meta, byte @NonNull [] tiles) {
         var directory = ocServerPropertyComponent.getChunkFtpPathPrefix() + "/" + meta.getDimensionId();
 
@@ -54,10 +62,12 @@ public class OcServerFtpChunkDao implements InitializingBean {
         ftpTemplate.writeFile(pathOf(meta), tiles);
         ftpTemplate.writeFile(seedPathOf(meta),
                 String.valueOf(meta.getSeed()).getBytes(StandardCharsets.US_ASCII));
+        ftpTemplate.writeFile(generationPathOf(meta),
+                String.valueOf(meta.getGeneration()).getBytes(StandardCharsets.US_ASCII));
     }
 
-    // The stored tile bytes of the chunk and the seed they were generated under, or empty when
-    // the chunk was never archived.
+    // The stored tile bytes of the chunk plus the seed and generation scheme they were
+    // generated under, or empty when the chunk was never archived.
     @NonNull
     public Optional<OcServerArchivedChunk> find(@NonNull OcServerApiChunkMeta meta) {
         if (!exists(meta))
@@ -68,7 +78,13 @@ public class OcServerFtpChunkDao implements InitializingBean {
             seed = Long.parseLong(new String(ftpTemplate.readFile(seedPathOf(meta)),
                     StandardCharsets.US_ASCII).trim());
         }
-        return Optional.of(new OcServerArchivedChunk(ftpTemplate.readFile(pathOf(meta)), seed));
+        long generation = OcServerArchivedChunk.NO_GENERATION;
+        if (ftpTemplate.getFile(generationPathOf(meta)) != null) {
+            generation = Long.parseLong(new String(ftpTemplate.readFile(generationPathOf(meta)),
+                    StandardCharsets.US_ASCII).trim());
+        }
+        return Optional.of(new OcServerArchivedChunk(ftpTemplate.readFile(pathOf(meta)), seed,
+                generation));
     }
 
     public boolean exists(@NonNull OcServerApiChunkMeta meta) {
@@ -80,11 +96,14 @@ public class OcServerFtpChunkDao implements InitializingBean {
         ftpTemplate.makeDirectories(ocServerPropertyComponent.getChunkFtpPathPrefix());
     }
 
-    // One archived chunk: the encoded tile bytes plus the world seed they were generated under.
-    // NO_SEED marks a legacy archive written before the seed contract (no sidecar file).
-    public record OcServerArchivedChunk(byte @NonNull [] tiles, long seed) {
+    // One archived chunk: the encoded tile bytes plus the world seed and generation scheme they
+    // were generated under. NO_SEED / NO_GENERATION mark a legacy archive written before that
+    // sidecar contract (the sidecar file is missing).
+    public record OcServerArchivedChunk(byte @NonNull [] tiles, long seed, long generation) {
 
         public static final long NO_SEED = Long.MIN_VALUE;
+
+        public static final long NO_GENERATION = Long.MIN_VALUE;
     }
 
 }

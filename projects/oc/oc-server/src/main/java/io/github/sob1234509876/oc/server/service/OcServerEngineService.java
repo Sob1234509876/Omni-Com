@@ -167,6 +167,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // The opening base search window around the map origin, in tiles.
     public static final int OPENING_BASE_RADIUS = 1000;
 
+    // The terrain generation scheme version this server builds chunks with (the noise
+    // generator's height field, band table and variant mapping). It rides the chunk meta next
+    // to the seed, and unloadedChunkView serves only archives matching both — bumping it
+    // invalidates every archive of the old scheme at once. Version 1 was the single noise
+    // threshold scheme; version 2 is the multi noise height map with sea level bands and
+    // variety bits.
+    public static final long CHUNK_GENERATION_VERSION = 2L;
+
     // The per-inventory item entry cap of the entity component summary; more entries truncate
     // the list and set the truncated flag instead of bloating every pushed row.
     public static final int INVENTORY_ITEMS_CAP = 8;
@@ -1183,13 +1191,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private OcServerChunkView unloadedChunkView(@NonNull OcEngineDimension dimension, long dimensionId, long chunkX, long chunkY) {
         var meta = chunkMeta(dimensionId, chunkX, chunkY);
-        meta.setSeed(engine.getSeed());
         var saved = chunkDao.find(meta);
 
         int[] indices;
-        // 种子校验：存档的世界种子与当前世界种子不同 = 旧世界的陈旧地形，按无存档处理
-        // （重新生成并以当前种子覆盖存档），否则新旧世界的区块会在交界处硬缝拼接。
-        if (saved.isPresent() && saved.get().seed() == engine.getSeed()) {
+        // 种子与代数校验：存档的世界种子与当前世界种子不同 = 旧世界的陈旧地形；存档的生成
+        // 方案代数与当前方案不同 = 旧方案的陈旧地形（方案重写改变了高度场、分带与变体映
+        // 射，同种子也会硬缝）。两者都按无存档处理（重新生成并以当前元数据覆盖存档），
+        // 否则新旧世界/新旧方案的区块会在交界处硬缝拼接。
+        if (saved.isPresent() && saved.get().seed() == engine.getSeed()
+                && saved.get().generation() == CHUNK_GENERATION_VERSION) {
             indices = OcServerChunkCodec.decode(OcEngineApiChunk.DEFAULT_WIDTH,
                     OcEngineApiChunk.DEFAULT_HEIGHT, saved.get().tiles());
         } else {
@@ -1205,9 +1215,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         engine.submit(stagedTask(() -> {
             var chunk = dimension.loadChunk(chunkX, chunkY);
             var tiles = OcServerChunkCodec.tilesOf(tilesToApply, tilePaletteService.getTileTable());
+            // Row major decode, matching the codec's contract (index = y * width + x, the same
+            // order indicesOf and tileTypesOf use): column i % width first, row i / width
+            // second. The previous transposed order silently mirrored every restored chunk
+            // across its diagonal — the client kept drawing the archive grid correctly while
+            // the engine world walked on different terrain.
             for (int i = 0; i < tiles.size(); i++) {
-                chunk.setTile(i / OcEngineApiChunk.DEFAULT_WIDTH,
-                        i % OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
+                chunk.setTile(i % OcEngineApiChunk.DEFAULT_WIDTH,
+                        i / OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
             }
         }));
 
@@ -1732,14 +1747,17 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     @NonNull
-    // The world seed rides the chunk meta: an archive from an older world (a fresh world doc
-    // means a fresh seed) is stale terrain and must not seam against live-generated chunks.
+    // The world seed and the generation scheme stamp the chunk meta at the one factory every
+    // archive read and write goes through: an archive from an older world (a fresh world doc
+    // means a fresh seed) or from an older scheme is stale terrain and must not seam against
+    // live-generated chunks.
     private OcServerApiChunkMeta chunkMeta(long dimensionId, long chunkX, long chunkY) {
         var meta = new OcServerApiChunkMeta();
         meta.setDimensionId(dimensionId);
         meta.setX(chunkX);
         meta.setY(chunkY);
         meta.setSeed(engine.getSeed());
+        meta.setGeneration(CHUNK_GENERATION_VERSION);
         return meta;
     }
 

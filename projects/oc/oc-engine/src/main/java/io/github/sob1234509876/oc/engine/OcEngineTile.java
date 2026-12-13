@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 
 import java.net.URL;
+import java.util.List;
 
 // Implementation of OcEngineApiTile: one terrain kind of a chunk. Tiles are value-like content
 // objects and are shared between all chunks the generator produces, so equals/hashCode (Lombok
@@ -42,6 +43,21 @@ public class OcEngineTile implements OcEngineApiTile {
     // them. Entity and building types reference these through their tilesCanBeOn lists.
     @NonNull
     private OccObservableList<@NonNull OcEngineApiTileTag> tags = Occ.list();
+
+    // The terrain generation band [spawnHeightMin, spawnHeightMax) this tile claims when the
+    // noise chunk generator picks terrain by height; both null (the default) means the tile
+    // never takes part in generation and is content-only. The band is left closed right open,
+    // so adjacent tiles partition the height range without overlap.
+    @Nullable
+    private Double spawnHeightMin = null;
+
+    @Nullable
+    private Double spawnHeightMax = null;
+
+    // The dimension names this tile spawns in during terrain generation; empty (the default)
+    // admits every dimension. Lets future content pin hell-only terrain by data alone.
+    @NonNull
+    private List<@NonNull String> spawnDimensionNames = List.of();
 
     @Override
     @NonNull

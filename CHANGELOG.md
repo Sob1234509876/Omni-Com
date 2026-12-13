@@ -27,7 +27,32 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   inventory floor items truncated at 8) so the selection panel renders
   produce/inventory sections for buildings too.
 
+### Added
+- Terrain generation rewritten as a multi-noise height map: three blended
+  value-noise layers (base 0.012 / mid 0.03 / detail 0.08, weights
+  0.55/0.30/0.15) produce a seed-robust elevation field banded by sea level
+  into water / sand / grass-forest / hill / rock, with a variety-bit noise
+  concatenation picking between candidate tiles inside a band. Tiles carry
+  generation metadata now (`spawnHeightMin`/`spawnHeightMax` band and
+  `spawnDimensionNames`), the origin blend targets mid-grass so the opening
+  base and portal sites stay placeable, and measured land share is >= 90%
+  per seed (the owner's Minecraft-style height-map proposal).
+
+### Changed
+- Chunk archives are generation-stamped on top of the seed stamp: the meta
+  records the generator version and loading invalidates archives whose
+  seed or generation does not match the live engine, regenerating and
+  overwriting them (generation 2 opens the height-map era).
+
 ### Fixed
+- Chunk archive replay transposed the tile array (`i/WIDTH, i%WIDTH`
+  against the codec's row-major `i = y*WIDTH + x` contract), so restored
+  chunks were diagonally mirrored relative to the live view - a second,
+  structural source of the owner's torn-map-at-chunk-boundaries report.
+- The FTP palette mirror rebuilt tiles without their generation metadata,
+  so archives restored through it failed the value equality the fresh
+  generator tiles carry; the palette now copies the generator's spawn
+  palette directly.
 - Walking units stream their movement now: the dirty tracker diffs entities
   by api id over the payload value (mirroring the buildings scan), so a
   position/health/rotation change emits a `set` line at tick rate. The old

@@ -72,6 +72,10 @@ public final class OcServerTestSupport {
         public final OcServerEngineService engineService;
 
         Fixture(long seed, boolean withContent) {
+            this(seed, withContent, new OcServerFtpChunkDao());
+        }
+
+        Fixture(long seed, boolean withContent, OcServerFtpChunkDao chunkDao) {
             engine = new OcEngine(seed);
             engine.init();
 
@@ -95,7 +99,7 @@ public final class OcServerTestSupport {
             var eventBus = new OcServerEventBusService(new ObjectMapper(), this::snapshotOfDimension);
 
             engineService = new OcServerEngineService(engine, worldDao, entityDao, buildingDao,
-                    instructionDao, new OcServerFtpChunkDao(), tilePalette, dirtyTracker,
+                    instructionDao, chunkDao, tilePalette, dirtyTracker,
                     tickCollector, orderFrameService, eventBus, properties);
             engineService.afterPropertiesSet();
         }
@@ -141,6 +145,12 @@ public final class OcServerTestSupport {
     // degradation path (player provisioning skips, terrain reads still work).
     public static Fixture bareFixture() {
         return new Fixture(42L, false);
+    }
+
+    // The archive fixture: the bare engine wired to the caller's chunk DAO stub, so archive
+    // staleness tests can pre-seed the FTP edge without any real FTP.
+    public static Fixture archiveFixture(OcServerFtpChunkDao chunkDao) {
+        return new Fixture(42L, false, chunkDao);
     }
 
 }
