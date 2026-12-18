@@ -208,6 +208,11 @@ public class OscServerUpdateService {
 
         var target = targetRes.get();
 
+        if (target.isAdmin() && me.getId() != room.getOwnerId())
+            return ResponseEntity.status(403)
+                    .header("description", "Only the room owner can mute admins")
+                    .build();
+
         if (minutes == 0)
             target.setMutedUntil(null);
         else

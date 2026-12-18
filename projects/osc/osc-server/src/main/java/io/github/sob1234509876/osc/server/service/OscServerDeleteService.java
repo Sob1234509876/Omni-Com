@@ -128,6 +128,11 @@ public class OscServerDeleteService {
                 return ResponseEntity.status(403)
                         .header("description", "Only the room owner or admins can remove users")
                         .build();
+
+            if (target.isAdmin() && me.getId() != room.getOwnerId())
+                return ResponseEntity.status(403)
+                        .header("description", "Only the room owner can remove admins")
+                        .build();
         }
 
         roomUserDao.delete(target);

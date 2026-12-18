@@ -8,7 +8,7 @@ import RadarBox from "../components/RadarBox.vue";
 import WorldTools from "../components/WorldTools.vue";
 import SelectionPanel from "../components/SelectionPanel.vue";
 import SelectionList from "../components/SelectionList.vue";
-import { getBootstrap, getEntities, getPlayer } from "../api/oc";
+import { getBootstrap, getEntities, getPlayer, getPlayerEntity } from "../api/oc";
 import {
   disconnectEventBus,
   ensureEventBus,
@@ -137,9 +137,15 @@ async function boot(): Promise<void> {
 async function enterWorld(): Promise<void> {
   try {
     const player = await getPlayer(); // 首次调用触发服务端生成 avatar
-    playerId.value = player.id;
     if (player.currentDimensionId !== null) {
       currentDimensionId.value = player.currentDimensionId;
+    }
+    // 档案 id 是 OSA 用户 id，不是实体 id：相机居中按 avatar 实体 id 查实体表，必须另取
+    // /player/entity 的 entityId（刚触发生成时可能瞬时 404，留空等实体帧）
+    try {
+      playerId.value = (await getPlayerEntity()).entityId;
+    } catch {
+      playerId.value = null;
     }
   } catch (error) {
     showError(error);

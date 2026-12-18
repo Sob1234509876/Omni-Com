@@ -119,16 +119,23 @@ const activeMessagesKey = computed(() => {
   return `user:${view.userId}`;
 });
 
-const isRoomAdmin = computed(() => {
+function activeRoom(): OscRoom | null {
   const view = rightView.value;
-  if (view === null || view.kind !== "room") return false;
-  return (myRoomUser.value?.roomId === view.id && myRoomUser.value.admin);
+  if (view === null) return null;
+  if (view.kind === "room" || view.kind === "members") return view.room;
+  return null;
+}
+
+const isRoomAdmin = computed(() => {
+  const room = activeRoom();
+  if (room === null) return false;
+  return myRoomUser.value?.roomId === room.id && myRoomUser.value.admin;
 });
 
 const mutedUntil = computed(() => {
-  const view = rightView.value;
-  if (view === null || view.kind !== "room") return null;
-  if (myRoomUser.value?.roomId !== view.id) return null;
+  const room = activeRoom();
+  if (room === null) return null;
+  if (myRoomUser.value?.roomId !== room.id) return null;
   return myRoomUser.value.mutedUntil;
 });
 
@@ -296,7 +303,19 @@ async function ensureLevels(
 
 async function openMembersView(room: OscRoom): Promise<void> {
   rightView.value = { kind: "members", room };
+  if (session.myId !== null) {
+    myRoomUser.value = await getRoomUser(room.id, session.myId).catch(
+      () => myRoomUser.value,
+    );
+  }
   await loadMembers(room.id).catch(showError);
+}
+
+function closeMembersView(): void {
+  const view = rightView.value;
+  if (view !== null && view.kind === "members") {
+    rightView.value = { kind: "room", id: view.room.id, room: view.room };
+  }
 }
 
 async function loadMembers(roomId: number): Promise<void> {
@@ -448,36 +467,39 @@ async function doCreateRoom(name: string, info: string): Promise<void> {
   }
 }
 
-/* ---------- 成员操作（owner/admin；过渡期手动输入 userId，交接单⑥落地后换列表） ---------- */
+/* ---------- Member moderation (owner/admin): the panel stays open while actions run ---------- */
 async function memberOp(
   action: string,
   userId: number,
   value: string,
 ): Promise<void> {
   const view = rightView.value;
-  if (view === null || view.kind !== "room") return;
+  let roomId: number | null = null;
+  if (view !== null && view.kind === "room") roomId = view.id;
+  else if (view !== null && view.kind === "members") roomId = view.room.id;
+  if (roomId === null) return;
   try {
     switch (action) {
       case "mute":
-        await muteUser(session.jwt, view.id, userId, Number(value || "10"));
+        await muteUser(session.jwt, roomId, userId, Number(value || "10"));
         showInfo(t("osc.room.mutedDone"));
         break;
       case "unmute":
-        await muteUser(session.jwt, view.id, userId, 0);
+        await muteUser(session.jwt, roomId, userId, 0);
         showInfo(t("osc.room.unmutedDone"));
         break;
       case "kick":
-        await removeRoomUser(session.jwt, view.id, userId);
+        await removeRoomUser(session.jwt, roomId, userId);
         showInfo(t("osc.room.kickDone"));
         break;
       case "nickname":
-        await giveNickname(session.jwt, view.id, userId, value);
+        await giveNickname(session.jwt, roomId, userId, value);
         showInfo(t("osc.room.nicknameDone"));
         break;
       case "admin":
         await updateRoomUser(
           session.jwt,
-          view.id,
+          roomId,
           userId,
           value === "true",
         );
@@ -487,12 +509,12 @@ async function memberOp(
         return;
     }
     if (session.myId !== null) {
-      myRoomUser.value = await getRoomUser(view.id, session.myId).catch(
+      myRoomUser.value = await getRoomUser(roomId, session.myId).catch(
         () => null,
       );
     }
-    if (rightView.value?.kind === "members") {
-      await loadMembers(view.id).catch(() => null);
+    if (rightView.value?.kind === "members" && rightView.value.room.id === roomId) {
+      await loadMembers(roomId).catch(() => null);
     }
     await loadContacts().catch(() => null);
   } catch (error) {
@@ -789,7 +811,7 @@ watch(
           :is-admin="isRoomAdmin"
           :my-id="session.myId ?? 0"
           :loading="loadingMembers"
-          @close="rightView = null"
+          @close="closeMembersView"
           @member-op="(action, userId, value) => memberOp(action, userId, value).catch(showError)"
         />
         <SearchPanel

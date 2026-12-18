@@ -9,6 +9,35 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Fixed
+- Chunk views now ingest their `buildings` array into the client building map on
+  every fetch, so the opening warehouse and anything built while the client was
+  away render and select correctly regardless of entity-update frames.
+- Gradle housekeeping: `osftp-library` is a plain `java-library` now (the Boot
+  plugin is dropped, the 3.5.6 Boot BOM is imported explicitly, module-path
+  inference is on and the description is corrected), `oc-googology-library`
+  resolves from Maven Central again like every sibling, and the READMEs match
+  the live project list (no nonexistent `oc-client` or `calc` task;
+  `oc-plugin-test` is documented).
+- OSC admin shield: only the room owner may remove or mute an admin
+  (`403 Only the room owner can remove/mute admins`); admins still moderate
+  plain members and everyone may still leave on their own. Promoting and
+  revoking admins was already owner-only. Covered by `OscServerModerationTest`.
+- OSC member panel: admin status and mute state are now read correctly while
+  the member panel is the active view (the moderation buttons used to vanish
+  there), member operations (mute/unmute/kick/nickname/grant or revoke admin)
+  run from the panel and keep it open, and closing the panel returns to the
+  room chat instead of an empty page. No new UI strings; the server messages
+  arrive through the `description` header.
+- The world page no longer treats the player profile id (the OSA user id) as
+  the avatar entity id: it reads `entityId` from `/private/oc/player/entity`
+  instead, so entering or reloading `#/oc/world` centers the camera on the
+  avatar. Before, the camera was left at the origin, far from the base, which
+  looked like a black (unloaded) map until the locate button was pressed.
+- Debug-mode command toasts translate the command type again (`移动：发送 1
+  条，受理 1 条` instead of the raw wire name `move`); the label lookup
+  pointed at a key path outside the plugin's `oc.` namespace. BUILD now
+  reports its flow like the other commands and `portal` has a label.
 
 ### Added
 - Chunk-load restore: reloading an evicted chunk pulls its entities and
@@ -81,6 +110,9 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   per seed (the owner's Minecraft-style height-map proposal).
 
 ### Changed
+- The `oc-plugin-test` entity templates move at one third of their previous
+  max speed (base truck 2/3, builder 1/3, soldier 1/3, tank 1/3, zombie 1/3,
+  demon 2/3, hellhound 4/3 tiles per tick), keeping their relative pace.
 - Chunk archives are generation-stamped on top of the seed stamp: the meta
   records the generator version and loading invalidates archives whose
   seed or generation does not match the live engine, regenerating and

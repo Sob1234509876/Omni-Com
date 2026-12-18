@@ -106,6 +106,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         train: "训练",
         unload: "卸下",
         transfer: "转移",
+        portal: "进入传送门",
       },
     },
     log: {
@@ -229,6 +230,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         train: "train",
         unload: "unload",
         transfer: "transfer",
+        portal: "enter portal",
       },
     },
     log: {

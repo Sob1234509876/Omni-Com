@@ -96,9 +96,9 @@ async function issueBatch(
   return accepted;
 }
 
-/** 命令类型的展示名（command.typeLabel 翻译表；未知类型回退 wire 名） */
+/** 命令类型的展示名（oc.command.typeLabel 翻译表；未知类型回退 wire 名） */
 function typeLabel(type: string): string {
-  return i18n.global.t(`command.typeLabel.${type}`, type);
+  return i18n.global.t(`oc.command.typeLabel.${type}`, type);
 }
 
 /* ---------- 移动 / 攻击 ---------- */
@@ -230,6 +230,13 @@ export function commandBuild(recipeName: string, x: number, y: number): void {
       }
     }),
   ).then(() => {
+    debugToast(
+      i18n.global.t("oc.game.command.batch", {
+        typeLabel: typeLabel("build"),
+        sent: builders.length,
+        accepted,
+      }),
+    );
     if (accepted === 0 && firstError !== null) showError(firstError);
   });
 }
