@@ -257,6 +257,29 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // re-saved under those, so the old documents are orphans. Left alone they re-restore on
     // every restart and double the population each time. Deleted one save pass later than the
     // collection (the re-saved replacements exist by then), hence the two generations.
+    // Engine ticks between two sweeps for chunks the engine loaded on its own.
+    public static final int RESTORE_SWEEP_TICKS = 10;
+
+    // Countdown to the next sweep (the first lands on the first tick).
+    private int ticksUntilRestoreSweep = 0;
+
+    // Chunk instances with a restore staged but not run yet (weak, identity keyed like
+    // restoredChunks), so a sweep does not stage the same chunk twice.
+    @NonNull
+    private final java.util.Set<@NonNull OcEngineChunk> restoreRequestedChunks = java.util.Collections
+            .synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
+    // Chunk instances whose persisted population was restored in this process (weak, identity
+    // keyed: an evicted chunk object goes with its entry, and its next load restores again).
+    @NonNull
+    private final java.util.Set<@NonNull OcEngineChunk> restoredChunks = java.util.Collections
+            .synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
+    // Live building api id to the building document it was restored from (the building twin
+    // of restoredEntityDocOf).
+    @NonNull
+    private final Map<@NonNull Long, @NonNull Long> restoredBuildingDocOf = new ConcurrentHashMap<>();
+
     @NonNull
     private final java.util.Set<@NonNull Long> staleEntityDocs = ConcurrentHashMap.newKeySet();
     @NonNull
@@ -353,6 +376,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             engine.tick();
             claimBuiltBuildings();
             serveGroundingRequests();
+            restoreEngineLoadedChunks();
             dirtyTracker.afterTick(engine);
             orderFrameService.afterTick(engine);
             pushFrames();
@@ -375,7 +399,13 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 if (key.startsWith("entity:")) {
                     long id = Long.parseLong(key.substring("entity:".length()));
                     entityDao.deleteById(id);
-                    releaseClaims(id);
+                    // A removal key is also how a body leaving its chunk books the move (a
+                    // chunk crossing, a portal). The instance is still alive elsewhere under
+                    // the same id, so only a body that is really gone gives its claim up — the
+                    // avatar carries no issuer and could never re-claim, which used to leave
+                    // the player unable to command their own unit after one portal crossing.
+                    if (resolveEntity(id) == null)
+                        releaseClaims(id);
                 } else if (key.startsWith("building:")) {
                     long id = Long.parseLong(key.substring("building:".length()));
                     buildingDao.deleteById(id);
@@ -390,14 +420,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     buildingDao.save((OcServerApiBuilding) entry.getValue());
             }
 
-            // Orphaned documents of the last restore go one pass after their replacements were
-            // written: delete the ready generation, then age the fresh one into ready.
-            for (long id : staleEntityDocsReady)
-                entityDao.deleteById(id);
-            for (long id : staleBuildingDocsReady)
-                buildingDao.deleteById(id);
-            staleEntityDocsReady.clear();
-            staleBuildingDocsReady.clear();
+            // Orphaned documents of a restore go once their replacements are on disk: a restored
+            // body only re-saves under its re-minted id once it changes, so a document whose
+            // replacement has not been written yet stays (otherwise the next restart would
+            // restore a garrison that lost every unit that stood still).
+            deleteReplacedDocs(staleEntityDocsReady, restoredEntityDocOf, entityDao);
+            deleteReplacedDocs(staleBuildingDocsReady, restoredBuildingDocOf, buildingDao);
             staleEntityDocsReady.addAll(staleEntityDocs);
             staleBuildingDocsReady.addAll(staleBuildingDocs);
             staleEntityDocs.clear();
@@ -611,9 +639,13 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     || (existing.getType().getNameKey().equals(doc.getTypeName())
                     && location.getX() == doc.getX() && location.getY() == doc.getY())) {
                 claimRestoredBuilding(existing, doc);
-                // A twin document under another id (the tile rule kept one of a pair)
-                if (apiId(existing.getId()) != doc.getId())
+                // A twin document under another id (the tile rule kept one of a pair): the
+                // live building is this document's replacement.
+                if (apiId(existing.getId()) != doc.getId()) {
+                    restoredBuildingDocOf.put(apiId(existing.getId()), doc.getId());
                     staleBuildingDocs.add(doc.getId());
+                }
+
                 return;
             }
         }
@@ -625,6 +657,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         instance.setShield(naturalQuantity(doc.getShield()));
         restoreInventories(doc.getInventories(), instance.getInventories());
         claimRestoredBuilding(instance, doc);
+        restoredBuildingDocOf.put(apiId(instance.getId()), doc.getId());
         staleBuildingDocs.add(doc.getId());
     }
 
@@ -1375,6 +1408,33 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return ownedAvatarIdOf(playerId);
     }
 
+    // Deletes the consumed documents whose replacement document exists, and drops those from
+    // the set; the rest stay for a later pass. The replacement is looked up through the
+    // instance the document was restored into: its api id is the new document's id.
+    private <T> void deleteReplacedDocs(@NonNull java.util.Set<@NonNull Long> stale,
+            @NonNull java.util.Map<@NonNull Long, @NonNull Long> restoredDocOf,
+            @NonNull org.springframework.data.repository.CrudRepository<T, Long> dao) {
+        var gone = new ArrayList<Long>();
+
+        for (long docId : stale) {
+            for (var entry : restoredDocOf.entrySet()) {
+                if (entry.getValue() != docId)
+                    continue;
+
+                // The box compare is the id compare: both sides are Longs of the same value.
+                if (entry.getValue().longValue() == docId && dao.findById(entry.getKey()).isPresent()) {
+                    dao.deleteById(docId);
+                    restoredDocOf.remove(entry.getKey());
+                    gone.add(docId);
+                }
+
+                break;
+            }
+        }
+
+        stale.removeAll(gone);
+    }
+
     // Wraps one foreign runnable (player spawn, FTP tile application) into the engine task form:
     // OcEngineApiTask gained the explicit cancel, so a bare lambda no longer qualifies. The
     // staging work is one shot and nothing to cancel.
@@ -1641,6 +1701,40 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 entitiesOfDimension(dimensionId));
     }
 
+    // Restores the population of every chunk the engine loaded on its own. The engine pins
+    // and loads chunks without the load-and-restore path (the origin chunk of every dimension,
+    // the neighbors of a walking body), so after a restart those chunks stood empty while
+    // their units and buildings waited in Mongo — the whole hell fortress, as it happens,
+    // which lives in the pinned origin chunk. Runs on the scheduler thread (the persistence
+    // pass runs there too), throttled to one sweep per RESTORE_SWEEP_TICKS.
+    private void restoreEngineLoadedChunks() {
+        if (--ticksUntilRestoreSweep > 0)
+            return;
+
+        ticksUntilRestoreSweep = RESTORE_SWEEP_TICKS;
+
+        for (var dimension : engine.dimensions()) {
+            long dimensionId = dimensionIdOf(dimension);
+
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk) || restoredChunks.contains(chunk)
+                        || restoreRequestedChunks.contains(chunk)) {
+                    continue;
+                }
+
+                restoreRequestedChunks.add(chunk);
+
+                try {
+                    ensureChunkLoaded(dimension, dimensionId, chunk.getX(), chunk.getY());
+                } catch (@NonNull RuntimeException e) {
+                    restoreRequestedChunks.remove(chunk);
+                    log.error("Chunk restore staging failed for {} ({}, {})", dimensionId,
+                            chunk.getX(), chunk.getY(), e);
+                }
+            }
+        }
+    }
+
     private void ensureChunkLoaded(@NonNull OcEngineDimension dimension, long dimensionId, long chunkX, long chunkY) {
         unloadedChunkView(dimension, dimensionId, chunkX, chunkY);
     }
@@ -1705,6 +1799,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 }
             }
             restoreChunkInstances(dimension, chunk, entityDocs, buildingDocs);
+            restoredChunks.add(chunk);
+            restoreRequestedChunks.remove(chunk);
+            // The view a client fetched before this restore ran carries no population: the
+            // ready frame tells it to fetch again now that the chunk really holds its units
+            // and buildings.
+            tickCollector.chunkLoaded(dimensionId, chunkX, chunkY);
         }));
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());

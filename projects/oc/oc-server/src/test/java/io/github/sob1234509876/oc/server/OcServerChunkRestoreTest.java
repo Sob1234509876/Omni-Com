@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -218,6 +219,54 @@ class OcServerChunkRestoreTest {
                 .toList();
         assertEquals(1, haulerDocs.size(), "exactly one document for the unit");
         assertNotEquals(oldDocId, haulerDocs.get(0).getId(), "the survivor is the re-saved document");
+    }
+
+    @Test
+    @DisplayName("归属不随移动丢失：单位跨区块产生的移除键不释放归属（玩家角色无签发者，否则过一次门就指挥不动）")
+    void movingBetweenChunksKeepsTheOwnershipClaim() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var hauler = spawnHauler(fx, HAULER_X, HAULER_Y);
+        long id = OcServerEngineService.apiId(hauler.getId());
+        long owner = 4242L;
+        fx.engineService.claim(id, owner);
+
+        // The bookkeeping of a chunk crossing: the body leaves one chunk's list and joins the
+        // neighbor's, which the tracker reports as a removal plus an add under the same id.
+        dimension.loadChunk(CHUNK_X, CHUNK_Y).getEntities().remove(hauler);
+        dimension.loadChunk(CHUNK_X + 1, CHUNK_Y).getEntities().add(hauler);
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+
+        assertDoesNotThrow(() -> fx.engineService.orderSnapshot(owner, id),
+                "the unit is still in the world, so its owner still commands it");
+    }
+
+    @Test
+    @DisplayName("引擎自行加载的区块（重启后的原点区块）也恢复存档人口：不经视图接口，由 tick 扫描补做")
+    void engineLoadedChunksRestoreThroughTheTickSweep() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var hauler = spawnHauler(fx, HAULER_X, HAULER_Y);
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+
+        // The chunk stays loaded, exactly as the engine's own loading leaves it after a
+        // restart; only the body is gone. No view is ever requested for the chunk.
+        dimension.loadChunk(CHUNK_X, CHUNK_Y).getEntities().remove(hauler);
+
+        // Sweep on the first tick stages the restore, the next tick runs it
+        fx.engineService.tickOnce();
+        fx.engineService.tickOnce();
+        fx.engineService.tickOnce();
+
+        var restored = 0;
+        for (var entity : OcEngineChunkAccess.entitiesIn(dimension.loadChunk(CHUNK_X, CHUNK_Y))) {
+            if (entity.getType().getNameKey().equals(OcServerTestContent.HAULER_ENTITY_KEY))
+                restored++;
+        }
+        assertEquals(1, restored, "the engine-loaded chunk got its persisted unit back");
     }
 
     @Test

@@ -103,7 +103,12 @@ class OcServerOwnershipTest {
         assertEquals(OcServerTestSupport.PLAYER, fx.engineService.getInventoryOwners().get(bagId),
                 "claim() covers the entity's inventory components");
 
-        // Mirror the dirty tracker's removal key: the persistence pass releases the claims.
+        // The host really leaves the world (a death unstands the body), then the dirty tracker's
+        // removal key follows: the persistence pass releases the claims of a body that is gone.
+        // A removal key alone (a chunk crossing books the same key for a body that is still
+        // alive elsewhere) keeps the claim.
+        ((io.github.sob1234509876.oc.engine.OcEngineDimension) player.getLocation().getDimension())
+                .loadChunk(0, 0).getEntities().remove(player);
         fx.dirtyTracker.getRemovals().add("entity:" + entityId);
         fx.engineService.saveOnce();
 

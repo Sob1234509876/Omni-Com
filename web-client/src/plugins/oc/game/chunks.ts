@@ -49,6 +49,8 @@ interface ChunkEntry {
   queued: boolean;
   /** 在途期间收到 WS chunk 就绪帧（请求早于生成发出而 404 时，落地后立即重拉） */
   readyPending: boolean;
+  /** 已就绪的区块收到就绪帧后的重拉在途标记（预览视图换成恢复后的完整视图） */
+  refetch: boolean;
 }
 
 const cache = new Map<string, ChunkEntry>();
@@ -112,6 +114,7 @@ function entryFor(dimensionId: number, cx: number, cy: number): ChunkEntry {
       retryAt: 0,
       queued: false,
       readyPending: false,
+      refetch: false,
     };
     cache.set(k, entry);
   }
@@ -127,6 +130,7 @@ async function fetchOne(entry: ChunkEntry, nowMs: number): Promise<void> {
     entry.state = "ready";
     entry.retryAt = 0;
     entry.readyPending = false;
+    entry.refetch = false;
     // 锚点落在本区块的传送门随视图入表（upsert；upsert 幂等，拆门走 portal-update remove 帧）
     // The chunk view carries the buildings already placed in this chunk: ingest them on every
     // fetch so the initial base and anything built while the client was away still appear.
@@ -158,7 +162,7 @@ function pump(): void {
     const job = pendingQueue.shift();
     if (job === undefined) return;
     const entry = cache.get(key(job.dimensionId, job.cx, job.cy));
-    if (entry === undefined || !entry.queued || entry.state === "ready") continue;
+    if (entry === undefined || !entry.queued || (entry.state === "ready" && !entry.refetch)) continue;
     void fetchOne(entry, job.at).catch(() => undefined);
   }
 }
@@ -202,7 +206,18 @@ export function readyChunk(
 /** WS chunk 就绪帧：清负缓存 + 立即重拉（服务端告知区块已生成） */
 export function onChunkReady(dimensionId: number, cx: number, cy: number, nowMs: number): void {
   const entry = cache.get(key(dimensionId, cx, cy));
-  if (entry === undefined || entry.state === "ready") return;
+  if (entry === undefined) return;
+  if (entry.state === "ready") {
+    // 手里这块可能是恢复完成前的预览（没有建筑/单位）：服务端恢复完会再发一次就绪帧，
+    // 重新拉一次换上完整视图。旧贴图留到新视图到达，不闪空
+    if (!entry.refetch) {
+      entry.refetch = true;
+      entry.queued = true;
+      pendingQueue.push({ dimensionId, cx, cy, at: nowMs });
+      pump();
+    }
+    return;
+  }
   if (entry.queued) {
     // 请求在途/在队：本次请求可能早于生成发出而 404，记标记让 fetchOne 落地失败时重拉
     entry.readyPending = true;

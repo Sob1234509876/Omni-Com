@@ -38,6 +38,9 @@ import {
   pendingCenter,
   playerId,
   resetWorld,
+  selectOnly,
+  switchDimension,
+  entities,
 } from "../game/state";
 
 /**
@@ -141,6 +144,49 @@ async function pollEntities(): Promise<void> {
   }
 }
 
+/* ---------- 角色维度跟随（轻量轮询 /player/entity） ----------
+ * WS 只订阅当前维度：角色过门后它在新维度的实体帧根本收不到，画面会永远停在门口
+ * （服务端人早已过去）。每秒查一次角色所在维度，变了就切视角跟过去，并把角色重新
+ * 选中（切维度会清选择集，不补选的话玩家回来就「操纵不了工程师」）。只在维度变化时
+ * 跟随，玩家用维度面板去看别处不会被拽回来。 */
+const AVATAR_POLL_INTERVAL_MS = 1000;
+let avatarPollTimer: number | null = null;
+/** 上次看到的角色维度 id；null = 尚未建立基线（进世界后第一次轮询只记录不跟随） */
+let avatarDimensionId: number | null = null;
+/** 跟随切维度后置位：角色实体在新维度出现时补选一次 */
+let avatarReselect = false;
+
+/** 契约的 dimension 是字符串：优先按维度名对上 bootstrap 列表，纯数字字符串再按 id 兜底 */
+function resolveDimensionId(name: string): number | null {
+  const dimensions = worldBootstrap.value?.dimensions ?? [];
+  return (
+    (dimensions.find((dimension) => dimension.name === name) ??
+      dimensions.find((dimension) => String(dimension.id) === name))?.id ??
+    null
+  );
+}
+
+async function pollAvatar(): Promise<void> {
+  if (!session.isLoggedIn) return;
+  try {
+    const target = resolveDimensionId((await getPlayerEntity()).dimension);
+    if (target === null) return;
+    const previous = avatarDimensionId;
+    avatarDimensionId = target;
+    if (previous !== null && previous !== target) {
+      switchDimension(target);
+      pendingCenter.value = true;
+      avatarReselect = true;
+    }
+    if (avatarReselect && playerId.value !== null && entities.has(playerId.value)) {
+      avatarReselect = false;
+      selectOnly([playerId.value]);
+    }
+  } catch {
+    /* 404（avatar 尚未生成）/ 网络错误：静默，下一轮再试 */
+  }
+}
+
 /* ---------- 引导 ---------- */
 async function boot(): Promise<void> {
   try {
@@ -183,6 +229,7 @@ async function enterWorld(): Promise<void> {
   wireEvents();
   ensureEventBus(() => (session.isLoggedIn ? eventBusUrl(session.jwt) : null));
   subscribe(currentDimensionId.value);
+  avatarDimensionId = currentDimensionId.value; // 视角基线 = 角色所在维度
   pendingCenter.value = true; // 相机居中 spawn
   // 内容语言包 + 注册表按当前 locale 拉取（displayName 由服务端按 lang 解析）
   registry.setRegistryLang(contentLang());
@@ -199,6 +246,10 @@ onMounted(() => {
   entityPollTimer = window.setInterval(
     () => void pollEntities(),
     ENTITY_POLL_INTERVAL_MS,
+  );
+  avatarPollTimer = window.setInterval(
+    () => void pollAvatar(),
+    AVATAR_POLL_INTERVAL_MS,
   );
 });
 
@@ -218,6 +269,10 @@ onDeactivated(() => {
 
 onUnmounted(() => {
   stopPingLoop();
+  if (avatarPollTimer !== null) {
+    window.clearInterval(avatarPollTimer);
+    avatarPollTimer = null;
+  }
   if (entityPollTimer !== null) {
     window.clearInterval(entityPollTimer);
     entityPollTimer = null;
@@ -246,6 +301,8 @@ watch(
     resetWorld();
     chunks.reset();
     ordersCache.reset();
+    avatarDimensionId = null; // 重新进世界时重新建立维度基线
+    avatarReselect = false;
     droppedToasted.clear(); // 登出清空失败警告去重表，重新登录后同一实体重新武装
     resetContentTexts();
     registry.reset();

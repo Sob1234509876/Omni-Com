@@ -10,6 +10,32 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Fixed
+- The view follows the player through a portal. The client only read the
+  avatar's dimension once on entering the world and the event bus is
+  subscribed to the viewed dimension, so after a crossing the body's frames
+  in the new dimension never arrived and the screen stayed at the gate
+  while the server had already moved the player (the "stuck after entering
+  the portal" report). A 1 s poll of `/player/entity` now switches the
+  view when the avatar's dimension changes, centers on it and selects it
+  again: the dimension switch clears the selection, which is why the
+  engineer could not be commanded after coming back from hell.
+- Chunks the engine loads on its own are restored too: a chunk entered
+  through a move, a path or a spawn (hell around the gate) was never
+  requested through the chunk endpoint, so its documents stayed unloaded
+  until something else touched the chunk. A sweep every 10 ticks queues
+  such chunks for restore.
+- A replaced document is deleted only once its successor is stored: the
+  save pass dropped the old document before the new one was written, and
+  a pass that failed in between lost the unit for good.
+- A `chunk` frame that arrives for a chunk the client already holds as
+  ready triggers a refetch of that chunk instead of being ignored.
+- Moving keeps a unit its owner's. The persistence pass released the
+  ownership claims on every removal key, and a chunk crossing or a portal
+  passage books the same key for a body that is still alive elsewhere.
+  Trained units re-claimed themselves through their issuer; the avatar has
+  none, so after one portal crossing the player's own body answered every
+  command with `403 ... does not belong to player`. Claims now follow a
+  body out of the world only when the body is really gone.
 - Restarts no longer thin out or double a garrison. Two restore defects
   canceled out visibly until owners were persisted: the restore kept only
   one unit per type per tile, so every stack of trained units (they spawn
