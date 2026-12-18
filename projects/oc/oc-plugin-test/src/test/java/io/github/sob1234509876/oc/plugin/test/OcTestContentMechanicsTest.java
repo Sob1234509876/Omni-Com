@@ -50,7 +50,7 @@ class OcTestContentMechanicsTest {
                 OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY),
                 dimension, 4L, 4L);
         // One direct move to the far tile: the movement system's kinematic arrival brake clamps
-        // every step to the remaining distance, so the speed 3 soldier consumes the one tile
+        // every step to the remaining distance, so the speed 1 soldier consumes the one tile
         // spaced waypoints exactly instead of oscillating across them — the former chained
         // single hop workaround is obsolete since the livelock fix.
         soldier.getOrderQueue().offer(new OcEngineMoveOrder("test",

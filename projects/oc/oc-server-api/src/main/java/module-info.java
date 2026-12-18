@@ -4,9 +4,6 @@ module oc.projects.oc.server.api {
     // annotations read reflectively by the ObjectMapper on the deserializing side; a static
     // requires would hide them from that reflection at run time.
     requires com.fasterxml.jackson.annotation;
-    // OcServerApiPlayer implements UserDetails, a real runtime supertype of this module's own class
-    // (the module name is the jar's actual Automatic-Module-Name, not the org.springframework.*
-    // guess).
     requires static lombok;
     requires org.jetbrains.annotations;
 

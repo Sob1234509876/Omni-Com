@@ -164,6 +164,63 @@ class OcServerChunkRestoreTest {
     }
 
     @Test
+    @DisplayName("叠放不丢：同类型同坐标的两个单位（训练单位堆在工厂旁）驱逐重载后都恢复")
+    void stackedUnitsOnOneTileAllSurviveTheChunkReload() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var first = spawnHauler(fx, HAULER_X, HAULER_Y);
+        var second = spawnHauler(fx, HAULER_X, HAULER_Y);
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+
+        var chunk = dimension.loadChunk(CHUNK_X, CHUNK_Y);
+        chunk.getEntities().remove(first);
+        chunk.getEntities().remove(second);
+        dimension.unloadChunk(CHUNK_X, CHUNK_Y);
+
+        fx.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
+        fx.engine.tick();
+
+        var restored = 0;
+        for (var entity : OcEngineChunkAccess.entitiesIn(dimension.loadChunk(CHUNK_X, CHUNK_Y))) {
+            if (entity.getType().getNameKey().equals(OcServerTestContent.HAULER_ENTITY_KEY))
+                restored++;
+        }
+        assertEquals(2, restored, "both stacked units come back; a stack is not a duplicate");
+    }
+
+    @Test
+    @DisplayName("旧文档清理：恢复出的单位换新 id 重新存档后，旧 id 的文档被删除（否则每次重启翻倍）")
+    void restoreReplacesTheConsumedDocument() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var hauler = spawnHauler(fx, HAULER_X, HAULER_Y);
+        long oldDocId = OcServerEngineService.apiId(hauler.getId());
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+        assertTrue(fx.entityDao.entities.containsKey(oldDocId), "the document exists before the reload");
+
+        var chunk = dimension.loadChunk(CHUNK_X, CHUNK_Y);
+        chunk.getEntities().remove(hauler);
+        dimension.unloadChunk(CHUNK_X, CHUNK_Y);
+
+        fx.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
+        fx.engine.tick();
+        fx.dirtyTracker.afterTick(fx.engine);
+        // Pass one writes the re-minted instance and ages the consumed document; pass two deletes it
+        fx.engineService.saveOnce();
+        fx.engineService.saveOnce();
+
+        var haulerDocs = fx.entityDao.entities.values().stream()
+                .filter(doc -> doc.getTypeName().equals(OcServerTestContent.HAULER_ENTITY_KEY))
+                .toList();
+        assertEquals(1, haulerDocs.size(), "exactly one document for the unit");
+        assertNotEquals(oldDocId, haulerDocs.get(0).getId(), "the survivor is the re-saved document");
+    }
+
+    @Test
     @DisplayName("去重：同一区块两次触发加载路径只恢复一份（同类型同坐标跳过）")
     void twiceStagedLoadRestoresThePopulationOnce() {
         var fx = restoreFixture();

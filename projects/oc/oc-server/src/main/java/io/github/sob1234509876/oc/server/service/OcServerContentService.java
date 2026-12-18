@@ -5,6 +5,7 @@ import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiTypeAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
@@ -46,6 +47,7 @@ public class OcServerContentService {
     public static final String BUILDING_KIND = "building";
     public static final String ITEM_KIND = "item";
     public static final String RECIPE_KIND = "recipe";
+    public static final String PORTAL_KIND = "portal";
 
     // The language answered when a request names none: the client's default locale, so an
     // unparameterized call sees the same text a zh-CN browser would.
@@ -182,6 +184,15 @@ public class OcServerContentService {
                 }
                 out.add(entry);
             }
+        } else if (PORTAL_KIND.equals(kind)) {
+            // Portals ride their own listing: the ground marker is drawn from the type's texture.
+            for (OcEngineApiPortal portal : engine.registryOf(OcEngineApiPortal.class).values()) {
+                var entry = entryOf(portal, languageBundle);
+                if (portal.getTexture() != null) {
+                    entry.setTextureUrl(texturePath(PORTAL_KIND, portal.getNameKey()));
+                }
+                out.add(entry);
+            }
         } else if (RECIPE_KIND.equals(kind)) {
             // The three recipe families ride one listing: crafting, training and building
             // recipes share the identity projection, and the client splits them by its own
@@ -219,6 +230,10 @@ public class OcServerContentService {
         if (ITEM_KIND.equals(kind)) {
             var type = engine.registryOf(OcEngineApiItem.class).get(name);
             return type == null ? null : type.getIcon();
+        }
+        if (PORTAL_KIND.equals(kind)) {
+            var type = engine.registryOf(OcEngineApiPortal.class).get(name);
+            return type == null ? null : type.getTexture();
         }
         throw OcServerCommandRejected.badRequest("Unknown texture kind");
     }

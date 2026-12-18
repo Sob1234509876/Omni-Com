@@ -10,7 +10,58 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Fixed
-- Chunk views now ingest their `buildings` array into the client building map on
+- Restarts no longer thin out or double a garrison. Two restore defects
+  canceled out visibly until owners were persisted: the restore kept only
+  one unit per type per tile, so every stack of trained units (they spawn
+  on the same few tiles by their factory) lost all but one on each restart;
+  and the re-minted instances were re-saved under new ids while the
+  consumed documents stayed, so each restart also re-restored the previous
+  generation. Units now restore by document identity, and the consumed
+  documents are deleted one save pass after their replacements are written.
+- The avatar checks read the entity type: a restored garrison is claimed
+  for its player too, so "does this player own an entity" stopped meaning
+  "has a body" (the player was never re-grounded and `/player/entity`
+  answered with a tank). Buildings without an inventory (a turret post)
+  record their owner as well.
+- Portals draw their texture: the registry endpoint gained the `portal`
+  kind (texture links for `OcEngineApiPortal` entries) and the client draws
+  the gate's `gate-portal.svg` over its 2×2 footprint, falling back to the
+  ring marker while the texture is unavailable.
+- Hell tiles: the underworld recolor now covers every tile. It used to
+  swap only water/sand/grass and leave forest, hill and rock in their
+  surface colors, and since hell is mostly woodland the dimension read as
+  green. Forest is charred crimson, hill dark basalt, rock blackened.
+- Units keep their owner across a restart: the entity document carries
+  `ownerId` and a restored unit is re-claimed for it. Before, every trained
+  unit went back to nobody's after a restart and answered every command
+  with `403 ... does not belong to player`.
+- Entering the world follows the player's dimension: the view opens where
+  the avatar is (a player who logged out in hell used to land on the
+  surface, with the camera parked at the origin far from everything).
+- Client sync: an entity that changes dimension or jumps more than 12
+  tiles between two server positions (a portal crossing, a re-grounding)
+  snaps its displayed position and drops the velocity estimate instead of
+  easing over from the other dimension's coordinates; and the 250 ms entity
+  poll now covers every chunk in the viewport (up to 3×3) rather than only
+  the camera's center chunk, so units in neighboring chunks move as
+  smoothly as the ones in the middle.
+- Player-built buildings are owned by their builder: the BUILD command
+  anchors an ownership claim on the site, the tick the building stands
+  claims its inventories, and the claim persists as `ownerId` on the
+  building document so a restored building answers the TRANSFER/LOAD source
+  gates again. Before, the smelter a player raised was nobody's and its
+  ingots could neither be taken out nor fed to a turret.
+- Re-grounding after a restart no longer loses the player: the "base is
+  still there" check now requires the persisted avatar id to resolve to a
+  live **player** body (instance ids are one engine wide sequence shared
+  with components and bullets, so a stale id used to land on somebody's
+  restored tank and the avatar was never respawned); the grounding task
+  waits for its site chunk to be loaded and restored (scheduler-thread
+  handshake) and reuses the warehouse already standing on the site instead
+  of stacking a twin with fresh supplies; and the player record's `entityId`
+  follows the live avatar, so `/private/oc/player/entity` stops pointing at
+  a stranger's unit.
+ into the client building map on
   every fetch, so the opening warehouse and anything built while the client was
   away render and select correctly regardless of entity-update frames.
 - Gradle housekeeping: `osftp-library` is a plain `java-library` now (the Boot
@@ -40,7 +91,14 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   reports its flow like the other commands and `portal` has a label.
 
 ### Added
-- Chunk-load restore: reloading an evicted chunk pulls its entities and
+- Fortress recipes in `oc-plugin-test`: `build-iron-mine` (2 ingots →
+  iron mine), `build-turret-post` (10 ingots → turret post) on both builder
+  arms, and `train-soldier` (3 ingots → soldier) on the smelter assembler.
+  The mine is priced in ingots on purpose: ore only comes out of mines, so
+  a mine priced in ore locked the economy for good once the opening ore was
+  smelted. Registered in the recipe registries (the factory built them but
+  never registered them), with a registration test.
+ pulls its entities and
   buildings back out of Mongo (type/position/rotation/health/shield and
   the full untruncated inventory contents), so roaming past the streaming
   budget no longer dissolves the opening base. Player avatars stay on the

@@ -28,10 +28,15 @@ import java.util.List;
 @NoArgsConstructor
 public class OcServerTilePaletteService {
 
-    // The hell recolors, "#RRGGBB" like every palette color: deep red netherrack ground, red
-    // soul sand shore, orange lava water.
+    // The hell recolors, "#RRGGBB" like every palette color: deep red netherrack open ground,
+    // charred crimson woodland, red soul sand shore, dark basalt highlands, blackened rock,
+    // orange lava water. Every tile of the table is recolored: the underworld is mostly
+    // woodland, so leaving the surface green on the forest tiles painted hell green.
     public static final String HELL_GRASS_COLOR = "#7a1f1f";
+    public static final String HELL_FOREST_COLOR = "#4a1414";
     public static final String HELL_SAND_COLOR = "#8a4a3a";
+    public static final String HELL_HILL_COLOR = "#5a3d3d";
+    public static final String HELL_ROCK_COLOR = "#2e2226";
     public static final String HELL_WATER_COLOR = "#e25822";
 
     // The fixed tile index table of the chunk codec, in generator field order. Mutable by
@@ -42,16 +47,16 @@ public class OcServerTilePaletteService {
             new ArrayList<>(new OcEngineNoiseChunkGenerator(0L).getSpawnPalette().stream()
                     .map(OcServerTilePaletteService::copyOf).toList());
 
-    // The hell recolor of the same table: same names, same order, three swapped colors. Built
-    // from tileTable so the untouched entries can never drift from the surface table.
+    // The hell recolor of the same table: same names, same order, every color swapped. Built
+    // from tileTable so the identity metadata can never drift from the surface table.
     @NonNull
     private final List<@NonNull OcEngineTile> hellTileTable = List.of(
             tile(0, HELL_WATER_COLOR),
             tile(1, HELL_SAND_COLOR),
             tile(2, HELL_GRASS_COLOR),
-            tileTable.get(3),
-            tileTable.get(4),
-            tileTable.get(5));
+            tile(3, HELL_FOREST_COLOR),
+            tile(4, HELL_HILL_COLOR),
+            tile(5, HELL_ROCK_COLOR));
 
     // The tile table as plain names, in codec index order; this is the client-facing palette.
     // Names are dimension independent (the archive stores these indices), so one list serves

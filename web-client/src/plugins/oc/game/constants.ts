@@ -22,6 +22,12 @@ export const PAN_BOOST_FACTOR = 2;
 /** 实体半径缺省兜底（服务端 radius 字段缺席时） */
 export const DEFAULT_ENTITY_RADIUS = 0.3;
 
+/**
+ * 相邻两次服务端位置超过这个瓦片数 = 传送（过门、重新落地），不是行走：显示位置直接
+ * 跳到新位置并清掉速度估算。最快的单位每 100ms 一 tick 也只走 4/3 格，行走永远够不到。
+ */
+export const TELEPORT_SNAP_TILES = 12;
+
 /** 敌对类型集合 → 红色系渲染（值 = 服务端注册名，即类型的 nameKey） */
 export const HOSTILE_TYPES: ReadonlySet<string> = new Set([
   "oc.testplugin.entity.zombie",

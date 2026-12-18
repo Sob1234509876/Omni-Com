@@ -107,4 +107,21 @@ class OcServerPlayerServiceTest {
         Mockito.verify(engineService).stageOpeningBase(known);
     }
 
+    @Test
+    @DisplayName("档案 entityId 已过期（重启后指向别人的单位）：跟随引擎属主表里的现役角色并回写")
+    void staleEntityIdFollowsTheLiveAvatar() {
+        var known = new OcServerApiPlayer();
+        known.setId(7L);
+        known.setJoinTime(1L);
+        known.setBaseSpawned(true);
+        known.setEntityId(1L);
+        Mockito.when(dao.findById(7L)).thenReturn(Optional.of(known));
+        Mockito.when(engineService.ownedEntityIdOf(7L)).thenReturn(Long.valueOf(15L));
+
+        var player = service.currentPlayer(me(7L));
+
+        assertEquals(15L, player.getEntityId());
+        Mockito.verify(dao).save(known);
+    }
+
 }

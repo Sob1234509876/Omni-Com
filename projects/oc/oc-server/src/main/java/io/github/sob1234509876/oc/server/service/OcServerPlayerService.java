@@ -59,12 +59,14 @@ public class OcServerPlayerService {
             dirty = true;
         }
 
-        if (player.getEntityId() == null) {
-            var entityId = ocServerEngineService.ownedEntityIdOf(player.getId());
-            if (entityId != null) {
-                player.setEntityId(entityId);
-                dirty = true;
-            }
+        // The live owner claim outranks the persisted id: instance ids re-mint across restarts,
+        // so a stale persisted avatar id can name somebody else's restored unit. A re-grounded
+        // player's record follows its new body.
+        var liveEntityId = ocServerEngineService.ownedEntityIdOf(player.getId());
+
+        if (liveEntityId != null && liveEntityId > 0 && !liveEntityId.equals(player.getEntityId())) {
+            player.setEntityId(liveEntityId);
+            dirty = true;
         }
 
         if (dirty)

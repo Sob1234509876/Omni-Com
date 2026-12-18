@@ -1,17 +1,19 @@
 plugins {
+    // Plain library, not a Boot application: the FTP client is embedded by osa-server and
+    // oc-server, so the Boot plugin (and its bootJar/bootRun tasks) must not be applied.
     id 'java-library'
-    id 'org.springframework.boot' version '3.5.6'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
 group = 'io.github.sob1234509876.osa'
 version = '2.0a'
-description = 'Omni Spring Authorization Server gives a fast setup for user databases.'
+description = 'Omni Spring FTP Library is a light-weight FTP client.'
 
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(17)
     }
+    modularity.inferModulePath = true
 }
 
 configurations {
@@ -22,6 +24,14 @@ configurations {
 
 repositories {
     mavenCentral()
+}
+
+// Boot BOM alignment without the Boot plugin: versions of the starter, Lombok and the test
+// stack come from the same 3.5.6 BOM the servers use.
+dependencyManagement {
+    imports {
+        mavenBom 'org.springframework.boot:spring-boot-dependencies:3.5.6'
+    }
 }
 
 dependencies {

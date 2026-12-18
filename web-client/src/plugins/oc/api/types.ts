@@ -32,7 +32,7 @@ export interface OcServerTime {
 }
 
 /** GET /public/oc/registry 的 kind 查询值（引擎按内容接口分注册表） */
-export type OcRegistryKind = "item" | "entity" | "building" | "recipe";
+export type OcRegistryKind = "item" | "entity" | "building" | "recipe" | "portal";
 
 /**
  * GET /public/oc/registry?kind=<kind> 响应条目（OcEngineApiRegistry 值的最小投影：

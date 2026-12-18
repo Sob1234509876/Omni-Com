@@ -36,6 +36,7 @@ public class OcServerApiBuilding {
     public static final String SHIELD_FIELD = "shield";
     public static final String FACTORY_FIELD = "factory";
     public static final String INVENTORIES_FIELD = "inventories";
+    public static final String OWNER_ID_FIELD = "ownerId";
 
     @Id
     private long id;
@@ -60,5 +61,10 @@ public class OcServerApiBuilding {
     // type-use annotation the entity DTO writes stays implicit here.
     @Nullable
     private List<OcServerApiEntity.Inventory> inventories;
+    // The player whose builder raised the building (the opening warehouse: its base's owner).
+    // Null while nobody owns it. Persisted, so a restored building answers the inventory
+    // ownership gates (TRANSFER source, LOAD source, INSTRUCTION_SET) for its owner again.
+    @Nullable
+    private Long ownerId;
 
 }

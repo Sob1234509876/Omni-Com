@@ -99,4 +99,31 @@ class OcTestContentCombatTest {
         OcTestZombieHuntTask.sweep(engine);
         assertTrue(zombie.getOrderQueue().isEmpty(), "no duplicate chase was staged");
     }
+
+    @Test
+    @DisplayName("已提交的索敌任务：丧尸自动追击 16 格内的敌人并用爪击造成伤害")
+    void submittedHuntTaskChasesAndClaws() {
+        OcEngine engine = OcTestSupport.engine(23L);
+        OcEngineDimension surface = OcTestSupport.dimension(engine);
+        OcTestSupport.stampRoad(engine, 16L, 16L);
+
+        var victim = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY),
+                surface, 10L, 10L);
+        var zombie = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
+                surface, 14L, 10L);
+
+        // The plugin-submitted hunt task sweeps every 40 ticks, stages the chase on its own,
+        // and the claw turret fires in range until the victim loses health. The zombie starts
+        // outside claw reach, so a wound also proves the automatic chase closed the distance.
+        for (int i = 0; i < 120 && OcEngineAmounts.natural(victim.getHealth())
+                .compareTo(OcEngineAmounts.natural(100L)) >= 0; i++) {
+            engine.tick();
+        }
+        assertTrue(zombie.getChunk() != null, "the zombie stayed in the world");
+        assertTrue(OcEngineAmounts.natural(victim.getHealth())
+                .compareTo(OcEngineAmounts.natural(100L)) < 0,
+                "the auto hunt clawed the victim, health was " + victim.getHealth());
+    }
 }

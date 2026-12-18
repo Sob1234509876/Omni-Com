@@ -16,6 +16,8 @@ import {
 import { waypointsOf } from "./orders";
 import { capsOfType } from "./registry";
 import { CHUNK_KEEP_RANGE, CHUNK_TILES, PAN_BOOST_FACTOR } from "./constants";
+import { capsOf, entryOf } from "./registry";
+import { loadTexture, resolveTextureUrl } from "./textures";
 
 /**
  * 渲染循环（rAF 单循环）：每帧依次做相机平移（边缘滚动 + 方向键/WASD，Ctrl 加速）→
@@ -162,6 +164,14 @@ export class GameRenderer {
       const sx = this.camera.worldToScreenX(portal.x + 0.5, this.width);
       const sy = this.camera.worldToScreenY(portal.y + 0.5, this.height);
       if (sx < -64 || sy < -64 || sx > this.width + 64 || sy > this.height + 64) continue;
+      // 注册表下发了贴图且已加载 → 画贴图（门占地 2×2，锚点是左上角）；否则退回圆环标记
+      const entry = entryOf(portal.typeName);
+      const textureUrl = entry === null ? undefined : capsOf(entry).textureUrl;
+      const texture = textureUrl === undefined ? null : loadTexture(resolveTextureUrl(textureUrl));
+      if (texture !== null && texture.complete && texture.naturalWidth > 0) {
+        ctx.drawImage(texture, sx - ts, sy - ts, ts * 2, ts * 2);
+        continue;
+      }
       const r = ts * 0.6;
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);

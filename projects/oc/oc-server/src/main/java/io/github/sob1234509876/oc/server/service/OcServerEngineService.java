@@ -233,6 +233,50 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private Map<@NonNull Long, @NonNull Long> inventoryOwners = new ConcurrentHashMap<>();
 
+    // Anchor key ("dimensionId:x:y") to the issuing player of a BUILD order that has not stood
+    // its building yet. Buildings carry no owner, so the claim is anchored on the site: the tick
+    // the building lands there claims its inventories for the builder, and the TRANSFER source
+    // gate answers for the smelter or mine the player raised.
+    @NonNull
+    private final Map<@NonNull String, @NonNull Long> pendingBuildClaims = new ConcurrentHashMap<>();
+
+    // Building api id to owning player id. Buildings without an inventory (a turret post) have
+    // no inventory claim to read the owner from, so the owner is tracked per building as well.
+    @NonNull
+    private final Map<@NonNull Long, @NonNull Long> buildingOwners = new ConcurrentHashMap<>();
+
+    // Live entity api id to the entity document it was restored from. A staged load that runs
+    // twice for one chunk must not stand a document's unit twice, and neither instance ids nor
+    // tiles can tell the duplicates apart: ids re-mint on every instantiation, and units stack
+    // freely (every trained unit spawns on the same few tiles by its factory). The document is
+    // the identity: a document with a live restored instance is already restored.
+    @NonNull
+    private final Map<@NonNull Long, @NonNull Long> restoredEntityDocOf = new ConcurrentHashMap<>();
+
+    // Documents a restore consumed: their instances were re-minted under new ids and get
+    // re-saved under those, so the old documents are orphans. Left alone they re-restore on
+    // every restart and double the population each time. Deleted one save pass later than the
+    // collection (the re-saved replacements exist by then), hence the two generations.
+    @NonNull
+    private final java.util.Set<@NonNull Long> staleEntityDocs = ConcurrentHashMap.newKeySet();
+    @NonNull
+    private final java.util.Set<@NonNull Long> staleBuildingDocs = ConcurrentHashMap.newKeySet();
+    @NonNull
+    private final java.util.Set<@NonNull Long> staleEntityDocsReady = ConcurrentHashMap.newKeySet();
+    @NonNull
+    private final java.util.Set<@NonNull Long> staleBuildingDocsReady = ConcurrentHashMap.newKeySet();
+
+    // Grounding handshake: player id to base site, split by whether the site chunk still has to
+    // be loaded and restored (requests) or already has been (loaded). The grounding task runs on
+    // the engine thread where no IO is allowed, so a task that meets an unloaded site chunk
+    // parks itself here; the scheduler thread (the one that also runs the persistence pass)
+    // loads and restores the chunk and stages the task again, which then finds the warehouse
+    // the last session left standing and reuses it instead of minting a twin with fresh supplies.
+    @NonNull
+    private final Map<@NonNull Long, long @NonNull []> groundingRequests = new ConcurrentHashMap<>();
+    @NonNull
+    private final java.util.Set<@NonNull Long> groundingLoaded = ConcurrentHashMap.newKeySet();
+
     // Host api id (entity or building) to the inventory api ids claimed alongside it; the cleanup
     // index that lets a host removal drop its inventories' claims without a world scan. The maps
     // are in-memory only, mirroring the engine instances they describe (a restart resets both).
@@ -307,6 +351,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     public void tickOnce() {
         try {
             engine.tick();
+            claimBuiltBuildings();
+            serveGroundingRequests();
             dirtyTracker.afterTick(engine);
             orderFrameService.afterTick(engine);
             pushFrames();
@@ -343,6 +389,19 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 else if (entry.getKey().startsWith("building:"))
                     buildingDao.save((OcServerApiBuilding) entry.getValue());
             }
+
+            // Orphaned documents of the last restore go one pass after their replacements were
+            // written: delete the ready generation, then age the fresh one into ready.
+            for (long id : staleEntityDocsReady)
+                entityDao.deleteById(id);
+            for (long id : staleBuildingDocsReady)
+                buildingDao.deleteById(id);
+            staleEntityDocsReady.clear();
+            staleBuildingDocsReady.clear();
+            staleEntityDocsReady.addAll(staleEntityDocs);
+            staleBuildingDocsReady.addAll(staleBuildingDocs);
+            staleEntityDocs.clear();
+            staleBuildingDocs.clear();
 
             for (OcEngineDimension dimension : engine.dimensions()) {
                 var dimensionId = dimensionIdOf(dimension);
@@ -512,18 +571,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         long tileX = (long) Math.floor(doc.getX());
         long tileY = (long) Math.floor(doc.getY());
 
-        for (var existing : OcEngineChunkAccess.entitiesIn(chunk)) {
-            if (apiId(existing.getId()) == doc.getId())
-                return;
-
-            var location = existing.getLocation();
-            if (existing.getType().getNameKey().equals(doc.getTypeName())
-                    && (long) Math.floor(location.getX()) == tileX
-                    && (long) Math.floor(location.getY()) == tileY)
-                return;
-        }
+        // Document identity, not tile identity: units stack on their factory's spawn tiles, and
+        // the former same type same tile rule kept exactly one of a stack and silently dropped
+        // the rest on every restart.
+        if (restoredEntityDocOf.containsValue(doc.getId()))
+            return;
 
         var instance = OcEngineInstances.spawn(engine, type, dimension, tileX, tileY);
+        restoredEntityDocOf.put(apiId(instance.getId()), doc.getId());
+        staleEntityDocs.add(doc.getId());
         instance.setRotation(doc.getRotation());
         instance.setHealth(naturalQuantity(doc.getHealth()));
         instance.setShield(naturalQuantity(doc.getShield()));
@@ -531,6 +587,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // The document carries the precise position (the spawn helper snaps to the tile centre);
         // the floored tile above already anchored the instance in this chunk.
         instance.setLocation(new OcEnginePreciseLocation(dimension, doc.getX(), doc.getY()));
+
+        // The persisted claim follows the document onto the re-minted id (component and
+        // instance ids are one engine wide sequence, so they never survive a restart).
+        if (doc.getOwnerId() != null && !entityOwners.containsKey(apiId(instance.getId())))
+            claim(apiId(instance.getId()), doc.getOwnerId());
     }
 
     // Re-stands one building document on its anchor tile, following the build flow's placement
@@ -544,13 +605,17 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             throw new IllegalStateException("the building type is not registered");
 
         for (var existing : OcEngineChunkAccess.buildingsIn(chunk)) {
-            if (apiId(existing.getId()) == doc.getId())
-                return;
-
             var location = existing.getLocation();
-            if (existing.getType().getNameKey().equals(doc.getTypeName())
-                    && location.getX() == doc.getX() && location.getY() == doc.getY())
+
+            if (apiId(existing.getId()) == doc.getId()
+                    || (existing.getType().getNameKey().equals(doc.getTypeName())
+                    && location.getX() == doc.getX() && location.getY() == doc.getY())) {
+                claimRestoredBuilding(existing, doc);
+                // A twin document under another id (the tile rule kept one of a pair)
+                if (apiId(existing.getId()) != doc.getId())
+                    staleBuildingDocs.add(doc.getId());
                 return;
+            }
         }
 
         var instance = OcEngineInstances.instantiate(engine, type);
@@ -559,6 +624,20 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         instance.setHealth(naturalQuantity(doc.getHealth()));
         instance.setShield(naturalQuantity(doc.getShield()));
         restoreInventories(doc.getInventories(), instance.getInventories());
+        claimRestoredBuilding(instance, doc);
+        staleBuildingDocs.add(doc.getId());
+    }
+
+    // Re-registers the ownership claim a building document carries. Component ids re-mint on
+    // every instantiation, so the live inventories are claimed under the persisted owner; a
+    // document without an owner (or a building whose floors are already claimed by a live
+    // build claim) claims nothing.
+    private void claimRestoredBuilding(@NonNull OcEngineBuildingInstance building,
+            @NonNull OcServerApiBuilding doc) {
+        if (doc.getOwnerId() == null || buildingOwner(building) != null)
+            return;
+
+        claimBuilding(apiId(building.getId()), doc.getOwnerId(), building);
     }
 
     // Fills the live inventory components from the document's inventory list, index aligned:
@@ -729,6 +808,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 // paying while the pack cannot cover the recipe, which used to leave the order
                 // sitting in the queue with zero feedback — the shared 400 contract replaces it.
                 requireCoveredInputs(input, recipe.getInput(), OcEngineAmounts.ONE, recipe.getNameKey());
+
+                // The site anchor waits for the building: the claim lands the tick it stands here.
+                pendingBuildClaims.put(buildClaimKey(command.getDimensionId(), x, y), command.getPlayerId());
 
                 yield (Object) offer(builder.getOrderQueue(), new OcEngineBuildOrder(issuer, recipe,
                         new OcEngineLocation(dimension, x, y), output, input));
@@ -973,7 +1055,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // answers the shared 404 contract.
     @NonNull
     public OcServerApiPlayerEntity playerEntityView(long playerId, @Nullable Long entityId) {
-        Long resolved = entityId != null ? entityId : ownedEntityIdOf(playerId);
+        // The live owner claim first (a persisted id can be stale after a restart); the record's
+        // id only answers while no avatar of this player is in the world.
+        Long resolved = ownedEntityIdOf(playerId);
+
+        if (resolved == null)
+            resolved = entityId;
 
         if (resolved == null)
             throw OcServerCommandRejected.notFound("Player entity not found");
@@ -1088,8 +1175,16 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 ? player.getEntityId()
                 : ownedEntityIdOf(player.getId());
 
-        if (player.isBaseSpawned() && claimedId != null && resolveEntity(claimedId) != null)
-            return;
+        // The live check reads the type too: instance ids are one engine wide sequence shared
+        // with every component and bullet, so they re-mint differently after a restart and a
+        // persisted avatar id can land on somebody else's restored tank. Only a live player body
+        // counts as "the base is still there".
+        if (player.isBaseSpawned() && claimedId != null) {
+            var claimed = resolveEntity(claimedId);
+
+            if (claimed != null && PLAYER_ENTITY_KEY.equals(claimed.getType().getNameKey()))
+                return;
+        }
 
         if (!openingBaseStaging.add(player.getId()))
             return;
@@ -1121,6 +1216,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var dimension = engine.dimensions().get(0);
         long[] site = openingBaseSite(dimension, playerId);
+        long siteChunkX = Math.floorDiv(site[0], OcEngineApiChunk.DEFAULT_WIDTH);
+        long siteChunkY = Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT);
+
+        // First pass on an unloaded site chunk: park, the scheduler thread loads and restores it.
+        if (!dimension.isLoadedChunk(siteChunkX, siteChunkY) && !groundingLoaded.remove(playerId)) {
+            groundingRequests.put(playerId, site);
+            return;
+        }
 
         var entityType = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
                 .get(PLAYER_ENTITY_KEY);
@@ -1132,21 +1235,46 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var warehouseType = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
                 .get(OcEngine.WAREHOUSE_BUILDING_KEY);
-        var warehouse = OcEngineInstances.instantiate(engine, warehouseType);
-        // The build flow's placement sequence: location first, then the chunk write that stands
-        // the instance on its anchor tile.
-        warehouse.setLocation(new OcEngineLocation(dimension, site[0], site[1]));
-        dimension.loadChunk(Math.floorDiv(site[0], OcEngineApiChunk.DEFAULT_WIDTH),
-                Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT)).placeBuilding(warehouse);
-        stockOpeningSupplies(warehouse);
+        // The site is deterministic, so a re-grounding after a restart finds the warehouse the
+        // last session left standing there: reuse it rather than stacking a twin on the tile.
+        // Only a freshly raised warehouse gets the opening supplies (a refill on every restart
+        // would mint goods).
+        var warehouse = warehouseAt(dimension, site);
+
+        if (warehouse == null) {
+            warehouse = OcEngineInstances.instantiate(engine, warehouseType);
+            // The build flow's placement sequence: location first, then the chunk write that
+            // stands the instance on its anchor tile.
+            warehouse.setLocation(new OcEngineLocation(dimension, site[0], site[1]));
+            dimension.loadChunk(siteChunkX, siteChunkY).placeBuilding(warehouse);
+            stockOpeningSupplies(warehouse);
+        }
         // The warehouse floor is claimed for the base's owner: the stock is the player's opening
         // estate, and the inventory gates (TRANSFER/LOAD/INSTRUCTION_SET sources) validate
         // through the inventory claim.
-        claimInventories(apiId(warehouse.getId()), playerId, warehouse.getInventories());
+        claimBuilding(apiId(warehouse.getId()), playerId, warehouse);
 
         log.info("Spawned the opening base for player {} at ({}, {}): player entity {}, "
                         + "warehouse {} with supplies", playerId, site[0], site[1],
                 instance.getId(), warehouse.getId());
+    }
+
+    // The warehouse already standing on the base site's anchor tile, or null when the tile is
+    // free. The tile, not the id: restored buildings carry re-minted ids.
+    @Nullable
+    private OcEngineBuildingInstance warehouseAt(@NonNull OcEngineDimension dimension, long @NonNull [] site) {
+        var chunk = dimension.loadChunk(Math.floorDiv(site[0], OcEngineApiChunk.DEFAULT_WIDTH),
+                Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT));
+
+        for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+            var location = building.getLocation();
+
+            if (building.getType().getNameKey().equals(OcEngine.WAREHOUSE_BUILDING_KEY)
+                    && location.getX() == site[0] && location.getY() == site[1])
+                return building;
+        }
+
+        return null;
     }
 
     // The deterministic site search: a scatter over the ±OPENING_BASE_RADIUS window seeded with
@@ -1240,16 +1368,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         OcEngineInventoryAccess.put(stock, ingot, OcEngineAmounts.natural(OPENING_INGOT_AMOUNT));
     }
 
-    // The entity api id the player claimed (through its opening base spawn), or null. The
-    // reverse scan runs only while the persisted entityId field is still missing; the map
-    // holds one claim per player, so it stays tiny.
+    // The api id of the player's own body, or null. Only the avatar answers: the owner map
+    // holds the player's trained units too, and naming one of those as "the player entity"
+    // would point the camera and the record at a tank.
     public Long ownedEntityIdOf(long playerId) {
-        for (var entry : entityOwners.entrySet()) {
-            if (entry.getValue() == playerId) {
-                return entry.getKey();
-            }
-        }
-        return null;
+        return ownedAvatarIdOf(playerId);
     }
 
     // Wraps one foreign runnable (player spawn, FTP tile application) into the engine task form:
@@ -1271,8 +1394,109 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         };
     }
 
+    // Whether the player's own body is in the world. Only a claimed entity of the player type
+    // counts: a restored garrison (every trained unit is claimed for its player too) must not
+    // pass for the avatar, or a re-grounded player would never get a body back.
     private boolean hasAvatar(long playerId) {
-        return entityOwners.containsValue(playerId);
+        return ownedAvatarIdOf(playerId) != null;
+    }
+
+    // The api id of the player's claimed avatar body, or null.
+    @Nullable
+    private Long ownedAvatarIdOf(long playerId) {
+        for (var entry : entityOwners.entrySet()) {
+            if (entry.getValue() == playerId && isPlayerBody(entry.getKey()))
+                return entry.getKey();
+        }
+
+        return null;
+    }
+
+    private boolean isPlayerBody(long entityId) {
+        var instance = resolveEntity(entityId);
+
+        return instance != null && PLAYER_ENTITY_KEY.equals(instance.getType().getNameKey());
+    }
+
+    // Loads and restores every requested grounding site chunk (IO, scheduler thread), then
+    // stages the grounding task again for each.
+    private void serveGroundingRequests() {
+        var requests = new ArrayList<>(groundingRequests.entrySet());
+
+        if (requests.isEmpty())
+            return;
+
+        var dimension = engine.dimensions().get(0);
+
+        for (var request : requests) {
+            if (!groundingRequests.remove(request.getKey(), request.getValue()))
+                continue;
+
+            long playerId = request.getKey();
+            long[] site = request.getValue();
+            boolean staged = false;
+
+            try {
+                ensureChunkLoaded(dimension, 0,
+                        Math.floorDiv(site[0], OcEngineApiChunk.DEFAULT_WIDTH),
+                        Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT));
+                groundingLoaded.add(playerId);
+                openingBaseStaging.add(playerId);
+                engine.submit(stagedTask(() -> {
+                    try {
+                        spawnOpeningBase(playerId);
+                    } catch (@NonNull Throwable t) {
+                        log.error("Opening base spawn failed for player {}", playerId, t);
+                    } finally {
+                        openingBaseStaging.remove(playerId);
+                    }
+                }));
+                staged = true;
+            } catch (@NonNull RuntimeException e) {
+                log.error("Opening base site load failed for player {}", playerId, e);
+            } finally {
+                if (!staged)
+                    groundingLoaded.remove(playerId);
+            }
+        }
+    }
+
+    @NonNull
+    private static String buildClaimKey(long dimensionId, long x, long y) {
+        return dimensionId + ":" + x + ":" + y;
+    }
+
+    // Claims the inventories of every building that stood on a pending BUILD site this tick.
+    // Dropped orders (forbidden ground, a dead builder) leave their key behind until the site is
+    // built on or the server restarts; the map is keyed by site, so a rebuild simply overwrites.
+    private void claimBuiltBuildings() {
+        for (var entry : pendingBuildClaims.entrySet()) {
+            var parts = entry.getKey().split(":");
+            long dimensionId = Long.parseLong(parts[0]);
+            long x = Long.parseLong(parts[1]);
+            long y = Long.parseLong(parts[2]);
+
+            // The dimension id is the index into the engine's dimension list (requireDimension).
+            if (dimensionId < 0 || dimensionId >= engine.dimensions().size())
+                continue;
+
+            var dimension = engine.dimensions().get((int) dimensionId);
+            long chunkX = Math.floorDiv(x, OcEngineApiChunk.DEFAULT_WIDTH);
+            long chunkY = Math.floorDiv(y, OcEngineApiChunk.DEFAULT_HEIGHT);
+
+            if (!dimension.isLoadedChunk(chunkX, chunkY))
+                continue;
+
+            for (var building : OcEngineChunkAccess.buildingsIn(dimension.loadChunk(chunkX, chunkY))) {
+                var location = building.getLocation();
+
+                if ((long) Math.floor(location.getX()) == x && (long) Math.floor(location.getY()) == y) {
+                    claimBuilding(apiId(building.getId()), entry.getValue(), building);
+                    pendingBuildClaims.remove(entry.getKey());
+                    break;
+                }
+            }
+        }
     }
 
     // Registers an instance claim; used by the player spawn task and available to tests. The
@@ -2056,6 +2280,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setCarrier(carrierSummary(instance));
         dto.setInventories(inventorySummaries(instance.getInventories()));
         dto.setBuilder(builderSummary(instance));
+        dto.setOwnerId(entityOwners.get(apiId(instance.getId())));
         return dto;
     }
 
@@ -2214,7 +2439,35 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setShield(decimal(instance.getShield()));
         dto.setFactory(factorySummary(instance.getFactories()));
         dto.setInventories(inventorySummaries(instance.getInventories()));
+        dto.setOwnerId(buildingOwner(instance));
         return dto;
+    }
+
+    // Registers a building's ownership: the building record plus its inventory components.
+    private void claimBuilding(long buildingApiId, long playerId,
+            @NonNull OcEngineBuildingInstance building) {
+        buildingOwners.put(buildingApiId, playerId);
+        claimInventories(buildingApiId, playerId, building.getInventories());
+    }
+
+    // The owner of a building: the building record first, else whoever holds the claim on its
+    // first claimed inventory. A building neither raised by a player nor restored with an owner
+    // is nobody's.
+    @Nullable
+    private Long buildingOwner(@NonNull OcEngineBuildingInstance building) {
+        var recorded = buildingOwners.get(apiId(building.getId()));
+
+        if (recorded != null)
+            return recorded;
+
+        for (var inventory : building.getInventories()) {
+            var owner = inventoryOwners.get(apiId(inventory.getId()));
+
+            if (owner != null)
+                return owner;
+        }
+
+        return null;
     }
 
     // The portal payload: the component id (the PORTAL command's componentId slot), the anchor

@@ -135,6 +135,7 @@ class OcTestContentRegistrationTest {
         OcEngineEntity truck = OcTestSupport.entity(engine,
                 OcTestContentFactory.BASE_TRUCK_ENTITY_KEY);
         assertEquals(EntityType.PASSIVE, truck.getEntityType());
+        assertEquals(2d / 3d, truck.getMaxSpeed());
         assertEquals(1, truck.getCarriers().size());
         var bed = (io.github.sob1234509876.oc.engine.gt.OcEngineCarrier) truck.getCarriers().get(0);
         assertEquals("oc.testplugin.carrier.truck-bed", bed.getNameKey());
@@ -147,12 +148,13 @@ class OcTestContentRegistrationTest {
 
         OcEngineEntity builder = OcTestSupport.entity(engine,
                 OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY);
+        assertEquals(1d / 3d, builder.getMaxSpeed());
         assertEquals(1, builder.getBuilders().size());
         OcTestSupport.assertAmount(5L, builder.getBuilders().get(0).getSpeed());
 
         OcEngineEntity soldier = OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, soldier.getEntityType());
-        assertEquals(3d, soldier.getMaxSpeed());
+        assertEquals(1d, soldier.getMaxSpeed());
         OcTestSupport.assertAmount(200L, soldier.getMaxHealth());
         assertEquals(1, soldier.getTurrets().size());
         assertSame(OcTestSupport.turret(engine, OcTestContentFactory.CANNON_TURRET_KEY),
@@ -165,7 +167,7 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(6L);
         OcEngineEntity tank = OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, tank.getEntityType());
-        assertEquals(1d, tank.getMaxSpeed());
+        assertEquals(1d / 3d, tank.getMaxSpeed());
         assertEquals(0.5d, tank.getRadius());
         OcTestSupport.assertAmount(500L, tank.getMaxHealth());
         // The trained tank fights for the player faction (combat reads the type's team).
@@ -228,6 +230,37 @@ class OcTestContentRegistrationTest {
                 "the smelter sits on buildable ground like the warehouse");
         assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_KEY,
                 smelter.getTilesCanBeOn().get(0).getNameKey());
+    }
+
+    @Test
+    @DisplayName("要塞配方：build-iron-mine 2 ingot → iron-mine、build-turret-post 10 ingot → turret-post"
+            + "（都挂两条 builder 臂）；train-soldier 3 ingot → soldier（挂 smelter assembler）")
+    void fortressRecipesAreRegistered() {
+        OcEngine engine = OcTestSupport.engine(9L);
+
+        var buildMine = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
+                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_IRON_MINE_RECIPE_KEY);
+        OcTestSupport.assertAmount(2L, buildMine.getInput().get(0).getAmount());
+        assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY,
+                ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
+                        buildMine.getInput().get(0)).getType().getNameKey());
+        assertSame(OcTestSupport.building(engine, OcTestContentFactory.IRON_MINE_BUILDING_KEY),
+                buildMine.getOutput());
+        assertEquals(2, buildMine.getRecipeUsers().size());
+
+        var buildTurret = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
+                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_TURRET_POST_RECIPE_KEY);
+        OcTestSupport.assertAmount(10L, buildTurret.getInput().get(0).getAmount());
+        assertSame(OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY),
+                buildTurret.getOutput());
+        assertEquals(2, buildTurret.getRecipeUsers().size());
+
+        var trainSoldier = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
+                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_SOLDIER_RECIPE_KEY);
+        OcTestSupport.assertAmount(3L, trainSoldier.getInput().get(0).getAmount());
+        assertSame(OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY),
+                trainSoldier.getUnit());
+        assertEquals(1, trainSoldier.getRecipeUsers().size());
     }
 
     @Test
@@ -297,8 +330,9 @@ class OcTestContentRegistrationTest {
         assertEquals("oc.testplugin.factory.smelter-assembler",
                 trainTank.getRecipeUsers().get(0).getNameKey());
 
-        assertEquals(2, engine.registryOf(OcEngineApiBuildRecipe.class).size());
-        assertEquals(3, engine.registryOf(OcEngineApiEntityRecipe.class).size());
+        // build-warehouse/smelter/iron-mine/turret-post; train-player/engineer/tank/soldier
+        assertEquals(4, engine.registryOf(OcEngineApiBuildRecipe.class).size());
+        assertEquals(4, engine.registryOf(OcEngineApiEntityRecipe.class).size());
     }
 
     @Test
@@ -553,7 +587,7 @@ class OcTestContentRegistrationTest {
         OcEngineEntity zombie = OcTestSupport.entity(engine,
                 OcTestContentFactory.ZOMBIE_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, zombie.getEntityType());
-        assertEquals(1d, zombie.getMaxSpeed());
+        assertEquals(1d / 3d, zombie.getMaxSpeed());
         assertEquals(0.3d, zombie.getRadius());
         OcTestSupport.assertAmount(50L, zombie.getMaxHealth());
         OcTestSupport.assertAmount(0L, zombie.getMaxShield());
@@ -563,7 +597,7 @@ class OcTestContentRegistrationTest {
 
         OcEngineEntity demon = OcTestSupport.entity(engine, OcTestContentFactory.DEMON_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, demon.getEntityType());
-        assertEquals(2d, demon.getMaxSpeed());
+        assertEquals(2d / 3d, demon.getMaxSpeed());
         assertEquals(0.5d, demon.getRadius());
         OcTestSupport.assertAmount(300L, demon.getMaxHealth());
         assertEquals(1, demon.getTurrets().size());
@@ -573,7 +607,7 @@ class OcTestContentRegistrationTest {
         OcEngineEntity hellhound = OcTestSupport.entity(engine,
                 OcTestContentFactory.HELLHOUND_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, hellhound.getEntityType());
-        assertEquals(4d, hellhound.getMaxSpeed());
+        assertEquals(4d / 3d, hellhound.getMaxSpeed());
         assertEquals(0.4d, hellhound.getRadius());
         OcTestSupport.assertAmount(80L, hellhound.getMaxHealth());
         assertEquals(0, hellhound.getTurrets().size(), "the hound bites, it does not shoot");

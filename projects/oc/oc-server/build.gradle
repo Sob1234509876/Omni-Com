@@ -37,10 +37,6 @@ dependencies {
     // variant, so this module sees the OcGgg exact quantity types and the Occ observables it
     // needs without declaring them again. The engine also carries the plugin seam
     // (OcEnginePlugin/OcEnginePlugins) the oc.server.plugins configuration loads content through.
-    // dependency is implementation. The engine's api dependencies (oc-googology,
-    // oc-collection-library, oc-engine-api) still travel transitively through its apiElements
-    // variant, so this module sees the OcGgg exact quantity types and the Occ observables it
-    // needs without declaring them again.
     implementation project(':projects:oc:oc-server-api')
     implementation project(':projects:oc:oc-engine')
     // OSA integration parity with osc-server: the JWT filter verifies OSA-signed tokens through the

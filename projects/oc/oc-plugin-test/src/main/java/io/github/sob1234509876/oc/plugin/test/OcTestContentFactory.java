@@ -101,6 +101,9 @@ public class OcTestContentFactory {
     public static final String WAREHOUSE_BUILDING_KEY = OcEngine.WAREHOUSE_BUILDING_KEY;
     public static final String BUILD_WAREHOUSE_RECIPE_KEY = "oc.testplugin.build-recipe.build-warehouse";
     public static final String BUILD_SMELTER_RECIPE_KEY = "oc.testplugin.build-recipe.build-smelter";
+    public static final String BUILD_IRON_MINE_RECIPE_KEY = "oc.testplugin.build-recipe.build-iron-mine";
+    public static final String BUILD_TURRET_POST_RECIPE_KEY = "oc.testplugin.build-recipe.build-turret-post";
+    public static final String TRAIN_SOLDIER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-soldier";
     public static final String TRAIN_PLAYER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-player";
     public static final String TRAIN_ENGINEER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-engineer";
     public static final String TRAIN_TANK_RECIPE_KEY = "oc.testplugin.entity-recipe.train-tank";
@@ -388,12 +391,16 @@ public class OcTestContentFactory {
         laserDefense.setPowerRegenerateRate(OcEngineAmounts.natural(5L));
         laserDefense.setTexture(texture("projectiles", LASER_DEFENSE_ANTIBULLET_NAME));
 
+        // Movement speeds are tuned down to a third of the classic values: at one tile per tick
+        // the bodies crossed the map faster than the client's interpolation could follow and the
+        // night pressure overwhelmed the base before the player could react. Keep the relative
+        // pace between the unit classes (hellhound > demon = truck > soldier > slow bodies).
         // The base truck: the supply vehicle with one carrier component whose white list
         // only accepts crew tagged entities (the HasFilter path), plus its own bag.
         var baseTruck = new OcEngineEntity(BASE_TRUCK_ENTITY_KEY,
                 "oc.testplugin.entity.base-truck.description", 0L);
         baseTruck.setEntityType(EntityType.PASSIVE);
-        baseTruck.setMaxSpeed(2d);
+        baseTruck.setMaxSpeed(2d / 3d);
         baseTruck.setRadius(0.3d);
         baseTruck.setMaxHealth(OcEngineAmounts.natural(50L));
         baseTruck.setMaxShield(OcEngineAmounts.ZERO);
@@ -417,7 +424,7 @@ public class OcTestContentFactory {
         var builderUnit = new OcEngineEntity(BUILDER_UNIT_ENTITY_KEY,
                 "oc.testplugin.entity.builder-unit.description", 0L);
         builderUnit.setEntityType(EntityType.PASSIVE);
-        builderUnit.setMaxSpeed(1d);
+        builderUnit.setMaxSpeed(1d / 3d);
         builderUnit.setRadius(0.3d);
         builderUnit.setMaxHealth(OcEngineAmounts.natural(50L));
         builderUnit.setMaxShield(OcEngineAmounts.ZERO);
@@ -448,7 +455,7 @@ public class OcTestContentFactory {
         var soldier = new OcEngineEntity(SOLDIER_ENTITY_KEY,
                 "oc.testplugin.entity.soldier.description", 0L);
         soldier.setEntityType(EntityType.SOLDIER);
-        soldier.setMaxSpeed(3d);
+        soldier.setMaxSpeed(1d);
         soldier.setRadius(0.3d);
         soldier.setMaxHealth(OcEngineAmounts.natural(200L));
         soldier.setMaxShield(OcEngineAmounts.ZERO);
@@ -464,7 +471,7 @@ public class OcTestContentFactory {
         var tank = new OcEngineEntity(TANK_ENTITY_KEY,
                 "oc.testplugin.entity.tank.description", 0L);
         tank.setEntityType(EntityType.SOLDIER);
-        tank.setMaxSpeed(1d);
+        tank.setMaxSpeed(1d / 3d);
         tank.setRadius(0.5d);
         tank.setMaxHealth(OcEngineAmounts.natural(500L));
         tank.setMaxShield(OcEngineAmounts.ZERO);
@@ -538,6 +545,27 @@ public class OcTestContentFactory {
                 .add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(10L)));
         trainTank.getRecipeUsers().add(smelterAssembler);
 
+        // The soldier's TRAIN recipe: three ingots arm one soldier, mounted on the smelter
+        // assembler next to the tank so an army assembles where the metal is smelted.
+        var trainSoldier = new OcEngineEntityRecipe(TRAIN_SOLDIER_RECIPE_KEY,
+                "oc.testplugin.entity-recipe.train-soldier.description", 0L, soldier);
+        trainSoldier.getInput()
+                .add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(3L)));
+        trainSoldier.getRecipeUsers().add(smelterAssembler);
+
+        // The iron mine's and the turret post's BUILD recipes: two ingots sink a mine (the ore
+        // source of the whole economy), ten ingots raise a turret post (the fortress's gun). The
+        // mine is paid in ingots on purpose — ore only comes out of mines, so a mine priced in
+        // ore would lock the economy for good the moment the opening ore ran out.
+        var buildIronMine = new OcEngineBuildRecipe(BUILD_IRON_MINE_RECIPE_KEY,
+                "oc.testplugin.build-recipe.build-iron-mine.description", 0L, ironMine);
+        buildIronMine.getInput()
+                .add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(2L)));
+        var buildTurretPost = new OcEngineBuildRecipe(BUILD_TURRET_POST_RECIPE_KEY,
+                "oc.testplugin.build-recipe.build-turret-post.description", 0L, turretPost);
+        buildTurretPost.getInput()
+                .add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(10L)));
+
         // The smelter's BUILD recipe: ten ore raise one smelter — the engineer's construction
         // menu grows past the warehouse. The build recipes' users are the builder arms: both
         // the player's construction arm and the builder unit's arm raise both buildings.
@@ -549,6 +577,10 @@ public class OcTestContentFactory {
         buildWarehouse.getRecipeUsers().add(builderArm);
         buildSmelter.getRecipeUsers().add(playerArm);
         buildSmelter.getRecipeUsers().add(builderArm);
+        for (var arm : new OcEngineBuilder[]{playerArm, builderArm}) {
+            buildIronMine.getRecipeUsers().add(arm);
+            buildTurretPost.getRecipeUsers().add(arm);
+        }
 
         // The logistic pair: pipe flow budget and the portal with a crew filter, both with
         // the draft artwork wired as their texture URL.
@@ -601,7 +633,7 @@ public class OcTestContentFactory {
         var zombie = new OcEngineEntity(ZOMBIE_ENTITY_KEY,
                 "oc.testplugin.entity.zombie.description", 0L);
         zombie.setEntityType(EntityType.SOLDIER);
-        zombie.setMaxSpeed(1d);
+        zombie.setMaxSpeed(1d / 3d);
         zombie.setRadius(0.3d);
         zombie.setMaxHealth(OcEngineAmounts.natural(50L));
         zombie.setMaxShield(OcEngineAmounts.ZERO);
@@ -610,7 +642,7 @@ public class OcTestContentFactory {
         var demon = new OcEngineEntity(DEMON_ENTITY_KEY,
                 "oc.testplugin.entity.demon.description", 0L);
         demon.setEntityType(EntityType.SOLDIER);
-        demon.setMaxSpeed(2d);
+        demon.setMaxSpeed(2d / 3d);
         demon.setRadius(0.5d);
         demon.setMaxHealth(OcEngineAmounts.natural(300L));
         demon.setMaxShield(OcEngineAmounts.ZERO);
@@ -619,7 +651,7 @@ public class OcTestContentFactory {
         var hellhound = new OcEngineEntity(HELLHOUND_ENTITY_KEY,
                 "oc.testplugin.entity.hellhound.description", 0L);
         hellhound.setEntityType(EntityType.SOLDIER);
-        hellhound.setMaxSpeed(4d);
+        hellhound.setMaxSpeed(4d / 3d);
         hellhound.setRadius(0.4d);
         hellhound.setMaxHealth(OcEngineAmounts.natural(80L));
         hellhound.setMaxShield(OcEngineAmounts.ZERO);
@@ -640,9 +672,14 @@ public class OcTestContentFactory {
                 .put(buildWarehouse.getNameKey(), buildWarehouse);
         engine.registryOf(OcEngineApiBuildRecipe.class)
                 .put(buildSmelter.getNameKey(), buildSmelter);
+        engine.registryOf(OcEngineApiBuildRecipe.class)
+                .put(buildIronMine.getNameKey(), buildIronMine);
+        engine.registryOf(OcEngineApiBuildRecipe.class)
+                .put(buildTurretPost.getNameKey(), buildTurretPost);
         engine.registryOf(OcEngineApiEntityRecipe.class).put(trainPlayer.getNameKey(), trainPlayer);
         engine.registryOf(OcEngineApiEntityRecipe.class)
                 .put(trainEngineer.getNameKey(), trainEngineer);
+        engine.registryOf(OcEngineApiEntityRecipe.class).put(trainSoldier.getNameKey(), trainSoldier);
         engine.registryOf(OcEngineApiEntityRecipe.class).put(trainTank.getNameKey(), trainTank);
         engine.registryOf(OcEngineApiWeather.class).put(rain.getNameKey(), rain);
         engine.registryOf(OcEngineApiWeather.class).put(storm.getNameKey(), storm);

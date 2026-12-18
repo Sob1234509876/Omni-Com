@@ -10,7 +10,7 @@ whole collection is licensed under the GNU General Public License v3.0; see
 
 | Path | What it is |
 |---|---|
-| `projects/oc/oc-googology-library` | Googology number library: `Natural` (exact up to 4096 bits, structural towers beyond), ordinals, Bashicu matrix system, the ordinal ladder, cardinal register, inaccessible hierarchy, and a private calculator REPL (`calc` task). |
+| `projects/oc/oc-googology-library` | Googology number library: exact finite and transfinite quantities (`OcGgg*` API), ordinals, Bashicu matrix system and its extensions. |
 | `projects/oc/oc-collection-library` | Observable collections (`OccObservableList/Map/Set/Queue/Value`) with decorator implementations, subscription handles and unmodifiable views (factory `Occ`). |
 | `projects/oc/oc-engine-api` | The RTS engine contract: pure interfaces (`OcEngineApi*`), quantities typed as `OcGggNaturalNumber`, plus the `OcEngineApiInstruction` standing-policy layer. |
 | `projects/oc/oc-engine` | The engine implementation: deterministic single-threaded tick pipeline, the one-shot task family, the instruction system, and the algorithms ported from the pre-rewrite oc-rts-engine (A*, noise terrain, steering, combat, production). |
@@ -22,7 +22,7 @@ whole collection is licensed under the GNU General Public License v3.0; see
 | `projects/osc/osc-api` | OSC contract: chat request/resource/social DTOs and DAO interfaces (`OscApi*` prefix). |
 | `projects/osc/osc-server` | OSA-companion chat server (2.1a): Spring Boot WebSocket, rooms, files, social requests, OSA-aligned avatars. |
 | `projects/osc/osc-client` | OSC client library: `OscTemplate` (all REST endpoints) plus the `OscTemplateEventBus` WebSocket client with reconnect. |
-| `projects/oc/oc-client` | Game server client library: `OcTemplate` (bootstrap/chunk/entities/command/instructions) plus its event bus. |
+| `projects/oc/oc-plugin-test` | Test game content plugin: the classic content plus extra units and buildings, with a single-process dev launcher (`run` task) hosting OSA, OSC and OC in one JVM. |
 | `projects/osftp/osftp-library` | Light-weight FTP client library (`FtpTemplate`), used by OSA and oc-server to store avatars and chunk tiles. |
 | `web-client` | Vue 3 + Vite browser client: a plugin-registry shell with the `osa` and `osc` plugins (Pinia, vue-router hash mode, vue-i18n, design tokens in `tokens.css`). |
 
@@ -44,9 +44,6 @@ gradlew runOsa            # osa-server only
 gradlew runOsaOsc         # osa-server + osc-server
 gradlew runOsaOscClient   # osa-server + osc-server + web-client (pnpm run dev)
 gradlew runOc             # osa-server + oc-server (the game stack; needs MongoDB + FTP)
-
-# Googology playground:
-gradlew :projects:oc:oc-googology:calc
 
 # Tests (JUnit 5 everywhere that has tests):
 gradlew test

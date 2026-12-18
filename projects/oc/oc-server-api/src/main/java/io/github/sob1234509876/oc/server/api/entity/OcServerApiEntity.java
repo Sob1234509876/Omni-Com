@@ -37,6 +37,7 @@ public class OcServerApiEntity {
     public static final String CARRIER_FIELD = "carrier";
     public static final String INVENTORIES_FIELD = "inventories";
     public static final String BUILDER_FIELD = "builder";
+    public static final String OWNER_ID_FIELD = "ownerId";
 
     @Id
     private long id;
@@ -59,6 +60,12 @@ public class OcServerApiEntity {
     private List<@NonNull Inventory> inventories;
     @Nullable
     private Builder builder;
+    // The player the instance is claimed for (the avatar, a trained unit, a built carrier):
+    // the MOVEMENT/ATTACK/TRAIN and inventory ownership gates answer through it. Null while
+    // nobody owns the instance (a night spawn, a restored document written before owners were
+    // persisted). Persisted, so a restored unit stays its player's after a restart.
+    @Nullable
+    private Long ownerId;
 
     // The first factory component of the entity: the production slot the panel renders.
     @Data

@@ -20,6 +20,7 @@ import {
 import { debugToast, showError } from "../errors";
 import { useOcSessionStore } from "../stores/session";
 import * as chunks from "../game/chunks";
+import { CHUNK_TILES } from "../game/constants";
 import { gameCamera } from "../game/camera";
 import { startPingLoop, stopPingLoop } from "../game/debug";
 import * as ordersCache from "../game/orders";
@@ -108,17 +109,35 @@ function wireEvents(): void {
  * 只增改不删（删除仍由 WS 增量帧负责），失败静默下一轮再试。 */
 const ENTITY_POLL_INTERVAL_MS = 250;
 
+function viewportChunks(): Array<{ x: number; y: number }> {
+  /* 游戏区固定盖在 TopNav(48px) + 左轨(56px) 之外的视口里 */
+  const width = window.innerWidth - 56;
+  const height = window.innerHeight - 48;
+  const x0 = Math.floor(gameCamera.screenToWorldX(0, width) / CHUNK_TILES);
+  const x1 = Math.floor(gameCamera.screenToWorldX(width, width) / CHUNK_TILES);
+  const y0 = Math.floor(gameCamera.screenToWorldY(0, height) / CHUNK_TILES);
+  const y1 = Math.floor(gameCamera.screenToWorldY(height, height) / CHUNK_TILES);
+  const chunks: Array<{ x: number; y: number }> = [];
+  // 上限 3×3：视野内每个区块各拉一次，实体只属于它所在的区块，不会重复入表
+  for (let cy = Math.max(y0, y1 - 2); cy <= y1; cy++) {
+    for (let cx = Math.max(x0, x1 - 2); cx <= x1; cx++) {
+      chunks.push({ x: cx * CHUNK_TILES + CHUNK_TILES / 2, y: cy * CHUNK_TILES + CHUNK_TILES / 2 });
+    }
+  }
+  return chunks;
+}
+
 async function pollEntities(): Promise<void> {
   if (!session.isLoggedIn) return;
-  try {
-    const list = await getEntities(
-      currentDimensionId.value,
-      Math.round(gameCamera.cx),
-      Math.round(gameCamera.cy),
-    );
-    ingestEntities(list, performance.now());
-  } catch {
-    /* 对账失败静默：下一轮再试 */
+  // 视野里的每个区块都要对账：只拉相机中心那一块时，隔壁区块的单位只靠低频 WS 帧，
+  // 走起来一顿一顿，和中心区块的单位不同步
+  const dimension = currentDimensionId.value;
+  const results = await Promise.allSettled(
+    viewportChunks().map((chunk) => getEntities(dimension, chunk.x, chunk.y)),
+  );
+  const now = performance.now();
+  for (const result of results) {
+    if (result.status === "fulfilled") ingestEntities(result.value, now);
   }
 }
 
@@ -142,10 +161,21 @@ async function enterWorld(): Promise<void> {
     }
     // 档案 id 是 OSA 用户 id，不是实体 id：相机居中按 avatar 实体 id 查实体表，必须另取
     // /player/entity 的 entityId（刚触发生成时可能瞬时 404，留空等实体帧）
+    let located: Awaited<ReturnType<typeof getPlayerEntity>> | null = null;
     try {
-      playerId.value = (await getPlayerEntity()).entityId;
+      located = await getPlayerEntity();
+      playerId.value = located.entityId;
     } catch {
       playerId.value = null;
+    }
+    // 视角跟着玩家走：avatar 在另一个维度（上局停在地狱）时直接切过去，否则相机停在
+    // 默认维度的原点，离玩家的基地和部队都很远
+    if (located !== null) {
+      const dimensions = worldBootstrap.value?.dimensions ?? [];
+      const target =
+        dimensions.find((dimension) => dimension.name === located?.dimension) ??
+        dimensions.find((dimension) => String(dimension.id) === located?.dimension);
+      if (target !== undefined) currentDimensionId.value = target.id;
     }
   } catch (error) {
     showError(error);

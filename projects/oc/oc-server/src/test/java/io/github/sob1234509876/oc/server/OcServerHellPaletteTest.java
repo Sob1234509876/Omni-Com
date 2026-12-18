@@ -16,7 +16,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 // The dimension aware tile palette: the hell dimension answers its chunk views with the
-// underworld recolor (netherrack grass, soul sand sand, lava water), the surface with the
+// underworld recolor (every tile: netherrack ground, charred woodland, lava water), the surface with the
 // generator colors — names and codec indices stay shared, so the FTP archive is untouched.
 // The palette table contract and the live chunk view path each get one @Test.
 class OcServerHellPaletteTest {
@@ -24,10 +24,13 @@ class OcServerHellPaletteTest {
     private static final String HELL_WATER = "#e25822";
     private static final String HELL_SAND = "#8a4a3a";
     private static final String HELL_GRASS = "#7a1f1f";
+    private static final String HELL_FOREST = "#4a1414";
+    private static final String HELL_HILL = "#5a3d3d";
+    private static final String HELL_ROCK = "#2e2226";
 
     @Test
-    @DisplayName("调色表契约：hell 表与 surface 表同名同序，仅 water/sand/grass 三色替换")
-    void hellTableKeepsNamesAndOrderButRecolorsThreeTiles() {
+    @DisplayName("调色表契约：hell 表与 surface 表同名同序，六种地块全部换成地狱色")
+    void hellTableKeepsNamesAndOrderButRecolorsEveryTile() {
         var palette = new OcServerTilePaletteService();
 
         var surface = palette.getTileTable();
@@ -40,9 +43,9 @@ class OcServerHellPaletteTest {
         assertEquals(HELL_WATER, hell.get(0).getColor(), "water becomes lava orange");
         assertEquals(HELL_SAND, hell.get(1).getColor(), "sand becomes soul sand red");
         assertEquals(HELL_GRASS, hell.get(2).getColor(), "grass becomes netherrack dark red");
-        assertEquals(surface.get(3).getColor(), hell.get(3).getColor(), "forest untouched");
-        assertEquals(surface.get(4).getColor(), hell.get(4).getColor(), "hill untouched");
-        assertEquals(surface.get(5).getColor(), hell.get(5).getColor(), "rock untouched");
+        assertEquals(HELL_FOREST, hell.get(3).getColor(), "forest becomes charred crimson");
+        assertEquals(HELL_HILL, hell.get(4).getColor(), "hill becomes dark basalt");
+        assertEquals(HELL_ROCK, hell.get(5).getColor(), "rock becomes blackened");
     }
 
     @Test
@@ -93,9 +96,10 @@ class OcServerHellPaletteTest {
                 "hell sand renders soul sand red");
         assertEquals(HELL_GRASS, hellView.getRenders().get(grass).getColor(),
                 "hell grass renders netherrack dark red");
-        assertEquals(surface.getRenders().get(names.indexOf("rock")).getColor(),
-                hellView.getRenders().get(names.indexOf("rock")).getColor(),
-                "rock renders identically in both dimensions");
+        assertEquals(HELL_FOREST, hellView.getRenders().get(names.indexOf("forest")).getColor(),
+                "hell forest renders charred crimson, not the surface green");
+        assertEquals(HELL_ROCK, hellView.getRenders().get(names.indexOf("rock")).getColor(),
+                "hell rock renders blackened");
     }
 
 }

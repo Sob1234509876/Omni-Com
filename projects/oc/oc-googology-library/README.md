@@ -75,12 +75,7 @@ integration seam is `OcGggIntegerNumber` only.
 
 JUnit 5 (`src/test/java`), one test class per domain, ported from the former
 `selfcheck` source set; section titles stay Chinese in `@DisplayName`/comments. Run
-with `gradlew :projects:oc:oc-googology:test`. The tools that are not tests remain
-`main`-based Gradle tasks:
-
-- `calc` — the REPL (`Calc`, main sources, also accepts piped scripts)
-- `workbench` — micro-benchmark harness (`Workbench`, test sources)
-- `randomaudit` — seeded random operation audit (`RandomAudit`, test sources)
+with `gradlew :projects:oc:oc-googology-library:test`.
 
 ## House style
 

@@ -14,7 +14,7 @@ import type {
   OcPortal,
   OcPortalUpdateFrame,
 } from "../api/types";
-import { DEFAULT_ENTITY_RADIUS } from "./constants";
+import { DEFAULT_ENTITY_RADIUS, TELEPORT_SNAP_TILES } from "./constants";
 import * as interp from "./interp";
 
 /**
@@ -188,6 +188,16 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     };
     entities.set(line.id, entity);
     mirrorDetails(line.id, entity);
+    // 换维度或位置跳变 = 传送：丢掉旧插值记录，让显示位置直接落在服务端新位置。
+    // 否则记录里留着另一个维度的坐标和「一瞬跨过半张地图」算出来的速度，单位看起来在
+    // 原地抽搐或朝错误方向漂移。
+    if (
+      previous === undefined ||
+      previous.dimensionId !== line.dimensionId ||
+      Math.hypot(line.x - previous.x, line.y - previous.y) > TELEPORT_SNAP_TILES
+    ) {
+      interp.drop(line.id);
+    }
     interp.ensure(line.id, line.x, line.y, nowMs);
     interp.applyServer(line.id, line.x, line.y, nowMs);
     buildings.delete(line.id);

@@ -28,7 +28,7 @@ export interface RegistryCaps {
   iconUrl?: string;
 }
 
-const KINDS: OcRegistryKind[] = ["item", "entity", "building", "recipe"];
+const KINDS: OcRegistryKind[] = ["item", "entity", "building", "recipe", "portal"];
 
 const byKind = new Map<OcRegistryKind, OcRegistryEntry[]>();
 const loading = new Set<OcRegistryKind>();
@@ -76,9 +76,9 @@ export function isLoading(kind: OcRegistryKind): boolean {
   return loading.has(kind);
 }
 
-/** 类型名 → 注册表条目（entity/building 两表都查） */
+/** 类型名 → 注册表条目（entity/building/portal 三表都查） */
 export function entryOf(typeName: string): OcRegistryEntry | null {
-  for (const kind of ["entity", "building"] as OcRegistryKind[]) {
+  for (const kind of ["entity", "building", "portal"] as OcRegistryKind[]) {
     const found = entriesOf(kind).find((entry) => entry.name === typeName);
     if (found !== undefined) return found;
   }
