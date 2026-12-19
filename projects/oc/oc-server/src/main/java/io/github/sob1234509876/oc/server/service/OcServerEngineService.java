@@ -364,17 +364,20 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         loadedChunkSnapshot = List.copyOf(snapshot);
     }
 
-    // Chunk instances with a restore staged but not run yet (weak, identity keyed like
-    // restoredChunks), so a sweep does not stage the same chunk twice.
+    // The per-process restore bookkeeping, keyed by CHUNK COORDINATES ("dimensionId:x:y") —
+    // not by chunk instance and never by document state. OcEngineChunk is a mutable @Data type
+    // whose hashCode changes as entities come and go, so an instance-keyed hash set silently
+    // lost memberships mid-loop (the pinned origin chunk re-restored and re-minted its whole
+    // document set every tick, 31 bodies per tick forever), and "needs restore" must never
+    // depend on documents either — documents persist forever by design, a consumed-and-deleted
+    // document is the healthy end state of a restore. restoredChunks = the chunk completed a
+    // restore in this process; restoreRequestedChunks = staged, awaiting its engine-thread
+    // task. Coordinate keys make both judgements immune to instance churn and eviction.
     @NonNull
-    private final java.util.Set<@NonNull OcEngineChunk> restoreRequestedChunks = java.util.Collections
-            .synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+    private final java.util.Set<@NonNull String> restoreRequestedChunks = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    // Chunk instances whose persisted population was restored in this process (weak, identity
-    // keyed: an evicted chunk object goes with its entry, and its next load restores again).
     @NonNull
-    private final java.util.Set<@NonNull OcEngineChunk> restoredChunks = java.util.Collections
-            .synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+    private final java.util.Set<@NonNull String> restoredChunks = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     // Live building api id to the building document it was restored from (the building twin
     // of restoredEntityDocOf).
@@ -783,14 +786,21 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // tiles the restored world actually stands on. A document that names an unregistered type
     // (content plugin removed, plugin load order changed) or a malformed quantity is skipped
     // with a warning, one bad document never blocks the rest.
-    private void restoreChunkInstances(@NonNull OcEngineDimension dimension,
+    // Restores the chunk's persisted population and returns [entities, buildings, skippedDocs]
+    // for the caller's completion mark and summary log.
+    private int @NonNull [] restoreChunkInstances(@NonNull OcEngineDimension dimension,
             @NonNull OcEngineChunk chunk,
             @NonNull List<@NonNull OcServerApiEntity> entityDocs,
             @NonNull List<@NonNull OcServerApiBuilding> buildingDocs) {
+        int restoredEntities = 0;
+        int restoredBuildings = 0;
+        int skippedDocs = 0;
         for (var doc : entityDocs) {
             try {
                 restoreEntity(dimension, chunk, doc);
+                restoredEntities++;
             } catch (@NonNull RuntimeException e) {
+                skippedDocs++;
                 log.warn("Skipped the persisted entity {} ({}): {}", doc.getId(), doc.getTypeName(),
                         e.getMessage());
             }
@@ -799,11 +809,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         for (var doc : buildingDocs) {
             try {
                 restoreBuilding(dimension, chunk, doc);
+                restoredBuildings++;
             } catch (@NonNull RuntimeException e) {
+                skippedDocs++;
                 log.warn("Skipped the persisted building {} ({}): {}", doc.getId(),
                         doc.getTypeName(), e.getMessage());
             }
         }
+
+        return new int[]{restoredEntities, restoredBuildings, skippedDocs};
     }
 
     // Re-spawns one entity document. The player avatar is skipped: its body is the player supply
@@ -840,11 +854,36 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         // Document identity, not tile identity: units stack on their factory's spawn tiles, and
         // the former same type same tile rule kept exactly one of a stack and silently dropped
-        // the rest on every restart.
-        if (restoredEntityDocOf.containsValue(doc.getId()))
+        // the rest on every restart. BUT a pending consumption whose minted body is DEAD must
+        // not block the restore: the body can die (chunk eviction, server stop) before its
+        // replacement document lands, leaving the registration pending forever — every reload
+        // then skipped the doc silently and the entity was gone from the world while its stale
+        // document sat in Mongo (the reported data-loss regression). Registrations whose
+        // instance is still live keep the dedupe; dead ones are cleared and the document
+        // restores a fresh body.
+        var liveRegistration = false;
+        var deadRegistrations = new ArrayList<Long>();
+        for (var registration : restoredEntityDocOf.entrySet()) {
+            if (registration.getValue().longValue() != doc.getId())
+                continue;
+            if (resolveEntity(registration.getKey()) != null) {
+                liveRegistration = true;
+            } else {
+                deadRegistrations.add(registration.getKey());
+            }
+        }
+        if (liveRegistration)
             return;
+        restoredEntityDocOf.values().removeIf(value -> value.longValue() == doc.getId());
 
         var instance = OcEngineInstances.spawn(engine, type, dimension, tileX, tileY);
+        instance.setRotation(doc.getRotation());
+        instance.setHealth(naturalQuantity(doc.getHealth()));
+        instance.setShield(naturalQuantity(doc.getShield()));
+        restoreInventories(doc.getInventories(), instance.getInventories());
+        // The consumption registers only AFTER the body is fully stood (rotation, health,
+        // inventories): a throw mid-restore leaves the document unconsumed, so the save pass
+        // never deletes the only record of a body that failed to come back whole.
         restoredEntityDocOf.put(apiId(instance.getId()), doc.getId());
         staleEntityDocs.add(doc.getId());
         // The minted body must land its own document promptly: it only re-saves on its next
@@ -852,10 +891,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // waits forever (every reload then re-mints from the stale doc). The forced save is
         // what actually closes the consumption chain.
         forcedSaveEntityIds.add(apiId(instance.getId()));
-        instance.setRotation(doc.getRotation());
-        instance.setHealth(naturalQuantity(doc.getHealth()));
-        instance.setShield(naturalQuantity(doc.getShield()));
-        restoreInventories(doc.getInventories(), instance.getInventories());
         // The document carries the precise position (the spawn helper snaps to the tile centre);
         // the floored tile above already anchored the instance in this chunk.
         instance.setLocation(new OcEnginePreciseLocation(dimension, doc.getX(), doc.getY()));
@@ -2120,24 +2155,29 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             long dimensionId = dimensionIdOf(dimension);
 
             for (var raw : dimension.getLoadedChunks()) {
-                if (!(raw instanceof OcEngineChunk chunk) || restoredChunks.contains(chunk)
-                        || restoreRequestedChunks.contains(chunk)) {
+                if (!(raw instanceof OcEngineChunk chunk)) {
                     continue;
                 }
 
                 var key = chunkRestoreKey(dimensionId, chunk.getX(), chunk.getY());
 
+                // Membership only — never document state: documents persist forever, and a
+                // consumed-and-deleted document is the healthy end state of a restore.
+                if (restoredChunks.contains(key) || restoreRequestedChunks.contains(key)) {
+                    continue;
+                }
+
                 if (engine.getTick() < chunkRestoreRetryAfterTick.getOrDefault(key, 0L))
                     continue;
 
-                restoreRequestedChunks.add(chunk);
+                restoreRequestedChunks.add(key);
 
                 try {
                     ensureChunkLoaded(dimension, dimensionId, chunk.getX(), chunk.getY());
                     chunkRestoreFailures.remove(key);
                     chunkRestoreRetryAfterTick.remove(key);
                 } catch (@NonNull RuntimeException e) {
-                    restoreRequestedChunks.remove(chunk);
+                    restoreRequestedChunks.remove(key);
                     var failures = chunkRestoreFailures.merge(key, 1, Integer::sum);
                     chunkRestoreRetryAfterTick.put(key, engine.getTick() + restoreBackoffTicks(failures));
                     log.error("Chunk restore staging failed for {} ({}, {}); it retries in {} ticks",
@@ -2213,13 +2253,20 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                             i / OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
                 }
             }
-            restoreChunkInstances(dimension, chunk, entityDocs, buildingDocs);
-            restoredChunks.add(chunk);
-            restoreRequestedChunks.remove(chunk);
+            // The restore bookkeeping is coordinate-keyed and the completion mark lands BEFORE
+            // the summary log: the mark is what stops the sweep from re-staging this chunk, so
+            // a log emitted before the mark would read like an in-flight loop after a crash
+            // freeze (exactly the misreading the previous incident produced).
+            var counts = restoreChunkInstances(dimension, chunk, entityDocs, buildingDocs);
+            var restoreKey = chunkRestoreKey(dimensionId, chunkX, chunkY);
+            restoredChunks.add(restoreKey);
+            restoreRequestedChunks.remove(restoreKey);
             // The view a client fetched before this restore ran carries no population: the
             // ready frame tells it to fetch again now that the chunk really holds its units
             // and buildings.
             tickCollector.chunkLoaded(dimensionId, chunkX, chunkY);
+            log.info("Restored chunk ({}, {}) in dimension {}: {} entities, {} buildings, {} docs skipped",
+                    chunkX, chunkY, dimensionId, counts[0], counts[1], counts[2]);
         }));
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());

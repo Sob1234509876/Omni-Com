@@ -371,6 +371,11 @@ public class OcServerOrderFrameService {
             out.put("recipeName", build.getRecipe().getNameKey());
             out.put("x", build.getLocation().getX());
             out.put("y", build.getLocation().getY());
+            // The footprint centre (anchor + width/height halves): the endpoint the client's
+            // construction beam draws to — a plain anchor would aim at the top-left tile.
+            var output = build.getRecipe().getOutput();
+            out.put("destinationX", build.getLocation().getX() + output.getWidth() / 2.0);
+            out.put("destinationY", build.getLocation().getY() + output.getHeight() / 2.0);
         }
         if (order instanceof OcEngineApiLoadOrder load) {
             out.put("x", load.getLocation().getX());

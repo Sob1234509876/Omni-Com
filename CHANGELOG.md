@@ -142,6 +142,36 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   failure and the movement windows handle a genuinely doomed walk). The
   probe is bounded (8192 expansions, sub-millisecond) and runs on the
   REST thread, never on the engine thread.
+- The restore bookkeeping is keyed by chunk coordinates, fixing an
+  infinite re-restore loop that minted 31 entities per tick forever on
+  the pinned origin chunk (and ate its 36 ancient documents in the
+  consume/delete churn). The loop came from two stacked defects: the
+  restore dedupe kept a pending consumption registration alive after the
+  minted body died, which blocked every reload (the previous fix), and
+  the restore bookkeeping sets were keyed by chunk INSTANCE while
+  `OcEngineChunk` is a mutable `@Data` type whose hashCode changes as
+  entities come and go — once the re-mint unlocked the entity churn, the
+  set membership silently broke and the sweep re-staged the origin chunk
+  every tick. Both sets are now coordinate-keyed
+  ("dimensionId:x:y", per process), the completion mark lands before the
+  restore summary log, and "needs restore" depends only on that
+  membership — never on document state, which persists forever by
+  design.
+- A chunk restore no longer loses bodies whose consumed document was
+  never replaced. The restore's dedupe kept a per-document registration
+  ("this document was consumed by that fresh body") — but the fresh body
+  can die (chunk eviction, a server stop) before its replacement
+  document ever lands, and the registration then blocked every later
+  reload of that chunk silently: the entity was gone from the world
+  while its stale document sat in Mongo, and the partial-restore pattern
+  (only the documents whose forced save had already completed came back)
+  matched the reported field observations exactly. The dedupe now checks
+  liveness — a registration whose body is dead is cleared and the
+  document restores a fresh body — consumption registers only after the
+  body is fully stood (a mid-restore throw no longer marks the document
+  consumed for deletion), and every restored chunk logs an
+  entities/buildings/skipped summary so a partial restore is visible
+  instead of silent.
 - The movement sync channel became Minecraft-style incremental packets.
   Per cycle the server pushes one `{"event":"movement","d":[[id,dx,dy,dr],...]}`
   frame: quantized position/rotation deltas (3/4 decimals, rotation

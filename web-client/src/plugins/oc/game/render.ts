@@ -124,6 +124,7 @@ export class GameRenderer {
     this.drawPortals(ctx);
     this.drawBuildings(ctx);
     this.drawOrderPaths(ctx);
+    this.drawBuildBeams(ctx, now);
     this.drawEntities(ctx, now);
     this.drawGhost(ctx);
     this.drawDragBox(ctx);
@@ -230,6 +231,42 @@ export class GameRenderer {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+  }
+
+  /**
+   * 建造光束（铁锈战争式）：建造者 → 施工点脚印中心的绿色双层光束（外辉光 + 内芯），
+   * 亮度随时间缓慢脉动；施工点再叠一圈脉冲光环。数据源是订单快照的 build 类型当前
+   * 订单（destinationX/Y = 服务端下发的脚印中心），订单完成/失败后帧停更、快照清空，
+   * 光束自然消失——不需要客户端维护任何建造状态。
+   */
+  private drawBuildBeams(ctx: CanvasRenderingContext2D, now: number): void {
+    const pulse = 0.75 + 0.25 * Math.sin(now / 240);
+    for (const [hostId, snapshot] of orderSnapshots) {
+      const current = snapshot.current;
+      if (current === null || current.type !== "build" || snapshot.state !== "running") continue;
+      if (current.destinationX === undefined || current.destinationY === undefined) continue;
+      const builder = entities.get(hostId);
+      if (builder === undefined || builder.dimensionId !== currentDimensionId.value) continue;
+      const from = interp.displayOf(hostId) ?? { x: builder.x, y: builder.y };
+      const fx = this.camera.worldToScreenX(from.x, this.width);
+      const fy = this.camera.worldToScreenY(from.y, this.height);
+      const tx = this.camera.worldToScreenX(current.destinationX, this.width);
+      const ty = this.camera.worldToScreenY(current.destinationY, this.height);
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(tx, ty);
+      ctx.strokeStyle = `rgba(90, 230, 90, ${0.22 * pulse})`;
+      ctx.lineWidth = Math.max(5, this.camera.tileSize * 0.22);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(150, 255, 150, ${0.85 * pulse})`;
+      ctx.lineWidth = Math.max(1.5, this.camera.tileSize * 0.07);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tx, ty, Math.max(3, this.camera.tileSize * 0.18 * pulse), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(150, 255, 150, ${0.6 * pulse})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
   }
 
   private drawEntities(ctx: CanvasRenderingContext2D, now: number): void {
