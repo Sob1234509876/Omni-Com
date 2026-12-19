@@ -48,14 +48,20 @@ function labelOf(name: string): string {
 
 <template>
   <div class="recipe-picker">
-    <input
-      v-model="search"
-      class="recipe-search"
-      :placeholder="t('oc.game.panel.recipePlaceholder')"
-    />
-    <p v-if="chosen !== null" class="recipe-chosen">
-      {{ t("oc.game.panel.recipeChosen") }}: {{ labelOf(chosen) }}
-    </p>
+    <div class="recipe-row">
+      <span
+        v-if="chosen !== null"
+        class="recipe-chip"
+        :title="chosen !== null ? labelOf(chosen) : ''"
+      >
+        {{ labelOf(chosen) }}
+      </span>
+      <input
+        v-model="search"
+        class="recipe-search"
+        :placeholder="t('oc.game.panel.recipePlaceholder')"
+      />
+    </div>
     <div v-if="search.trim() !== ''" class="recipe-list">
       <button
         v-for="entry in filtered"
@@ -80,17 +86,33 @@ function labelOf(name: string): string {
   gap: 4px;
 }
 
-.recipe-search {
-  width: 100%;
-  height: 28px;
-  font-size: 12px;
+.recipe-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
-.recipe-chosen {
-  margin: 0;
-  font-size: 12px;
+/* 选中配方以紧凑药丸嵌在搜索框同一行（超长省略 + title 看全名），不再单独占一行 */
+.recipe-chip {
+  flex: 0 1 auto;
+  max-width: 46%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background-color: var(--oc-accent-soft);
   color: var(--oc-accent);
-  word-break: break-all;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+
+.recipe-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  font-size: 12px;
 }
 
 .recipe-list {
