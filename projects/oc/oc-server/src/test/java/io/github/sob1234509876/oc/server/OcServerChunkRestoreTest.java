@@ -328,14 +328,22 @@ class OcServerChunkRestoreTest {
     }
 
     @Test
-    @DisplayName("文档保真：脏表存 uncapped 库存清单，推送行为瘦身行（详情走 entity-changed ID 通道）")
-    void dirtyMapFilesTheUncappedDocWhileTheWireRowIsSlim() {
+    @DisplayName("文档保真：脏表存 uncapped 库存清单；库存变更走 entity-changed，不进运动包")
+    void dirtyMapFilesTheUncappedDocAndTheStockChangeRidesTheIdChannel() {
         var fx = restoreFixture();
         var dimension = fx.engine.dimensions().get(0);
         var hauler = spawnHauler(fx, 2L, 2L);
-        var bag = (OcEngineInventoryInstance) hauler.getInventories().get(0);
 
-        // Ten distinct stacks: beyond the wire summary's cap.
+        // First sight establishes the baseline (and files the fresh entity's id on the
+        // entity-changed channel — its details have never streamed).
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.dirtyTracker.drainDirty();
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256)
+                .contains(OcServerEngineService.apiId(hauler.getId())));
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
+
+        var bag = (OcEngineInventoryInstance) hauler.getInventories().get(0);
+        // Ten distinct stacks: beyond the projection summary's cap.
         for (int i = 0; i < 10; i++) {
             var item = new OcEngineItem("oc.servertest.item.part-" + i, "test part " + i, 0L,
                     OcEngineTextures.DEFAULT_TEXTURE);
@@ -343,48 +351,29 @@ class OcServerChunkRestoreTest {
                     OcGggBigIntegerNumber.of(BigInteger.valueOf(i + 1L)));
         }
 
-        var wire = fx.engineService.entity(hauler);
-        assertNotNull(wire.getInventories());
-        assertEquals(1, wire.getInventories().size());
-        assertEquals(OcServerEngineService.INVENTORY_ITEMS_CAP, wire.getInventories().get(0)
-                .getItems().size(), "the wire projection truncates at the cap");
-        assertTrue(wire.getInventories().get(0).isTruncated(), "the cut is flagged");
-
-        var doc = fx.engineService.entityDoc(hauler);
-        assertNotNull(doc.getInventories());
-        assertEquals(10, doc.getInventories().get(0).getItems().size(),
-                "the persistence document carries the whole floor");
-        assertFalse(doc.getInventories().get(0).isTruncated());
-        assertEquals("oc.servertest.item.part-0", doc.getInventories().get(0).getItems().get(0)
-                .getName());
-        assertEquals("10", doc.getInventories().get(0).getItems().get(9).getAmount());
-
         fx.dirtyTracker.afterTick(fx.engine);
 
+        // The stock change is detail-class: the id rides entity-changed, and a stationary unit
+        // whose floor changed streams no movement delta.
+        var id = OcServerEngineService.apiId(hauler.getId());
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).contains(id),
+                "the stock change rides the entity-changed id channel");
+        assertTrue(fx.dirtyTracker.drainMovementDeltas().isEmpty(),
+                "a floor change streams no movement delta");
+
         var dirty = fx.dirtyTracker.drainDirty();
-        var filed = (OcServerApiEntity) dirty.get("entity:"
-                + OcServerEngineService.apiId(hauler.getId()));
+        var filed = (OcServerApiEntity) dirty.get("entity:" + id);
         assertNotNull(filed);
         assertNotNull(filed.getInventories());
         assertEquals(10, filed.getInventories().get(0).getItems().size(),
                 "the dirty map files the doc variant the save pass persists");
 
-        // The push row is slim: movement fields only, NO detail slots — the stock change rides
-        // the entity-changed id channel and the REST projection carries the capped floor.
-        var line = fx.tickCollector.drainEntityChanges(128).stream()
-                .filter(candidate -> candidate.get("id")
-                        .equals(OcServerEngineService.apiId(hauler.getId())))
-                .findFirst().orElseThrow();
-        assertFalse(line.containsKey(OcServerApiEntity.INVENTORIES_FIELD),
-                "the pushed row carries no inventories slot (entity-changed owns details)");
-        assertFalse(line.containsKey(OcServerApiEntity.FACTORY_FIELD),
-                "the pushed row carries no factory slot");
-        assertFalse(line.containsKey(OcServerApiEntity.CARRIER_FIELD),
-                "the pushed row carries no carrier slot");
-        assertFalse(line.containsKey(OcServerApiEntity.BUILDER_FIELD),
-                "the pushed row carries no builder slot");
-        assertTrue(line.containsKey(OcServerApiEntity.HEALTH_FIELD),
-                "the movement/scalar fields still stream");
+        // The pull projection keeps the capped shape — the wire never carries the uncapped floor.
+        var wire = fx.engineService.entityViewById(id);
+        assertNotNull(wire.getInventories());
+        assertEquals(OcServerEngineService.INVENTORY_ITEMS_CAP, wire.getInventories().get(0)
+                .getItems().size(), "the projection truncates at the cap");
+        assertTrue(wire.getInventories().get(0).isTruncated(), "the cut is flagged");
     }
 
     @Test

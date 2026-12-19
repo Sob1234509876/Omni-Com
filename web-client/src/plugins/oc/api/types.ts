@@ -334,7 +334,7 @@ export interface OcOrderSnapshot {
 }
 
 /**
- * entity-update 帧的单条变更行。实体行带 rotation 无 width/height；四个组件详情槽位
+ * 全量实体变更行（REST 快照/按 ID 拉取）。实体行带 rotation 无 width/height；四个组件详情槽位
  * **不随行**（低频状态走 entity-changed ID 通道拉取）：槽位缺席 = 未变，保留客户端已
  * 有值；显式 null = 确认无该组件（REST 快照全量行的语义）。建筑行带 width/height（瓦
  * 片整数）无 rotation，详情槽位只带 factory/inventories。
@@ -356,7 +356,7 @@ export interface OcEntityChangeLine extends OcEntityComponentSlots {
 }
 
 /**
- * portal-update 帧：一个传送门的放置/目的地变更（每个门一帧，不挤 entity-update）。
+ * portal-update 帧：一个传送门的放置/目的地变更（独立的广播帧）。
  * kind = add|set 为放置/目的地更新（upsert），remove = 拆除；目的地三槽位未配对时为 null。
  */
 export interface OcPortalUpdateFrame {
@@ -434,19 +434,42 @@ export function buildingToLive(building: OcBuilding): OcLiveObject {
   };
 }
 
+/**
+ * movement 帧：Minecraft 风格的增量运动包。d 行 = [id, dx, dy, dr]——与该实体上次推送
+ * 值的差（位置 3 位小数、旋转 4 位小数且按 ±0.5 圈回绕）；量化后为零变化的实体不进
+ * 列表。基线是服务端全局的（非按会话）：丢一帧 = 该实体位置偏差一个增量，250ms 的
+ * 全量校准行自愈。
+ */
+export type OcMovementDelta = [id: number, dx: number, dy: number, dr: number];
+
+export interface OcMovementFrame {
+  event: "movement";
+  d: OcMovementDelta[];
+}
+
+/**
+ * entity-changed 帧：低频详情变更（组件槽位 + 血量/护盾）与移除的 ID 通知。ids = 详情
+ * 变更、客户端按 id 拉全量投影的实体；removed = 已离场实体（客户端本地清理）。两个
+ * 列表都可空（该帧仅在任一非空时发送）。
+ */
+export interface OcEntityChangedFrame {
+  event: "entity-changed";
+  ids: number[];
+  removed: number[];
+}
+
 /** 入站帧联合（按 event 字段区分；未知 event 由调用方忽略） */
 export type OcEventFrame =
-  | { event: "entity-update"; changes: OcEntityChangeLine[]; tick: number }
   /**
    * subscribe 订阅帧的即时回应（服务端契约并行实现中）：该维度当前全部已加载区块的
-   * 实体全量快照（元素形状同 OcEntity，与 entity-update 的实体条目一致）；客户端
+   * 实体全量快照（元素形状同 OcEntity，与 REST 全量校准行一致）；客户端
    * 以此替换该维度旧实体表，解决"订阅前已存在的实体永远不可见"（刷新后世界空白）。
    */
   | { event: "snapshot"; dimensionId: number; tick: number; entities: OcEntity[] }
   | { event: "chunk"; dimensionId: number; x: number; y: number }
   | { event: "instruction-update"; name: string; state: string }
-  /** 详情低频变更的 ID 通知：客户端按 id 拉全量投影（无 TTL，纯事件驱动） */
-  | { event: "entity-changed"; ids: number[] }
+  | OcMovementFrame
+  | OcEntityChangedFrame
   | OcPortalUpdateFrame
   | OcOrderUpdateFrame;
 

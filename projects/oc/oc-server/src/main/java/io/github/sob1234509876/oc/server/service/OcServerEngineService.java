@@ -665,38 +665,48 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     private void pushFrames() {
-        var changes = tickCollector.drainEntityChanges(ocServerPropertyComponent.getSnapshotBatchSize());
-
-        if (!changes.isEmpty()) {
-            // Trained units carry the issuing player on the instance (no spawn task claims
-            // them): their first add line registers the ownership every command requires.
-            for (var line : changes) {
-                if (!OcServerTickCollectorService.KIND_ADD.equals(line.get("kind"))) {
-                    continue;
-                }
-                var instance = resolveEntity(((Number) line.get("id")).longValue());
-                if (instance == null || instance.getIssuedBy() == null
-                        || entityOwners.containsKey(((Number) line.get("id")).longValue())) {
-                    continue;
-                }
-                try {
-                    claim(((Number) line.get("id")).longValue(),
-                            Long.parseLong(instance.getIssuedBy()));
-                } catch (@NonNull NumberFormatException ignored) {
-                    // A foreign issuer string is not a player id; the unit stays unclaimed.
-                }
+        // Trained units carry the issuing player on the instance (no spawn task claims them):
+        // their first sight registers the ownership every command requires. The hook lived on
+        // the retired entity-update add lines; the first-seen ids own it now.
+        for (var id : dirtyTracker.drainFirstSeenEntityIds()) {
+            var instance = resolveEntity(id);
+            if (instance == null || instance.getIssuedBy() == null
+                    || entityOwners.containsKey(id)) {
+                continue;
             }
+            try {
+                claim(id, Long.parseLong(instance.getIssuedBy()));
+            } catch (@NonNull NumberFormatException ignored) {
+                // A foreign issuer string is not a player id; the unit stays unclaimed.
+            }
+        }
 
+        // The movement frame: quantized position/rotation deltas ([[id, dx, dy, dr], ...])
+        // against the pre-push snapshot — the GLOBAL baseline, not per client session. A client
+        // that misses a movement frame is off by exactly one delta and heals from the 250 ms
+        // full-row verification (no per-session bookkeeping exists for that). Zero-quantized
+        // entities are not in the list at all: no movement, no traffic.
+        var movementDeltas = dirtyTracker.drainMovementDeltas();
+        if (!movementDeltas.isEmpty()) {
             var frame = new LinkedHashMap<String, Object>();
-            frame.put("event", "entity-update");
-            frame.put("changes", changes);
-            frame.put("tick", engine.getTick());
+            frame.put("event", "movement");
+            frame.put("d", movementDeltas);
+            eventBusService.push(List.of(), frame);
+        }
 
-            var dimensionIds = changes.stream()
-                    .map(line -> (Long) line.get(OcServerApiChunkMeta.DIMENSION_ID_FIELD))
-                    .distinct()
-                    .toList();
-            eventBusService.push(dimensionIds, frame);
+        // The entity-changed frame: detail-field changes (the component slots plus
+        // health/shield, reclassified from the movement rows — combat damage is pulled per id,
+        // not streamed) and the cycle's removals. Broadcast; each list empty-omitted, the
+        // frame only sent when either carries ids. Caps live in the tracker's drains: a spike
+        // truncates and the overflow re-reports next cycle (the client pull is idempotent).
+        var detailChangedIds = dirtyTracker.drainDetailChangedEntityIds(DETAIL_CHANGED_FRAME_CAP);
+        var removedIds = dirtyTracker.drainRemovedIds(DETAIL_CHANGED_FRAME_CAP);
+        if (!detailChangedIds.isEmpty() || !removedIds.isEmpty()) {
+            var frame = new LinkedHashMap<String, Object>();
+            frame.put("event", "entity-changed");
+            frame.put("ids", detailChangedIds);
+            frame.put("removed", removedIds);
+            eventBusService.push(List.of(), frame);
         }
 
         for (var frame : tickCollector.drainBroadcastFrames()) {
@@ -707,19 +717,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // dimension's subscribers.
         for (var orderFrame : orderFrameService.drainFrames()) {
             eventBusService.push(List.of(orderFrame.dimensionId()), orderFrame.frame());
-        }
-
-        // The entity-changed frame: ids whose low-frequency detail fields changed this cycle.
-        // Broadcast (no dimension routing) — a detail change is worth the pull for any client
-        // that has the entity; clients not caring about the id ignore the frame. The frame cap
-        // lives in the tracker's drain: a spike truncates and the overflow re-reports next
-        // cycle, and the client pull is idempotent so a late report only delays the refresh.
-        var detailChangedIds = dirtyTracker.drainDetailChangedEntityIds(DETAIL_CHANGED_FRAME_CAP);
-        if (!detailChangedIds.isEmpty()) {
-            var frame = new LinkedHashMap<String, Object>();
-            frame.put("event", "entity-changed");
-            frame.put("ids", detailChangedIds);
-            eventBusService.push(List.of(), frame);
         }
     }
 

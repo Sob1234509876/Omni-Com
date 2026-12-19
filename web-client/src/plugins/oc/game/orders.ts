@@ -21,7 +21,7 @@ export function refresh(entityId: number): void {
       setOrderSnapshot(entityId, snapshot);
     })
     .catch(() => {
-      // 静默：删除由 entity-update 的 remove 帧负责，这里只等下一轮
+      // 静默：删除由 entity-changed 的 removed 列表负责，这里只等下一轮
     })
     .finally(() => {
       inFlight.delete(entityId);

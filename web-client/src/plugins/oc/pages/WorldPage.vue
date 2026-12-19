@@ -32,7 +32,9 @@ import { loadContentTexts, resetContentTexts } from "../game/i18n";
 import * as textures from "../game/textures";
 import {
   applyChange,
+  applyMovementDeltas,
   applyOrderUpdate,
+  applyRemovals,
   applyPortalUpdate,
   applySnapshot,
   bootstrap as worldBootstrap,
@@ -51,8 +53,9 @@ import {
  * OC 游戏主页面（全屏 canvas 世界视图，叠在 TopNav + 侧轨框架内）：
  * - 引导：bootstrap（world/dimensions/engineName/mapName）→ getPlayer（avatar 生成）
  *   → WS 连接 → 订阅当前维度；
- * - WS 帧分发：entity-update → 世界状态 / snapshot → 订阅维度全量快照替换 /
- *   chunk 就绪 → 区块缓存重拉 / order-update → 订单快照热更新；
+ * - WS 帧分发：movement → 增量运动包 / entity-changed → 详情 ID 拉取 + 移除清理 /
+ *   snapshot → 订阅维度全量快照替换 / chunk 就绪 → 区块缓存重拉 / order-update →
+ *   订单快照热更新；
  * - 生命周期：登录后连接（token 走查询参数），登出断开并清空世界；断线 3s 重连
  *   （composables/event-bus）；KeepAlive 离页暂停 ping 采样。
  */
@@ -75,9 +78,8 @@ function wireEvents(): void {
   if (wired) return;
   wired = true;
   unsubscribers.push(
-    onEvent("entity-update", (frame) => {
-      const now = performance.now();
-      for (const line of frame.changes) applyChange(line, now);
+    onEvent("movement", (frame) => {
+      applyMovementDeltas(frame.d, performance.now());
     }),
     onEvent("snapshot", (frame) => {
       // 订阅回应全量快照：清该维度旧实体后重放（实体条目走 entity-update 同款写入）
@@ -92,7 +94,9 @@ function wireEvents(): void {
     onEvent("entity-changed", (frame) => {
       // 详情低频变更的 ID 通道：只拉「已知」实体（在视野内被流式过 = entities 表成员，
       // 被选中者亦在其中）；未知 id 忽略（区块轮询/快照会带全量行）。同一 id 在途去重，
-      // 并发上限外的本轮跳过（服务端下一轮 diff 重新上报）。
+      // 并发上限外的本轮跳过（服务端下一轮 diff 重新上报）。removed 列表走与 remove
+      // 变更行同款的离场清理。
+      applyRemovals(frame.removed, performance.now());
       for (const id of frame.ids) {
         queueEntityDetailFetch(id);
       }

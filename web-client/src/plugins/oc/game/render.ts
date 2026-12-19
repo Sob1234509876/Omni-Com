@@ -98,7 +98,6 @@ export class GameRenderer {
     this.camera.panByInput(dx * boost + edge.dx, dy * boost + edge.dy, dtSec);
 
     /* 插值 + 炮塔 */
-    interp.beginFrame(now);
     for (const entity of entities.values()) {
       if (entity.dimensionId === dimension) interp.tick(entity.id, now);
     }

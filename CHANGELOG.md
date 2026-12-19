@@ -142,6 +142,27 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   failure and the movement windows handle a genuinely doomed walk). The
   probe is bounded (8192 expansions, sub-millisecond) and runs on the
   REST thread, never on the engine thread.
+- The movement sync channel became Minecraft-style incremental packets.
+  Per cycle the server pushes one `{"event":"movement","d":[[id,dx,dy,dr],...]}`
+  frame: quantized position/rotation deltas (3/4 decimals, rotation
+  wrapped the short way across the 0/1 boundary) against a global
+  pre-push baseline. Entities whose deltas quantize to zero are not in
+  the frame at all — no movement, no traffic — and pure health/shield
+  changes reclassified to the detail channel (pulled per id via
+  entity-changed) instead of streaming on movement rows. The
+  entity-update frame retired entirely: removals now ride
+  entity-changed's `removed` list, building placements/damage ride its
+  id list (the entity projection resolves buildings too), and the client
+  interpolates deltas by applying them to the known entity and feeding
+  the prediction/calibration as before. The client display layer dropped
+  its exponential approach for linear motion: predicted units render at
+  the corrected prediction position (calibration errors converge
+  linearly over 200 ms, hard snap beyond 12 tiles), and fallback units
+  glide at constant speed between the two server samples (duration =
+  actual sample interval, clamped 100-300 ms). The movement baseline is
+  global, not per client session — a missed movement frame leaves the
+  client exactly one delta behind, and the 250 ms full-row verification
+  heals it.
 - The entity sync channel split by change frequency. The entity-update
   rows streamed the four component detail slots (factory/carrier/
   inventories/builder) on every tick for every moving unit — the bulk of

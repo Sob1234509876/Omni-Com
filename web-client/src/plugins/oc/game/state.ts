@@ -9,6 +9,7 @@ import type {
   OcEntityChangeLine,
   OcFactoryDetail,
   OcInventoryDetail,
+  OcMovementDelta,
   OcOrderSnapshot,
   OcOrderSummary,
   OcOrderUpdateFrame,
@@ -139,13 +140,7 @@ function bumpUi(nowMs: number): void {
 /** entity-update 单行：add/set 落表（radius 缺席 0.3 兜底），remove 出表 */
 export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
   if (line.kind === "remove") {
-    entities.delete(line.id);
-    buildings.delete(line.id);
-    orderSnapshots.delete(line.id);
-    entityDetails.delete(line.id);
-    interp.drop(line.id);
-    removeSelected(line.id);
-    bumpUi(nowMs);
+    removeEntityEverywhere(line.id, nowMs);
     return;
   }
   if (line.width !== null && line.width !== undefined) {
@@ -221,6 +216,43 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     buildings.delete(line.id);
   }
   bumpUi(nowMs);
+}
+
+/** 实体离场清理（applyChange 的 remove 分支与 entity-changed 的 removed 列表共用）：
+ * 出实体/建筑表、订单快照、详情镜像、插值记录与选中态联动清除 */
+function removeEntityEverywhere(id: number, nowMs: number): void {
+  entities.delete(id);
+  buildings.delete(id);
+  orderSnapshots.delete(id);
+  entityDetails.delete(id);
+  interp.drop(id);
+  removeSelected(id);
+  bumpUi(nowMs);
+}
+
+/**
+ * movement 帧的增量入表：对已知实体直接把 x/y/rotation 加上增量（旋转按 ±0.5 圈回绕
+ * 归一到 [0,1)），并走 interp.applyServer 做预测校准。未知 id 静默忽略——增量包没有
+ * 它的基线，250ms 后的全量校准行会以绝对行首次带出。丢一帧 movement 包的后果 = 该
+ * 实体位置偏差一个增量，同样由校准行覆盖（自愈模型，见服务端基线注释）。
+ */
+export function applyMovementDeltas(deltas: OcMovementDelta[], nowMs: number): void {
+  for (const [id, dx, dy, dr] of deltas) {
+    const entity = entities.get(id);
+    if (entity === undefined) continue;
+    entity.x += dx;
+    entity.y += dy;
+    entity.rotation = (((entity.rotation + dr) % 1) + 1) % 1;
+    interp.applyServer(id, entity.x, entity.y, nowMs);
+    bumpUi(nowMs);
+  }
+}
+
+/** entity-changed 帧的 removed 列表：与 remove 变更行同款清理 */
+export function applyRemovals(ids: number[], nowMs: number): void {
+  for (const id of ids) {
+    removeEntityEverywhere(id, nowMs);
+  }
 }
 
 /** 实体行详情 → entityDetails 镜像（二级来源；四个槽位全空 = 组件已消失，清条目） */
