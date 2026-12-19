@@ -200,6 +200,10 @@ export class GameRenderer {
         sx <= this.width &&
         sy <= this.height;
       if (!visible) continue;
+      // 施工中的建筑（isBuilding 幽灵楼）半透明绘制：可辨识的脚手架观感，
+      // 完工转正后恢复正常不透明
+      const ghost = (building as { isBuilding?: boolean }).isBuilding === true;
+      if (ghost) ctx.globalAlpha = 0.5;
       drawBuilding(
         ctx,
         building,
@@ -208,6 +212,7 @@ export class GameRenderer {
         ts,
         selectedIds.value.includes(building.id) ? accent : null,
       );
+      if (ghost) ctx.globalAlpha = 1;
     }
   }
 

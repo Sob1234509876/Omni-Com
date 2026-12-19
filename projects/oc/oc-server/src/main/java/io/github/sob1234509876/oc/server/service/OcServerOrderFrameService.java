@@ -252,7 +252,7 @@ public class OcServerOrderFrameService {
         frame.put("event", "order-update");
         frame.put("hostKind", kind.wire);
         frame.put("hostId", hostId);
-        frame.put("current", current == null ? null : summarizeOrder(current));
+        frame.put("current", (current == null ? null : summarizeOrder(current, queue.isPaused())));
         frame.put("progress", OcServerEngineService.decimal(progress));
         frame.put("fraction", queue.getProgressFraction());
         frame.put("state", state);
@@ -321,7 +321,7 @@ public class OcServerOrderFrameService {
         var progress = progressOf(queue);
 
         var out = new LinkedHashMap<String, Object>();
-        out.put("current", current == null ? null : summarizeOrder(current));
+        out.put("current", (current == null ? null : summarizeOrder(current, queue.isPaused())));
         out.put("progress", OcServerEngineService.decimal(progress));
         out.put("fraction", queue.getProgressFraction());
         out.put("state", current == null
@@ -337,11 +337,18 @@ public class OcServerOrderFrameService {
     }
 
     // The JSON-safe summary of one order: type, issuer and the payload fields the order type
-    // carries. Deliberately a hand-built map — never hand the order object to Jackson (it would
+    // carries, plus the owning queue's paused state (the client's pause/resume button reads
+    // it). Deliberately a hand-built map — never hand the order object to Jackson (it would
     // recurse through destinations, targets, inventories and their whole engine graph).
     public static Map<@NonNull String, @NonNull Object> summarizeOrder(@NonNull OcEngineApiOrder order) {
+        return summarizeOrder(order, false);
+    }
+
+    public static Map<@NonNull String, @NonNull Object> summarizeOrder(@NonNull OcEngineApiOrder order,
+            boolean paused) {
         var out = new LinkedHashMap<String, Object>();
         out.put("type", typeName(order));
+        out.put("paused", paused);
         out.put("issuer", order.getIssuer());
         out.put("timeout", order.getTimeoutTicks());
         out.put("totalWork", OcServerEngineService.decimal(order.getTotalWork()));

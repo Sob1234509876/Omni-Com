@@ -202,17 +202,24 @@ public class OcServerContentService {
                 out.add(entry);
             }
         } else if (RECIPE_KIND.equals(kind)) {
-            // The three recipe families ride one listing: crafting, training and building
-            // recipes share the identity projection, and the client splits them by its own
-            // category sniffing.
+            // The three recipe families ride one listing, each stamped with its family tag —
+            // the client's picker filter exact-matches on it (the old "client sniffs the
+            // category" comment described a field the server never sent, so every untagged
+            // recipe leaked into every picker).
             for (var recipe : engine.registryOf(OcEngineApiRecipe.class).values()) {
-                out.add(entryOf(recipe, languageBundle));
+                var entry = entryOf(recipe, languageBundle);
+                entry.setCategory("produce");
+                out.add(entry);
             }
             for (var recipe : engine.registryOf(OcEngineApiEntityRecipe.class).values()) {
-                out.add(entryOf(recipe, languageBundle));
+                var entry = entryOf(recipe, languageBundle);
+                entry.setCategory("train");
+                out.add(entry);
             }
             for (var recipe : engine.registryOf(OcEngineApiBuildRecipe.class).values()) {
-                out.add(entryOf(recipe, languageBundle));
+                var entry = entryOf(recipe, languageBundle);
+                entry.setCategory("build");
+                out.add(entry);
             }
         } else {
             throw OcServerCommandRejected.badRequest("Unknown registry kind");

@@ -155,6 +155,8 @@ export interface OcBuilding {
   shield: string;
   factory?: OcFactoryDetail | null;
   inventories?: OcInventoryDetail[] | null;
+  /** 施工中标记：true = 建造订单未完成（半透明渲染、不可操作、不回血、可被攻击） */
+  isBuilding: boolean;
 }
 
 /**
@@ -305,6 +307,8 @@ export interface OcOrderSummary {
   issuer: string;
   timeout: number;
   totalWork: string;
+  /** 队列暂停态（pause-orders/resume-orders 切换）：true = 推进冻结，面板显示恢复按钮 */
+  paused?: boolean;
   destinationX?: number;
   destinationY?: number;
   targetId?: number;
@@ -337,6 +341,8 @@ export interface OcOrderSnapshot {
   fraction: number;
   state: OcOrderUpdateFrame["state"];
   pending: OcOrderSummary[];
+  /** 队列暂停态（current.paused 的镜像）：true = 面板显示恢复按钮 */
+  paused?: boolean;
 }
 
 /**

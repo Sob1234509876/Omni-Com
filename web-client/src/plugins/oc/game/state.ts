@@ -72,6 +72,8 @@ export interface GameBuilding {
    * 命令的源库存槽位 id，面板建筑条目的工厂/库存段落按它渲染与发命令 */
   factory: OcFactoryDetail | null;
   inventories: OcInventoryDetail[] | null;
+  /** 施工中标记：建造订单未完成（半透明渲染、不可操作、不回血、可被攻击） */
+  isBuilding: boolean;
 }
 
 /** 游戏内传送门（= OcServerApiPortal；锚点瓦片整数坐标，目的地未配对时三槽位 null） */
@@ -170,6 +172,7 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       shield: line.shield,
       factory: line.factory ?? null,
       inventories: line.inventories ?? null,
+      isBuilding: (line as { isBuilding?: boolean }).isBuilding === true,
     });
     if (previous !== undefined && previous.typeName !== line.typeName) {
       // 理论不发生（建筑类型不变），防御：类型变了把实体表里的旧影清掉；
@@ -407,6 +410,7 @@ export function applyOrderUpdate(frame: OcOrderUpdateFrame, nowMs: number): void
     progress: frame.progress,
     fraction: frame.fraction,
     state: frame.state,
+    paused: frame.current?.paused === true,
     pending: orderSnapshots.get(frame.hostId)?.pending ?? [],
   });
   applyPredictionTarget(frame.hostId, frame.current, frame.state);

@@ -84,4 +84,24 @@ public interface OcEngineApiOrderQueue<O extends OcEngineApiOrder> extends OccOb
         return Math.max(0d, Math.min(1d, quotient.doubleValue()));
     }
 
+    /**
+     * Queue-wide pause: a paused queue stalls entirely — the order progress system skips it
+     * wholesale, so the executing order freezes (no work accrues) and no pending order promotes.
+     * Intended for production-class queues (a factory floor or a builder's construction job);
+     * movement and combat orders are not expected on a paused queue. Resumed by {@link #resume()}.
+     */
+    void pause();
+
+    /**
+     * Lifts a queue-wide pause: the executing order and the pending side resume where they froze.
+     * No-op on a queue that is not paused.
+     */
+    void resume();
+
+    /**
+     * Whether the queue is currently paused (see {@link #pause()}). The wire summary carries this
+     * so clients can render the pause/resume controls.
+     */
+    boolean isPaused();
+
 }

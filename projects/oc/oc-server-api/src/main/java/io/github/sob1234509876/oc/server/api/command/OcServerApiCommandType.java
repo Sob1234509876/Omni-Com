@@ -28,7 +28,10 @@ public enum OcServerApiCommandType {
     BOARD,
     DEBARK,
     INSTRUCTION_SET,
-    INSTRUCTION_CANCEL;
+    INSTRUCTION_CANCEL,
+    PAUSE_ORDERS,
+    RESUME_ORDERS,
+    CANCEL_ORDERS;
 
     // The kebab-case JSON wire name: lowercase constant with underscores as hyphens.
     @JsonValue

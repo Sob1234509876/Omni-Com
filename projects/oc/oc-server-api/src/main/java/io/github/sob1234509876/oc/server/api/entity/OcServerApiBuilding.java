@@ -37,9 +37,14 @@ public class OcServerApiBuilding implements OcInstanceView {
     public static final String FACTORY_FIELD = "factory";
     public static final String INVENTORIES_FIELD = "inventories";
     public static final String OWNER_ID_FIELD = "ownerId";
+    public static final String IS_BUILDING_FIELD = "isBuilding";
 
     @Id
     private long id;
+    // Under-construction site body (translucent on the client, inoperable, no regeneration):
+    // a Mongo document predating the field binds false (a complete building), which is exactly
+    // the old-document compatibility the restore completion relies on.
+    private boolean isBuilding;
     @NonNull
     private String typeName;
     private long dimensionId;

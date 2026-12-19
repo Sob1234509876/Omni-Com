@@ -2,6 +2,11 @@
 import { computed, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import RecipePicker from "./RecipePicker.vue";
+import {
+  commandPauseOrders,
+  commandResumeOrders,
+  commandCancelOrders,
+} from "../game/commands";
 import type { OcFactoryDetail, OcInventoryDetail } from "../api/types";
 import {
   buildPlacing,
@@ -207,6 +212,24 @@ function orderLabel(representativeId: number): string {
   return parts.join(" · ");
 }
 
+/* ---------- 订单队列控制（暂停/恢复/取消全部） ---------- */
+/** 建造/生产/训练三类订单的运行或暂停态才显示控制组 */
+const PRODUCTION_ORDER_TYPES = new Set(["build", "produce", "train"]);
+
+function orderSnapshotOf(id: number) {
+  return orderSnapshots.get(id) ?? null;
+}
+
+function orderControlsVisible(id: number): boolean {
+  const snapshot = orderSnapshotOf(id);
+  if (snapshot === null || snapshot.current === null) return false;
+  return PRODUCTION_ORDER_TYPES.has(snapshot.current.type);
+}
+
+function orderPaused(id: number): boolean {
+  return orderSnapshotOf(id)?.paused === true;
+}
+
 /* ---------- 进入传送门 ---------- */
 /** 代表性单位 1.5 瓦内且有已放置传送门时返回其组件 id（PORTAL 命令槽位） */
 function nearPortalId(representativeId: number): number | null {
@@ -266,6 +289,31 @@ function onEnterPortal(entry: SelectionEntry): void {
           {{ t("oc.game.panel.order") }}: {{ orderLabel(entry.representativeId) }}
         </span>
       </p>
+
+      <!-- 订单队列控制：建造/生产/训练运行或暂停时出现（暂停/恢复/取消全部） -->
+      <div
+        v-if="orderControlsVisible(entry.representativeId)"
+        class="entry-order-controls"
+      >
+        <button
+          type="button"
+          class="entry-button"
+          @click="orderPaused(entry.representativeId)
+            ? commandResumeOrders(entry.representativeId)
+            : commandPauseOrders(entry.representativeId)"
+        >
+          {{ orderPaused(entry.representativeId)
+            ? t("oc.game.panel.resumeOrders")
+            : t("oc.game.panel.pauseOrders") }}
+        </button>
+        <button
+          type="button"
+          class="entry-button entry-button-danger"
+          @click="commandCancelOrders(entry.representativeId)"
+        >
+          {{ t("oc.game.panel.cancelOrders") }}
+        </button>
+      </div>
 
       <template v-if="!isShrunk(entry.typeName)">
         <!-- Factory（实体）：详情 + 生产 / 训练 -->
@@ -618,6 +666,16 @@ function onEnterPortal(entry: SelectionEntry): void {
 
 .entry-button:hover:enabled {
   background-color: var(--oc-accent-soft);
+}
+
+.entry-order-controls {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.entry-button-danger {
+  color: var(--oc-warn-text);
 }
 
 .entry-button:disabled {

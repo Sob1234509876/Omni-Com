@@ -918,6 +918,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     || (existing.getType().getNameKey().equals(doc.getTypeName())
                     && location.getX() == doc.getX() && location.getY() == doc.getY())) {
                 claimRestoredBuilding(existing, doc);
+                // Restart semantics: a document saved mid-construction restores complete — no
+                // builder survives the restart to keep building, and the paid materials are
+                // already sunk into the standing body.
+                existing.setBuilding(false);
                 // A twin document under another id (the tile rule kept one of a pair): the
                 // live building is this document's replacement.
                 if (apiId(existing.getId()) != doc.getId()) {
@@ -940,6 +944,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         instance.setShield(naturalQuantity(doc.getShield()));
         restoreInventories(doc.getInventories(), instance.getInventories());
         claimRestoredBuilding(instance, doc);
+        // Restart semantics: a mid-construction document restores complete (see above).
+        instance.setBuilding(false);
         restoredBuildingDocOf.put(apiId(instance.getId()), doc.getId());
         staleBuildingDocs.add(doc.getId());
         forcedSaveBuildingIds.add(apiId(instance.getId()));
@@ -1097,6 +1103,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             case PRODUCE -> {
                 var factory = requireComponent(command.getComponentId(), OcEngineFactoryInstance.class, "factory");
                 requireOwnedOwner(factory.getOwner(), command.getPlayerId());
+                requireOperableHost(factory.getOwner());
                 var recipe = requireRecipe(command.getRecipeName());
                 var amount = requireNatural(command.getAmount());
                 var output = requireOwnerInventory(factory.getOwner(), false, "factory output");
@@ -1137,6 +1144,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             case LOAD -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
                 var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
+                requireOperableHost(ownerOf(source));
                 var pack = requireEntityPack(entity);
                 var location = requireOwnerLocation(source, "source inventory");
 
@@ -1148,6 +1156,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             case UNLOAD -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
                 var target = requireInventory(command.getTargetInventoryId());
+                requireOperableHost(ownerOf(target));
                 var pack = requireEntityPack(entity);
                 var location = requireOwnerLocation(target, "target inventory");
 
@@ -1165,6 +1174,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             case TRANSFER -> {
                 var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
                 var target = requireInventory(command.getTargetInventoryId());
+                requireOperableHost(ownerOf(source));
+                requireOperableHost(ownerOf(target));
                 var item = resolveItem(requireText(command.getRecipeName(), "recipeName"));
                 var amount = requireNatural(command.getAmount());
 
@@ -1184,6 +1195,21 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             case INSTRUCTION_CANCEL -> {
                 cancelInstruction(command);
                 yield null;
+            }
+            case PAUSE_ORDERS -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                entity.getOrderQueue().pause();
+                yield entity;
+            }
+            case RESUME_ORDERS -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                entity.getOrderQueue().resume();
+                yield entity;
+            }
+            case CANCEL_ORDERS -> {
+                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
+                cancelEntityOrders(entity);
+                yield entity;
             }
         };
 
@@ -1468,6 +1494,35 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         instructionOwners.put(name, command.getPlayerId());
         tickCollector.instructionChanged(name, "registered");
         return instruction;
+    }
+
+    // cancel-orders: the whole queue goes (current dropped, pending cleared). Refund and
+    // demolition semantics per order family: a started build order refunds its consumed inputs
+    // to the builder's input pack and demolishes the site body (cancel = demolish + refund); a
+    // production order needs no refund — its payment is atomic per batch (inputs consumed in
+    // the same tick the batch's outputs land), so an in-flight order carries no separated
+    // materials; pending orders never started and simply clear.
+    private void cancelEntityOrders(@NonNull OcEngineEntityInstance entity) {
+        var queue = entity.getOrderQueue();
+        var current = entity.getOrderQueue().getCurrent().get().orElse(null);
+
+        if (current instanceof OcEngineBuildOrder build && build.isStarted()
+                && build.getBuilding() != null) {
+            for (var stack : build.getRecipe().getInput()) {
+                OcEngineInventoryAccess.put(build.getInput(), resolveItem(stack.getType().getNameKey()),
+                        OcEngineAmounts.natural(stack.getAmount()));
+            }
+            var ghost = build.getBuilding();
+            if (ghost.getChunk() != null) {
+                ghost.getChunk().removeBuilding(ghost);
+            }
+        }
+
+        // The API face carries no cancel contract (see OcEngineApiOrderQueue): cancel with the
+        // plain primitives — drop the executing order and reset its progress.
+        queue.getCurrent().set(null);
+        queue.getProgress().set(OcEngineAmounts.ZERO);
+        queue.clear();
     }
 
     private void cancelInstruction(@NonNull OcServerApiCommand command) {
@@ -2451,6 +2506,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return inventory;
     }
 
+    // The construction-site gate for command translations: a host body still under
+    // construction (the isBuilding ghost) refuses every operation — its production queues are
+    // stalled, its floors are unpaid for and destruction is the only interaction it accepts.
+    private void requireOperableHost(@Nullable Object owner) {
+        if (owner instanceof OcEngineBuildingInstance building && building.isBuilding()) {
+            throw OcServerCommandRejected.badRequest("Building is under construction");
+        }
+    }
+
     // The attack target: the nearest loaded entity within contact range of the position, falling
     // back to the building whose footprint covers the position (an OcEngineAttackOrder accepts
     // both — the chase follows the entity's live position or the building's footprint anchor).
@@ -3025,6 +3089,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setFactory(factorySummary(instance.getFactories()));
         dto.setInventories(inventorySummaries(instance.getInventories()));
         dto.setOwnerId(buildingOwner(instance));
+        dto.setBuilding(instance.isBuilding());
         return dto;
     }
 

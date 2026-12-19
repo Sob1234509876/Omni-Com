@@ -55,6 +55,21 @@ public class OcEngineOrderQueue<O extends OcEngineApiOrder> implements OcEngineA
     @Getter
     private long startedTick = -1L;
 
+    // Queue-wide pause (the pause-orders command): a paused queue stalls entirely — no
+    // promotion, no timeout burn, no advance; the pending list and the current order are
+    // untouched. Engine internal, not API. Engine side only.
+    @Getter
+    private boolean paused;
+
+    // Engine-side pause/resume; the order progress system skips a paused queue wholesale.
+    public void pause() {
+        this.paused = true;
+    }
+
+    public void resume() {
+        this.paused = false;
+    }
+
     // ---------------------------------------------------------------------
     // Pending side delegation (every mutation goes through the observable queue)
     // ---------------------------------------------------------------------

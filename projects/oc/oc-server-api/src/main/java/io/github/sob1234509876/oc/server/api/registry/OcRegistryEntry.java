@@ -37,6 +37,7 @@ public class OcRegistryEntry {
     public static final String ACCELERATION_SPEED_FIELD = "accelerationSpeed";
     public static final String DECELERATION_SPEED_FIELD = "decelerationSpeed";
     public static final String ROTATION_SPEED_FIELD = "rotationSpeed";
+    public static final String CATEGORY_FIELD = "category";
 
     @NonNull
     private String name;
@@ -71,5 +72,10 @@ public class OcRegistryEntry {
     // turret/body facing interpolation replays the server's rotateToward from it.
     @Nullable
     private Double rotationSpeed;
+
+    // Recipe-family tag on recipe entries: "produce" (crafting), "train", "build" — the picker
+    // filter's exact-match key. Absent on every other kind.
+    @Nullable
+    private String category;
 
 }

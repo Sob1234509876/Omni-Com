@@ -3,12 +3,14 @@ package io.github.sob1234509876.oc.engine.gt.production;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildOrder;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrder;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 // Implementation of OcEngineApiBuildOrder: one construction job anchored at a tile
 // OcEngineApiLocation inside one dimension. The total work defaults to BUILD_WORK; the queue
@@ -38,6 +40,13 @@ public class OcEngineBuildOrder extends OcEngineOrder implements OcEngineApiBuil
     // Whether the inputs were consumed from input; engine state.
     @EqualsAndHashCode.Exclude
     private boolean started;
+
+    // The construction-site body (isBuilding ghost) instantiated at start; null until started.
+    // Engine state, not identity — the same lesson as the started flag: the order is not
+    // persisted, so the reference must not leak into equals/hashCode (mutable chunk keys).
+    @EqualsAndHashCode.Exclude
+    @Nullable
+    private OcEngineBuildingInstance building;
 
     public OcEngineBuildOrder(@NonNull String issuer, @NonNull OcEngineBuildRecipe recipe,
             @NonNull OcEngineApiLocation location, @NonNull OcEngineInventoryInstance output,

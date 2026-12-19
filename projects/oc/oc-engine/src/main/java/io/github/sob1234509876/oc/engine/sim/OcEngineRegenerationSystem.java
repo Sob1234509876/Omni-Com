@@ -62,6 +62,12 @@ public final class OcEngineRegenerationSystem implements OcEngineSimulationSyste
     }
 
     private void regenerate(@NonNull OcEngineBuildingInstance building) {
+        // A construction-site body does not regenerate: only destruction removes it, so heal
+        // would defeat the raid-the-site mechanic.
+        if (building.isBuilding()) {
+            return;
+        }
+
         building.setHealth(OcEngineAmounts.min(
                 OcEngineAmounts.add(building.getHealth(), building.getType().getHealthRegenerationRate()),
                 building.getType().getMaxHealth()));

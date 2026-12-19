@@ -65,6 +65,15 @@ public class OcEngineBuildingInstance
     @Nullable
     private OcEngineApiEntityInstance target;
 
+    // Under-construction site body: true from the build order's start-of-work instantiation
+    // until the order completes. A site body cannot be operated (production/transfer/load
+    // gates refuse it), does not regenerate (only destruction removes it) and renders
+    // translucent on the client. Engine state, not identity — excluded from equals/hashCode
+    // (mutable-key lesson: chunks sit in hash-keyed bookkeeping sets).
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private boolean isBuilding;
+
     @NonNull
     private OccObservableList<@NonNull OcEngineApiFactoryInstance> factories = Occ.list();
 

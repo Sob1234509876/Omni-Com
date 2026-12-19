@@ -113,6 +113,11 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
     // The factory and builder queues hanging off one owner instance.
     private void tickComponentQueues(@NonNull OcEngine engine,
             @NonNull OcEngineBuildingInstance owner) {
+        // A construction-site body's own queues stall until the site completes (its order is
+        // elsewhere anyway — on the builder that started it).
+        if (owner.isBuilding()) {
+            return;
+        }
         for (OcEngineApiFactoryInstance factory : owner.getFactories()) {
             tickFactoryQueue(engine, factory, owner);
         }
@@ -136,6 +141,10 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull OcEngineApiFactoryInstance factory, @NonNull Object owner) {
         OcEngineOrderQueue<OcEngineApiOrder> queue =
                 OcEngineOrderQueue.engine(factory.getOrderQueue());
+        // A paused queue stalls entirely: no promotion, no timeout burn, no advance.
+        if (queue.isPaused()) {
+            return;
+        }
         promote(engine, queue, owner);
         if (timedOut(engine, queue)) {
             queue.clearCurrent();
@@ -156,12 +165,18 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull OcEngineApiBuilderInstance builder, @NonNull Object owner) {
         OcEngineOrderQueue<OcEngineApiOrder> queue =
                 OcEngineOrderQueue.engine(builder.getOrderQueue());
+        if (queue.isPaused()) {
+            return;
+        }
         promote(engine, queue, owner);
         if (timedOut(engine, queue)) {
             queue.clearCurrent();
             promote(engine, queue, owner);
         }
         if (dropBuildOnForbiddenTile(queue)) {
+            promote(engine, queue, owner);
+        }
+        if (dropBuildOnOccupiedFootprint(queue)) {
             promote(engine, queue, owner);
         }
         OcEngineApiOrder current = currentOf(queue);
@@ -224,12 +239,51 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         return false;
     }
 
+    // The build order occupancy gate, run every tick while the current order has not paid its
+    // inputs yet (the twin of the forbidden-tile gate): any building already standing on the
+    // recipe output's footprint — a complete building or another site body — drops the order
+    // before anything is paid. This is the stacking-bug fix: two build orders pointed at the
+    // same footprint used to stack two bodies on one anchor.
+    private boolean dropBuildOnOccupiedFootprint(@NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        OcEngineApiOrder current = currentOf(queue);
+        if (!(current instanceof OcEngineBuildOrder order) || order.isStarted()) {
+            return false;
+        }
+        var output = order.getRecipe().getOutput();
+        if (!(order.getLocation().getDimension() instanceof OcEngineDimension dimension)) {
+            return false;
+        }
+        for (long tileY = order.getLocation().getY();
+                tileY < order.getLocation().getY() + output.getHeight(); tileY++) {
+            for (long tileX = order.getLocation().getX();
+                    tileX < order.getLocation().getX() + output.getWidth(); tileX++) {
+                long chunkX = Math.floorDiv(tileX, OcEngineChunk.DEFAULT_WIDTH);
+                long chunkY = Math.floorDiv(tileY, OcEngineChunk.DEFAULT_HEIGHT);
+                if (!dimension.isLoadedChunk(chunkX, chunkY)) {
+                    return false;
+                }
+                if (dimension.loadChunk(chunkX, chunkY).getTileInstance(
+                        Math.floorMod(tileX, OcEngineChunk.DEFAULT_WIDTH),
+                        Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getBuilding()
+                        .orElse(null) != null) {
+                    queue.clearCurrent();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // The entity's own mixed queue: promotion with lazy move planning, timeout, and the orders
     // The entity's own mixed queue: promotion with lazy move planning, timeout, and the orders
     // this system owns (load, unload, action). Production typed orders offered here by mistake
     // are left untouched — they belong on the factory and builder component queues.
     private void tickMixedQueue(@NonNull OcEngine engine, @NonNull OcEngineEntityInstance entity) {
         OcEngineOrderQueue<OcEngineApiOrder> queue =
                 OcEngineOrderQueue.engine(entity.getOrderQueue());
+        if (queue.isPaused()) {
+            return;
+        }
         promote(engine, queue, entity);
         if (timedOut(engine, queue)) {
             queue.clearCurrent();
@@ -469,36 +523,108 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
     // One construction step: the recipe inputs are consumed once when first affordable, then the
     // builder speed accumulates; on completion the building lands on the anchor tile of its
     // owner's chunk.
+    // Construction-site build flow. Start of work (tile gates passed, inputs paid) instantiates
+    // the building body immediately as a translucent site (isBuilding): it occupies the
+    // footprint (a second order pointed there drops at the occupancy gate), cannot be operated,
+    // does not regenerate and only destruction removes it — destruction fails the order with
+    // the materials sunk. Completion promotes the site body in place (isBuilding false:
+    // regeneration and its production queues resume); nothing instantiates at completion.
     private void advanceBuild(@NonNull OcEngine engine,
             @NonNull OcEngineApiBuilderInstance builder, @NonNull OcEngineBuildOrder order,
             @NonNull Object owner, @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
         OcEngineInventoryInstance input = order.getInput();
         if (!order.isStarted()) {
+            // Authoritative occupancy re-check at the moment of payment (the per-tick gate
+            // already dropped most races; this one guards the same-tick window).
+            if (footprintOccupied(engine, order)) {
+                queue.clearCurrent();
+                return;
+            }
             if (!coversInputs(input, order.getRecipe().getInput(), OcEngineAmounts.ONE)) {
                 return;
             }
             consumeInputs(input, order.getRecipe().getInput(), OcEngineAmounts.ONE);
             order.setStarted(true);
+            // Start of work: the site body stands right away — instantiate, mark translucent,
+            // anchor and place (location first, then the chunk write, the build flow's order).
+            OcEngineBuildingInstance site = OcEngineInstances.instantiate(engine,
+                    order.getRecipe().getOutput());
+            site.setBuilding(true);
+            OcEngineChunk startChunk = owner instanceof OcEngineEntityInstance entity
+                    ? entity.getChunk()
+                    : owner instanceof OcEngineBuildingInstance buildingOwner
+                            ? buildingOwner.getChunk() : null;
+            if (startChunk != null) {
+                OcEngineDimension startDimension = OcEngineChunkAccess.dimensionOf(engine, startChunk);
+                site.setLocation(new OcEngineLocation(startDimension,
+                        order.getLocation().getX(), order.getLocation().getY()));
+                startChunk.placeBuilding(site);
+            }
+            order.setBuilding(site);
         }
+
+        // Ghost death: a site body no longer standing in the world (a tile swap unstood it, a
+        // cancel demolished it) fails the order — the materials are sunk, the queue moves on.
+        var site = order.getBuilding();
+        if (site == null || site.getChunk() == null
+                || !OcEngineChunkAccess.buildingsIn(site.getChunk()).contains(site)) {
+            queue.clearCurrent();
+            return;
+        }
+
+        // The builder faces the footprint centre while building, integrated at the builder
+        // type's turning rate (no movement order competes during a build).
+        if (owner instanceof OcEngineEntityInstance worker && worker.getChunk() != null) {
+            var output = order.getRecipe().getOutput();
+            double centerX = order.getLocation().getX() + output.getWidth() / 2.0;
+            double centerY = order.getLocation().getY() + output.getHeight() / 2.0;
+            double dxC = centerX - worker.getLocation().getX();
+            double dyC = centerY - worker.getLocation().getY();
+            if (dxC * dxC + dyC * dyC > 1e-12d) {
+                worker.setRotation(OcEngineMovementSystem.rotateToward(worker.getRotation(),
+                        OcEngineMovementSystem.rotationOf(dxC, dyC),
+                        worker.getType().getRotationSpeed()));
+            }
+        }
+
         queue.addProgress(OcEngineAmounts.natural(builder.getType().getSpeed()));
         if (!OcEngineAmounts.atLeast(progressOf(queue), order.getTotalWork())) {
             return;
         }
+        // Completion: promote the site body in place — regeneration and its own queues resume;
+        // nothing instantiates here any more.
+        site.setBuilding(false);
         queue.clearCurrent();
-        OcEngineBuildingInstance building = OcEngineInstances.instantiate(engine,
-                order.getRecipe().getOutput());
-        OcEngineChunk chunk = owner instanceof OcEngineEntityInstance entity
-                ? entity.getChunk()
-                : owner instanceof OcEngineBuildingInstance buildingOwner
-                        ? buildingOwner.getChunk() : null;
-        if (chunk != null) {
-            // The build flow stands the building on its anchor tile: location first, then the
-            // chunk write that puts the instance onto the tile grid.
-            OcEngineDimension dimension = OcEngineChunkAccess.dimensionOf(engine, chunk);
-            building.setLocation(new OcEngineLocation(dimension,
-                    order.getLocation().getX(), order.getLocation().getY()));
-            chunk.placeBuilding(building);
+    }
+
+    // The authoritative occupancy check for a build order's footprint: any tile of the width by
+    // height rectangle anchored at the order location carrying a standing building (complete or
+    // another site body) makes the footprint occupied. Unloaded ground stays unrestricted, like
+    // the other world lookups here.
+    private boolean footprintOccupied(@NonNull OcEngine engine,
+            @NonNull OcEngineBuildOrder order) {
+        var output = order.getRecipe().getOutput();
+        if (!(order.getLocation().getDimension() instanceof OcEngineDimension dimension)) {
+            return false;
         }
+        for (long tileY = order.getLocation().getY();
+                tileY < order.getLocation().getY() + output.getHeight(); tileY++) {
+            for (long tileX = order.getLocation().getX();
+                    tileX < order.getLocation().getX() + output.getWidth(); tileX++) {
+                long chunkX = Math.floorDiv(tileX, OcEngineChunk.DEFAULT_WIDTH);
+                long chunkY = Math.floorDiv(tileY, OcEngineChunk.DEFAULT_HEIGHT);
+                if (!dimension.isLoadedChunk(chunkX, chunkY)) {
+                    continue;
+                }
+                if (dimension.loadChunk(chunkX, chunkY).getTileInstance(
+                        Math.floorMod(tileX, OcEngineChunk.DEFAULT_WIDTH),
+                        Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getBuilding()
+                        .orElse(null) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // Whether the inventory covers the listed input stacks batches times over.
