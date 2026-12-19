@@ -107,6 +107,20 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   staged batch reads the dirty map as a snapshot instead of draining it.
   A two-thread stress test (tick side churning chunks, save side
   consuming) asserts every save pass runs to completion.
+- The entity registry now carries each type's movement kinematics
+  (maxSpeed and the acceleration/deceleration ramps, in tiles per tick)
+  on its entity entries; building/item/recipe/portal kinds answer null.
+  The client's movement prediction replays the server's kinematic model
+  from these values.
+- The web client's entity interpolation graduated from pure position
+  extrapolation to model-assisted prediction: with the registry's
+  kinematics and a current move order the client integrates the server's
+  movement model locally (desired speed, acceleration ramps, arrival
+  radius all mirrored) and reconciles against every server sample —
+  errors beyond 12 tiles snap hard and drop the prediction target,
+  otherwise the prediction converges halfway each 100 ms sample. Without
+  kinematics, without an order, or after a snap it falls back to the old
+  observation-only extrapolation, which is kept intact.
 - Move orders can no longer wedge forever at an obstacle edge. The
   strict stall counter (600 ticks without an epsilon improvement)
   reset itself on every micro gain, and a walk trapped against an

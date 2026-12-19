@@ -15,6 +15,13 @@ import org.jetbrains.annotations.Nullable;
 // both are relative /public/oc/texture paths the client resolves against its request layer
 // base url, and both are absent when the content type carries no texture/icon of its own (the
 // client falls back to its vector rendering then).
+//
+// Entity entries additionally carry the type's movement kinematics (maxSpeed and the
+// acceleration/deceleration ramps, in tiles per tick and tiles per tick squared — the units
+// OcEngineMovementSystem integrates). The client's movement prediction replays the server's
+// kinematic model from them and reconciles against server positions; every other kind answers
+// null for all three, and an entity kind from an older server answers null too (the client
+// falls back to pure position extrapolation then).
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -26,6 +33,9 @@ public class OcRegistryEntry {
     public static final String CREATION_TIME_FIELD = "creationTime";
     public static final String TEXTURE_URL_FIELD = "textureUrl";
     public static final String ICON_URL_FIELD = "iconUrl";
+    public static final String MAX_SPEED_FIELD = "maxSpeed";
+    public static final String ACCELERATION_SPEED_FIELD = "accelerationSpeed";
+    public static final String DECELERATION_SPEED_FIELD = "decelerationSpeed";
 
     @NonNull
     private String name;
@@ -44,5 +54,16 @@ public class OcRegistryEntry {
 
     @Nullable
     private String iconUrl;
+
+    // The movement kinematics of an entity type (tiles per tick, ramps in tiles per tick
+    // squared); null on every non-entity kind.
+    @Nullable
+    private Double maxSpeed;
+
+    @Nullable
+    private Double accelerationSpeed;
+
+    @Nullable
+    private Double decelerationSpeed;
 
 }

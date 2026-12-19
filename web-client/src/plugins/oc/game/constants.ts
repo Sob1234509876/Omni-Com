@@ -28,6 +28,13 @@ export const DEFAULT_ENTITY_RADIUS = 0.3;
  */
 export const TELEPORT_SNAP_TILES = 12;
 
+/**
+ * 移动预测的到达半径（瓦），与服务端 OcEngineMovementSystem 的 WAYPOINT_RADIUS = 0.25
+ * 对齐：预测位置进入该半径即视为到达（清目标、按减速曲线停住），与服务端的航点消费
+ * 时机一致，避免预测与服务端在到达判定上错位。
+ */
+export const PREDICTION_ARRIVAL_RADIUS = 0.25;
+
 /** 敌对类型集合 → 红色系渲染（值 = 服务端注册名，即类型的 nameKey） */
 export const HOSTILE_TYPES: ReadonlySet<string> = new Set([
   "oc.testplugin.entity.zombie",

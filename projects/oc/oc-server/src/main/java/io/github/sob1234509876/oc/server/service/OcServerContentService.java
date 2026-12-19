@@ -162,6 +162,13 @@ public class OcServerContentService {
         if (ENTITY_KIND.equals(kind)) {
             for (OcEngineApiEntity entity : engine.registryOf(OcEngineApiEntity.class).values()) {
                 var entry = entryOf(entity, languageBundle);
+                // The movement kinematics ride entity entries only (tiles per tick, the units
+                // OcEngineMovementSystem integrates): the client's movement prediction replays
+                // the server's model from them, and building/item/recipe/portal kinds have no
+                // movement to predict.
+                entry.setMaxSpeed(entity.getMaxSpeed());
+                entry.setAccelerationSpeed(entity.getAccelerationSpeed());
+                entry.setDecelerationSpeed(entity.getDecelerationSpeed());
                 if (entity.getTexture() != null) {
                     entry.setTextureUrl(texturePath(ENTITY_KIND, entity.getNameKey()));
                 }

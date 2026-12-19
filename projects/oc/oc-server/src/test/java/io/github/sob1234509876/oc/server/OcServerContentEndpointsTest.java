@@ -67,6 +67,41 @@ class OcServerContentEndpointsTest {
     }
 
     @Test
+    @DisplayName("registry entity 条目携带运动学参数（maxSpeed/accel/decel 取自类型）；非 entity kind 不带")
+    void entityRegistryEntriesCarryKinematics() {
+        var fx = OcServerTestSupport.fixture();
+        var service = new OcServerContentService(fx.engine);
+        var player = (OcEngineEntity) fx.engine.registryOf(OcEngineApiEntity.class)
+                .get(OcServerTestContent.PLAYER_ENTITY_KEY);
+        player.setMaxSpeed(1.0d);
+        player.setAccelerationSpeed(1.0d);
+        player.setDecelerationSpeed(1.0d);
+
+        var entities = service.registry("entity", null).getBody();
+        assertNotNull(entities);
+        var entry = entities.stream()
+                .filter(candidate -> candidate.getName().equals(OcServerTestContent.PLAYER_ENTITY_KEY))
+                .findFirst().orElseThrow();
+        assertEquals(player.getMaxSpeed(), entry.getMaxSpeed(),
+                "the entry carries the type's max speed (tiles per tick)");
+        assertEquals(player.getAccelerationSpeed(), entry.getAccelerationSpeed());
+        assertEquals(player.getDecelerationSpeed(), entry.getDecelerationSpeed());
+        assertTrue(entities.stream().allMatch(candidate -> candidate.getMaxSpeed() != null
+                        && candidate.getAccelerationSpeed() != null
+                        && candidate.getDecelerationSpeed() != null),
+                "every entity entry carries the kinematics");
+
+        // Only the entity kind moves: building/item entries answer null for all three fields,
+        // and an old client falls back to pure position extrapolation on their absence.
+        var buildings = service.registry("building", null).getBody();
+        assertNotNull(buildings);
+        assertTrue(buildings.stream().allMatch(candidate -> candidate.getMaxSpeed() == null
+                        && candidate.getAccelerationSpeed() == null
+                        && candidate.getDecelerationSpeed() == null),
+                "building entries carry no kinematics");
+    }
+
+    @Test
     @DisplayName("registry en-US 解析：displayName/description 来自语言包且回退为键本身")
     void registryResolvesDisplayTextsPerLanguage() {
         var fx = OcServerTestSupport.fixture();

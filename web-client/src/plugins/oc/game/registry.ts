@@ -85,6 +85,34 @@ export function entryOf(typeName: string): OcRegistryEntry | null {
   return null;
 }
 
+/**
+ * 实体运动学参数（服务端注册表 entity 条目下发的原值）：maxSpeed/accel/decel 单位 =
+ * 瓦/tick（加速度为瓦/tick²），正是服务端 OcEngineMovementSystem 每 100ms 积分一次的
+ * 量，移动预测按原值复刻服务端运动模型。
+ */
+export interface EntityKinematics {
+  maxSpeed: number;
+  accelerationSpeed: number;
+  decelerationSpeed: number;
+}
+
+/** 类型名 → 实体运动学（entity 表；无条目 / 非实体 / 服务端未带字段 → null，调用方走纯观测回退） */
+export function entityKinematics(typeName: string): EntityKinematics | null {
+  const entry = entriesOf("entity").find((candidate) => candidate.name === typeName);
+  if (entry === undefined) return null;
+  const maxSpeed = entry.maxSpeed;
+  const accelerationSpeed = entry.accelerationSpeed;
+  const decelerationSpeed = entry.decelerationSpeed;
+  if (
+    maxSpeed === undefined ||
+    accelerationSpeed === undefined ||
+    decelerationSpeed === undefined
+  ) {
+    return null;
+  }
+  return { maxSpeed, accelerationSpeed, decelerationSpeed };
+}
+
 /** 条目显示名：服务端解析好的 displayName 优先，缺席回退注册名本身 */
 export function displayNameOf(entry: OcRegistryEntry): string {
   return entry.displayName ?? entry.name;

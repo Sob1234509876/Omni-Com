@@ -10,11 +10,13 @@ import type {
   OcFactoryDetail,
   OcInventoryDetail,
   OcOrderSnapshot,
+  OcOrderSummary,
   OcOrderUpdateFrame,
   OcPortal,
   OcPortalUpdateFrame,
 } from "../api/types";
 import { DEFAULT_ENTITY_RADIUS, TELEPORT_SNAP_TILES } from "./constants";
+import { entityKinematics } from "./registry";
 import * as interp from "./interp";
 
 /**
@@ -200,6 +202,14 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     }
     interp.ensure(line.id, line.x, line.y, nowMs);
     interp.applyServer(line.id, line.x, line.y, nowMs);
+    // 运动学预测：registry 带该类型的运动学参数才启用（无 → interp 内部走纯观测回退）。
+    // 传送丢弃记录后由 ensure/applyServer 重建预测态，并按当前订单快照恢复预测目标。
+    const kinematics = entityKinematics(line.typeName);
+    if (kinematics !== null) {
+      interp.setKinematics(line.id, kinematics);
+      const snapshot = orderSnapshots.get(line.id);
+      applyPredictionTarget(line.id, snapshot?.current ?? null, snapshot?.state ?? "running");
+    }
     buildings.delete(line.id);
   }
   bumpUi(nowMs);
@@ -329,12 +339,38 @@ export function applyOrderUpdate(frame: OcOrderUpdateFrame, nowMs: number): void
     state: frame.state,
     pending: orderSnapshots.get(frame.hostId)?.pending ?? [],
   });
+  applyPredictionTarget(frame.hostId, frame.current, frame.state);
   bumpUi(nowMs);
 }
 
 export function setOrderSnapshot(entityId: number, snapshot: OcOrderSnapshot): void {
   orderSnapshots.set(entityId, snapshot);
+  applyPredictionTarget(entityId, snapshot.current, snapshot.state);
   uiVersion.value++;
+}
+
+/**
+ * 当前订单 → 移动预测目标：仅 move/attack-move 且带终点时设置（+0.5 = 服务端 waypoint
+ * 走瓦片中心，与 OcEngineMovementSystem 的 snap 一致）；订单完成/失败/清空（current
+ * 为 null，或 state 已终态）时清除，预测随即减速停住并贴回服务端位置。
+ */
+function applyPredictionTarget(
+  entityId: number,
+  current: OcOrderSummary | null,
+  state: OcOrderUpdateFrame["state"],
+): void {
+  const finished = state === "done" || state === "timeout" || state === "dropped";
+  const moving =
+    !finished &&
+    current !== null &&
+    (current.type === "move" || current.type === "attack-move") &&
+    current.destinationX !== undefined &&
+    current.destinationY !== undefined;
+  if (moving && current.destinationX !== undefined && current.destinationY !== undefined) {
+    interp.setTarget(entityId, current.destinationX + 0.5, current.destinationY + 0.5);
+  } else {
+    interp.setTarget(entityId, null, null);
+  }
 }
 
 /* ---------- 选择 ---------- */

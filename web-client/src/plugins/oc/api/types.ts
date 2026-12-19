@@ -47,6 +47,14 @@ export interface OcRegistryEntry {
   /** 服务端按 lang 参数解析好的描述文本（语言包缺席时回退为键本身） */
   description: string;
   creationTime: number;
+  /**
+   * 实体条目运动学参数（仅 entity kind 携带；单位 = 瓦/tick，加速度为瓦/tick²，服务端
+   * OcEngineMovementSystem 的原值）。客户端移动预测用它复刻服务端运动模型；缺席（旧
+   * 服务端/非实体 kind）时走纯观测外推回退。
+   */
+  maxSpeed?: number;
+  accelerationSpeed?: number;
+  decelerationSpeed?: number;
 }
 
 /** GET /private/oc/player（OcApiPlayer，首次调用触发服务端生成 avatar 实体） */
