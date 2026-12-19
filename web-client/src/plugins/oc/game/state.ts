@@ -16,7 +16,12 @@ import type {
   OcPortal,
   OcPortalUpdateFrame,
 } from "../api/types";
-import { DEFAULT_ENTITY_RADIUS, TELEPORT_SNAP_TILES } from "./constants";
+import {
+  DEFAULT_ENTITY_RADIUS,
+  TELEPORT_SNAP_TILES,
+  VERIFICATION_MAX_DRIFT,
+  VERIFICATION_TRUST_MS,
+} from "./constants";
 import { entityKinematics } from "./registry";
 import * as interp from "./interp";
 
@@ -130,6 +135,13 @@ export function currentDimension(): OcDimension | null {
 
 let lastUiBump = 0;
 
+/**
+ * 每实体最近一次收到 movement 增量的时刻（毫秒）：增量流是最新鲜的位置源，250ms
+ * 全量校验行的位置在其新鲜窗口内不被采纳（VERIFICATION_TRUST_MS/VERIFICATION_MAX_DRIFT，
+ * 见 constants）——校验行在服务端生成时早于最近增量，直接入表会把位置拽回去形成锯齿。
+ */
+const lastDeltaAt = new Map<number, number>();
+
 /** WS 高频节流：≥250ms 才 bump 一次 uiVersion */
 function bumpUi(nowMs: number): void {
   if (nowMs - lastUiBump < 250) return;
@@ -175,12 +187,20 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     const inventories =
       line.inventories === undefined ? (previous?.inventories ?? null) : line.inventories;
     const builder = line.builder === undefined ? (previous?.builder ?? null) : line.builder;
+    // 位置信任守卫：增量流新鲜（500ms 内有过 movement 增量）且偏差 ≤3 瓦时，校验行的
+    // 位置是「生成时刻早于增量的旧值」，不采纳——保留增量已推进的位置，只更新标量与
+    // 详情。偏差超过 3 瓦 = 真失步，照常采纳做硬校准。首次出现（previous undefined）
+    // 无基线可比，照常落表。
+    const deltaFresh = nowMs - (lastDeltaAt.get(line.id) ?? -Infinity) < VERIFICATION_TRUST_MS;
+    const drift =
+      previous === undefined ? Infinity : Math.hypot(line.x - previous.x, line.y - previous.y);
+    const keepDeltaPosition = deltaFresh && drift <= VERIFICATION_MAX_DRIFT;
     const entity: GameEntity = {
       id: line.id,
       typeName: line.typeName,
       dimensionId: line.dimensionId,
-      x: line.x,
-      y: line.y,
+      x: keepDeltaPosition && previous !== undefined ? previous.x : line.x,
+      y: keepDeltaPosition && previous !== undefined ? previous.y : line.y,
       rotation,
       turretAngle: previous?.turretAngle ?? rotation,
       health: line.health,
@@ -195,7 +215,7 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     mirrorDetails(line.id, entity);
     // 换维度或位置跳变 = 传送：丢掉旧插值记录，让显示位置直接落在服务端新位置。
     // 否则记录里留着另一个维度的坐标和「一瞬跨过半张地图」算出来的速度，单位看起来在
-    // 原地抽搐或朝错误方向漂移。
+    // 原地抽搐或朝错误方向漂移。信任守卫生效时位置未回退，插值记录照常保留（无跳变）。
     if (
       previous === undefined ||
       previous.dimensionId !== line.dimensionId ||
@@ -204,7 +224,13 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       interp.drop(line.id);
     }
     interp.ensure(line.id, line.x, line.y, nowMs);
-    interp.applyServer(line.id, line.x, line.y, nowMs);
+    if (!keepDeltaPosition) {
+      interp.applyServer(line.id, line.x, line.y, nowMs);
+    } else if (previous !== undefined && Math.hypot(line.x - previous.x, line.y - previous.y) > 0) {
+      // 守卫生效且服务端与本地仍有偏差：偏差在容忍内，静默吸收进校准（不移动表内
+      // 位置，但把偏差告知 interp 做软校准——用本地当前位置而非校验行旧位置）。
+      interp.applyServer(line.id, entity.x, entity.y, nowMs);
+    }
     // 运动学预测：registry 带该类型的运动学参数才启用（无 → interp 内部走纯观测回退）。
     // 传送丢弃记录后由 ensure/applyServer 重建预测态，并按当前订单快照恢复预测目标。
     const kinematics = entityKinematics(line.typeName);
@@ -225,6 +251,7 @@ function removeEntityEverywhere(id: number, nowMs: number): void {
   buildings.delete(id);
   orderSnapshots.delete(id);
   entityDetails.delete(id);
+  lastDeltaAt.delete(id);
   interp.drop(id);
   removeSelected(id);
   bumpUi(nowMs);
@@ -243,6 +270,7 @@ export function applyMovementDeltas(deltas: OcMovementDelta[], nowMs: number): v
     entity.x += dx;
     entity.y += dy;
     entity.rotation = (((entity.rotation + dr) % 1) + 1) % 1;
+    lastDeltaAt.set(id, nowMs);
     interp.applyServer(id, entity.x, entity.y, nowMs);
     bumpUi(nowMs);
   }
@@ -459,6 +487,7 @@ export function switchDimension(dimensionId: number): void {
   orderSnapshots.clear();
   entityDetails.clear();
   portals.clear();
+  lastDeltaAt.clear();
   interp.reset();
   clearSelection();
 }
@@ -471,6 +500,7 @@ export function resetWorld(): void {
   orderSnapshots.clear();
   entityDetails.clear();
   portals.clear();
+  lastDeltaAt.clear();
   interp.reset();
   clearSelection();
   buildPlacing.value = null;

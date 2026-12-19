@@ -35,6 +35,17 @@ export const TELEPORT_SNAP_TILES = 12;
  */
 export const PREDICTION_ARRIVAL_RADIUS = 0.25;
 
+/**
+ * 增量流新鲜窗口（毫秒）：实体在该窗口内收到过 movement 增量时，250ms 全量校验行的
+ * 位置视为「生成时刻早于增量的旧值」不被采纳——防止校验行把增量已推进的位置拽回去，
+ * 造成 ±1 瓦的锯齿抖动。窗口过期 = 增量流断了，校验行重新成为位置权威。
+ */
+export const VERIFICATION_TRUST_MS = 500;
+
+/** 校验行位置偏差容忍（瓦）：新鲜窗口内偏差超过它 = 真失步（丢帧/服务端重置），
+ * 采纳校验行位置做硬校准；容忍内的微小偏差忽略。 */
+export const VERIFICATION_MAX_DRIFT = 3;
+
 /** 敌对类型集合 → 红色系渲染（值 = 服务端注册名，即类型的 nameKey） */
 export const HOSTILE_TYPES: ReadonlySet<string> = new Set([
   "oc.testplugin.entity.zombie",

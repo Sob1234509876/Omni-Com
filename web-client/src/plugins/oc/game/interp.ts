@@ -27,6 +27,9 @@ const CALIBRATION_WINDOW_MS = 200;
 /** 回退线性插值的时长钳制（毫秒）：实际样本间隔落在窗内按实际值 */
 const LERP_MIN_MS = 100;
 const LERP_MAX_MS = 300;
+/** 预测路径显示跟随系数（60fps 基准）：校准重锚定带来的目标点小跳变（≤1 瓦）由
+ * 这层轻量跟随抹平——显示位置每帧向校准目标收敛 30%，约 80ms 滑完，肉眼无感 */
+const DISPLAY_BLEND_PER_FRAME = 0.3;
 
 /** 实体运动学参数（服务端注册表下发的原值：瓦/tick，加速度为瓦/tick²） */
 export interface Kinematics {
@@ -67,6 +70,8 @@ interface InterpRecord {
   lerpToY: number;
   lerpStartAt: number;
   lerpDurationMs: number;
+  /** 预测路径显示跟随的上帧时刻（毫秒）：blend 系数按帧间隔换算 */
+  lastBlendAt: number;
 }
 
 const records = new Map<number, InterpRecord>();
@@ -102,6 +107,7 @@ export function ensure(id: number, x: number, y: number, nowMs: number): void {
     lerpToY: y,
     lerpStartAt: nowMs,
     lerpDurationMs: 0,
+    lastBlendAt: nowMs,
   });
 }
 
@@ -198,10 +204,17 @@ export function tick(id: number, nowMs: number): void {
       record.predSpeed = 0;
       record.lastPredAt = nowMs;
     }
-    // 显示位置直接取校正后的预测位置（预测输出逐帧连续，无需再平滑）
+    // 显示位置跟随校准后的预测位置：每帧收敛 30%（帧率无关换算）。服务端样本会重锚定
+    // 校准向量（服务端位置是 1 瓦/跳的阶梯，锚定瞬间目标点有 ≤1 瓦跳变），直接赋值会
+    // 把阶梯原样抖给玩家，这层跟随把它变成 ~80ms 的隐形滑行。
     const factor = correctionFactor(record, nowMs);
-    record.displayX = record.predX + record.corrX * factor;
-    record.displayY = record.predY + record.corrY * factor;
+    const effX = record.predX + record.corrX * factor;
+    const effY = record.predY + record.corrY * factor;
+    const dt = Math.min(Math.max(nowMs - record.lastBlendAt, 1), 200);
+    const blend = 1 - Math.pow(1 - DISPLAY_BLEND_PER_FRAME, dt / 16.7);
+    record.displayX += (effX - record.displayX) * blend;
+    record.displayY += (effY - record.displayY) * blend;
+    record.lastBlendAt = nowMs;
     return;
   }
 

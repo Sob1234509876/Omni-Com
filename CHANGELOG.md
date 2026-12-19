@@ -163,6 +163,18 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   global, not per client session — a missed movement frame leaves the
   client exactly one delta behind, and the 250 ms full-row verification
   heals it.
+- The verification rows stopped fighting the delta stream. A full-row
+  sample is generated server-side *before* the latest movement deltas,
+  so ingesting it verbatim dragged a delta-advanced position backward
+  and the next deltas pulled it forward again — a ±1 tile sawtooth the
+  display layer passed straight through once the exponential approach
+  was gone. Two changes: entities that received a movement delta within
+  the last 500 ms only take a verification row's position when it
+  disagrees by more than 3 tiles (real desync; otherwise the row still
+  updates health/shield/details), and the prediction's calibration no
+  longer re-anchors with a jump — the corrected target is chased at
+  30% per frame, so the 1-tile staircase of server samples reads as an
+  80 ms invisible glide.
 - The entity sync channel split by change frequency. The entity-update
   rows streamed the four component detail slots (factory/carrier/
   inventories/builder) on every tick for every moving unit — the bulk of
