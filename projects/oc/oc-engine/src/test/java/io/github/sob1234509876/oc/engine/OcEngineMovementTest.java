@@ -303,6 +303,98 @@ class OcEngineMovementTest {
     }
 
     @Test
+    @DisplayName("贴墙渐近滑动陷阱：订单在绝对进度窗口（1200 tick / 0.5 瓦）内终结，后续订单继续执行")
+    void asymptoticSlideTrapDiesWithinTheAbsoluteWindow() {
+        OcEngine engine = OcEngineTestSupport.engine(11L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 12L);
+        // Speed 0.3: the slide along the wall face overshoots the goal latitude by less than
+        // the window's tiles every half cycle, so the micro improvements keep resetting the
+        // strict 600 tick counter while the absolute window keeps counting down.
+        var snailType = OcEngineTestSupport.entity("slider");
+        snailType.setMaxSpeed(0.3d);
+        snailType.setAccelerationSpeed(0.3d);
+        snailType.setDecelerationSpeed(0.3d);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine, snailType, dimension, 4L, 4L);
+        OcEngineMoveOrder stranded = new OcEngineMoveOrder("first",
+                new OcEngineLocation(dimension, 10L, 6L));
+        OcEngineMoveOrder wayHome = new OcEngineMoveOrder("second",
+                new OcEngineLocation(dimension, 4L, 10L));
+        entity.getOrderQueue().offer(stranded);
+        entity.getOrderQueue().offer(wayHome);
+        engine.tick();
+        assertFalse(stranded.getWaypoints().isEmpty(), "the route planned over open grass");
+
+        // The world closes after planning: a full water column west of the goal seals it, and
+        // the route's first (smoothed) waypoint sits behind the wall. The steering now presses
+        // into the column, slides along its face towards the goal latitude and then oscillates
+        // around it — every half cycle improves the goal distance by more than the movement
+        // epsilon (the strict counter never fires), but the total closure stays far below the
+        // window's half tile, which is exactly the reported 33%-forever trap.
+        OcEngineTile water = new OcEngineTile("water", "trap water", 0L, "#3b6ea5");
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        for (int ty = 0; ty < OcEngineChunk.DEFAULT_HEIGHT; ty++) {
+            chunk.setTile(5, ty, water);
+        }
+
+        boolean secondExecuted = false;
+        int tick;
+        for (tick = 0; tick < 1400 && !secondExecuted; tick++) {
+            engine.tick();
+            secondExecuted = entity.getOrderQueue().getCurrent().get().orElse(null) == wayHome;
+        }
+        assertTrue(secondExecuted,
+                "the sliding order terminated within the window and the second order took over"
+                        + " (ticks spent: " + tick + ")");
+        assertFalse(entity.getOrderQueue().contains(stranded), "the wedged order left the queue");
+        for (int i = 0; i < 60; i++) {
+            engine.tick();
+            if (entity.getOrderQueue().getCurrent().get().isEmpty()) {
+                break;
+            }
+        }
+        assertTrue(near(entity.getLocation().getX(), entity.getLocation().getY(), 4.5d, 10.5d),
+                "the entity walked home once the queue unblocked");
+        assertTrue(entity.getOrderQueue().isEmpty(), "both orders are gone");
+    }
+
+    @Test
+    @DisplayName("慢速诚实行走：严格计数器每 tick 重置，但绝对窗口在 1200 tick 内仍判定 wedged")
+    void aSlowHonestWalkIsJudgedByTheAbsoluteWindow() {
+        OcEngine engine = OcEngineTestSupport.engine(12L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 20L, 12L);
+        // Degenerate content speed: every tick improves the goal distance by 0.0003 tiles —
+        // beyond the movement epsilon, so the strict per-tick counter resets every single tick
+        // and would keep this order alive forever. The absolute window demands half a tile per
+        // 1200 ticks and terminates it instead.
+        var snailType = OcEngineTestSupport.entity("snail");
+        snailType.setMaxSpeed(0.0003d);
+        snailType.setAccelerationSpeed(0.0003d);
+        snailType.setDecelerationSpeed(0.0003d);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine, snailType, dimension, 2L, 2L);
+        OcEngineMoveOrder stranded = new OcEngineMoveOrder("first",
+                new OcEngineLocation(dimension, 14L, 8L));
+        OcEngineMoveOrder wayHome = new OcEngineMoveOrder("second",
+                new OcEngineLocation(dimension, 3L, 3L));
+        entity.getOrderQueue().offer(stranded);
+        entity.getOrderQueue().offer(wayHome);
+        engine.tick();
+        assertFalse(stranded.getWaypoints().isEmpty(), "the route planned");
+
+        boolean secondExecuted = false;
+        int tick;
+        for (tick = 0; tick < 1400 && !secondExecuted; tick++) {
+            engine.tick();
+            secondExecuted = entity.getOrderQueue().getCurrent().get().orElse(null) == wayHome;
+        }
+        assertTrue(secondExecuted,
+                "the strict counter's blind spot is covered by the absolute window"
+                        + " (ticks spent: " + tick + ")");
+        assertFalse(entity.getOrderQueue().contains(stranded), "the wedged order left the queue");
+    }
+
+    @Test
     @DisplayName("子步进防隧穿：路线中途立起 1 瓦宽墙，速度 2 的实体停在墙前而不是一步跨过")
     void oneTileWideWallStopsTheWalkerInsteadOfBeingTunnelledThrough() {
         OcEngine engine = OcEngineTestSupport.engine(10L);

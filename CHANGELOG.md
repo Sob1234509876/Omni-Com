@@ -94,6 +94,27 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   staged batch reads the dirty map as a snapshot instead of draining it.
   A two-thread stress test (tick side churning chunks, save side
   consuming) asserts every save pass runs to completion.
+- Move orders can no longer wedge forever at an obstacle edge. The
+  strict stall counter (600 ticks without an epsilon improvement)
+  reset itself on every micro gain, and a walk trapped against an
+  obstacle corner oscillates precisely with such gains — the order sat
+  at 33% forever and the serial queue behind it never moved. A second,
+  jitter-proof backstop now demands half a tile of real goal closure per
+  1200 ticks; the oscillation cannot reset it, and the order dies with
+  the same failed-order semantics. Covered by engine tests for both the
+  slide trap and a degenerately slow honest walk (the strict counter's
+  blind spot).
+- Move commands whose goal is provably unreachable are now rejected at
+  command time instead of queueing a doomed route. A budgeted A* probe
+  from the entity's tile reuses the planner's own search and answers
+  three-valued: reachable (accept), sealed (the probe exhausted the
+  goal's whole connected region — provable unreachability, refused with
+  the shared 400 contract so the client shows the failure), or
+  inconclusive (the budget ran out with the region still open — accepted,
+  because a false rejection on a long legitimate detour is the worse
+  failure and the movement windows handle a genuinely doomed walk). The
+  probe is bounded (8192 expansions, sub-millisecond) and runs on the
+  REST thread, never on the engine thread.
 - One login sequence mints at most one player body. Every private
   endpoint re-resolves the record through `currentPlayer`, whose opening
   base staging ran on two separate entries (the profile's lazy creation

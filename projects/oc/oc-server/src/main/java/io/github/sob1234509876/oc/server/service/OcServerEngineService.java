@@ -196,6 +196,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // the list and set the truncated flag instead of bloating every pushed row.
     public static final int INVENTORY_ITEMS_CAP = 8;
 
+    // Expansion budget of the command-time reachability pre-check (MOVE / ATTACK_MOVE). Small
+    // on purpose — the check runs synchronously on a REST thread: a sealed goal within a few
+    // thousand nodes is provably rejected, anything bigger answers inconclusive and the order
+    // is accepted with the movement system's progress windows as the backstop (a false
+    // "unreachable" on a long legitimate detour is the worse failure — the planner's own
+    // production budget is an order of magnitude larger for exactly that reason).
+    private static final int MOVE_PRECHECK_EXPANSIONS = 8192;
+
     @NonNull
     private OcEngine engine;
 
@@ -964,6 +972,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
                 var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
                 requirePassableDestination(destination);
+                requireReachableDestination(entity, destination);
 
                 // Tile anchored destination (the movement system steers to the tile centre): the
                 // double payload floors into the OcEngineLocation tile. The player's move has no
@@ -976,6 +985,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
                 var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
                 requirePassableDestination(destination);
+                requireReachableDestination(entity, destination);
 
                 // Fight-on-the-way walk; the 600 tick budget is the engine's default so a stalled
                 // engagement cannot wedge the queue forever.
@@ -1161,6 +1171,36 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 && !engine.passability(dimension).passable(
                         (int) destination.getX(), (int) destination.getY())) {
             throw OcServerCommandRejected.badRequest("Destination tile is impassable");
+        }
+    }
+
+    // The command-time reachability pre-check for the walk family: a budgeted A* probe from the
+    // entity's tile to the goal tile. Chosen over a plain flood because the probe reuses the
+    // planner's own search (identical passability and diagonal rules, so a rejected goal is
+    // rejected by exactly the mechanism that would have planned the doomed route), and over the
+    // full production budget because it runs synchronously on a REST thread. The verdict is
+    // three-valued by design: a sealed verdict means the probe exhausted the goal's whole
+    // connected region — provable unreachability, refused here with the shared 400 contract so
+    // the client shows the failure instead of queueing a route that can never complete (and
+    // wedging the serial queue behind it); REACHABLE passes; INCONCLUSIVE (budget out, the
+    // region continues beyond the window — every long legitimate detour lands here) also passes,
+    // because a false rejection is the worse failure and the movement system's absolute progress
+    // window terminates a genuinely doomed walk within 1200 ticks anyway.
+    private void requireReachableDestination(@NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineLocation destination) {
+        if (!(destination.getDimension() instanceof OcEngineDimension dimension)
+                || destination.getDimension() != entity.getLocation().getDimension()) {
+            return;
+        }
+        var verdict = new OcEnginePathFinder(engine.passability(dimension)).probeReachability(
+                (int) Math.floor(entity.getLocation().getX()),
+                (int) Math.floor(entity.getLocation().getY()),
+                (int) destination.getX(), (int) destination.getY(),
+                MOVE_PRECHECK_EXPANSIONS);
+
+        if (verdict == OcEnginePathFinder.OcEngineReachability.SEALED_WITHIN_BUDGET) {
+            throw OcServerCommandRejected.badRequest(
+                    "Destination is unreachable: the region around it is sealed off");
         }
     }
 

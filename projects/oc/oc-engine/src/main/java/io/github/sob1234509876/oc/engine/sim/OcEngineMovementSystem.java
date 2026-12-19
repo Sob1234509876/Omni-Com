@@ -30,7 +30,12 @@ import java.util.Map;
 // progress system to promote the next one. A walk that cannot close distance on its goal for the
 // stall budget's consecutive ticks is terminated the same way — the planned route has no
 // re-planning loop, so a world change or a slide trap would otherwise leave the order current
-// forever and silently block every order queued behind it. An attack move order hands its tick
+// forever and silently block every order queued behind it. The strict counter alone has a blind
+// spot: a walk trapped against an obstacle corner can keep producing micro improvements beyond
+// the movement epsilon forever (the reported asymptotic slide at 33% that never finished), so a
+// second, jitter-proof backstop demands an absolute progress window — a walk whose goal distance
+// improves by less than the window's tiles across the window's consecutive ticks is wedged the
+// same way, and micro jitter cannot reset it. An attack move order hands its tick
 // over to combat whenever an enemy stands inside weapon range; a plain move order never pauses
 // (free fire stays decoupled).
 //
@@ -61,6 +66,14 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     // executor rides out of the world) can never reset it and dies at the budget.
     private static final long STALL_BUDGET_TICKS = 600L;
 
+    // The absolute progress window: a walk whose goal distance did not improve by this many
+    // tiles over this many consecutive ticks is wedged like a stalled one. Where the strict
+    // counter resets on every epsilon improvement — and an obstacle-corner slide trap oscillates
+    // precisely with such improvements, forever — the window only resets on real goal closure,
+    // so the oscillation cannot talk it out of terminating the order.
+    private static final long WINDOW_BUDGET_TICKS = 1200L;
+    private static final double WINDOW_PROGRESS_TILES = 0.5d;
+
     // Per entity walk state: the speed ramp plus the stall budget bookkeeping; the route rides
     // on the order.
     private static final class Walk {
@@ -79,6 +92,12 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
 
         // Consecutive ticks without such an improvement against the current order's budget.
         private long stalledTicks;
+
+        // The absolute window's baseline (the goal distance when the window opened) and its age
+        // in ticks. Micro improvements the strict counter celebrates do not reset this window —
+        // only WINDOW_PROGRESS_TILES of real goal closure does.
+        private double windowRemainingToGoal = Double.MAX_VALUE;
+        private long windowTicks;
 
         private Walk(@NonNull OcEngineEntityInstance entity) {
             this.entity = entity;
@@ -243,19 +262,38 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             walk.order = move;
             walk.bestRemainingToGoal = Double.MAX_VALUE;
             walk.stalledTicks = 0L;
+            walk.windowRemainingToGoal = Double.MAX_VALUE;
+            walk.windowTicks = 0L;
         }
         List<OcEngineApiPreciseLocation> waypoints = move.getWaypoints();
         double remaining = waypoints.isEmpty() ? Double.MAX_VALUE
                 : distance(entity.getLocation().getX(), entity.getLocation().getY(),
                         waypoints.get(waypoints.size() - 1).getX(),
                         waypoints.get(waypoints.size() - 1).getY());
+
+        // The strict counter: any improvement beyond the movement epsilon resets it. Catches a
+        // plain standstill within 600 ticks.
         if (remaining < walk.bestRemainingToGoal - MOVEMENT_EPSILON) {
             walk.bestRemainingToGoal = remaining;
             walk.stalledTicks = 0L;
+        } else {
+            walk.stalledTicks++;
+            if (walk.stalledTicks >= STALL_BUDGET_TICKS) {
+                return false;
+            }
+        }
+
+        // The absolute window: only WINDOW_PROGRESS_TILES of real goal closure since the
+        // baseline resets it, so the asymptotic slide trap (forever "improving" by a hair
+        // against an obstacle corner) is wedged here despite its strict-counter resets.
+        if (walk.windowRemainingToGoal == Double.MAX_VALUE
+                || walk.windowRemainingToGoal - remaining >= WINDOW_PROGRESS_TILES) {
+            walk.windowRemainingToGoal = remaining;
+            walk.windowTicks = 0L;
             return true;
         }
-        walk.stalledTicks++;
-        return walk.stalledTicks < STALL_BUDGET_TICKS;
+        walk.windowTicks++;
+        return walk.windowTicks < WINDOW_BUDGET_TICKS;
     }
 
     // Moves the entity by the step while respecting the terrain, sliding along an obstacle rather

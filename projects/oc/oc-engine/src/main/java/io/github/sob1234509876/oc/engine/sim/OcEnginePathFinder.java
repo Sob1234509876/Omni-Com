@@ -100,11 +100,43 @@ public final class OcEnginePathFinder {
         }
         Search search = new Search(goalX, goalY);
         search.addStart(startX, startY);
-        if (!search.expandToGoal(goalX, goalY)) {
+        if (search.expandToGoal(goalX, goalY, maxExpansions) != OcEngineReachability.REACHABLE) {
             return Optional.empty();
         }
         List<long[]> tiles = search.reconstruct();
         return Optional.of(smooth(tiles));
+    }
+
+    // Command-time reachability verdict for a move order's goal tile. REACHABLE when a route
+    // exists within the budget. SEALED_WITHIN_BUDGET when the search emptied its frontier
+    // before the budget ran out — the whole connected region reachable from the start was
+    // explored and the goal is not part of it, which is provable unreachability at any
+    // distance, not a window judgement. INCONCLUSIVE when the budget ran out with the frontier
+    // still open: the region continues beyond the window and no claim about the goal is made
+    // (the caller must accept and let the movement system's progress windows decide — a false
+    // "unreachable" on a long legitimate detour is the worse failure). An impassable start tile
+    // is INCONCLUSIVE too: the walker's escape hatch lets any step off such a tile, so the A*
+    // simply cannot plan from there.
+    @NonNull
+    public OcEngineReachability probeReachability(int startX, int startY, int goalX, int goalY,
+            int maxExpansions) {
+        if (maxExpansions <= 0) {
+            throw new IllegalArgumentException("expansion budget must be positive, was " + maxExpansions);
+        }
+        if (startX == goalX && startY == goalY) {
+            return OcEngineReachability.REACHABLE;
+        }
+        if (!map.passable(startX, startY)) {
+            return OcEngineReachability.INCONCLUSIVE;
+        }
+        Search search = new Search(goalX, goalY);
+        search.addStart(startX, startY);
+        return search.expandToGoal(goalX, goalY, maxExpansions);
+    }
+
+    // The outcome of a budgeted reachability probe.
+    public enum OcEngineReachability {
+        REACHABLE, SEALED_WITHIN_BUDGET, INCONCLUSIVE
     }
 
     // Whether a unit could walk in a straight line between the two tiles: a supercover digital
@@ -212,8 +244,12 @@ public final class OcEnginePathFinder {
             create(x, y, 0d, NO_PARENT);
         }
 
-        // Runs the search and reports whether the goal tile was reached within the budget.
-        boolean expandToGoal(int endX, int endY) {
+        // Runs the search and reports its outcome within the budget: REACHABLE when the goal
+        // tile was reached, SEALED_WITHIN_BUDGET when the frontier emptied (the start's whole
+        // connected region was explored and the goal is provably not part of it),
+        // INCONCLUSIVE when the budget ran out with the frontier still open.
+        @NonNull
+        OcEngineReachability expandToGoal(int endX, int endY, int maxExpansions) {
             int expansions = 0;
             while (heapSize > 0) {
                 Node current = nodes.get(pop());
@@ -225,14 +261,14 @@ public final class OcEnginePathFinder {
                 }
                 current.closed = true;
                 if (current.x == endX && current.y == endY) {
-                    return true;
+                    return OcEngineReachability.REACHABLE;
                 }
                 if (++expansions > maxExpansions) {
-                    return false;
+                    return OcEngineReachability.INCONCLUSIVE;
                 }
                 expand(current);
             }
-            return false;
+            return OcEngineReachability.SEALED_WITHIN_BUDGET;
         }
 
         private void expand(@NonNull Node current) {

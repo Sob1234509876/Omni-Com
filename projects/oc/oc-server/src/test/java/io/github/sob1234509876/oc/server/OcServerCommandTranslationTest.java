@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.server;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
@@ -124,6 +125,67 @@ class OcServerCommandTranslationTest {
                 () -> fx.engineService.submitCommand(command));
         assertEquals(400, rejected.getStatus());
         assertEquals("Destination tile is impassable", rejected.getMessage());
+    }
+
+    @Test
+    @DisplayName("MOVE 目标被岩石完全封闭：可达性预检拒绝 400（区域穷尽 = 可证不可达）")
+    void moveIntoASealedRegionRejectedByTheReachabilityPrecheck() {
+        var fx = fixture();
+        var player = fx.spawnPlayer(2, 2);
+
+        // The origin noise pins the chunk interior walkable; the chunk border plus a ring around
+        // the goal tile seal the goal into a pocket. The probe floods the walker's whole
+        // reachable region (a few thousand nodes, inside the pre-check budget), never touches
+        // the goal and answers SEALED — the command is refused instead of queueing a doomed
+        // route that would wedge the serial queue.
+        var rock = new OcEngineTile("rock", "test rock", 0L, "#6b6f76");
+        var grass = new OcEngineTile("grass", "test grass", 0L, "#5a9e4b");
+        var chunk = fx.engine.dimensions().get(0).loadChunk(0L, 0L);
+        for (int tx = 0; tx < OcEngineApiChunk.DEFAULT_WIDTH; tx++) {
+            chunk.setTile(tx, 0, rock);
+            chunk.setTile(tx, OcEngineApiChunk.DEFAULT_HEIGHT - 1, rock);
+        }
+        for (int ty = 0; ty < OcEngineApiChunk.DEFAULT_HEIGHT; ty++) {
+            chunk.setTile(0, ty, rock);
+            chunk.setTile(OcEngineApiChunk.DEFAULT_WIDTH - 1, ty, rock);
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                if (dx != 0 || dy != 0) {
+                    chunk.setTile(20 + dx, 20 + dy, rock);
+                }
+            }
+        }
+        chunk.setTile(20, 20, grass);
+
+        var command = fx.command(OcServerApiCommandType.MOVE);
+        command.setEntityId(OcServerEngineService.apiId(player.getId()));
+        command.setDimensionId(0L);
+        command.setX(20.5);
+        command.setY(20.5);
+
+        var rejected = assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(command));
+        assertEquals(400, rejected.getStatus());
+        assertTrue(rejected.getMessage().contains("unreachable"),
+                "the rejection names the unreachability: " + rejected.getMessage());
+    }
+
+    @Test
+    @DisplayName("MOVE 开放目标：预检通过，订单照常入队（预检不误伤正常移动）")
+    void moveIntoOpenGroundStillAccepted() {
+        var fx = fixture();
+        var player = fx.spawnPlayer(2, 2);
+
+        var command = fx.command(OcServerApiCommandType.MOVE);
+        command.setEntityId(OcServerEngineService.apiId(player.getId()));
+        command.setDimensionId(0L);
+        command.setX(9.5);
+        command.setY(9.5);
+
+        var order = assertInstanceOf(OcEngineMoveOrder.class, fx.engineService.submitCommand(command));
+        assertEquals(9L, order.getDestination().getX());
+        assertEquals(9L, order.getDestination().getY());
     }
 
     @Test
