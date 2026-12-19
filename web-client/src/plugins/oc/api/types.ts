@@ -130,6 +130,12 @@ export interface OcEntity extends OcEntityComponentSlots {
   health: string;
   shield: string;
   radius?: number;
+  /**
+   * 仅出现在按 ID 拉取（/public/oc/entity）的建筑行上：占地尺寸。ingest 据此把该行
+   * 分流进建筑表（applyChange 的建筑分支按 width 判别行形态）。
+   */
+  width?: number;
+  height?: number;
 }
 
 /**

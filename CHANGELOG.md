@@ -175,6 +175,18 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   longer re-anchors with a jump — the corrected target is chased at
   30% per frame, so the 1-tile staircase of server samples reads as an
   80 ms invisible glide.
+- The entity-changed id channel stopped dropping building ids on both
+  ends. The server's by-id endpoint only resolved entities, so every
+  building notification (a transfer debiting the smelter's floor, a
+  newly raised building, battle damage) fetched a 404 and the client
+  never learned the change — the transfer receiver updated, the sender
+  did not; a fresh building stayed off the map until its chunk was
+  refetched. The endpoint now falls back to the building projection
+  (width/height on the wire behind a shared marker view; the building
+  document DTO itself is untouched — it doubles as the Mongo document),
+  and the client's fetch scheduler no longer filters ids to entities:
+  applyChange routes building rows into the building table by the
+  width field the projection carries.
 - The entity sync channel split by change frequency. The entity-update
   rows streamed the four component detail slots (factory/carrier/
   inventories/builder) on every tick for every moving unit — the bulk of

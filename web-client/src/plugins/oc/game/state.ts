@@ -315,6 +315,8 @@ export function ingestEntities(list: OcEntity[], nowMs: number): void {
         y: item.y,
         rotation: item.rotation,
         ...(item.radius !== undefined ? { radius: item.radius } : {}),
+        // width 在场 = 按 ID 拉到的建筑行：透传给 applyChange 的建筑分支（落建筑表）
+        ...(item.width !== undefined ? { width: item.width, height: item.height ?? 1 } : {}),
         health: item.health,
         shield: item.shield,
         factory: item.factory ?? null,

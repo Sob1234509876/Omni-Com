@@ -23,7 +23,7 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcServerApiBuilding {
+public class OcServerApiBuilding implements OcInstanceView {
 
     public static final String ID_FIELD = "id";
     public static final String TYPE_NAME_FIELD = "typeName";

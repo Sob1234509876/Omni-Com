@@ -70,6 +70,7 @@ import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
@@ -2084,13 +2085,21 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // 404 contract answers when the id is not live in the loaded world (the client drops the
     // fetch silently — the remove frames own deletion).
     @NonNull
-    public OcServerApiEntity entityViewById(long entityId) {
+    public OcInstanceView entityViewById(long entityId) {
         var instance = resolveEntity(entityId);
 
-        if (instance == null)
-            throw OcServerCommandRejected.notFound("Entity " + entityId + " not found");
+        if (instance != null)
+            return entity(instance);
 
-        return entity(instance);
+        // The id space is shared with buildings: the entity-changed frame carries building ids
+        // (placement, damage, inventory changes) and the by-id pull must answer them too, or
+        // the client could never learn a newly raised building outside a chunk refetch.
+        var building = resolveBuilding(entityId);
+
+        if (building != null)
+            return building(building);
+
+        throw OcServerCommandRejected.notFound("Entity " + entityId + " not found");
     }
 
     // Restores the population of every chunk the engine loaded on its own. The engine pins

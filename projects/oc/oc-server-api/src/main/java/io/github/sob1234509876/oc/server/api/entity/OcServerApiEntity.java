@@ -22,7 +22,7 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
-public class OcServerApiEntity {
+public class OcServerApiEntity implements OcInstanceView {
 
     public static final String ID_FIELD = "id";
     public static final String TYPE_NAME_FIELD = "typeName";

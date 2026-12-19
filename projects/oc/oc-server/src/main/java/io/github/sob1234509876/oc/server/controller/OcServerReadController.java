@@ -1,6 +1,7 @@
 package io.github.sob1234509876.oc.server.controller;
 
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
@@ -76,7 +77,7 @@ public class OcServerReadController {
     // every loaded dimension. 404 (description header) when the id is not live — the client
     // drops the fetch silently, the remove frames own deletion.
     @GetMapping("/public/oc/entity")
-    public ResponseEntity<@Nullable OcServerApiEntity> getEntity(@RequestParam("id") long id) {
+    public ResponseEntity<@Nullable OcInstanceView> getEntity(@RequestParam("id") long id) {
         return ocServerReadService.getEntity(id);
     }
 

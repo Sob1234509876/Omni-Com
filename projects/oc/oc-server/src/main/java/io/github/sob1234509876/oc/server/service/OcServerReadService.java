@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.server.service;
 
+import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
@@ -64,11 +65,13 @@ public class OcServerReadService {
         return ResponseEntity.ok(me);
     }
 
-    // The full entity projection behind GET /public/oc/entity?id= (the entity-changed ID
+    // The full instance projection behind GET /public/oc/entity?id= (the entity-changed ID
     // channel's pull side): the same wire shape an entity-update row used to carry, WITH the
-    // four component detail slots. 404 (description header) when the id is not live in the
-    // loaded world — the client drops the fetch silently, the remove frames own deletion.
-    public ResponseEntity<@Nullable OcServerApiEntity> getEntity(long entityId) {
+    // four component detail slots. The id space is shared with buildings — a building id
+    // resolves to its payload (width/height on the wire; the client's ingest routes rows by
+    // that presence). 404 (description header) when the id is not live in the loaded world —
+    // the client drops the fetch silently, the remove frames own deletion.
+    public ResponseEntity<@Nullable OcInstanceView> getEntity(long entityId) {
         try {
             return ResponseEntity.ok(ocServerEngineService.entityViewById(entityId));
         } catch (@NonNull OcServerCommandRejected e) {

@@ -369,7 +369,7 @@ class OcServerChunkRestoreTest {
                 "the dirty map files the doc variant the save pass persists");
 
         // The pull projection keeps the capped shape — the wire never carries the uncapped floor.
-        var wire = fx.engineService.entityViewById(id);
+        var wire = (OcServerApiEntity) fx.engineService.entityViewById(id);
         assertNotNull(wire.getInventories());
         assertEquals(OcServerEngineService.INVENTORY_ITEMS_CAP, wire.getInventories().get(0)
                 .getItems().size(), "the projection truncates at the cap");

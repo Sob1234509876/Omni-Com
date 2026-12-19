@@ -175,23 +175,24 @@ async function pollEntities(): Promise<void> {
 }
 
 /* ---------- entity-changed ID 通道的拉取调度 ----------
- * 详情四槽位已从移动行剥离：该通道按 id 拉全量投影并走 applyChange 入表。只拉已知
- * 实体（entities 表成员 = 在视野内被流式过；被选中者亦在其中）；同一 id 在途去重；
+ * 详情四槽位已从移动行剥离：该通道按 id 拉全量投影并走 applyChange 入表。**不做已知性
+ * 过滤**：entity-changed 的 id 覆盖实体与建筑（共用 id 空间，服务端建筑的落成/受损/库存
+ * 变更也走此通道），也包含尚未入表的新实例（视野外的建造/训练）——一律按 ID 拉，入表
+ * 时 applyChange 按行形态分流（建筑行带 width/height 落 buildings 表）。同一 id 在途去重；
  * 并发上限外的本轮跳过（服务端 diff 下一轮重新上报，无 TTL 无缓存语义）。
  */
 let entityFetchInFlight = 0;
 const entityFetchInFlightIds = new Set<number>();
 
 function queueEntityDetailFetch(id: number): void {
-  if (!entities.has(id)) return;
   if (entityFetchInFlightIds.has(id)) return;
   if (entityFetchInFlight >= ENTITY_FETCH_CONCURRENCY) return;
   entityFetchInFlight++;
   entityFetchInFlightIds.add(id);
   getEntity(id)
     .then((entity) => {
-      // 实体还在世界表里才入表；拉取期间被 remove 的静默丢弃（remove 帧负责清理）
-      if (entities.has(id)) ingestEntities([entity], performance.now());
+      // 404（实例已删除）或网络失败：静默丢弃（removed 列表负责清理）
+      ingestEntities([entity], performance.now());
     })
     .catch(() => {
       // 404（实体已删除）或网络失败：静默丢弃

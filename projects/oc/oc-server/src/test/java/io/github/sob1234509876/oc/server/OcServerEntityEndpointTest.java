@@ -25,7 +25,7 @@ class OcServerEntityEndpointTest {
         var player = fx.spawnPlayer(2, 2);
         long id = OcServerEngineService.apiId(player.getId());
 
-        var view = fx.engineService.entityViewById(id);
+        var view = (OcServerApiEntity) fx.engineService.entityViewById(id);
 
         assertEquals(id, view.getId());
         assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY, view.getTypeName());
