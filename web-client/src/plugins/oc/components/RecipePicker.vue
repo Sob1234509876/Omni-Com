@@ -2,14 +2,16 @@
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { displayNameOf, recipes } from "../game/registry";
+import { showInfo } from "../errors";
 
 /**
- * 可搜索配方下拉：来自 registry recipe 列表（category 提示过滤，缺席全显）。
- * 点选即选定（chosen），父组件再按语义发 PRODUCE / TRAIN / BUILD。
+ * 可搜索配方下拉：来自 registry recipe 列表（category 过滤，服务端下发类别标记）。
+ * 点选即选定并弹出右上角 toast（选中提示不再内嵌面板——面板竖向空间紧张），父组件
+ * 再按语义发 PRODUCE / TRAIN / BUILD。
  */
 const props = defineProps<{
-  /** 配方类别提示（produce/train/build）；undefined = 不过滤 */
-  category?: string;
+  /** 配方类别（produce/train/build） */
+  category: string;
   kind: "item" | "entity" | "building";
 }>();
 
@@ -17,12 +19,10 @@ const emit = defineEmits<{ pick: [recipeName: string] }>();
 
 const { t } = useI18n();
 const search = ref("");
-const chosen = ref<string | null>(null);
 
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase();
   const all = recipes(props.category);
-  if (query === "") return all.slice(0, 8);
   return all
     .filter(
       (entry) =>
@@ -34,8 +34,8 @@ const filtered = computed(() => {
 });
 
 function choose(name: string): void {
-  chosen.value = name;
   search.value = "";
+  showInfo(t("oc.game.panel.recipeChosen") + ": " + labelOf(name));
   emit("pick", name);
 }
 
@@ -48,20 +48,11 @@ function labelOf(name: string): string {
 
 <template>
   <div class="recipe-picker">
-    <div class="recipe-row">
-      <span
-        v-if="chosen !== null"
-        class="recipe-chip"
-        :title="chosen !== null ? labelOf(chosen) : ''"
-      >
-        {{ labelOf(chosen) }}
-      </span>
-      <input
-        v-model="search"
-        class="recipe-search"
-        :placeholder="t('oc.game.panel.recipePlaceholder')"
-      />
-    </div>
+    <input
+      v-model="search"
+      class="recipe-search"
+      :placeholder="t('oc.game.panel.recipePlaceholder')"
+    />
     <div v-if="search.trim() !== ''" class="recipe-list">
       <button
         v-for="entry in filtered"
@@ -86,31 +77,8 @@ function labelOf(name: string): string {
   gap: 4px;
 }
 
-.recipe-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-/* 选中配方以紧凑药丸嵌在搜索框同一行（超长省略 + title 看全名），不再单独占一行 */
-.recipe-chip {
-  flex: 0 1 auto;
-  max-width: 46%;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background-color: var(--oc-accent-soft);
-  color: var(--oc-accent);
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: default;
-}
-
 .recipe-search {
-  flex: 1 1 auto;
-  min-width: 0;
+  width: 100%;
   height: 28px;
   font-size: 12px;
 }
