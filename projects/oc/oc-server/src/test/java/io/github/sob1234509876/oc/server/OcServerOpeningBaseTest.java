@@ -197,8 +197,18 @@ class OcServerOpeningBaseTest {
         assertEquals(OcServerTestSupport.PLAYER,
                 fx.engineService.getInventoryOwners().get(floorId));
 
-        // Mirror the dirty tracker's removal key: the persistence pass releases the claims.
+        // The host really leaves the world and the tracker books the removal key: the tick scan
+        // releases the claims (the release decision runs on the tick thread), the persistence
+        // pass deletes the document.
+        var dimension = (io.github.sob1234509876.oc.engine.OcEngineDimension)
+                warehouse.getLocation().getDimension();
+        var chunkX = Math.floorDiv(warehouse.getLocation().getX(),
+                io.github.sob1234509876.oc.engine.api.OcEngineApiChunk.DEFAULT_WIDTH);
+        var chunkY = Math.floorDiv(warehouse.getLocation().getY(),
+                io.github.sob1234509876.oc.engine.api.OcEngineApiChunk.DEFAULT_HEIGHT);
+        dimension.loadChunk(chunkX, chunkY).removeBuilding(warehouse);
         fx.dirtyTracker.getRemovals().add("building:" + OcServerEngineService.apiId(warehouse.getId()));
+        fx.engineService.tickOnce();
         fx.engineService.saveOnce();
 
         assertFalse(fx.engineService.getInventoryOwners().containsKey(floorId),

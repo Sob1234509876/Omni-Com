@@ -8,18 +8,30 @@ import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -137,6 +149,155 @@ class OcServerEventBusServiceTest {
 
         verify(session, never()).sendMessage(any(TextMessage.class));
         assertTrue(bus.getDimensionSubscriptions().isEmpty());
+    }
+
+    // ---------- async push (the sender pool contract) ----------
+
+    // The direct executor runs every deliver on the calling thread, so the push tests stay
+    // deterministic; the skip test uses the real pool because it needs one send parked in
+    // flight while later rounds run.
+    private static ExecutorService directExecutor() {
+        return new java.util.concurrent.AbstractExecutorService() {
+
+            @Override
+            public void execute(Runnable command) {
+                command.run();
+            }
+
+            @Override
+            public void shutdown() {
+            }
+
+            @Override
+            public java.util.List<Runnable> shutdownNow() {
+                return List.of();
+            }
+
+            @Override
+            public boolean isShutdown() {
+                return false;
+            }
+
+            @Override
+            public boolean isTerminated() {
+                return false;
+            }
+
+            @Override
+            public boolean awaitTermination(long timeout, TimeUnit unit) {
+                return true;
+            }
+        };
+    }
+
+    private static Map<String, Object> frame(String marker) {
+        return Map.of("event", "entity-update", "marker", marker);
+    }
+
+    // Polls until the supplier holds or the deadline passes (the sender pool acts on its own
+    // thread; the assertions on its side effects need the same patience).
+    private static void await(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 2000L;
+
+        while (!condition.getAsBoolean()) {
+            if (System.currentTimeMillis() > deadline)
+                throw new AssertionError("condition not reached within 2s");
+
+            Thread.sleep(10L);
+        }
+    }
+
+    @Test
+    @DisplayName("push 按维度兴趣投递：直连执行器下同步送达，未订阅维度不收")
+    void pushRoutesByDimensionInterestThroughTheSenderPool() throws Exception {
+        var subscriber = session("s1");
+        var bystander = session("s2");
+        var bus = bus();
+        bus.setSendExecutor(directExecutor());
+
+        bus.afterConnectionEstablished(subscriber);
+        bus.afterConnectionEstablished(bystander);
+        // Interest registered directly (the subscribe frame would also answer a snapshot, whose
+        // sendMessage would pollute the frame counts below).
+        bus.getDimensionSubscriptions().computeIfAbsent(subscriber,
+                key -> java.util.concurrent.ConcurrentHashMap.newKeySet()).add(1L);
+
+        // Dimension 2: only the unsubscribed bystander (empty interest = every dimension).
+        bus.push(OcServerTestSupport.PLAYER, List.of(2L), frame("dim2"));
+        var captor = ArgumentCaptor.forClass(TextMessage.class);
+        verify(bystander, times(1)).sendMessage(captor.capture());
+        verify(subscriber, never()).sendMessage(any(TextMessage.class));
+        assertEquals("dim2", MAPPER.readValue(captor.getValue().getPayload(), Map.class)
+                .get("marker"));
+
+        // Dimension 1: both receive.
+        bus.push(OcServerTestSupport.PLAYER, List.of(1L), frame("dim1"));
+        verify(subscriber, times(1)).sendMessage(any(TextMessage.class));
+        verify(bystander, times(2)).sendMessage(any(TextMessage.class));
+    }
+
+    @Test
+    @DisplayName("发送失败即断开：IOException 关闭并移除 session，后续 push 不再触达死链")
+    void aFailedSendClosesAndRemovesTheSession() throws Exception {
+        var session = session("s1");
+        doThrow(new IOException("dead link")).when(session).sendMessage(any(TextMessage.class));
+        var bus = bus();
+        bus.setSendExecutor(directExecutor());
+
+        bus.afterConnectionEstablished(session);
+        bus.push(OcServerTestSupport.PLAYER, List.of(), frame("x"));
+
+        verify(session).close(any(CloseStatus.class));
+        assertTrue(bus.getSessions().isEmpty(), "the dead session left the user's table");
+
+        // The next push must not queue behind the socket that will never drain.
+        bus.push(OcServerTestSupport.PLAYER, List.of(), frame("y"));
+        verify(session, times(1)).sendMessage(any(TextMessage.class));
+    }
+
+    @Test
+    @DisplayName("慢客户端保护：上一帧未完成的 session 本轮跳过，连续 10 轮后断开")
+    void aWedgedSessionIsDisconnectedAfterTenSkippedRounds() throws Exception {
+        var slow = session("slow");
+        var gate = new CountDownLatch(1);
+        var firstSend = new AtomicBoolean(true);
+        // Only the first send parks (it holds inFlight); every later round must skip.
+        doAnswer(invocation -> {
+            if (firstSend.compareAndSet(true, false))
+                gate.await(5L, TimeUnit.SECONDS);
+            return null;
+        }).when(slow).sendMessage(any(TextMessage.class));
+
+        var bus = bus();
+        bus.afterConnectionEstablished(slow);
+
+        // Round one occupies a sender thread; the next SEND_SKIP_DISCONNECT_ROUNDS pushes skip,
+        // and the last skip tears the wedged link down.
+        for (int round = 0; round <= OcServerEventBusService.SEND_SKIP_DISCONNECT_ROUNDS; round++) {
+            bus.push(OcServerTestSupport.PLAYER, List.of(), frame("r" + round));
+        }
+
+        verify(slow, timeout(2000L)).close(any(CloseStatus.class));
+        await(() -> bus.getSessions().isEmpty());
+        verify(slow, times(1)).sendMessage(any(TextMessage.class));
+
+        gate.countDown();
+    }
+
+    @Test
+    @DisplayName("发送队列满：丢帧并记日志，调用方（tick 线程）不被阻塞也不抛出")
+    void aFullSendQueueDropsTheFrameInsteadOfThrowing() throws Exception {
+        var session = session("s1");
+        var rejecting = java.util.concurrent.Executors.newSingleThreadExecutor();
+        rejecting.shutdown();
+        var bus = bus();
+        bus.setSendExecutor(rejecting);
+
+        bus.afterConnectionEstablished(session);
+
+        assertDoesNotThrow(() -> bus.push(OcServerTestSupport.PLAYER, List.of(), frame("x")));
+        verify(session, never()).sendMessage(any(TextMessage.class));
+        verify(session, never()).close(any(CloseStatus.class));
     }
 
 }

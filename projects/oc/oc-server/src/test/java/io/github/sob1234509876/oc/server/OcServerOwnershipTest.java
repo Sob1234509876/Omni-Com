@@ -104,12 +104,14 @@ class OcServerOwnershipTest {
                 "claim() covers the entity's inventory components");
 
         // The host really leaves the world (a death unstands the body), then the dirty tracker's
-        // removal key follows: the persistence pass releases the claims of a body that is gone.
-        // A removal key alone (a chunk crossing books the same key for a body that is still
-        // alive elsewhere) keeps the claim.
+        // removal key follows: the tick scan releases the claims of a body that is gone (the
+        // decision needs a live-world walk, so it runs on the tick thread), and the persistence
+        // pass deletes the document. A removal key alone (a chunk crossing books the same key
+        // for a body that is still alive elsewhere) keeps the claim.
         ((io.github.sob1234509876.oc.engine.OcEngineDimension) player.getLocation().getDimension())
                 .loadChunk(0, 0).getEntities().remove(player);
         fx.dirtyTracker.getRemovals().add("entity:" + entityId);
+        fx.engineService.tickOnce();
         fx.engineService.saveOnce();
 
         assertFalse(fx.engineService.getEntityOwners().containsKey(entityId),

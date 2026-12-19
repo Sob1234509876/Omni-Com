@@ -24,8 +24,13 @@ public class OcServerPropertyComponent {
     // FTP directory prefix every chunk tile file lives under.
     private String chunkFtpPathPrefix = "oc-chunk";
 
-    // Maximum number of entity change lines one websocket entity-update frame carries.
-    private int snapshotBatchSize = 128;
+    // Maximum number of entity change lines one websocket entity-update frame carries. Sized
+    // over the simulated army, not over a fixed page: ~250 simultaneously moving units produce
+    // ~250 merged change lines per tick, so 128 capped every other line out of the frame (each
+    // unit's position actually streamed at roughly half the tick rate, half the units per
+    // frame). The collector's drain carries the overflow lines to the next tick untouched, so
+    // the larger limit only widens the frame.
+    private int snapshotBatchSize = 512;
 
     // Throttle for the order-update frames' progress refresh: progress moves every tick, so a
     // running order re-reports only every Nth tick (executing-order changes always push at once).

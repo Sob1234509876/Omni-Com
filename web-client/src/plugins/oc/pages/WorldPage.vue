@@ -130,13 +130,25 @@ function viewportChunks(): Array<{ x: number; y: number }> {
   return chunks;
 }
 
+/** 单次实体请求的时延上限（毫秒）：超过它说明服务端刚才卡了一下，这份快照在
+ * 响应时刻已是几秒前的旧位置，入表会把显示位置拽回去（新快照先到、旧快照后到）。
+ * 丢掉这一轮，下一轮 250ms 后自然会拿到新的。 */
+const ENTITY_POLL_MAX_LATENCY_MS = 800;
+
 async function pollEntities(): Promise<void> {
   if (!session.isLoggedIn) return;
   // 视野里的每个区块都要对账：只拉相机中心那一块时，隔壁区块的单位只靠低频 WS 帧，
   // 走起来一顿一顿，和中心区块的单位不同步
   const dimension = currentDimensionId.value;
+  const issuedAt = performance.now();
   const results = await Promise.allSettled(
-    viewportChunks().map((chunk) => getEntities(dimension, chunk.x, chunk.y)),
+    viewportChunks().map(async (chunk) => {
+      const list = await getEntities(dimension, chunk.x, chunk.y);
+      if (performance.now() - issuedAt > ENTITY_POLL_MAX_LATENCY_MS) {
+        throw new Error("stale entity snapshot");
+      }
+      return list;
+    }),
   );
   const now = performance.now();
   for (const result of results) {

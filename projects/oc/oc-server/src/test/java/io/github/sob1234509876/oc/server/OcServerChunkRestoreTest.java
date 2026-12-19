@@ -19,6 +19,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
+import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiChunkMeta;
 import io.github.sob1234509876.oc.server.dao.ftp.OcServerFtpChunkDao;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
@@ -380,6 +381,74 @@ class OcServerChunkRestoreTest {
                 lineInventories.get(0).getItems().size(),
                 "the pushed row truncates at the cap");
         assertTrue(lineInventories.get(0).isTruncated(), "the pushed row flags the cut");
+    }
+
+    @Test
+    @DisplayName("视图重载消费旧文档：重载重铸的新文档落盘后，旧文档在保存轮被删除（不翻倍）")
+    void aChunkViewReloadConsumesTheOldDocumentInsteadOfDoubling() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var hauler = spawnHauler(fx, HAULER_X, HAULER_Y);
+        long oldDocId = OcServerEngineService.apiId(hauler.getId());
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+        assertTrue(fx.entityDao.entities.containsKey(oldDocId), "the document exists before the reload");
+
+        // Evict and reload through the REST chunk view.
+        var chunk = dimension.loadChunk(CHUNK_X, CHUNK_Y);
+        chunk.getEntities().remove(hauler);
+        dimension.unloadChunk(CHUNK_X, CHUNK_Y);
+
+        fx.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
+        // The staged task re-mints the body; the forced save rides this tick's batch so the
+        // replacement document exists even though the unit never moves again.
+        fx.engineService.tickOnce();
+
+        fx.engineService.saveOnce();
+        fx.engineService.saveOnce();
+
+        var haulerDocs = fx.entityDao.entities.values().stream()
+                .filter(doc -> doc.getTypeName().equals(OcServerTestContent.HAULER_ENTITY_KEY))
+                .toList();
+        assertEquals(1, haulerDocs.size(), "exactly one document for the unit after the reload");
+        assertNotEquals(oldDocId, haulerDocs.get(0).getId(), "the survivor is the re-minted document");
+        assertFalse(fx.entityDao.entities.containsKey(oldDocId),
+                "the consumed document did not survive its replacement");
+    }
+
+    @Test
+    @DisplayName("avatar 不翻倍：重落地新铸的身体消费记录遗留的旧 avatar 文档，保存轮删除")
+    void reGroundingConsumesTheStaleAvatarDocument() {
+        var fx = restoreFixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var old = fx.spawnPlayer(2L, 2L);
+        long oldDocId = OcServerEngineService.apiId(old.getId());
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+        assertTrue(fx.entityDao.entities.containsKey(oldDocId), "the avatar document was persisted");
+
+        // The body leaves the world (the restart semantic: no live avatar anywhere).
+        dimension.loadChunk(0L, 0L).getEntities().remove(old);
+
+        // Re-grounding through the player record, whose persisted entityId names the stale doc.
+        var record = new OcServerApiPlayer();
+        record.setId(OcServerTestSupport.PLAYER);
+        record.setEntityId(oldDocId);
+        fx.engineService.stageOpeningBase(record);
+        fx.engine.tick();
+
+        fx.engineService.tickOnce();
+        fx.engineService.saveOnce();
+        fx.engineService.saveOnce();
+
+        long playerDocs = fx.entityDao.entities.values().stream()
+                .filter(doc -> doc.getTypeName().equals(OcServerEngineService.PLAYER_ENTITY_KEY))
+                .count();
+        assertEquals(1, playerDocs, "exactly one avatar document survives the re-grounding");
+        assertFalse(fx.entityDao.entities.containsKey(oldDocId),
+                "the stale avatar document was consumed, not orphaned");
     }
 
     // ---------- helpers ----------

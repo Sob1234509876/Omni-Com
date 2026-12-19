@@ -10,6 +10,17 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Fixed
+- The movement display no longer overshoots and flies back. Two client
+  artifacts stacked on top of server stalls: two server positions arriving
+  a few milliseconds apart (an event frame and a REST snapshot colliding,
+  or a stalled burst flushing at once) divided a small displacement by a
+  near-zero interval and estimated hundreds of tiles per second of
+  velocity, whose extrapolation flung the display past the destination
+  until the next sample eased it back; and a slow REST round ingested
+  seconds-old positions after newer ones, dragging the display backward.
+  Velocity estimates are now clamped to just above the fastest legitimate
+  unit, and a chunk snapshot that took longer than 800 ms to arrive is
+  discarded (the next round re-covers it).
 - The view follows the player through a portal. The client only read the
   avatar's dimension once on entering the world and the event bus is
   subscribed to the viewed dimension, so after a crossing the body's frames
@@ -22,11 +33,82 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 - Chunks the engine loads on its own are restored too: a chunk entered
   through a move, a path or a spawn (hell around the gate) was never
   requested through the chunk endpoint, so its documents stayed unloaded
-  until something else touched the chunk. A sweep every 10 ticks queues
-  such chunks for restore.
+  until something else touched the chunk. A per-tick scan queues such
+  chunks for restore at one full-price load per tick.
 - A replaced document is deleted only once its successor is stored: the
   save pass dropped the old document before the new one was written, and
   a pass that failed in between lost the unit for good.
+- The save pass no longer freezes the simulation. It used to share the
+  tick thread: every 30 s it wrote ~250 dirty documents to Mongo one by
+  one and re-archived every loaded chunk's tiles over FTP (up to 8 serial
+  FTP commands × 256 chunks), freezing the engine for tens of seconds so
+  clients saw the world hang and then snap forward. The persistence pass
+  moved to a dedicated save thread (`oc-server-save`), and the dirty map
+  stayed the tick thread's own container: the save thread reads it as an
+  immutable snapshot every interval and re-saves idempotently, so a
+  payload a tick filed is carried by every later snapshot until Mongo
+  holds it — dropping batches (which silently lost a restored host's
+  forced document and a static avatar's last state) is gone by design.
+  The FTP half re-archives only the chunks whose tile indices changed
+  since the last archive — an untouched world costs zero FTP commands.
+- Websocket pushes leave the tick thread too. Frames are serialized and
+  enqueued to a small bounded sender pool, so one slow client's TCP
+  backpressure parks a sender thread and drops frames past the queue cap
+  instead of stalling the tick and every other player's pushes. A failed
+  send closes and removes the dead session, a session whose previous send
+  is still in flight is skipped for that round, and ten consecutive
+  skipped rounds disconnect the wedged link.
+- Entity-update frames carry 512 change lines (previously 128): ~250
+  simultaneously moving units produce ~250 merged lines per tick, so the
+  old cap pushed each unit's position at roughly half the tick rate.
+- A failed chunk restore backs off instead of retrying at full price: the
+  failure count doubles the retry delay from 10 ticks to a 600 tick cap,
+  the whole restore pipeline (including the grounding site loads) spends
+  at most one FTP+Mongo read per tick, and a failed grounding site load
+  is re-parked with the same backoff instead of dropped.
+- Restored hosts land their document promptly. A restored unit or building
+  only re-saved on its next change, so a host at rest (a garrison, a
+  turret post) never wrote its replacement document and the document it
+  consumed stayed forever — every reload re-minted from the stale
+  document and the population doubled across cycles (soldiers 82→164,
+  turret posts 11→22, two documents at the same coordinates). The restore
+  now force-saves every minted host on the next tick, skips a document
+  whose id/type/tile already matches a standing body instead of minting a
+  twin, and the delete pass tries every registration of a consumed
+  document instead of giving up on the first dead one.
+- A re-grounding consumes the stale avatar document: the avatar is never
+  instance-restored, so the previous body's document used to survive
+  every restart-plus-re-grounding and the player documents grew by one
+  each time (2→3).
+- The save thread no longer walks the engine's live chunk collection.
+  Moving the persistence pass to its own thread left it iterating
+  `OcEngineDimension.getLoadedChunks()` — the live `LinkedHashMap` view
+  the tick thread mutates inside `engine.tick` (loads and LRU evictions)
+  — and a pass died with a `ConcurrentModificationException` mid-walk,
+  losing the whole save interval. The tick scan now re-publishes an
+  immutable loaded-chunk snapshot the save thread walks instead; the
+  removal-key drain removes per element (a bulk copy-then-clear could
+  swallow a key filed mid-drain, and a lost key never deletes its
+  document); the ownership-claim release decision moved to the tick
+  thread because it needs a live-world walk; and a save pass with no
+  staged batch reads the dirty map as a snapshot instead of draining it.
+  A two-thread stress test (tick side churning chunks, save side
+  consuming) asserts every save pass runs to completion.
+- Chunk restore reads stop listing the FTP directory three times per
+  archive. `FtpTemplate.getFile` probes a path by listing its whole
+  parent directory, so one chunk restore paid three full directory
+  listings plus the retrieves — and the restore budget allows one full
+  restore per tick, so the whole simulation slowed to the price of one
+  restore: units crossed the map at one tile per several seconds (the
+  movement type says one tile per tick; the ticks themselves were
+  seconds apart). `OcServerFtpChunkDao` now keeps an in-memory index of
+  the archive tree (one root listing plus one listing per dimension
+  directory, built at boot), `exists`/`find` answer from the index and a
+  hit retrieves only the bytes, writes file the triple into the index,
+  and any FTP failure or reconnected session invalidates it so the next
+  read re-lists before trusting it. A chunk restore is down to one
+  retrieve plus the two Mongo range queries, and the tick is back to
+  milliseconds.
 - A `chunk` frame that arrives for a chunk the client already holds as
   ready triggers a refetch of that chunk instead of being ignored.
 - Moving keeps a unit its owner's. The persistence pass released the

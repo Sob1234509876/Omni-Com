@@ -114,10 +114,20 @@ public class OcServerDirtyTrackerService {
         }
     };
 
+    // Runs at the end of every afterTick scan, still on the thread that ran the scan (the
+    // scheduler thread in production, the test thread in the fixtures). The engine service
+    // rebuilds its save-thread chunk snapshot here: the dimension's chunk collection is the
+    // tick thread's own (the chunk loading system loads and evicts inside engine.tick), so the
+    // persistence thread may never iterate it — it iterates the immutable snapshot instead.
+    @NonNull
+    private Runnable chunkScanCallback = () -> {
+    };
+
     // Called by the engine service right after engine.tick(): tracks every loaded chunk, emitting
     // the entity and building deltas against the previous tick's snapshots and marking not-yet-
     // known chunks (first-seen chunks emit their "chunk" frame and back-fill). Runs on the
-    // scheduler thread, so never concurrent with a tick.
+    // scheduler thread, so never concurrent with a tick. The chunk scan callback fires last,
+    // still on this thread.
     public void afterTick(@NonNull OcEngine engine) {
         long dimensionId = 0;
 
@@ -138,6 +148,8 @@ public class OcServerDirtyTrackerService {
             diffPortals(dimension, dimensionId);
             dimensionId++;
         }
+
+        chunkScanCallback.run();
     }
 
     // The portal delta of this tick against the previous snapshot, keyed by api id over the
@@ -284,7 +296,10 @@ public class OcServerDirtyTrackerService {
         tickCollector.buildingChange(kind, payload);
     }
 
-    // Removes and returns every dirty payload; called by the periodic persistence pass.
+    // Removes and returns every dirty payload. Single-consumer by contract: only the tick
+    // thread's batch staging calls this (afterTick's writes and the drain share that thread,
+    // so copy-then-clear cannot swallow a concurrent put). The persistence thread reads the
+    // map through the service's dirty snapshot instead — never through this drain.
     @NonNull
     public Map<@NonNull String, @NonNull Object> drainDirty() {
         if (dirty.isEmpty())
@@ -295,14 +310,23 @@ public class OcServerDirtyTrackerService {
         return out;
     }
 
-    // Removes and returns the keys whose documents the persistence pass must delete.
+    // Removes and returns the keys whose documents the persistence pass must delete. The
+    // persistence thread drains while the tick thread keeps filing keys, so the removal is
+    // per element through the concurrent set's own iterator — a bulk copy-then-clear would
+    // swallow an add that landed after the copy, and a lost removal key never deletes its
+    // document (which is how orphaned documents used to come back on every restart).
     @NonNull
     public Set<@NonNull String> drainRemovals() {
         if (removals.isEmpty())
             return Set.of();
 
-        var out = new HashSet<>(removals);
-        removals.clear();
+        var out = new HashSet<@NonNull String>();
+
+        for (var iterator = removals.iterator(); iterator.hasNext(); ) {
+            out.add(iterator.next());
+            iterator.remove();
+        }
+
         return out;
     }
 

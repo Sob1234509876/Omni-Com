@@ -11,6 +11,14 @@ const FRAME_MS = 1000 / 60;
 const EXTRAPOLATE_MS = 250;
 /** 最后一次服务端位置距今超过此值则认为已停止，速度归零 */
 const VELOCITY_STALE_MS = 1500;
+/**
+ * 速度估算上限（瓦片/秒）：比最快的合法单位（每 100ms 一 tick 走 4/3 格 ≈ 13.3）
+ * 略高。两次服务端位置偶尔会在几毫秒内先后入表（WS 帧 + REST 快照撞车、卡顿后
+ * 一起送达），把一小段位移除以近乎零的间隔会估出每秒数百瓦的速度，外推目标直接
+ * 飞过目的地、下一样本到达又指数拉回——画面上就是「冲过终点又飞回起点」。超限
+ * 的速度一律压到上限，等下一次正常间隔的样本把速度修准。
+ */
+const MAX_INTERP_SPEED = 16;
 
 interface InterpRecord {
   /** 服务端权威位置 */
@@ -65,8 +73,15 @@ export function applyServer(id: number, x: number, y: number, nowMs: number): vo
   }
   const dtSec = (nowMs - record.lastAt) / 1000;
   if (dtSec > 0.001) {
-    record.vx = (x - record.serverX) / dtSec;
-    record.vy = (y - record.serverY) / dtSec;
+    let vx = (x - record.serverX) / dtSec;
+    let vy = (y - record.serverY) / dtSec;
+    const speed = Math.hypot(vx, vy);
+    if (speed > MAX_INTERP_SPEED) {
+      vx *= MAX_INTERP_SPEED / speed;
+      vy *= MAX_INTERP_SPEED / speed;
+    }
+    record.vx = vx;
+    record.vy = vy;
   }
   record.serverX = x;
   record.serverY = y;

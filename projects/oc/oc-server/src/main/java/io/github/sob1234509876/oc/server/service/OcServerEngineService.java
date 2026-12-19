@@ -92,6 +92,7 @@ import org.springframework.beans.factory.InitializingBean;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -103,24 +104,33 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-// The heart of the server: owns the OcEngine and its single scheduler thread.
+// The heart of the server: owns the OcEngine and its scheduler threads.
 //
-// Thread model. One single-thread ScheduledExecutorService runs two jobs: tickOnce() every
-// tickRateMillis (engine.tick() — the engine is engine-thread-only — then the dirty tracker scan
-// and the websocket frame push) and saveOnce() every saveIntervalMillis (dirty payloads to Mongo,
-// loaded chunk tiles to FTP). Because both jobs share the one thread, saves never race a tick.
-// REST threads only touch the handoff surface: engine.submit/engine.register/engine
-// .cancelInstruction stage into concurrent queues the next tick drains, and reading the observable
-// collections is safe everywhere. The two deliberate engine-thread staging points reachable from
-// REST are foreign Runnable tasks: player spawn and the FTP-restored tile application (which now
-// also re-stands the chunk's persisted entities and buildings from Mongo after the tiles), both
-// scheduled through engine.submit so they run at a well defined point.
+// Thread model. One single-thread ScheduledExecutorService runs tickOnce() every tickRateMillis
+// (engine.tick() — the engine is engine-thread-only — then the dirty tracker scan, the websocket
+// frame push and the forced-save bookkeeping). A second single-thread ScheduledExecutorService
+// ("oc-server-save") runs saveOnce() every saveIntervalMillis and does all the persistence IO
+// (dirty payloads to Mongo, changed chunk tiles to FTP); the tick thread never touches Mongo or
+// FTP, so a slow FTP edge cannot freeze the simulation — a delayed save pass simply consumes a
+// bigger snapshot on its next run, and nothing a tick filed is ever dropped. The save thread
+// reads only immutable things: the dirty map snapshot (Map.copyOf, never drained — entries stay
+// filed until their id leaves the world), the concurrent removal-key set and the loaded-chunk
+// snapshot the tick thread re-publishes at every afterTick scan — the dimension's live chunk
+// collection is the tick thread's (loaded and evicted inside engine.tick), and iterating it
+// from the save thread throws ConcurrentModificationException mid-save. REST threads only touch
+// the handoff surface: engine.submit/engine.register/engine.cancelInstruction stage into
+// concurrent queues the next tick drains, and reading the observable collections is safe
+// everywhere. The two deliberate engine-thread staging points reachable from REST are foreign
+// Runnable tasks: player spawn and the FTP-restored tile application (which now also re-stands
+// the chunk's persisted entities and buildings from Mongo after the tiles), both scheduled
+// through engine.submit so they run at a well defined point.
 //
 // Data flow. REST command → ownership/payload validation → engine task or instruction via handoff
 // queue → engine tick mutates observable collections → dirty tracker listeners serialize payloads
 // into the dirty map (Mongo upsert semantics) and change lines into the tick collector → tick end
 // groups the lines into entity-update frames and pushes them through the event bus → the save
-// pass drains the dirty map and the chunk tiles.
+// pass snapshots the dirty map, drains the removal keys and archives the tiles whose content no
+// longer matches.
 //
 // Frame formats (JSON, pushed per subscribed session):
 // - {"event":"entity-update","changes":[{...}],"tick":n} — change line shape documented on
@@ -257,11 +267,89 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // re-saved under those, so the old documents are orphans. Left alone they re-restore on
     // every restart and double the population each time. Deleted one save pass later than the
     // collection (the re-saved replacements exist by then), hence the two generations.
-    // Engine ticks between two sweeps for chunks the engine loaded on its own.
-    public static final int RESTORE_SWEEP_TICKS = 10;
+    // The chunks restage at one restore IO per tick.
 
-    // Countdown to the next sweep (the first lands on the first tick).
-    private int ticksUntilRestoreSweep = 0;
+    // Restore backoff: a chunk whose restore IO failed (FTP down, Mongo down) is retried after
+    // a delay that doubles per consecutive failure instead of at full price every few ticks —
+    // the old sweep dropped the chunk back into the candidate set on failure, which turned a
+    // dead FTP edge into a whole-price retry storm. Success clears the count.
+    public static final int RESTORE_BACKOFF_START_TICKS = 10;
+    public static final int RESTORE_BACKOFF_MAX_TICKS = 600;
+
+    // How many full-price restore IOs (FTP read plus the Mongo population queries) the engine
+    // service may run per tick, shared by the chunk sweep and the grounding site loads. The
+    // sweep scans every tick but spends the budget on one chunk; the rest of the queue simply
+    // continues next tick instead of staging a whole sweep's worth of IO inside one.
+    public static final int RESTORE_IO_BUDGET_PER_TICK = 1;
+
+    // Per-chunk restore failure bookkeeping, keyed "dimensionId:x:y". failures drives the
+    // exponential backoff; retryAfterTick is the engine tick the chunk becomes eligible again.
+    @NonNull
+    private final Map<@NonNull String, @NonNull Integer> chunkRestoreFailures = new ConcurrentHashMap<>();
+    @NonNull
+    private final Map<@NonNull String, @NonNull Long> chunkRestoreRetryAfterTick = new ConcurrentHashMap<>();
+
+    // The tile indices each loaded chunk was last archived under (weak identity keyed like the
+    // restore sets: an evicted chunk instance drops its entry). The save pass encodes every
+    // loaded chunk's tiles, keeps only the chunks whose indices differ from the cached archive,
+    // and writes those to FTP — a world whose terrain did not change costs zero FTP commands.
+    // Diffing server-side at save time is the tile change hook: engine content mutates tiles
+    // through OcEngineApiChunk.setTile during ticks (and the generator at chunk creation), so a
+    // write-path subscription would need a new engine callback per mutation site, while the
+    // diff catches every source at once and 4096-entry array compares are pure memory work.
+    @NonNull
+    private final Map<@NonNull OcEngineChunk, int @NonNull []> archivedTileIndices =
+            Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    // Minted (or tile-matched) instance api ids whose document must be forced into the dirty
+    // map: a restored body re-saves only on its next change, so a host at rest never writes its
+    // replacement document and the document it consumed waits forever — every reload re-mints
+    // from the stale document and the population grows one generation per cycle. Filled by the
+    // engine-thread staged task (the queue is the handoff, no IO there), drained by the tick
+    // thread into the dirty map (the converter is a read-only walk, the map is its own).
+    @NonNull
+    private final java.util.Queue<@NonNull Long> forcedSaveEntityIds = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    @NonNull
+    private final java.util.Queue<@NonNull Long> forcedSaveBuildingIds = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    // One loaded chunk as the save thread may safely see it: the chunk instance plus its
+    // dimension and api id, flattened by the tick thread. OcEngineDimension.getLoadedChunks
+    // returns the live LinkedHashMap values view and the chunk loading system mutates it inside
+    // engine.tick (loads and LRU evictions), so a persistence pass iterating that view dies
+    // with ConcurrentModificationException — the save thread therefore only ever iterates this
+    // immutable snapshot. Rebuilt by the tick thread at every afterTick scan (and one tick
+    // stale at worst); a chunk evicted mid-pass is walked as its detached self, which still
+    // archives its valid tiles.
+    private record OcServerLoadedChunk(@NonNull OcEngineDimension dimension, long dimensionId,
+            @NonNull OcEngineChunk chunk) {
+    }
+
+    @NonNull
+    private volatile List<@NonNull OcServerLoadedChunk> loadedChunkSnapshot = List.of();
+
+    // Tile-archive passes that ran to completion. The save pass is Throwable-hardened — a pass
+    // interrupted mid-walk logs and waits for the next interval — so the stress test counts
+    // completions rather than exceptions: an interrupted pass simply does not increment.
+    @NonNull
+    private final java.util.concurrent.atomic.AtomicLong completedTileSavePasses = new java.util.concurrent.atomic.AtomicLong();
+
+    // Rebuilds the save-thread chunk snapshot. Tick/scheduler thread only — the caller is the
+    // dirty tracker's afterTick scan callback (or the fixture path's own afterTick call), which
+    // runs where the chunk collection cannot be concurrently mutated.
+    private void refreshLoadedChunkSnapshot() {
+        var snapshot = new ArrayList<OcServerLoadedChunk>();
+
+        for (var dimension : engine.dimensions()) {
+            long dimensionId = dimensionIdOf(dimension);
+
+            for (var raw : dimension.getLoadedChunks()) {
+                if (raw instanceof OcEngineChunk chunk)
+                    snapshot.add(new OcServerLoadedChunk(dimension, dimensionId, chunk));
+            }
+        }
+
+        loadedChunkSnapshot = List.copyOf(snapshot);
+    }
 
     // Chunk instances with a restore staged but not run yet (weak, identity keyed like
     // restoredChunks), so a sweep does not stage the same chunk twice.
@@ -289,16 +377,25 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private final java.util.Set<@NonNull Long> staleBuildingDocsReady = ConcurrentHashMap.newKeySet();
 
-    // Grounding handshake: player id to base site, split by whether the site chunk still has to
-    // be loaded and restored (requests) or already has been (loaded). The grounding task runs on
-    // the engine thread where no IO is allowed, so a task that meets an unloaded site chunk
-    // parks itself here; the scheduler thread (the one that also runs the persistence pass)
+    // Grounding handshake: player id to base site request, split by whether the site chunk still
+    // has to be loaded and restored (requests) or already has been (loaded). The grounding task
+    // runs on the engine thread where no IO is allowed, so a task that meets an unloaded site
+    // chunk parks itself here; the scheduler thread (the one that also runs the persistence pass)
     // loads and restores the chunk and stages the task again, which then finds the warehouse
     // the last session left standing and reuses it instead of minting a twin with fresh supplies.
+    // The request carries the player record's persisted avatar document id: a re-grounding mints
+    // a fresh body (the avatar is never instance-restored), and without consuming the persisted
+    // document its doc would outlive the body — one orphaned player doc per restart, growing.
     @NonNull
-    private final Map<@NonNull Long, long @NonNull []> groundingRequests = new ConcurrentHashMap<>();
+    private final Map<@NonNull Long, @NonNull OcServerGroundingRequest> groundingRequests = new ConcurrentHashMap<>();
     @NonNull
     private final java.util.Set<@NonNull Long> groundingLoaded = ConcurrentHashMap.newKeySet();
+
+    // One parked grounding request: the base site plus the stale avatar document id the fresh
+    // body consumes (null when the record never persisted one).
+    private record OcServerGroundingRequest(@NonNull long @NonNull [] site,
+            @Nullable Long avatarDocIdToConsume) {
+    }
 
     // Host api id (entity or building) to the inventory api ids claimed alongside it; the cleanup
     // index that lets a host removal drop its inventories' claims without a world scan. The maps
@@ -316,9 +413,20 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     private ScheduledExecutorService scheduler;
 
+    // The persistence pass's own thread ("oc-server-save"): the only thread that touches Mongo
+    // or FTP after boot. Separate from the tick scheduler on purpose — saveOnce used to share
+    // the tick thread, and one FTP pass over every loaded chunk froze the simulation for tens
+    // of seconds each save interval.
+    private ScheduledExecutorService saveScheduler;
+
     @Override
     public void afterPropertiesSet() {
         dirtyTracker.setConverter(this);
+        // The scan callback publishes the save thread's loaded-chunk snapshot at the end of
+        // every afterTick (see the snapshot record): the persistence thread must never iterate
+        // the dimension's live chunk collection — that is what a ConcurrentModificationException
+        // mid-save was made of.
+        dirtyTracker.setChunkScanCallback(this::refreshLoadedChunkSnapshot);
 
         // The engine bean already ran init() (and installed the content plugins); this call is
         // idempotent and keeps the fixture path (which constructs the service directly) working.
@@ -352,7 +460,13 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         });
         scheduler.scheduleAtFixedRate(this::tickOnce, ocServerPropertyComponent.getTickRateMillis(),
                 ocServerPropertyComponent.getTickRateMillis(), TimeUnit.MILLISECONDS);
-        scheduler.scheduleAtFixedRate(this::saveOnce, ocServerPropertyComponent.getSaveIntervalMillis(),
+
+        saveScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            var thread = new Thread(runnable, "oc-server-save");
+            thread.setDaemon(true);
+            return thread;
+        });
+        saveScheduler.scheduleAtFixedRate(this::saveOnce, ocServerPropertyComponent.getSaveIntervalMillis(),
                 ocServerPropertyComponent.getSaveIntervalMillis(), TimeUnit.MILLISECONDS);
     }
 
@@ -361,7 +475,25 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         if (scheduler != null) {
             scheduler.shutdownNow();
         }
-        saveOnce();
+
+        // Flush the dirty snapshot through the save thread itself, capped at ten seconds:
+        // whatever the last ticks filed must reach Mongo before the context dies, but a hung
+        // FTP edge must not block the shutdown forever. The periodic pass stops first, so the
+        // final pass cannot interleave with one.
+        if (saveScheduler != null) {
+            var finalPass = saveScheduler.submit(this::saveOnce);
+            saveScheduler.shutdown();
+            try {
+                finalPass.get(10L, TimeUnit.SECONDS);
+            } catch (@NonNull InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (@NonNull Exception e) {
+                log.warn("The final save pass did not finish cleanly", e);
+            } finally {
+                saveScheduler.shutdownNow();
+            }
+        }
+
         dirtyTracker.close();
     }
 
@@ -378,6 +510,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             serveGroundingRequests();
             restoreEngineLoadedChunks();
             dirtyTracker.afterTick(engine);
+            releaseClaimsOfTrulyGone();
+            flushRestoredSaves();
             orderFrameService.afterTick(engine);
             pushFrames();
         } catch (@NonNull Throwable t) {
@@ -385,40 +519,85 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         }
     }
 
-    // One persistence pass; scheduler thread only.
-    // One persistence pass; scheduler thread only. Throwable-hardened for the same reason as
-    // tickOnce: a failed pass must not silently cancel every future save.
+    // Releases the ownership claims of a removal key whose host is really gone. Runs on the
+    // tick thread right after the scan that filed the keys, because the decision needs a
+    // live-world walk (resolveEntity) and the persistence thread must not iterate the engine's
+    // collections at all. The claim is in-memory session state — releasing it here instead of
+    // at delete time only moves it a save interval earlier; only the document deletion itself
+    // still waits for the save pass.
+    private void releaseClaimsOfTrulyGone() {
+        for (var key : dirtyTracker.getRemovals()) {
+            if (key.startsWith("entity:")) {
+                long id = Long.parseLong(key.substring("entity:".length()));
+
+                // A removal key is also how a body leaving its chunk books the move (a chunk
+                // crossing, a portal). The instance is still alive elsewhere under the same
+                // id, so only a body that is really gone gives its claim up — the avatar
+                // carries no issuer and could never re-claim, which used to leave the player
+                // unable to command their own unit after one portal crossing.
+                if (resolveEntity(id) == null)
+                    releaseClaims(id);
+            } else if (key.startsWith("building:")) {
+                long id = Long.parseLong(key.substring("building:".length()));
+                releaseClaims(id);
+            }
+        }
+    }
+
+    // Drains the forced-save queues into the dirty map (see the queues: ConcurrentLinkedQueue,
+    // lossless — entries enter only at restore/consumption registration, so the volume is
+    // small). Tick thread, because the conversion walks the live world. The injected payload
+    // stays filed in the never-drained dirty map, so every save pass snapshots it until Mongo
+    // holds the document — a save thread that runs late, or any number of passes in between,
+    // cannot lose it, which is what makes the consumed-document deletion safe to rely on.
+    private void flushRestoredSaves() {
+        Long apiId;
+
+        while ((apiId = forcedSaveEntityIds.poll()) != null) {
+            var instance = resolveEntity(apiId);
+
+            if (instance != null)
+                dirtyTracker.getDirty().put("entity:" + apiId, entityDoc(instance));
+        }
+
+        while ((apiId = forcedSaveBuildingIds.poll()) != null) {
+            var building = resolveBuilding(apiId);
+
+            if (building != null)
+                dirtyTracker.getDirty().put("building:" + apiId, buildingDoc(building));
+        }
+    }
+
+    // One persistence pass; save thread only (the tick thread never reaches Mongo or FTP, and
+    // this thread never walks the engine's collections — the live chunk view and the entity
+    // lists belong to the tick thread, and iterating them from here is exactly what a
+    // ConcurrentModificationException mid-save was made of). Throwable-hardened for the same
+    // reason as tickOnce: a failed pass must not silently cancel every future save.
     public void saveOnce() {
         try {
             // Removals first: an entity that moved between chunks this tick is deleted from its old
-            // chunk bookkeeping and then re-saved through the dirty payload of its new one. A real
-            // removal also releases the ownership claims (the host's and its inventories'), so a
-            // dead player's base can re-stage and a removed building's floor stops answering as
-            // owned.
+            // chunk bookkeeping and then re-saved through the dirty payload of its new one. The
+            // ownership claims the removal releases are decided on the tick thread
+            // (releaseClaimsOfTrulyGone) — the deletion itself stays here. The drain is per
+            // element through the concurrent set's own iterator, so a key filed while this pass
+            // runs is never swallowed and is deleted on the next one.
             for (var key : dirtyTracker.drainRemovals()) {
                 if (key.startsWith("entity:")) {
                     long id = Long.parseLong(key.substring("entity:".length()));
                     entityDao.deleteById(id);
-                    // A removal key is also how a body leaving its chunk books the move (a
-                    // chunk crossing, a portal). The instance is still alive elsewhere under
-                    // the same id, so only a body that is really gone gives its claim up — the
-                    // avatar carries no issuer and could never re-claim, which used to leave
-                    // the player unable to command their own unit after one portal crossing.
-                    if (resolveEntity(id) == null)
-                        releaseClaims(id);
                 } else if (key.startsWith("building:")) {
                     long id = Long.parseLong(key.substring("building:".length()));
                     buildingDao.deleteById(id);
-                    releaseClaims(id);
                 }
             }
 
-            for (var entry : dirtyTracker.drainDirty().entrySet()) {
-                if (entry.getKey().startsWith("entity:"))
-                    entityDao.save((OcServerApiEntity) entry.getValue());
-                else if (entry.getKey().startsWith("building:"))
-                    buildingDao.save((OcServerApiBuilding) entry.getValue());
-            }
+            // The dirty map is the tick thread's container and is never drained: this pass
+            // reads it as an immutable snapshot (Map.copyOf over the concurrent map) and
+            // re-saves idempotently. Every entry stays filed until its id leaves the world (the
+            // tracker's own reconciliation drops it), so a pass that runs late — or a run of
+            // late passes — still carries and writes what any earlier tick filed; the cost is
+            // one map copy per pass and re-saves of unchanged entries.
+            saveDocs(Map.copyOf(dirtyTracker.getDirty()));
 
             // Orphaned documents of a restore go once their replacements are on disk: a restored
             // body only re-saves under its re-minted id once it changes, so a document whose
@@ -431,22 +610,46 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             staleEntityDocs.clear();
             staleBuildingDocs.clear();
 
-            for (OcEngineDimension dimension : engine.dimensions()) {
-                var dimensionId = dimensionIdOf(dimension);
-
-                for (var raw : dimension.getLoadedChunks()) {
-                    if (!(raw instanceof OcEngineChunk chunk))
-                        continue;
-
-                    var meta = chunkMeta(dimensionId, chunk.getX(), chunk.getY());
-                    chunkDao.save(meta, OcServerChunkCodec.encode(OcEngineApiChunk.DEFAULT_WIDTH,
-                            OcEngineApiChunk.DEFAULT_HEIGHT,
-                            OcServerChunkCodec.indicesOf(tileTypesOf(chunk), tilePaletteService.getTileNames())));
-                }
-            }
+            saveDirtyChunkTiles();
         } catch (@NonNull Throwable t) {
             log.error("Periodic save failed; the next pass retries", t);
         }
+    }
+
+    // The Mongo half of the snapshot: upsert every dirty document under its key's namespace.
+    private void saveDocs(@NonNull Map<@NonNull String, @NonNull Object> docs) {
+        for (var entry : docs.entrySet()) {
+            if (entry.getKey().startsWith("entity:"))
+                entityDao.save((OcServerApiEntity) entry.getValue());
+            else if (entry.getKey().startsWith("building:"))
+                buildingDao.save((OcServerApiBuilding) entry.getValue());
+        }
+    }
+
+    // The FTP half of the save pass: only the chunks whose tiles no longer match the last
+    // archive, walked off the tick thread's immutable chunk snapshot (never the live view).
+    // The indices diff doubles as the tile change detector (see archivedTileIndices), so an
+    // untouched world sends zero FTP commands per pass — the old loop re-wrote every loaded
+    // chunk's archive each interval, roughly eight serial FTP commands each, which was the
+    // save freeze's second half.
+    private void saveDirtyChunkTiles() {
+        var tileNames = tilePaletteService.getTileNames();
+
+        for (var loaded : loadedChunkSnapshot) {
+            var chunk = loaded.chunk();
+            var indices = OcServerChunkCodec.indicesOf(tileTypesOf(chunk), tileNames);
+            var archived = archivedTileIndices.get(chunk);
+
+            if (archived != null && Arrays.equals(archived, indices))
+                continue;
+
+            chunkDao.save(chunkMeta(loaded.dimensionId(), chunk.getX(), chunk.getY()),
+                    OcServerChunkCodec.encode(OcEngineApiChunk.DEFAULT_WIDTH,
+                            OcEngineApiChunk.DEFAULT_HEIGHT, indices));
+            archivedTileIndices.put(chunk, indices);
+        }
+
+        completedTileSavePasses.incrementAndGet();
     }
 
     private void pushFrames() {
@@ -599,6 +802,19 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         long tileX = (long) Math.floor(doc.getX());
         long tileY = (long) Math.floor(doc.getY());
 
+        // A live instance carrying the document's own id, type and tile IS that document's body:
+        // the chunk coordinate query is bounds inclusive, so a body standing on a chunk's edge
+        // tile is handed to the neighbor chunk's restore too, and minting from the doc again
+        // twins it — two live bodies, and both re-save, which is how the population doubled.
+        // Skip without consuming: the doc is current, there is nothing to delete.
+        var standing = resolveEntity(doc.getId());
+
+        if (standing != null && standing.getType().getNameKey().equals(doc.getTypeName())
+                && (long) Math.floor(standing.getLocation().getX()) == tileX
+                && (long) Math.floor(standing.getLocation().getY()) == tileY) {
+            return;
+        }
+
         // Document identity, not tile identity: units stack on their factory's spawn tiles, and
         // the former same type same tile rule kept exactly one of a stack and silently dropped
         // the rest on every restart.
@@ -608,6 +824,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var instance = OcEngineInstances.spawn(engine, type, dimension, tileX, tileY);
         restoredEntityDocOf.put(apiId(instance.getId()), doc.getId());
         staleEntityDocs.add(doc.getId());
+        // The minted body must land its own document promptly: it only re-saves on its next
+        // change, so a body at rest never writes its replacement and the consumed document
+        // waits forever (every reload then re-mints from the stale doc). The forced save is
+        // what actually closes the consumption chain.
+        forcedSaveEntityIds.add(apiId(instance.getId()));
         instance.setRotation(doc.getRotation());
         instance.setHealth(naturalQuantity(doc.getHealth()));
         instance.setShield(naturalQuantity(doc.getShield()));
@@ -644,6 +865,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 if (apiId(existing.getId()) != doc.getId()) {
                     restoredBuildingDocOf.put(apiId(existing.getId()), doc.getId());
                     staleBuildingDocs.add(doc.getId());
+                    // A standing building never changes its payload on its own (a turret post
+                    // fires without touching health or floors), so its replacement document is
+                    // never written and the consumed doc waits forever — force the save.
+                    forcedSaveBuildingIds.add(apiId(existing.getId()));
                 }
 
                 return;
@@ -659,6 +884,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         claimRestoredBuilding(instance, doc);
         restoredBuildingDocOf.put(apiId(instance.getId()), doc.getId());
         staleBuildingDocs.add(doc.getId());
+        forcedSaveBuildingIds.add(apiId(instance.getId()));
     }
 
     // Re-registers the ownership claim a building document carries. Component ids re-mint on
@@ -1225,7 +1451,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         try {
             engine.submit(stagedTask(() -> {
                 try {
-                    spawnOpeningBase(player.getId());
+                    spawnOpeningBase(player.getId(), player.getEntityId());
                 } catch (@NonNull Throwable t) {
                     // Throwable, not RuntimeException: the escaped Error variant of a failure here
                     // is what killed the engine's tick loop before this was hardened.
@@ -1243,7 +1469,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // The engine thread body: pick the site, spawn the player entity and claim it, then stand
     // the warehouse and fill its stock floor. Always the surface dimension (flattened index 0,
     // the one init() creates) — content-added dimensions such as hell never receive bases.
-    private void spawnOpeningBase(long playerId) {
+    // avatarDocIdToConsume is the player record's persisted avatar document: the fresh body
+    // replaces it (the avatar is never instance-restored), so the stale doc is registered as
+    // consumed here — the save pass deletes it once the fresh body's own document exists.
+    private void spawnOpeningBase(long playerId, @Nullable Long avatarDocIdToConsume) {
         if (hasAvatar(playerId))
             return;
 
@@ -1254,7 +1483,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         // First pass on an unloaded site chunk: park, the scheduler thread loads and restores it.
         if (!dimension.isLoadedChunk(siteChunkX, siteChunkY) && !groundingLoaded.remove(playerId)) {
-            groundingRequests.put(playerId, site);
+            groundingRequests.put(playerId, new OcServerGroundingRequest(site, avatarDocIdToConsume));
             return;
         }
 
@@ -1265,6 +1494,16 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 playerTile[0], playerTile[1]);
         entityOwners.put(apiId(instance.getId()), playerId);
         claimInventories(apiId(instance.getId()), playerId, instance.getInventories());
+
+        // Consume the stale avatar document the record persisted: without this, every restart
+        // plus re-grounding leaves the old player doc behind and the player population grows.
+        if (avatarDocIdToConsume != null) {
+            restoredEntityDocOf.put(apiId(instance.getId()), avatarDocIdToConsume);
+            staleEntityDocs.add(avatarDocIdToConsume);
+        }
+        // The fresh body's own document must exist for that delete to fire, even if it never
+        // moves (same forced-save rule as every restored host).
+        forcedSaveEntityIds.add(apiId(instance.getId()));
 
         var warehouseType = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
                 .get(OcEngine.WAREHOUSE_BUILDING_KEY);
@@ -1410,25 +1649,34 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // Deletes the consumed documents whose replacement document exists, and drops those from
     // the set; the rest stay for a later pass. The replacement is looked up through the
-    // instance the document was restored into: its api id is the new document's id.
+    // instances the document was restored into: their api ids are the new documents' ids.
+    // Reloads re-mint under fresh ids, so several registrations can point at one consumed doc
+    // and a dead registration (its instance evicted before ever saving) must not block the
+    // delete behind a first-match break — every entry gets its shot, the doc goes once any
+    // replacement is on disk, and the whole entry family is dropped with it.
     private <T> void deleteReplacedDocs(@NonNull java.util.Set<@NonNull Long> stale,
             @NonNull java.util.Map<@NonNull Long, @NonNull Long> restoredDocOf,
             @NonNull org.springframework.data.repository.CrudRepository<T, Long> dao) {
         var gone = new ArrayList<Long>();
 
         for (long docId : stale) {
+            Long viable = null;
+
             for (var entry : restoredDocOf.entrySet()) {
-                if (entry.getValue() != docId)
+                // The box compare is the id compare: both sides are Longs of the same value.
+                if (entry.getValue().longValue() != docId)
                     continue;
 
-                // The box compare is the id compare: both sides are Longs of the same value.
-                if (entry.getValue().longValue() == docId && dao.findById(entry.getKey()).isPresent()) {
-                    dao.deleteById(docId);
-                    restoredDocOf.remove(entry.getKey());
-                    gone.add(docId);
+                if (dao.findById(entry.getKey()).isPresent()) {
+                    viable = entry.getKey();
+                    break;
                 }
+            }
 
-                break;
+            if (viable != null) {
+                dao.deleteById(docId);
+                restoredDocOf.values().removeIf(value -> value.longValue() == docId);
+                gone.add(docId);
             }
         }
 
@@ -1478,33 +1726,45 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return instance != null && PLAYER_ENTITY_KEY.equals(instance.getType().getNameKey());
     }
 
-    // Loads and restores every requested grounding site chunk (IO, scheduler thread), then
-    // stages the grounding task again for each.
+    // Loads and restores requested grounding site chunks (IO, tick thread), then stages the
+    // grounding task again — at most one full-price site load per tick (the shared restore IO
+    // budget), and a failed load parks the request back with the chunk restore backoff instead
+    // of dropping it (a dropped request used to leave the player permanently baseless until
+    // they re-asked).
     private void serveGroundingRequests() {
-        var requests = new ArrayList<>(groundingRequests.entrySet());
-
-        if (requests.isEmpty())
+        if (groundingRequests.isEmpty())
             return;
 
         var dimension = engine.dimensions().get(0);
+        var budget = RESTORE_IO_BUDGET_PER_TICK;
 
-        for (var request : requests) {
+        for (var request : groundingRequests.entrySet()) {
             if (!groundingRequests.remove(request.getKey(), request.getValue()))
                 continue;
 
             long playerId = request.getKey();
-            long[] site = request.getValue();
+            long[] site = request.getValue().site();
+            long siteChunkX = Math.floorDiv(site[0], OcEngineApiChunk.DEFAULT_WIDTH);
+            long siteChunkY = Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT);
+            var chunkKey = chunkRestoreKey(0, siteChunkX, siteChunkY);
+
+            if (engine.getTick() < chunkRestoreRetryAfterTick.getOrDefault(chunkKey, 0L)) {
+                // Still inside the failure backoff: nothing was spent, the request just waits.
+                groundingRequests.putIfAbsent(playerId, request.getValue());
+                continue;
+            }
+
             boolean staged = false;
 
             try {
-                ensureChunkLoaded(dimension, 0,
-                        Math.floorDiv(site[0], OcEngineApiChunk.DEFAULT_WIDTH),
-                        Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT));
+                ensureChunkLoaded(dimension, 0, siteChunkX, siteChunkY);
+                chunkRestoreFailures.remove(chunkKey);
+                chunkRestoreRetryAfterTick.remove(chunkKey);
                 groundingLoaded.add(playerId);
                 openingBaseStaging.add(playerId);
                 engine.submit(stagedTask(() -> {
                     try {
-                        spawnOpeningBase(playerId);
+                        spawnOpeningBase(playerId, request.getValue().avatarDocIdToConsume());
                     } catch (@NonNull Throwable t) {
                         log.error("Opening base spawn failed for player {}", playerId, t);
                     } finally {
@@ -1513,12 +1773,33 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 }));
                 staged = true;
             } catch (@NonNull RuntimeException e) {
-                log.error("Opening base site load failed for player {}", playerId, e);
+                var failures = chunkRestoreFailures.merge(chunkKey, 1, Integer::sum);
+                chunkRestoreRetryAfterTick.put(chunkKey, engine.getTick() + restoreBackoffTicks(failures));
+                // putIfAbsent: a fresher site request staged meanwhile wins over the re-park.
+                groundingRequests.putIfAbsent(playerId, request.getValue());
+                log.error("Opening base site load failed for player {}; it retries in {} ticks",
+                        playerId, restoreBackoffTicks(failures), e);
             } finally {
                 if (!staged)
                     groundingLoaded.remove(playerId);
             }
+
+            if (--budget <= 0)
+                return;
         }
+    }
+
+    // The backoff delay for a chunk's nth consecutive restore IO failure: 10 ticks doubling to
+    // the 600 tick cap. The shift saturates at 6 so pathological failure counts cannot overflow
+    // before the cap clamps.
+    private static long restoreBackoffTicks(int failures) {
+        return Math.min(RESTORE_BACKOFF_START_TICKS * (1L << Math.min(failures - 1, 6)),
+                (long) RESTORE_BACKOFF_MAX_TICKS);
+    }
+
+    @NonNull
+    private static String chunkRestoreKey(long dimensionId, long chunkX, long chunkY) {
+        return dimensionId + ":" + chunkX + ":" + chunkY;
     }
 
     @NonNull
@@ -1705,13 +1986,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // and loads chunks without the load-and-restore path (the origin chunk of every dimension,
     // the neighbors of a walking body), so after a restart those chunks stood empty while
     // their units and buildings waited in Mongo — the whole hell fortress, as it happens,
-    // which lives in the pinned origin chunk. Runs on the scheduler thread (the persistence
-    // pass runs there too), throttled to one sweep per RESTORE_SWEEP_TICKS.
+    // which lives in the pinned origin chunk. Runs on the tick thread, at one full-price
+    // restore IO per tick: the candidate scan itself is cheap map bookkeeping, and the queued
+    // chunks simply continue next tick instead of staging a whole sweep's worth of FTP+Mongo
+    // reads inside one tick. A failed chunk keeps its queue place but backs off exponentially
+    // (RESTORE_BACKOFF_START_TICKS doubling to RESTORE_BACKOFF_MAX_TICKS) — the old sweep
+    // dropped it straight back into the candidate set, which turned a dead FTP edge into a
+    // whole-price retry storm every few ticks.
     private void restoreEngineLoadedChunks() {
-        if (--ticksUntilRestoreSweep > 0)
-            return;
-
-        ticksUntilRestoreSweep = RESTORE_SWEEP_TICKS;
+        var budget = RESTORE_IO_BUDGET_PER_TICK;
 
         for (var dimension : engine.dimensions()) {
             long dimensionId = dimensionIdOf(dimension);
@@ -1722,15 +2005,27 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     continue;
                 }
 
+                var key = chunkRestoreKey(dimensionId, chunk.getX(), chunk.getY());
+
+                if (engine.getTick() < chunkRestoreRetryAfterTick.getOrDefault(key, 0L))
+                    continue;
+
                 restoreRequestedChunks.add(chunk);
 
                 try {
                     ensureChunkLoaded(dimension, dimensionId, chunk.getX(), chunk.getY());
+                    chunkRestoreFailures.remove(key);
+                    chunkRestoreRetryAfterTick.remove(key);
                 } catch (@NonNull RuntimeException e) {
                     restoreRequestedChunks.remove(chunk);
-                    log.error("Chunk restore staging failed for {} ({}, {})", dimensionId,
-                            chunk.getX(), chunk.getY(), e);
+                    var failures = chunkRestoreFailures.merge(key, 1, Integer::sum);
+                    chunkRestoreRetryAfterTick.put(key, engine.getTick() + restoreBackoffTicks(failures));
+                    log.error("Chunk restore staging failed for {} ({}, {}); it retries in {} ticks",
+                            dimensionId, chunk.getX(), chunk.getY(), restoreBackoffTicks(failures), e);
                 }
+
+                if (--budget <= 0)
+                    return;
             }
         }
     }
@@ -2061,6 +2356,29 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
                     if (entity.getId().equals(engineId))
                         return entity;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // The live building instance with the api id, or null — the forced-save flush resolves the
+    // buildings a restore stood (the entity twin is resolveEntity).
+    private OcEngineBuildingInstance resolveBuilding(Long buildingId) {
+        if (buildingId == null)
+            return null;
+
+        var engineId = engineId(buildingId);
+
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    if (building.getId().equals(engineId))
+                        return building;
                 }
             }
         }
