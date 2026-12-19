@@ -1451,13 +1451,18 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         try {
             engine.submit(stagedTask(() -> {
                 try {
-                    spawnOpeningBase(player.getId(), player.getEntityId());
+                    // A finished attempt (minted, absorbed or rebound) drops the mint lock; a
+                    // parked one keeps holding it, so login entries arriving while the grounding
+                    // handshake is still walking cannot stage a second spawn.
+                    if (spawnOpeningBase(player.getId(), player.getEntityId()))
+                        openingBaseStaging.remove(player.getId());
+                    else
+                        openingBaseStaging.add(player.getId());
                 } catch (@NonNull Throwable t) {
+                    openingBaseStaging.remove(player.getId());
                     // Throwable, not RuntimeException: the escaped Error variant of a failure here
                     // is what killed the engine's tick loop before this was hardened.
                     log.error("Opening base spawn failed for player {}", player.getId(), t);
-                } finally {
-                    openingBaseStaging.remove(player.getId());
                 }
             }));
         } catch (@NonNull RuntimeException e) {
@@ -1472,9 +1477,26 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // avatarDocIdToConsume is the player record's persisted avatar document: the fresh body
     // replaces it (the avatar is never instance-restored), so the stale doc is registered as
     // consumed here — the save pass deletes it once the fresh body's own document exists.
-    private void spawnOpeningBase(long playerId, @Nullable Long avatarDocIdToConsume) {
+    private boolean spawnOpeningBase(long playerId, @Nullable Long avatarDocIdToConsume) {
         if (hasAvatar(playerId))
-            return;
+            return true;
+
+        // Gate (a): the body the record names may already be live with its claim lost (a record
+        // deleted and re-created while the world kept running, a handoff interrupted between the
+        // claim write and the record save) — rebind it instead of minting a twin beside it. Only
+        // an unclaimed body or one already claimed by this very player is adopted; a foreign
+        // claim stays foreign and the spawn proceeds on its own site.
+        if (avatarDocIdToConsume != null) {
+            var recorded = resolveEntity(avatarDocIdToConsume);
+            var recordedOwner = recorded == null ? null : entityOwners.get(avatarDocIdToConsume);
+
+            if (recorded != null && PLAYER_ENTITY_KEY.equals(recorded.getType().getNameKey())
+                    && (recordedOwner == null || recordedOwner == playerId)) {
+                if (recordedOwner == null)
+                    claim(avatarDocIdToConsume, playerId);
+                return true;
+            }
+        }
 
         var dimension = engine.dimensions().get(0);
         long[] site = openingBaseSite(dimension, playerId);
@@ -1482,9 +1504,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         long siteChunkY = Math.floorDiv(site[1], OcEngineApiChunk.DEFAULT_HEIGHT);
 
         // First pass on an unloaded site chunk: park, the scheduler thread loads and restores it.
+        // False keeps the caller's mint lock held — a login entry that arrives while the
+        // handshake is still walking must not stage a second spawn.
         if (!dimension.isLoadedChunk(siteChunkX, siteChunkY) && !groundingLoaded.remove(playerId)) {
             groundingRequests.put(playerId, new OcServerGroundingRequest(site, avatarDocIdToConsume));
-            return;
+            return false;
         }
 
         var entityType = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
@@ -1529,6 +1553,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         log.info("Spawned the opening base for player {} at ({}, {}): player entity {}, "
                         + "warehouse {} with supplies", playerId, site[0], site[1],
                 instance.getId(), warehouse.getId());
+        return true;
     }
 
     // The warehouse already standing on the base site's anchor tile, or null when the tile is
@@ -1764,11 +1789,13 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 openingBaseStaging.add(playerId);
                 engine.submit(stagedTask(() -> {
                     try {
-                        spawnOpeningBase(playerId, request.getValue().avatarDocIdToConsume());
+                        if (spawnOpeningBase(playerId, request.getValue().avatarDocIdToConsume()))
+                            openingBaseStaging.remove(playerId);
+                        else
+                            openingBaseStaging.add(playerId);
                     } catch (@NonNull Throwable t) {
-                        log.error("Opening base spawn failed for player {}", playerId, t);
-                    } finally {
                         openingBaseStaging.remove(playerId);
+                        log.error("Opening base spawn failed for player {}", playerId, t);
                     }
                 }));
                 staged = true;
@@ -1838,6 +1865,20 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 }
             }
         }
+    }
+
+    // Rebinds a live player body the record names but whose ownership claim was lost: the body
+    // stays the account's and its commands work again, instead of the next login minting a
+    // second body beside it. A body that is not live or is not the player type is ignored — the
+    // caller's staging decides whether a fresh spawn is due.
+    public void reclaimRecordedBody(long playerId, long recordedEntityId) {
+        if (entityOwners.containsKey(recordedEntityId))
+            return;
+
+        var instance = resolveEntity(recordedEntityId);
+
+        if (instance != null && PLAYER_ENTITY_KEY.equals(instance.getType().getNameKey()))
+            claim(recordedEntityId, playerId);
     }
 
     // Registers an instance claim; used by the player spawn task and available to tests. The

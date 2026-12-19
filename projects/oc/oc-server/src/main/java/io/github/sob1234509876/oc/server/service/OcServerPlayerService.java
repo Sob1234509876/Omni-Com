@@ -52,6 +52,16 @@ public class OcServerPlayerService {
         // bookkeeping; the save only happens when something actually changed.
         ocServerEngineService.stageOpeningBase(player);
 
+        // A live body the record names but whose claim was lost (a deleted-and-recreated record,
+        // a mint interrupted between the claim write and the record save) is rebound here instead
+        // of being left uncommandable: stageOpeningBase's own gate early-returns on the live
+        // body, so without the rebind the account would keep a body it cannot command while the
+        // next login minted a second one beside it.
+        if (player.getEntityId() != null
+                && ocServerEngineService.ownedEntityIdOf(player.getId()) == null) {
+            ocServerEngineService.reclaimRecordedBody(player.getId(), player.getEntityId());
+        }
+
         var dirty = false;
 
         if (!player.isBaseSpawned()) {

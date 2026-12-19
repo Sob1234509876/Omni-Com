@@ -94,6 +94,19 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   staged batch reads the dirty map as a snapshot instead of draining it.
   A two-thread stress test (tick side churning chunks, save side
   consuming) asserts every save pass runs to completion.
+- One login sequence mints at most one player body. Every private
+  endpoint re-resolves the record through `currentPlayer`, whose opening
+  base staging ran on two separate entries (the profile's lazy creation
+  and the entity view two seconds later) with only a weak in-flight lock
+  between them: once a parked spawn attempt completed, a second entry
+  staged another spawn, and a body whose ownership claim had been lost
+  passed every "already have one" check unclaimed — the world ended up
+  with two bodies (one at the base, one out in the field), both claimed
+  and both persisted. The mint now holds its lock across the grounding
+  handshake, re-binds a live body the record names instead of minting a
+  twin (on the tick thread at mint time, and at login resolution in the
+  player service), and a two-login regression test pins one body and one
+  document per sequence.
 - Chunk restore reads stop listing the FTP directory three times per
   archive. `FtpTemplate.getFile` probes a path by listing its whole
   parent directory, so one chunk restore paid three full directory

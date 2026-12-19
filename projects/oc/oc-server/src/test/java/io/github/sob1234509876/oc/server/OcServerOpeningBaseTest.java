@@ -19,8 +19,12 @@ import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
 import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandType;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
+import io.github.sob1234509876.oc.server.service.OcServerPlayerService;
+import io.github.sob1234509876.osa.api.OsaApiUser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -216,6 +220,87 @@ class OcServerOpeningBaseTest {
         assertFalse(fx.engineService.getHostInventories()
                         .containsKey(OcServerEngineService.apiId(warehouse.getId())),
                 "the cleanup index drops the host entry");
+    }
+
+    @Test
+    @DisplayName("登录序列：连续两轮 /player + /player/entity 只铸一个 player 身体与一份文档")
+    void twoLoginSequencesSpawnExactlyOneBody() {
+        var fx = OcServerTestSupport.fixture();
+        var service = new OcServerPlayerService(fx.playerDao, fx.engineService);
+        var me = new OsaApiUser(List.of(), "", String.valueOf(OcServerTestSupport.PLAYER));
+        me.setId(OcServerTestSupport.PLAYER);
+
+        // Login one: /player resolves (and lazily creates) the record, /player/entity re-resolves
+        // it a few ticks later — the grounding handshake and the mint complete in between.
+        service.currentPlayer(me);
+        fx.engineService.tickOnce();
+        fx.engineService.tickOnce();
+        fx.engineService.tickOnce();
+        service.currentPlayer(me);
+        fx.engineService.tickOnce();
+
+        // Login two: the record persists in the dao, a real re-login re-reads exactly this state.
+        service.currentPlayer(me);
+        fx.engineService.tickOnce();
+        fx.engineService.tickOnce();
+        service.currentPlayer(me);
+        fx.engineService.tickOnce();
+
+        int bodies = 0;
+        for (var dimension : fx.engine.dimensions()) {
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof io.github.sob1234509876.oc.engine.OcEngineChunk chunk))
+                    continue;
+                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    if (entity.getType().getNameKey().equals(OcServerEngineService.PLAYER_ENTITY_KEY))
+                        bodies++;
+                }
+            }
+        }
+
+        assertEquals(1, bodies, "one login sequence, one body — no matter how often it re-resolves");
+    }
+
+    @Test
+    @DisplayName("复用不重铸：档案指向的活体若丢失归属，登录时重绑该身体而不是另铸一个")
+    void aLiveRecordedBodyIsReboundNotReMinted() {
+        var fx = OcServerTestSupport.fixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var body = fx.spawnPlayer(2, 2);
+        long bodyApiId = OcServerEngineService.apiId(body.getId());
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.engineService.saveOnce();
+
+        // The claim is lost (the recreated-record path, the old release-on-every-removal bug)
+        // while the body stays alive, and the record still names it.
+        fx.engineService.getEntityOwners().remove(bodyApiId);
+        var record = new OcServerApiPlayer();
+        record.setId(OcServerTestSupport.PLAYER);
+        record.setEntityId(bodyApiId);
+        record.setBaseSpawned(true);
+        fx.playerDao.save(record);
+
+        var service = new OcServerPlayerService(fx.playerDao, fx.engineService);
+        var me = new OsaApiUser(List.of(), "", String.valueOf(OcServerTestSupport.PLAYER));
+        me.setId(OcServerTestSupport.PLAYER);
+        var player = service.currentPlayer(me);
+        fx.engineService.tickOnce();
+        fx.engineService.saveOnce();
+
+        assertEquals(bodyApiId, player.getEntityId(), "the record rebinds the live body");
+        assertEquals(OcServerTestSupport.PLAYER,
+                fx.engineService.getEntityOwners().get(bodyApiId),
+                "the body belongs to the account again");
+        int bodies = 0;
+        for (var raw : dimension.getLoadedChunks()) {
+            if (!(raw instanceof io.github.sob1234509876.oc.engine.OcEngineChunk chunk))
+                continue;
+            for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                if (entity.getType().getNameKey().equals(OcServerEngineService.PLAYER_ENTITY_KEY))
+                    bodies++;
+            }
+        }
+        assertEquals(1, bodies, "the live body was rebound, not twinned");
     }
 
     // ---------- helpers ----------
