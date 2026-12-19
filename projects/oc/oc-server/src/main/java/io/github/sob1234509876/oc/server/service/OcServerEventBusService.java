@@ -69,8 +69,11 @@ public class OcServerEventBusService extends TextWebSocketHandler {
     public static final int SEND_QUEUE_LIMIT = 256;
 
     // Consecutive skipped rounds after which a session is disconnected: a link that cannot
-    // drain its previous frame for this many pushes is wedged past recovery.
-    public static final int SEND_SKIP_DISCONNECT_ROUNDS = 10;
+    // drain its previous frame for this many pushes is wedged past recovery. 60 rounds (~6s
+    // of pushes) absorbs a heavy client's GC pause or a long main-thread render block — a
+    // live browser tab stalls for a second now and then; only a genuinely dead TCP link
+    // stays backed up this long.
+    public static final int SEND_SKIP_DISCONNECT_ROUNDS = 60;
 
     // One session's sender bookkeeping: inFlight marks a send queued-but-not-finished (another
     // round must skip the session instead of piling a second frame onto a backed-up link),

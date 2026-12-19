@@ -37,6 +37,7 @@ import {
   ingestEntities,
   pendingCenter,
   playerId,
+  selectedIds,
   resetWorld,
   selectOnly,
   switchDimension,
@@ -154,6 +155,9 @@ async function pollEntities(): Promise<void> {
   for (const result of results) {
     if (result.status === "fulfilled") ingestEntities(result.value, now);
   }
+  // 选中实体的订单快照补拉：路线虚线的数据源。WS order-update 帧断连窗口会丢，
+  // REST 这条路（TTL 门控 + 在途去重）保证选中后 1.5s 内必有快照，路线立刻可见
+  ordersCache.refreshFor(selectedIds.value, now);
 }
 
 /* ---------- 角色维度跟随（轻量轮询 /player/entity） ----------

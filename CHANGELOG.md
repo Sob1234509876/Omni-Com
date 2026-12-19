@@ -21,6 +21,19 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   Velocity estimates are now clamped to just above the fastest legitimate
   unit, and a chunk snapshot that took longer than 800 ms to arrive is
   discarded (the next round re-covers it).
+- The selected unit's route line is no longer dependent on the event
+  bus. The dashes read the order snapshot, whose only feed was the
+  `order-update` frame stream — a client that reconnects (or gets
+  disconnected by the slow-sender guard) misses frames and selects a
+  walking unit to no route. The 250 ms entity poll now also refreshes
+  the order snapshots of the selected entities (TTL-gated, one request
+  per 1.5 s at most), so selecting a unit shows its destination line
+  within a second and a half no matter what the socket is doing.
+- The slow-sender disconnect now grants six seconds instead of one: ten
+  skipped pushes (~1 s) cut off live browser tabs that pause for a
+  garbage collection or a long main-thread render block, and the user's
+  session kept being disconnected mid-play. Sixty skipped rounds still
+  cut a genuinely dead TCP link.
 - The view follows the player through a portal. The client only read the
   avatar's dimension once on entering the world and the event bus is
   subscribed to the viewed dimension, so after a crossing the body's frames
