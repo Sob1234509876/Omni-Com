@@ -63,6 +63,11 @@ public interface OcEngineApiEntity extends OcEngineApiTypeAncestor,
 
     double getAccelerationSpeed();
 
+    // Turning rate in circles per tick (1.0 = a full turn in one tick): additive extension so
+    // the registry projection and the movement system can expose/integrate the turning rate
+    // plugins configure.
+    double getRotationSpeed();
+
     double getDecelerationSpeed();
 
     double getMaxSpeed();
