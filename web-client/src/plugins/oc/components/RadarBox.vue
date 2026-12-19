@@ -3,6 +3,7 @@ import { onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { gameCamera } from "../game/camera";
 import { drawRadar } from "../game/radar";
+import { buildPlacing } from "../game/state";
 
 /** 右上角雷达图（160×160 小 canvas）：200ms 周期重画，随相机与实体表刷新 */
 const { t } = useI18n();
@@ -50,7 +51,7 @@ onUnmounted(stop);
 </script>
 
 <template>
-  <div class="radar-box" :title="t('oc.game.radar.title')">
+  <div class="radar-box" :title="t('oc.game.radar.title')" :style="{ top: buildPlacing !== null ? '44px' : '8px' }">
     <canvas ref="canvasRef" class="radar-canvas"></canvas>
   </div>
 </template>
@@ -60,6 +61,8 @@ onUnmounted(stop);
   position: absolute;
   top: 8px;
   right: 8px;
+  /* 建造模式提示显示在正上方时整体下移（WorldPage 的 .oc-game-place-hint），平滑过渡 */
+  transition: top 0.15s ease;
   z-index: 15;
   padding: 4px;
   border: 1px solid var(--oc-border);

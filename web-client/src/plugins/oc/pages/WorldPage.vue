@@ -43,6 +43,7 @@ import {
   pendingCenter,
   playerId,
   selectedIds,
+  buildPlacing,
   resetWorld,
   selectOnly,
   switchDimension,
@@ -381,11 +382,23 @@ watch(locale, () => {
 });
 
 const wsStatusKey = computed(() => `oc.log.ws.${eventBusStatusRef.value}`);
+
+/** 建造模式提示里的配方显示名（registry displayName 优先，回退注册键） */
+const placingLabel = computed(() => {
+  const recipe = buildPlacing.value;
+  if (recipe === null) return "";
+  const entry = registry.entryOf(recipe);
+  return entry === null ? recipe : registry.displayNameOf(entry);
+});
 </script>
 
 <template>
   <div class="oc-game">
     <GameCanvas />
+    <!-- 建造模式提示：从面板迁出，固定右上角（雷达上方，雷达在提示期间下移让位） -->
+    <p v-if="buildPlacing !== null" class="oc-game-place-hint">
+      {{ t("oc.game.panel.placeHint", { recipe: placingLabel }) }}
+    </p>
     <DebugOverlay />
     <PlayerLocator />
     <RadarBox />
@@ -411,6 +424,21 @@ const wsStatusKey = computed(() => `oc.log.ws.${eventBusStatusRef.value}`);
   z-index: 10;
   background-color: var(--oc-bg);
   overflow: hidden;
+}
+
+.oc-game-place-hint {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 16;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--oc-border);
+  border-radius: 8px;
+  background-color: rgb(16 16 16 / 70%);
+  color: var(--oc-warn-text);
+  font-size: 12px;
+  max-width: 320px;
 }
 
 .oc-game-ws {

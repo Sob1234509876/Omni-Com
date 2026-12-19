@@ -143,10 +143,6 @@ function itemIconUrl(itemName: string): string | null {
 }
 
 /** 配方键 → 显示名（注册表 displayName，缺席回退键本身；placeHint 用） */
-function buildRecipeLabel(recipeName: string | null): string {
-  return recipeName === null ? "" : displayNameOfKey(recipeName);
-}
-
 function onDragStart(
   entry: SelectionEntry,
   item: { name: string; amount: string },
@@ -446,9 +442,6 @@ function onEnterPortal(entry: SelectionEntry): void {
               kind="building"
               @pick="startBuild($event)"
             />
-            <span v-if="buildPlacing !== null" class="entry-place-hint">
-              {{ t("oc.game.panel.placeHint", { recipe: buildRecipeLabel(buildPlacing) }) }}
-            </span>
           </div>
         </div>
 
@@ -630,11 +623,6 @@ function onEnterPortal(entry: SelectionEntry): void {
 .entry-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-.entry-place-hint {
-  font-size: 11px;
-  color: var(--oc-warn-text);
 }
 
 .entry-batch-note {
