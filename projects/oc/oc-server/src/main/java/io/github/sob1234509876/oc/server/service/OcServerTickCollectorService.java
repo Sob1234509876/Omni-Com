@@ -20,15 +20,16 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 // concurrent broadcast queue.
 //
 // Entity change line shape: {"id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
-// "x":..,"y":..,"rotation":..,"radius":..,"health":"..","shield":"..","factory":..|null,
-// "carrier":..|null,"inventories":[..]|null,"builder":..|null} — the four trailing component
-// summary slots mirror the OcServerApiEntity fields (null = the entity has no such component).
-// Building change line shape: {"id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
-// "x":..,"y":..,"width":n,"height":n,"health":"..","shield":"..","factory":..|null,
-// "inventories":[..]|null} — buildings carry x/y/width/height as tile integers, no rotation, and
-// the two component summary slots their payload carries (a building type mounts no carrier or
-// builder, so those slots do not exist on the building line); portal updates travel as their own
-// event (see portalChange). Frame shapes are documented on OcServerEngineService.
+// "x":..,"y":..,"rotation":..,"radius":..,"health":"..","shield":".."} — the four component
+// detail slots (factory/carrier/inventories/builder) do NOT ride the row: details are
+// low-frequency state that travels as ids on the entity-changed frame (the client pulls the
+// full projection per id); the row itself streams every tick for every moving unit, and the
+// slots used to be its bulk. Building change line shape: {"id":n,"typeName":..,"kind":
+// "add|set|remove","dimensionId":n,"x":..,"y":..,"width":n,"height":n,"health":"..",
+// "shield":"..","factory":..|null,"inventories":[..]|null} — buildings carry x/y/width/height
+// as tile integers, no rotation, and keep their two component summary slots (their rows are
+// rare); portal updates travel as their own event (see portalChange). Frame shapes are
+// documented on OcServerEngineService.
 //
 // Final state merge. The change lines are keyed "entity:<id>" / "building:<id>" and a later line
 // for a known key replaces the earlier one wholesale, so each id drains exactly once per push
@@ -62,9 +63,13 @@ public class OcServerTickCollectorService {
     // Records one entity (or bullet-free) change straight off the converted DTO: the scalar
     // slots the client draws with (health/shield are the decimal strings the DTO carries so the
     // client never re-derives them, radius rides along so the client draws selection circles
-    // without a type lookup), plus the component summary slots the selection panel reads — the
-    // details travel on every line, so a client that fills its entityDetails map from rows never
-    // needs a second fetch.
+    // without a type lookup). The four component detail slots (factory/carrier/inventories/
+    // builder) deliberately do NOT ride the row: they are low-frequency state whose changes
+    // travel as ids on the entity-changed frame (the client pulls the full projection by id),
+    // while the row itself streams every tick for every moving unit — the four slots were the
+    // frame's bulk and duplicated identical content on every position update. An absent slot is
+    // the wire contract for "unchanged, keep what you have"; the REST entity endpoints still
+    // answer the full projection.
     public void entityChange(@NonNull String kind, @NonNull OcServerApiEntity payload) {
         var line = new LinkedHashMap<String, Object>();
 
@@ -78,10 +83,6 @@ public class OcServerTickCollectorService {
         line.put(OcServerApiEntity.RADIUS_FIELD, payload.getRadius());
         line.put(OcServerApiEntity.HEALTH_FIELD, payload.getHealth());
         line.put(OcServerApiEntity.SHIELD_FIELD, payload.getShield());
-        line.put(OcServerApiEntity.FACTORY_FIELD, payload.getFactory());
-        line.put(OcServerApiEntity.CARRIER_FIELD, payload.getCarrier());
-        line.put(OcServerApiEntity.INVENTORIES_FIELD, payload.getInventories());
-        line.put(OcServerApiEntity.BUILDER_FIELD, payload.getBuilder());
 
         merge("entity:" + payload.getId(), line);
     }

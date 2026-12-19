@@ -62,6 +62,11 @@ public class OcEngineEntity implements OcEngineApiEntity {
 
     private double maxSpeed = 1d;
 
+    // Turning rate in circles per tick (1.0 = a full 360 degree turn in one tick): the default
+    // makes any turn of up to one circle complete inside the tick (the historical snap), a
+    // smaller value turns the facing over time via OcEngineMovementSystem.rotateToward.
+    private double rotationSpeed = 1d;
+
     @NonNull
     private OcGggIntegerNumber maxHealth = OcEngineAmounts.ONE;
 

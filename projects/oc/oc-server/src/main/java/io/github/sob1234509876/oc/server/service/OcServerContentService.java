@@ -169,6 +169,7 @@ public class OcServerContentService {
                 entry.setMaxSpeed(entity.getMaxSpeed());
                 entry.setAccelerationSpeed(entity.getAccelerationSpeed());
                 entry.setDecelerationSpeed(entity.getDecelerationSpeed());
+                entry.setRotationSpeed(entity.getRotationSpeed());
                 if (entity.getTexture() != null) {
                     entry.setTextureUrl(texturePath(ENTITY_KIND, entity.getNameKey()));
                 }

@@ -196,6 +196,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // the list and set the truncated flag instead of bloating every pushed row.
     public static final int INVENTORY_ITEMS_CAP = 8;
 
+    // The entity-changed frame's id cap per cycle: a spike beyond it stays filed in the tracker
+    // and re-reports next cycle (the client pull is idempotent, a late report only delays).
+    private static final int DETAIL_CHANGED_FRAME_CAP = 256;
+
     // Expansion budget of the command-time reachability pre-check (MOVE / ATTACK_MOVE). Small
     // on purpose — the check runs synchronously on a REST thread: a sealed goal within a few
     // thousand nodes is provably rejected, anything bigger answers inconclusive and the order
@@ -703,6 +707,19 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // dimension's subscribers.
         for (var orderFrame : orderFrameService.drainFrames()) {
             eventBusService.push(List.of(orderFrame.dimensionId()), orderFrame.frame());
+        }
+
+        // The entity-changed frame: ids whose low-frequency detail fields changed this cycle.
+        // Broadcast (no dimension routing) — a detail change is worth the pull for any client
+        // that has the entity; clients not caring about the id ignore the frame. The frame cap
+        // lives in the tracker's drain: a spike truncates and the overflow re-reports next
+        // cycle, and the client pull is idempotent so a late report only delays the refresh.
+        var detailChangedIds = dirtyTracker.drainDetailChangedEntityIds(DETAIL_CHANGED_FRAME_CAP);
+        if (!detailChangedIds.isEmpty()) {
+            var frame = new LinkedHashMap<String, Object>();
+            frame.put("event", "entity-changed");
+            frame.put("ids", detailChangedIds);
+            eventBusService.push(List.of(), frame);
         }
     }
 
@@ -2061,6 +2078,22 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     public OcServerEventBusService.OcServerDimensionSnapshot snapshotOfDimension(long dimensionId) {
         return new OcServerEventBusService.OcServerDimensionSnapshot(engine.getTick(),
                 entitiesOfDimension(dimensionId));
+    }
+
+    // The per-entity full projection behind GET /public/oc/entity — the entity-changed ID
+    // channel's pull side: the same wire shape an entity-update row used to carry, WITH the
+    // four component detail slots (the slim rows stream movement fields only). Resolves across
+    // every loaded dimension of every map (a detail pull has no dimension context); the shared
+    // 404 contract answers when the id is not live in the loaded world (the client drops the
+    // fetch silently — the remove frames own deletion).
+    @NonNull
+    public OcServerApiEntity entityViewById(long entityId) {
+        var instance = resolveEntity(entityId);
+
+        if (instance == null)
+            throw OcServerCommandRejected.notFound("Entity " + entityId + " not found");
+
+        return entity(instance);
     }
 
     // Restores the population of every chunk the engine loaded on its own. The engine pins

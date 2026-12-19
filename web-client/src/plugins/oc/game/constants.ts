@@ -76,9 +76,6 @@ export const DRAG_THRESHOLD_PX = 4;
 /** 鼠标滚轮缩放的每格因子指数 */
 export const WHEEL_ZOOM_FACTOR = 0.0015;
 
-/** 订单快照缓存 TTL（毫秒）：选中实体的订单详情拉取节流 */
-export const ORDERS_TTL_MS = 1500;
-
 /** F3 调试浮层的 ping 采样周期（毫秒） */
 export const PING_INTERVAL_MS = 5000;
 
@@ -93,6 +90,9 @@ export const CHUNK_KEEP_RANGE = 8;
 
 /** 雷达覆盖半径（瓦片，以相机为中心 ±N）：固定世界尺度，视野白框大小随缩放联动 */
 export const RADAR_RADIUS_TILES = 320;
+
+/** entity-changed ID 通道的并发拉取上限：尖峰（区块恢复批量详情变更）超出部分跳过 */
+export const ENTITY_FETCH_CONCURRENCY = 8;
 
 /** 面板收缩状态的 localStorage 键前缀（键 oc.panel-shrink.<typeName>） */
 export const PANEL_SHRINK_PREFIX = "oc.panel-shrink.";

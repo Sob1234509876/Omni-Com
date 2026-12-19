@@ -33,6 +33,11 @@ public class OcEngineTurret
 
     private int ticksPerAttack = 10;
 
+    // Turning rate of the barrel in circles per tick (1.0 = a full 360 degree turn in one
+    // tick): the default snaps onto any target inside the tick (the historical behaviour), a
+    // smaller value tracks targets over time via OcEngineMovementSystem.rotateToward.
+    private double rotationSpeed = 1d;
+
     @NonNull
     private OcEngineBullet bullet;
 }

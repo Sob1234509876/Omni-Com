@@ -70,6 +70,16 @@ public class OcServerReadController {
         return ocServerReadService.getPlayer(player);
     }
 
+    // The full entity projection behind GET /public/oc/entity?id=: the entity-changed ID
+    // channel's pull side (detail changes notify by id, the client pulls this). Same wire shape
+    // an entity-update row used to carry, WITH the four component detail slots; resolves across
+    // every loaded dimension. 404 (description header) when the id is not live — the client
+    // drops the fetch silently, the remove frames own deletion.
+    @GetMapping("/public/oc/entity")
+    public ResponseEntity<@Nullable OcServerApiEntity> getEntity(@RequestParam("id") long id) {
+        return ocServerReadService.getEntity(id);
+    }
+
     // The player's own entity position: the client's "jump the camera to my unit" button data
     // source. 404 (with the description header) when the entity is not spawned yet or not live.
     @GetMapping("/private/oc/player/entity")

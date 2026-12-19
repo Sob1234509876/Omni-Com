@@ -224,7 +224,8 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         double dx = finalTarget[0] - x;
         double dy = finalTarget[1] - y;
         if (dx * dx + dy * dy > 1e-12d) {
-            entity.setRotation(rotationOf(dx, dy));
+            entity.setRotation(rotateToward(entity.getRotation(), rotationOf(dx, dy),
+                    entity.getType().getRotationSpeed()));
         }
 
         // The step clamp is the second half of the brake: a step never runs past the waypoint,
@@ -396,6 +397,24 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         double radians = Math.atan2(dy, dx);
         double turns = radians / (2d * Math.PI);
         double normalized = turns - Math.floor(turns);
+        return normalized == 1d ? 0d : normalized;
+    }
+
+    // Integrates one turn step towards the target rotation: the signed delta wraps correctly
+    // across the 0/1 boundary (a difference of 0.9 circles is a 0.1 circle turn the other way)
+    // and advances at most maxDeltaCircles towards it, so a rotationSpeed below 1 turns over
+    // several ticks while the default 1 still snaps any up-to-one-circle turn inside the tick.
+    static double rotateToward(double currentRotation, double targetRotation,
+            double maxDeltaCircles) {
+        double delta = (targetRotation - currentRotation) % 1d;
+        if (delta > 0.5d) {
+            delta -= 1d;
+        } else if (delta < -0.5d) {
+            delta += 1d;
+        }
+        double step = Math.signum(delta) * Math.min(Math.abs(delta), Math.max(maxDeltaCircles, 0d));
+        double turned = currentRotation + step;
+        double normalized = turned - Math.floor(turned);
         return normalized == 1d ? 0d : normalized;
     }
 }

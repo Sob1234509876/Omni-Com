@@ -55,6 +55,8 @@ export interface OcRegistryEntry {
   maxSpeed?: number;
   accelerationSpeed?: number;
   decelerationSpeed?: number;
+  /** 转向速率（圈/tick，1.0 = 一 tick 转满一圈；客户端炮塔/车体朝向插值可用） */
+  rotationSpeed?: number;
 }
 
 /** GET /private/oc/player（OcApiPlayer，首次调用触发服务端生成 avatar 实体） */
@@ -332,9 +334,10 @@ export interface OcOrderSnapshot {
 }
 
 /**
- * entity-update 帧的单条变更行。实体行带 rotation 无 width/height，且统一携带四个组件
- * 详情槽位（无组件时为 null）；建筑行带 width/height（瓦片整数）无 rotation，详情槽位
- * 只带 factory/inventories（OcServerTickCollectorService 两种行共用数组）。
+ * entity-update 帧的单条变更行。实体行带 rotation 无 width/height；四个组件详情槽位
+ * **不随行**（低频状态走 entity-changed ID 通道拉取）：槽位缺席 = 未变，保留客户端已
+ * 有值；显式 null = 确认无该组件（REST 快照全量行的语义）。建筑行带 width/height（瓦
+ * 片整数）无 rotation，详情槽位只带 factory/inventories。
  */
 export interface OcEntityChangeLine extends OcEntityComponentSlots {
   id: number;
@@ -442,6 +445,8 @@ export type OcEventFrame =
   | { event: "snapshot"; dimensionId: number; tick: number; entities: OcEntity[] }
   | { event: "chunk"; dimensionId: number; x: number; y: number }
   | { event: "instruction-update"; name: string; state: string }
+  /** 详情低频变更的 ID 通知：客户端按 id 拉全量投影（无 TTL，纯事件驱动） */
+  | { event: "entity-changed"; ids: number[] }
   | OcPortalUpdateFrame
   | OcOrderUpdateFrame;
 

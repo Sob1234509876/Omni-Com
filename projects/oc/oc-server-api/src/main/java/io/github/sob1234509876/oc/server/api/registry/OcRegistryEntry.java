@@ -36,6 +36,7 @@ public class OcRegistryEntry {
     public static final String MAX_SPEED_FIELD = "maxSpeed";
     public static final String ACCELERATION_SPEED_FIELD = "accelerationSpeed";
     public static final String DECELERATION_SPEED_FIELD = "decelerationSpeed";
+    public static final String ROTATION_SPEED_FIELD = "rotationSpeed";
 
     @NonNull
     private String name;
@@ -65,5 +66,10 @@ public class OcRegistryEntry {
 
     @Nullable
     private Double decelerationSpeed;
+
+    // The type's turning rate in circles per tick (1.0 = a full turn in one tick); client-side
+    // turret/body facing interpolation replays the server's rotateToward from it.
+    @Nullable
+    private Double rotationSpeed;
 
 }

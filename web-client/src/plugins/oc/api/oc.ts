@@ -63,6 +63,12 @@ export function getEntities(
   return requestJson<OcEntity[]>(endpoints.entities, { query });
 }
 
+/** 单实体完整投影（entity-changed ID 通道的拉取侧；含详情四槽位） */
+export function getEntity(id: number): Promise<OcEntity> {
+  const query: Query = { id };
+  return requestJson<OcEntity>(endpoints.entity, { query });
+}
+
 /** 玩家档案：首次调用触发服务端给本账号生成 avatar 实体 */
 export function getPlayer(): Promise<OcPlayer> {
   return requestJson<OcPlayer>(endpoints.player);

@@ -14,12 +14,15 @@ import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,6 +61,7 @@ import java.util.concurrent.ConcurrentHashMap;
 // periodic scheduler then silently cancelled the whole tick loop from the first seconds of every
 // deployment (the simulation froze while REST serving kept working, so nothing looked broken
 // until something that actually needs ticks, like the opening-base spawn, exposed it).
+@Slf4j
 @Data
 @RequiredArgsConstructor
 public class OcServerDirtyTrackerService {
@@ -72,6 +76,13 @@ public class OcServerDirtyTrackerService {
     // Keys of instances that left the world; the persistence pass deletes those documents.
     @NonNull
     private Set<@NonNull String> removals = ConcurrentHashMap.newKeySet();
+
+    // Api ids whose low-frequency detail fields (factory/carrier/inventories/builder) changed
+    // this cycle — the payload of the entity-changed frame, whose clients pull the full
+    // projection per id. Position/rotation-only changes never enter the set: those stream on
+    // the entity-update rows.
+    @NonNull
+    private final Set<@NonNull Long> detailChangedIds = ConcurrentHashMap.newKeySet();
 
     // Chunk coordinates (dimension identity + chunk x/y) already tracked.
     @NonNull
@@ -211,10 +222,20 @@ public class OcServerDirtyTrackerService {
         for (var entry : current.entrySet()) {
             var before = previous.get(entry.getKey());
 
-            if (before == null)
+            if (before == null) {
                 track(OcServerTickCollectorService.KIND_ADD, entry.getValue(), docs.get(entry.getKey()));
-            else if (!before.equals(entry.getValue()))
+                // A fresh entity that carries components: its details have never streamed (the
+                // entity-update rows do not carry them), so its id rides the entity-changed
+                // frame and the clients pull the projection.
+                if (hasDetailSlots(entry.getValue()))
+                    detailChangedIds.add(entry.getKey());
+            } else if (!before.equals(entry.getValue())) {
                 track(OcServerTickCollectorService.KIND_SET, entry.getValue(), docs.get(entry.getKey()));
+                // Only a detail-slot change files the id: position/rotation/health/shield
+                // deltas stream on the entity-update rows and would spam the pull channel.
+                if (detailFieldsChanged(before, entry.getValue()))
+                    detailChangedIds.add(entry.getKey());
+            }
         }
         for (var entry : previous.entrySet()) {
             if (!current.containsKey(entry.getKey()))
@@ -222,6 +243,24 @@ public class OcServerDirtyTrackerService {
         }
 
         entitySnapshots.put(chunk, current);
+    }
+
+    // Whether any of the four component detail slots differs between the two payloads.
+    private boolean detailFieldsChanged(@NonNull OcServerApiEntity before,
+            @NonNull OcServerApiEntity after) {
+        return !java.util.Objects.equals(before.getFactory(), after.getFactory())
+                || !java.util.Objects.equals(before.getCarrier(), after.getCarrier())
+                || !java.util.Objects.equals(before.getInventories(), after.getInventories())
+                || !java.util.Objects.equals(before.getBuilder(), after.getBuilder());
+    }
+
+    // Whether the payload carries any component detail at all (a fresh entity with components
+    // is a detail change from "nothing known").
+    private boolean hasDetailSlots(@NonNull OcServerApiEntity payload) {
+        return payload.getFactory() != null
+                || payload.getCarrier() != null
+                || payload.getInventories() != null
+                || payload.getBuilder() != null;
     }
 
     // The building delta of this tick against the previous scan, keyed by api id. Buildings never
@@ -307,6 +346,27 @@ public class OcServerDirtyTrackerService {
 
         var out = new HashMap<>(dirty);
         dirty.clear();
+        return out;
+    }
+
+    // Takes up to limit api ids whose detail fields changed this or an earlier cycle; a spike
+    // beyond the limit stays filed (ids are removed only when taken, so the entity-changed
+    // frame truncates on spikes and the overflow re-reports on the next cycle — the client
+    // pull is idempotent, a late report only delays the detail refresh).
+    @NonNull
+    public List<@NonNull Long> drainDetailChangedEntityIds(int limit) {
+        var out = new ArrayList<@NonNull Long>();
+
+        var iterator = detailChangedIds.iterator();
+        while (out.size() < limit && iterator.hasNext()) {
+            out.add(iterator.next());
+            iterator.remove();
+        }
+
+        if (!detailChangedIds.isEmpty()) {
+            log.warn("Entity-changed frame truncated: {} detail-changed ids re-report next cycle",
+                    detailChangedIds.size());
+        }
         return out;
     }
 

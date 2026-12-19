@@ -8,7 +8,7 @@ import RadarBox from "../components/RadarBox.vue";
 import WorldTools from "../components/WorldTools.vue";
 import SelectionPanel from "../components/SelectionPanel.vue";
 import SelectionList from "../components/SelectionList.vue";
-import { getBootstrap, getEntities, getPlayer, getPlayerEntity } from "../api/oc";
+import { getBootstrap, getEntities, getEntity, getPlayer, getPlayerEntity } from "../api/oc";
 import {
   disconnectEventBus,
   ensureEventBus,
@@ -20,7 +20,10 @@ import {
 import { debugToast, showError } from "../errors";
 import { useOcSessionStore } from "../stores/session";
 import * as chunks from "../game/chunks";
-import { CHUNK_TILES } from "../game/constants";
+import {
+  CHUNK_TILES,
+  ENTITY_FETCH_CONCURRENCY,
+} from "../game/constants";
 import { gameCamera } from "../game/camera";
 import { startPingLoop, stopPingLoop } from "../game/debug";
 import * as ordersCache from "../game/orders";
@@ -86,11 +89,18 @@ function wireEvents(): void {
     onEvent("portal-update", (frame) => {
       applyPortalUpdate(frame, performance.now());
     }),
+    onEvent("entity-changed", (frame) => {
+      // 详情低频变更的 ID 通道：只拉「已知」实体（在视野内被流式过 = entities 表成员，
+      // 被选中者亦在其中）；未知 id 忽略（区块轮询/快照会带全量行）。同一 id 在途去重，
+      // 并发上限外的本轮跳过（服务端下一轮 diff 重新上报）。
+      for (const id of frame.ids) {
+        queueEntityDetailFetch(id);
+      }
+    }),
     onEvent("order-update", (frame) => {
       const now = performance.now();
       applyOrderUpdate(frame, now);
       if (frame.hostKind !== "entity") return;
-      ordersCache.markFresh(frame.hostId, now);
       // 订单失败（dropped）：面板状态显示「失败」+ debug 模式警告 toast 一次（诊断
       // 信息归 debug 通道，normal 模式安静；同一实体连续 dropped 帧去重防刷屏）
       if (frame.state === "dropped") {
@@ -155,9 +165,37 @@ async function pollEntities(): Promise<void> {
   for (const result of results) {
     if (result.status === "fulfilled") ingestEntities(result.value, now);
   }
-  // 选中实体的订单快照补拉：路线虚线的数据源。WS order-update 帧断连窗口会丢，
-  // REST 这条路（TTL 门控 + 在途去重）保证选中后 1.5s 内必有快照，路线立刻可见
-  ordersCache.refreshFor(selectedIds.value, now);
+  // 选中实体的订单快照固定周期校验：路线虚线的数据源。WS order-update 帧断连窗口
+  // 会丢，这里的无条件重拉（无 TTL，在途去重）保证下一轮 250ms 必有确认快照
+  ordersCache.refreshFor(selectedIds.value);
+}
+
+/* ---------- entity-changed ID 通道的拉取调度 ----------
+ * 详情四槽位已从移动行剥离：该通道按 id 拉全量投影并走 applyChange 入表。只拉已知
+ * 实体（entities 表成员 = 在视野内被流式过；被选中者亦在其中）；同一 id 在途去重；
+ * 并发上限外的本轮跳过（服务端 diff 下一轮重新上报，无 TTL 无缓存语义）。
+ */
+let entityFetchInFlight = 0;
+const entityFetchInFlightIds = new Set<number>();
+
+function queueEntityDetailFetch(id: number): void {
+  if (!entities.has(id)) return;
+  if (entityFetchInFlightIds.has(id)) return;
+  if (entityFetchInFlight >= ENTITY_FETCH_CONCURRENCY) return;
+  entityFetchInFlight++;
+  entityFetchInFlightIds.add(id);
+  getEntity(id)
+    .then((entity) => {
+      // 实体还在世界表里才入表；拉取期间被 remove 的静默丢弃（remove 帧负责清理）
+      if (entities.has(id)) ingestEntities([entity], performance.now());
+    })
+    .catch(() => {
+      // 404（实体已删除）或网络失败：静默丢弃
+    })
+    .finally(() => {
+      entityFetchInFlight--;
+      entityFetchInFlightIds.delete(id);
+    });
 }
 
 /* ---------- 角色维度跟随（轻量轮询 /player/entity） ----------

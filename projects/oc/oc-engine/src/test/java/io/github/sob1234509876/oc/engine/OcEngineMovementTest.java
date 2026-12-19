@@ -303,6 +303,44 @@ class OcEngineMovementTest {
     }
 
     @Test
+    @DisplayName("本体转向转速积分：朝向差 0.25 圈、rotationSpeed=1/8 → 第一个行走 tick 恰好转 0.125 圈")
+    void bodyRotationIntegratesAtTheConfiguredRate() {
+        OcEngine engine = OcEngineTestSupport.engine(13L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 4L, 8L);
+        var slowTurner = OcEngineTestSupport.entity("slow-turner");
+        slowTurner.setRotationSpeed(1d / 8d);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine, slowTurner, dimension, 4L, 4L);
+        // Due south from the initial east facing = a quarter-circle turn (target rotation 0.25).
+        entity.getOrderQueue().offer(new OcEngineMoveOrder("test",
+                new OcEngineLocation(dimension, 4L, 8L)));
+        // Tick one promotes and plans the order (movement runs before the progress system), so
+        // the first facing integration happens on the second tick — exactly one budget step.
+        engine.tick();
+        assertEquals(0d, entity.getRotation(), 1e-9, "no facing before the order walks");
+        engine.tick();
+        assertEquals(0.125d, entity.getRotation(), 1e-9, "one tick turned exactly 1/8 circle");
+        engine.tick();
+        assertEquals(0.25d, entity.getRotation(), 1e-9, "the third tick completes the quarter");
+    }
+
+    @Test
+    @DisplayName("默认转速 1：任何 ≤1 圈的转向在一个行走 tick 内完成（向后兼容瞬切）")
+    void defaultRotationSpeedSnapsWithinOneWalkingTick() {
+        OcEngine engine = OcEngineTestSupport.engine(14L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 4L, 8L);
+        OcEngineEntityInstance entity = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("snapper"), dimension, 4L, 4L);
+        entity.getOrderQueue().offer(new OcEngineMoveOrder("test",
+                new OcEngineLocation(dimension, 4L, 8L)));
+        engine.tick();
+        engine.tick();
+        assertEquals(0.25d, entity.getRotation(), 1e-9,
+                "the default rotation speed still completes a quarter-circle in one walk tick");
+    }
+
+    @Test
     @DisplayName("贴墙渐近滑动陷阱：订单在绝对进度窗口（1200 tick / 0.5 瓦）内终结，后续订单继续执行")
     void asymptoticSlideTrapDiesWithinTheAbsoluteWindow() {
         OcEngine engine = OcEngineTestSupport.engine(11L);

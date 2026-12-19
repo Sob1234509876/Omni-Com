@@ -142,6 +142,35 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   failure and the movement windows handle a genuinely doomed walk). The
   probe is bounded (8192 expansions, sub-millisecond) and runs on the
   REST thread, never on the engine thread.
+- The entity sync channel split by change frequency. The entity-update
+  rows streamed the four component detail slots (factory/carrier/
+  inventories/builder) on every tick for every moving unit — the bulk of
+  a 45-90 KB frame — although details are low-frequency state. The rows
+  now carry movement/scalar fields only (id, type, position, rotation,
+  radius, health, shield; building rows keep their slots), and a new
+  `entity-changed` frame carries the ids whose detail fields changed
+  during the cycle (the tracker's per-tick diff distinguishes detail
+  changes from position-only ones; capped at 256 ids per frame, the
+  overflow re-reports next cycle). Clients pull the full projection per
+  id from the new GET /public/oc/entity endpoint (same wire shape the
+  old rows carried, across all loaded dimensions, 404 when gone) —
+  event-driven, no TTL, no cache: unknown ids are ignored, in-flight ids
+  deduplicated, fetches capped at 8 concurrent. Order snapshots swapped
+  their TTL cache for a fixed-period verification (250 ms per round,
+  unconditional re-fetch of selected entities, in-flight dedup kept):
+  the snapshot map is a mirror fed by frames plus verification, not a
+  cache. Details of entities neither in view nor selected no longer
+  refresh automatically — that is the intended scope of the verification.
+- Entity types gained a turning rate. `rotationSpeed` (circles per tick,
+  1.0 = a full 360 degree turn in one tick, default 1.0) on entity and
+  turret types integrates the facing towards its target instead of
+  snapping: the walking facing, the load/board displacement facing and
+  the turret barrel tracking all advance at most one rotationSpeed step
+  per tick (with correct wrapping across the 0/1 boundary), so any
+  up-to-one-circle turn still completes inside one tick at the default
+  (backwards compatible) while a smaller rate turns over time. Bullets
+  keep their instant launch direction. The registry entity entries
+  carry the value for future client-side facing interpolation.
 - One login sequence mints at most one player body. Every private
   endpoint re-resolves the record through `currentPlayer`, whose opening
   base staging ran on two separate entries (the profile's lazy creation

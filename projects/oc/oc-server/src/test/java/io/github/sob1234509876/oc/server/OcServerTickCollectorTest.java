@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -164,8 +165,8 @@ class OcServerTickCollectorTest {
     }
 
     @Test
-    @DisplayName("实体行携带组件摘要槽位；无组件时槽位为 null")
-    void entityLinesCarryTheComponentSummarySlots() {
+    @DisplayName("实体行为瘦身行：只带运动/标量槽位，详情四槽位不随行（entity-changed 通道负责）")
+    void entityLinesAreSlimMovementRows() {
         var collector = new OcServerTickCollectorService();
 
         var withComponents = payload(5, 2, "100");
@@ -184,12 +185,14 @@ class OcServerTickCollectorTest {
 
         var lines = collector.drainEntityChanges(128);
         assertEquals(2, lines.size());
-        assertSameFactory(factory, lines.get(0).get("factory"));
-        assertEquals(java.util.List.of(inventory), lines.get(0).get("inventories"));
-        assertNull(lines.get(0).get("carrier"));
-        assertNull(lines.get(0).get("builder"));
-        assertNull(lines.get(1).get("factory"));
-        assertNull(lines.get(1).get("inventories"));
+        assertFalse(lines.get(0).containsKey("factory"));
+        assertFalse(lines.get(0).containsKey("inventories"));
+        assertFalse(lines.get(0).containsKey("carrier"));
+        assertFalse(lines.get(0).containsKey("builder"));
+        assertEquals("100", lines.get(0).get("health"));
+        assertEquals(2.0, lines.get(0).get("x"));
+        assertFalse(lines.get(1).containsKey("factory"));
+        assertFalse(lines.get(1).containsKey("inventories"));
     }
 
     @Test

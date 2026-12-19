@@ -76,6 +76,7 @@ class OcServerContentEndpointsTest {
         player.setMaxSpeed(1.0d);
         player.setAccelerationSpeed(1.0d);
         player.setDecelerationSpeed(1.0d);
+        player.setRotationSpeed(1.0d);
 
         var entities = service.registry("entity", null).getBody();
         assertNotNull(entities);
@@ -86,9 +87,12 @@ class OcServerContentEndpointsTest {
                 "the entry carries the type's max speed (tiles per tick)");
         assertEquals(player.getAccelerationSpeed(), entry.getAccelerationSpeed());
         assertEquals(player.getDecelerationSpeed(), entry.getDecelerationSpeed());
+        assertEquals(player.getRotationSpeed(), entry.getRotationSpeed(),
+                "the entry carries the type's turning rate (circles per tick)");
         assertTrue(entities.stream().allMatch(candidate -> candidate.getMaxSpeed() != null
                         && candidate.getAccelerationSpeed() != null
-                        && candidate.getDecelerationSpeed() != null),
+                        && candidate.getDecelerationSpeed() != null
+                        && candidate.getRotationSpeed() != null),
                 "every entity entry carries the kinematics");
 
         // Only the entity kind moves: building/item entries answer null for all three fields,
@@ -97,7 +101,8 @@ class OcServerContentEndpointsTest {
         assertNotNull(buildings);
         assertTrue(buildings.stream().allMatch(candidate -> candidate.getMaxSpeed() == null
                         && candidate.getAccelerationSpeed() == null
-                        && candidate.getDecelerationSpeed() == null),
+                        && candidate.getDecelerationSpeed() == null
+                        && candidate.getRotationSpeed() == null),
                 "building entries carry no kinematics");
     }
 

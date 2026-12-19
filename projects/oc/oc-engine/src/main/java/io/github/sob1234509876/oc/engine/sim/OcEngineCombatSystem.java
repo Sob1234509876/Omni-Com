@@ -543,9 +543,12 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         double dx = target.getLocation().getX() - centerX;
         double dy = target.getLocation().getY() - centerY;
         // Turret instances are the only thing combat turns: the barrel tracks the target even
-        // while the carrier body keeps its movement heading.
+        // while the carrier body keeps its movement heading. The turret type's rotation speed
+        // integrates the turn, so a slow barrel swings onto the target over several ticks.
         if (dx * dx + dy * dy > 1e-12d) {
-            turret.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
+            turret.setRotation(OcEngineMovementSystem.rotateToward(turret.getRotation(),
+                    OcEngineMovementSystem.rotationOf(dx, dy),
+                    turret.getType().getRotationSpeed()));
         }
         if (turret.getTicksSinceAttack() < Math.max(1, turret.getType().getTicksPerAttack())) {
             return;

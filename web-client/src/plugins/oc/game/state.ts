@@ -172,6 +172,14 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
   } else {
     const previous = entities.get(line.id);
     const rotation = line.rotation ?? previous?.rotation ?? 0;
+    // 详情四槽位不随移动行下发（低频状态走 entity-changed ID 通道）：槽位缺席
+    // （undefined）= 未变，保留已有值；显式 null = 服务端确认无该组件。REST 快照的
+    // 全量行始终带槽位（null 或对象），照常覆盖。
+    const factory = line.factory === undefined ? (previous?.factory ?? null) : line.factory;
+    const carrier = line.carrier === undefined ? (previous?.carrier ?? null) : line.carrier;
+    const inventories =
+      line.inventories === undefined ? (previous?.inventories ?? null) : line.inventories;
+    const builder = line.builder === undefined ? (previous?.builder ?? null) : line.builder;
     const entity: GameEntity = {
       id: line.id,
       typeName: line.typeName,
@@ -183,10 +191,10 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       health: line.health,
       shield: line.shield,
       radius: line.radius ?? previous?.radius ?? DEFAULT_ENTITY_RADIUS,
-      factory: line.factory ?? null,
-      carrier: line.carrier ?? null,
-      inventories: line.inventories ?? null,
-      builder: line.builder ?? null,
+      factory,
+      carrier,
+      inventories,
+      builder,
     };
     entities.set(line.id, entity);
     mirrorDetails(line.id, entity);

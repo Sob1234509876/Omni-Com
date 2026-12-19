@@ -7,6 +7,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
 import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
@@ -26,6 +27,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // target death). Bullet speed is one tile per tick in this suite, so the flight math stays
 // readable. One behaviour group per @Test.
 class OcEngineCombatTest {
+
+    @Test
+    @DisplayName("炮塔转速受限：追踪目标按 rotationSpeed 逐 tick 积分，首 tick 后未对准")
+    void limitedTurretRotationSpeedTracksOverSeveralTicks() {
+        OcEngine engine = OcEngineTestSupport.engine(20L);
+        var gunnerType = OcEngineTestSupport.entity("slow-turret");
+        gunnerType.setTeam(OcEngineTeams.ENEMY);
+        var turretType = OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5);
+        turretType.setRotationSpeed(1d / 8d);
+        gunnerType.getTurrets().add(turretType);
+        OcEngineEntityInstance attacker = OcEngineInstances.spawn(engine, gunnerType,
+                OcEngineTestSupport.dimension(engine), 5L, 5L);
+        // The victim sits due south: a quarter-circle turn from the turret's initial east facing.
+        OcEngineInstances.spawn(engine, OcEngineTestSupport.entity("victim"),
+                OcEngineTestSupport.dimension(engine), 5L, 9L);
+
+        engine.tick();
+        var turret = (OcEngineTurretInstance) attacker.getTurrets().get(0);
+        assertEquals(0.125d, turret.getRotation(), 1e-9,
+                "the first tick turned exactly one rotationSpeed step, not the full quarter");
+        engine.tick();
+        assertEquals(0.25d, turret.getRotation(), 1e-9, "the second tick completes the turn");
+    }
 
     private static OcEngineEntityInstance gunner(OcEngine engine, long tileX, long tileY) {
         // The enemy team judges every non enemy camp hostile, so the gunner's acquisition, its

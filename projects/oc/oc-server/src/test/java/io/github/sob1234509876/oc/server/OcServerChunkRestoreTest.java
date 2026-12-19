@@ -328,8 +328,8 @@ class OcServerChunkRestoreTest {
     }
 
     @Test
-    @DisplayName("文档保真：脏表存 uncapped 库存清单，推送行保持截断摘要")
-    void dirtyMapFilesTheUncappedDocWhileTheWireLineTruncates() {
+    @DisplayName("文档保真：脏表存 uncapped 库存清单，推送行为瘦身行（详情走 entity-changed ID 通道）")
+    void dirtyMapFilesTheUncappedDocWhileTheWireRowIsSlim() {
         var fx = restoreFixture();
         var dimension = fx.engine.dimensions().get(0);
         var hauler = spawnHauler(fx, 2L, 2L);
@@ -347,7 +347,7 @@ class OcServerChunkRestoreTest {
         assertNotNull(wire.getInventories());
         assertEquals(1, wire.getInventories().size());
         assertEquals(OcServerEngineService.INVENTORY_ITEMS_CAP, wire.getInventories().get(0)
-                .getItems().size(), "the wire summary truncates at the cap");
+                .getItems().size(), "the wire projection truncates at the cap");
         assertTrue(wire.getInventories().get(0).isTruncated(), "the cut is flagged");
 
         var doc = fx.engineService.entityDoc(hauler);
@@ -369,18 +369,22 @@ class OcServerChunkRestoreTest {
         assertEquals(10, filed.getInventories().get(0).getItems().size(),
                 "the dirty map files the doc variant the save pass persists");
 
-        // The push line keeps the capped shape — the wire never carries the uncapped floor.
+        // The push row is slim: movement fields only, NO detail slots — the stock change rides
+        // the entity-changed id channel and the REST projection carries the capped floor.
         var line = fx.tickCollector.drainEntityChanges(128).stream()
                 .filter(candidate -> candidate.get("id")
                         .equals(OcServerEngineService.apiId(hauler.getId())))
                 .findFirst().orElseThrow();
-        @SuppressWarnings("unchecked")
-        var lineInventories = (List<OcServerApiEntity.Inventory>)
-                line.get(OcServerApiEntity.INVENTORIES_FIELD);
-        assertEquals(OcServerEngineService.INVENTORY_ITEMS_CAP,
-                lineInventories.get(0).getItems().size(),
-                "the pushed row truncates at the cap");
-        assertTrue(lineInventories.get(0).isTruncated(), "the pushed row flags the cut");
+        assertFalse(line.containsKey(OcServerApiEntity.INVENTORIES_FIELD),
+                "the pushed row carries no inventories slot (entity-changed owns details)");
+        assertFalse(line.containsKey(OcServerApiEntity.FACTORY_FIELD),
+                "the pushed row carries no factory slot");
+        assertFalse(line.containsKey(OcServerApiEntity.CARRIER_FIELD),
+                "the pushed row carries no carrier slot");
+        assertFalse(line.containsKey(OcServerApiEntity.BUILDER_FIELD),
+                "the pushed row carries no builder slot");
+        assertTrue(line.containsKey(OcServerApiEntity.HEALTH_FIELD),
+                "the movement/scalar fields still stream");
     }
 
     @Test

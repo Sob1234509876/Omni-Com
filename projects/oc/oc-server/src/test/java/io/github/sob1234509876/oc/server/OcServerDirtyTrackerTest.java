@@ -1,7 +1,9 @@
 package io.github.sob1234509876.oc.server;
 
+import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
+import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
@@ -27,6 +29,45 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // The dirty tracker: first sight back-fills the chunk and emits its frame, entity deltas surface
 // as add/remove markers per tick, bullets are filtered out, and removals are keyed for deletion.
 class OcServerDirtyTrackerTest {
+
+    @Test
+    @DisplayName("详情字段变更与仅位置变更分流：前者进 entity-changed id 集，后者不进")
+    void detailChangesAndPositionChangesSplitIntoDifferentChannels() {
+        var fx = OcServerTestSupport.fixture();
+        var mover = fx.spawnPlayer(2, 2);
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
+        fx.tickCollector.drainEntityChanges(128);
+
+        // Position-only change: streams on the entity-update rows, never on the id channel.
+        mover.setLocation(new OcEnginePreciseLocation(fx.engine.dimensions().get(0), 5.5d, 2.5d));
+        fx.dirtyTracker.afterTick(fx.engine);
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty(),
+                "a position-only change files no entity-changed id");
+
+        // Detail change (a stock floor appears): the id rides the entity-changed channel.
+        var bag = (io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance)
+                mover.getInventories().get(0);
+        OcEngineInventoryAccess.put(bag,
+                (io.github.sob1234509876.oc.engine.gt.OcEngineItem)
+                        fx.engine.registryOf(io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem.class)
+                                .get(OcEngine.IRON_ORE_ITEM_KEY),
+                OcGggBigIntegerNumber.of(BigInteger.TWO));
+        fx.dirtyTracker.afterTick(fx.engine);
+        var detailIds = fx.dirtyTracker.drainDetailChangedEntityIds(256);
+        assertEquals(1, detailIds.size(), "exactly the changed entity's id");
+        assertTrue(detailIds.contains(OcServerEngineService.apiId(mover.getId())),
+                "the id is the entity whose details changed");
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty(),
+                "the drain removes reported ids (no duplicates next cycle)");
+
+        // A fresh entity with components files its id too: its details never streamed.
+        var spawned = fx.spawnPlayer(8, 8);
+        fx.dirtyTracker.afterTick(fx.engine);
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256)
+                .contains(OcServerEngineService.apiId(spawned.getId())),
+                "a fresh entity with components rides the id channel");
+    }
 
     @Test
     @DisplayName("首次扫描回填现有实体并发出 chunk 帧，新实体在下一 tick 进入脏表")

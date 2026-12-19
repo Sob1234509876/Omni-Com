@@ -64,6 +64,18 @@ public class OcServerReadService {
         return ResponseEntity.ok(me);
     }
 
+    // The full entity projection behind GET /public/oc/entity?id= (the entity-changed ID
+    // channel's pull side): the same wire shape an entity-update row used to carry, WITH the
+    // four component detail slots. 404 (description header) when the id is not live in the
+    // loaded world — the client drops the fetch silently, the remove frames own deletion.
+    public ResponseEntity<@Nullable OcServerApiEntity> getEntity(long entityId) {
+        try {
+            return ResponseEntity.ok(ocServerEngineService.entityViewById(entityId));
+        } catch (@NonNull OcServerCommandRejected e) {
+            return error(e);
+        }
+    }
+
     // The player entity snapshot behind GET /private/oc/player/entity: the client's
     // jump-to-player camera data source. Errors follow the shared contract (status code plus
     // description header).

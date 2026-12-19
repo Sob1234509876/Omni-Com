@@ -4,6 +4,7 @@ export const endpoints = {
   ping: "/public/oc/ping",
   chunk: "/public/oc/chunk",
   entities: "/public/oc/entities",
+  entity: "/public/oc/entity",
   registry: "/public/oc/registry",
   i18n: "/public/oc/i18n",
   player: "/private/oc/player",

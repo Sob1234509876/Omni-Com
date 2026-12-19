@@ -733,7 +733,9 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         double dx = targetX - fromX;
         double dy = targetY - fromY;
         if (dx * dx + dy * dy > 1e-12d) {
-            entity.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
+            entity.setRotation(OcEngineMovementSystem.rotateToward(entity.getRotation(),
+                    OcEngineMovementSystem.rotationOf(dx, dy),
+                    entity.getType().getRotationSpeed()));
         }
         double distance = Math.sqrt(dx * dx + dy * dy);
         if (distance > BOARD_CONTACT_RADIUS) {
