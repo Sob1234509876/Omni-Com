@@ -35,6 +35,7 @@ import {
   applyMovementDeltas,
   applyOrderUpdate,
   applyRemovals,
+  removeEntityEverywhere,
   applyPortalUpdate,
   applySnapshot,
   bootstrap as worldBootstrap,
@@ -157,18 +158,43 @@ async function pollEntities(): Promise<void> {
   // 走起来一顿一顿，和中心区块的单位不同步
   const dimension = currentDimensionId.value;
   const issuedAt = performance.now();
+  const chunksThisRound = viewportChunks();
   const results = await Promise.allSettled(
-    viewportChunks().map(async (chunk) => {
+    chunksThisRound.map(async (chunk) => {
       const list = await getEntities(dimension, chunk.x, chunk.y);
       if (performance.now() - issuedAt > ENTITY_POLL_MAX_LATENCY_MS) {
         throw new Error("stale entity snapshot");
       }
-      return list;
+      return { chunk, list };
     }),
   );
   const now = performance.now();
+  // #1 周期校验 = set 语义：每轮 fulfilled 响应就是该轮所询区块的实体集合权威快照。
+  // ingest 后，对每个 fulfilled 区块遍历已知实体——同区块但不在本轮并集里的 = 已消失
+  // （击杀），本地移除；跨区块移动者在本轮另一区块的响应里，并集保护它不被误删；
+  // 某区块响应被 800ms 时延守卫丢弃时该区块不参与 sweep，其成员不动，下一轮自然对齐。
+  const roundUnion = new Set<number>();
+  const fulfilledChunks: Array<{ cx: number; cy: number }> = [];
   for (const result of results) {
-    if (result.status === "fulfilled") ingestEntities(result.value, now);
+    if (result.status !== "fulfilled") continue;
+    for (const item of result.value.list) roundUnion.add(item.id);
+    fulfilledChunks.push({
+      cx: Math.floor(result.value.chunk.x / CHUNK_TILES),
+      cy: Math.floor(result.value.chunk.y / CHUNK_TILES),
+    });
+    ingestEntities(result.value.list, now);
+  }
+  for (const { cx, cy } of fulfilledChunks) {
+    for (const [id, entity] of entities) {
+      if (entity.dimensionId !== dimension) continue;
+      if (
+        Math.floor(entity.x / CHUNK_TILES) === cx &&
+        Math.floor(entity.y / CHUNK_TILES) === cy &&
+        !roundUnion.has(id)
+      ) {
+        removeEntityEverywhere(id, now);
+      }
+    }
   }
   // 选中实体的订单快照固定周期校验：路线虚线的数据源。WS order-update 帧断连窗口
   // 会丢，这里的无条件重拉（无 TTL，在途去重）保证下一轮 250ms 必有确认快照

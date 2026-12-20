@@ -139,14 +139,19 @@ export function displayNameOfKey(key: string): string {
   return key;
 }
 
-/** 配方列表（produce/train/build 下拉数据源）；带 category 标记的按类过滤，无标记全显 */
+/**
+ * 配方列表（produce/train/build 下拉数据源）：服务端在 recipe 条目上发 category
+ * 家族标记，这里按入参**精确匹配**过滤——建造配方不再泄漏进工厂生产框。无标记
+ * 条目仅作旧服务端兼容回退（仅在列表里完全没有带标记条目时显示）。
+ */
 export function recipes(category?: string): OcRegistryEntry[] {
   const all = entriesOf("recipe");
   if (category === undefined) return all;
-  return all.filter((entry) => {
-    const tag = capsOf(entry).category;
-    return tag === undefined || tag === category;
-  });
+  const tagged = all.filter((entry) => entry.category === category);
+  if (tagged.length > 0 || all.every((entry) => entry.category === undefined)) {
+    return tagged.length > 0 ? tagged : all;
+  }
+  return tagged;
 }
 
 /* ---------- 宽松能力嗅探 ---------- */

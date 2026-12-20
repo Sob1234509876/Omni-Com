@@ -246,6 +246,25 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   (backwards compatible) while a smaller rate turns over time. Bullets
   keep their instant launch direction. The registry entity entries
   carry the value for future client-side facing interpolation.
+- Construction became a visible site: paying a build order now
+  instantiates the building body immediately as a translucent
+  under-construction site (full health, occupies the footprint, cannot be
+  operated or regenerated — only destruction removes it, and a second
+  order pointed at the same footprint now fails at the start gate instead
+  of stacking a second body). Completion promotes the site in place; a
+  site destroyed mid-build fails the order with the materials sunk. The
+  builder faces the footprint centre at its configured turning rate, the
+  entity/building wire rows carry `isBuilding` (the client renders sites
+  translucent), and a construction document restores complete after a
+  restart. New player commands pause, resume and cancel an entity's
+  whole order queue (build cancel refunds the paid inputs and demolishes
+  the site; production needs no refund — its payment is atomic per
+  batch), and the order summaries carry the queue's paused state.
+- Recipe registry entries now carry their family tag (`produce`/`train`/
+  `build`) and their input rows (item key + exact amount string), so the
+  client's pickers filter precisely and can show recipe costs — the
+  server previously described a category field it never actually sent,
+  and every recipe leaked into every picker.
 - One login sequence mints at most one player body. Every private
   endpoint re-resolves the record through `currentPlayer`, whose opening
   base staging ran on two separate entries (the profile's lazy creation

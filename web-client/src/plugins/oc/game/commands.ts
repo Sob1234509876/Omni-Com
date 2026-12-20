@@ -159,24 +159,31 @@ function builderComponentId(entityId: number): number {
   return entityDetails.get(entityId)?.builder?.id ?? entityId;
 }
 
-/** PRODUCE：代表性实体发起点，amount = batchSize 或输入值（natural 字符串） */
-export function commandProduce(entityId: number, recipeName: string, amount: string): void {
+/**
+ * PRODUCE：factoryId 是工厂组件实例 id（多工厂实体按面板子段显式寻址）；amount =
+ * batchSize 或输入值（natural 字符串）
+ */
+export function commandProduce(
+  entityId: number,
+  factoryId: number,
+  recipeName: string,
+  amount: string,
+): void {
   void issue("produce", {
-    componentId: factoryComponentId(entityId),
+    componentId: factoryId,
     recipeName,
     amount,
   }, false);
 }
 
-/** TRAIN：配方经实体配方注册表解析（不发 unitName） */
-export function commandTrain(entityId: number, recipeName: string): void {
+/** TRAIN：同 PRODUCE，按显式 factoryId 寻址 */
+export function commandTrain(entityId: number, factoryId: number, recipeName: string): void {
   void issue("train", {
-    componentId: factoryComponentId(entityId),
+    componentId: factoryId,
     recipeName,
   }, false);
 }
 
-/* ---------- 卸下 / 转移（库存组件） ---------- */
 
 /** UNLOAD：过滤槽位全部可选 → 只发 entityId（卸全部） */
 export function commandUnload(entityId: number): void {
@@ -227,8 +234,21 @@ export function commandCancelOrders(entityId: number): void {
 
 /* ---------- 建造（放置模式结束后由画布左键触发） ---------- */
 
-/** BUILD：对每个选中的建造者逐个发（componentId = 建造者组件 id） */
-export function commandBuild(recipeName: string, x: number, y: number): void {
+/**
+ * BUILD：显式 builderId 时单发（多建造者实体按面板子段寻址）；缺省对每个选中的
+ * 建造者逐个发（componentId = 建造者组件 id）
+ */
+export function commandBuild(recipeName: string, x: number, y: number, builderId?: number): void {
+  if (builderId !== undefined) {
+    void issue("build", {
+      componentId: builderId,
+      recipeName,
+      dimensionId: currentDimensionId.value,
+      x,
+      y,
+    }, false);
+    return;
+  }
   const builders = pruneSelection();
   if (builders.length === 0) return;
   let accepted = 0;

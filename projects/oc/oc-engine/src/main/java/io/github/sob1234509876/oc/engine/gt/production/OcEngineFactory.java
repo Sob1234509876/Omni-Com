@@ -37,4 +37,10 @@ public class OcEngineFactory
     @NonNull
     private OcGggIntegerNumber speedMultiplier = OcEngineAmounts.ONE;
 
+    // Advance stride in ticks: the order progress system advances this factory's current order
+    // every Nth tick (content slowness knob — integer quantities cannot express fractional
+    // multipliers, so a production-rate ÷3 is a stride of 3). Default 1 = advance every tick.
+    private int tickStride = 1;
+
+
 }

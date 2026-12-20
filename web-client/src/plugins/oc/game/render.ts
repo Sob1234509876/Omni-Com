@@ -15,7 +15,13 @@ import {
 } from "./state";
 import { waypointsOf } from "./orders";
 import { capsOfType } from "./registry";
-import { CHUNK_KEEP_RANGE, CHUNK_TILES, PAN_BOOST_FACTOR } from "./constants";
+import {
+  CHUNK_KEEP_RANGE,
+  CHUNK_TILES,
+  HOSTILE_COLOR,
+  PAN_BOOST_FACTOR,
+  TEAM_RING_COLORS,
+} from "./constants";
 import { capsOf, entryOf } from "./registry";
 import { loadTexture, resolveTextureUrl } from "./textures";
 
@@ -213,6 +219,31 @@ export class GameRenderer {
         selectedIds.value.includes(building.id) ? accent : null,
       );
       if (ghost) ctx.globalAlpha = 1;
+      // #3 炮塔：带炮塔建筑（turret-post）画炮管（短粗线段按 turretRotation 指向；
+      // 资源里无独立炮塔贴图，线段是明示取舍）。中心 = footprint 中心。
+      if (building.turretRotation !== null && building.turretRotation !== undefined) {
+        const cx2 = sx + (building.width * ts) / 2;
+        const cy2 = sy + (building.height * ts) / 2;
+        const angle = building.turretRotation * Math.PI * 2;
+        const len = ts * 0.9;
+        ctx.strokeStyle = "#4d5836";
+        ctx.lineWidth = Math.max(2, ts * 0.16);
+        ctx.beginPath();
+        ctx.moveTo(cx2, cy2);
+        ctx.lineTo(cx2 + Math.cos(angle) * len, cy2 + Math.sin(angle) * len);
+        ctx.stroke();
+      }
+      // #11 血条/盾条：health < maxHealth 时画（血条在盾条上方），宽度 = 占地宽。
+      this.drawBars(
+        ctx,
+        sx,
+        sy,
+        building.width * ts,
+        building.health,
+        building.shield,
+        building.maxHealth,
+        building.maxShield,
+      );
     }
   }
 
@@ -280,15 +311,73 @@ export class GameRenderer {
     const accent = this.accent();
     for (const entity of entities.values()) {
       if (entity.dimensionId !== dimension) continue;
+      // #2 旋转：优先用 interp 的显示旋转（线性插值），缺席回退实体 rotation
+      const rotation = interp.rotOf(entity.id) ?? entity.rotation;
       const display = interp.displayOf(entity.id) ?? { x: entity.x, y: entity.y };
       const sx = this.camera.worldToScreenX(display.x, this.width);
       const sy = this.camera.worldToScreenY(display.y, this.height);
       const cull = Math.max(entity.radius * ts, ts) * 2;
       if (sx < -cull || sx > this.width + cull || sy < -cull || sy > this.height + cull) continue;
-      drawEntity(ctx, entity, sx, sy, ts, now);
+      drawEntity(ctx, { ...entity, rotation }, sx, sy, ts, now);
+      // #10 选中圈按阵营着色（undead 系红、玩家阵营绿、未知回退 accent）
       if (selectedIds.value.includes(entity.id)) {
-        drawSelectionRing(ctx, sx, sy, entity.radius * ts * 1.15, accent);
+        const teamColor = entity.team !== null ? TEAM_RING_COLORS[entity.team] : undefined;
+        drawSelectionRing(ctx, sx, sy, entity.radius * ts * 1.15, teamColor ?? accent);
       }
+      // #3 炮塔：坦克等带炮塔单位画短粗线段炮管按 turretRotation 指向（无独立炮塔
+      // 贴图资源，线段是明示取舍）；turretAngle 客户端跟踪 + wire 值均按此绘制。
+      if (entity.turretRotation !== null && entity.turretRotation !== undefined) {
+        const angle = entity.turretRotation * Math.PI * 2;
+        const len = entity.radius * ts * 1.2;
+        ctx.strokeStyle = "#4d5836";
+        ctx.lineWidth = Math.max(2, ts * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(angle) * len, sy + Math.sin(angle) * len);
+        ctx.stroke();
+      }
+      // #11 血条/盾条：宽度 = 半径×2（钳最小 18px），血条在盾条上方
+      this.drawBars(
+        ctx,
+        sx - (entity.radius * ts),
+        sy - (entity.radius * ts) - ts * 0.5,
+        Math.max(entity.radius * 2 * ts, 18),
+        entity.health,
+        entity.shield,
+        entity.maxHealth,
+        entity.maxShield,
+      );
+    }
+  }
+
+  /** #11 血条/盾条：底黑 + 红（生命）+ 蓝（护盾），血条在盾条上方；上限缺席不画对应条 */
+  private drawBars(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    widthPx: number,
+    health: string,
+    shield: string,
+    maxHealth: string | null | undefined,
+    maxShield: string | null | undefined,
+  ): void {
+    const maxHp = Number(maxHealth ?? NaN);
+    const maxSp = Number(maxShield ?? NaN);
+    const h = Math.max(3, widthPx * 0.12);
+    const gap = 2;
+    let top = y;
+    if (Number.isFinite(maxHp) && maxHp > 0) {
+      ctx.fillStyle = "#101010";
+      ctx.fillRect(x, top, widthPx, h);
+      ctx.fillStyle = "#d04040";
+      ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, Number(health) / maxHp)), h);
+      top += h + gap;
+    }
+    if (Number.isFinite(maxSp) && maxSp > 0) {
+      ctx.fillStyle = "#101010";
+      ctx.fillRect(x, top, widthPx, h);
+      ctx.fillStyle = "#4080e0";
+      ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, Number(shield) / maxSp)), h);
     }
   }
 

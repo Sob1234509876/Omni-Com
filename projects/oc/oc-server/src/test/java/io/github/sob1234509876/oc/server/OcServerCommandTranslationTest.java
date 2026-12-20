@@ -42,10 +42,12 @@ import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandType;
 import io.github.sob1234509876.oc.server.service.OcServerCommandRejected;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
+import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
+import java.util.Map;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -125,6 +127,106 @@ class OcServerCommandTranslationTest {
                 () -> fx.engineService.submitCommand(command));
         assertEquals(400, rejected.getStatus());
         assertEquals("Destination tile is impassable", rejected.getMessage());
+    }
+
+    @Test
+    @DisplayName("PAUSE/RESUME/CANCEL_ORDERS：归属校验 + 队列语义（非属主 403，属主暂停/恢复/清空）")
+    void pauseResumeCancelOrdersTranslateAndGateOwnership() {
+        var fx = fixture();
+        var player = fx.spawnPlayer(2, 2);
+        var entityId = OcServerEngineService.apiId(player.getId());
+
+        var pause = fx.command(OcServerApiCommandType.PAUSE_ORDERS);
+        pause.setEntityId(entityId);
+        assertDoesNotThrow(() -> fx.engineService.submitCommand(pause));
+
+        var pauseForeign = fx.command(OcServerApiCommandType.PAUSE_ORDERS);
+        pauseForeign.setEntityId(entityId);
+        pauseForeign.setPlayerId(OcServerTestSupport.PLAYER + 1);
+        var rejected = assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(pauseForeign));
+        assertEquals(403, rejected.getStatus());
+
+        var resume = fx.command(OcServerApiCommandType.RESUME_ORDERS);
+        resume.setEntityId(entityId);
+        assertDoesNotThrow(() -> fx.engineService.submitCommand(resume));
+
+        var cancel = fx.command(OcServerApiCommandType.CANCEL_ORDERS);
+        cancel.setEntityId(entityId);
+        assertDoesNotThrow(() -> fx.engineService.submitCommand(cancel));
+    }
+
+    @Test
+    @DisplayName("建筑行带 isBuilding；订单摘要带 paused（队列暂停态）")
+    void buildingRowsCarryIsBuildingAndSummariesCarryPaused() {
+        var fx = fixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var warehouseType = (OcEngineBuilding) fx.engine.registryOf(OcEngineApiBuilding.class)
+                .get(OcEngine.WAREHOUSE_BUILDING_KEY);
+        var warehouse = OcEngineInstances.instantiate(fx.engine, warehouseType);
+        warehouse.setLocation(new OcEngineLocation(dimension, 4L, 4L));
+        dimension.loadChunk(0L, 0L).placeBuilding(warehouse);
+
+        var completeRow = fx.engineService.chunkView(0L, 0L, 0L).getBuildings().get(0);
+        assertFalse(completeRow.isBuilding(), "a complete building answers false");
+
+        warehouse.setBuilding(true);
+        var ghostRow = fx.engineService.chunkView(0L, 0L, 0L).getBuildings().get(0);
+        assertTrue(ghostRow.isBuilding(), "the wire row carries the construction state");
+    }
+
+    @Test
+    @DisplayName("订单摘要带 paused：pause-orders 后 current.paused=true，resume 后 false")
+    void orderSummaryCarriesPausedFromTheQueue() {
+        var fx = fixture();
+        var player = fx.spawnPlayer(2, 2);
+        var entityId = OcServerEngineService.apiId(player.getId());
+
+        var move = fx.command(OcServerApiCommandType.MOVE);
+        move.setEntityId(entityId);
+        move.setDimensionId(0L);
+        move.setX(5.5);
+        move.setY(5.5);
+        fx.engineService.submitCommand(move);
+        // 让订单晋升为 current（暂停不产生摘要：current 为 null 时无 paused 槽位可断言）
+        fx.engine.tick();
+
+        var pause = fx.command(OcServerApiCommandType.PAUSE_ORDERS);
+        pause.setEntityId(entityId);
+        fx.engineService.submitCommand(pause);
+        var pausedSnapshot = fx.orderFrameService.snapshot(player.getOrderQueue());
+        var pausedSummary = (Map<?, ?>) pausedSnapshot.get("current");
+        assertTrue(Boolean.TRUE.equals(pausedSummary.get("paused")),
+                "the paused queue stamps paused=true on the current summary");
+
+        var resume = fx.command(OcServerApiCommandType.RESUME_ORDERS);
+        resume.setEntityId(entityId);
+        fx.engineService.submitCommand(resume);
+        var resumedSnapshot = fx.orderFrameService.snapshot(player.getOrderQueue());
+        var resumedSummary = (Map<?, ?>) resumedSnapshot.get("current");
+        assertFalse(Boolean.TRUE.equals(resumedSummary.get("paused")),
+                "resume clears the paused flag");
+    }
+
+    @Test
+    @DisplayName("配方投影：三族各带 category（produce/train/build），inputs 行齐备")
+    void recipeProjectionCarriesCategoriesAndInputs() throws Exception {
+        var fx = OcServerTestSupport.fixture();
+        var service = new OcServerContentService(fx.engine);
+        var recipes = service.registry("recipe", null).getBody();
+        assertNotNull(recipes);
+        assertFalse(recipes.isEmpty());
+
+        var produce = recipes.stream().filter(r -> "produce".equals(r.getCategory())).toList();
+        var train = recipes.stream().filter(r -> "train".equals(r.getCategory())).toList();
+        var build = recipes.stream().filter(r -> "build".equals(r.getCategory())).toList();
+        assertFalse(produce.isEmpty(), "produce-family stamped");
+        assertFalse(train.isEmpty(), "train-family stamped");
+        assertFalse(build.isEmpty(), "build-family stamped");
+        assertTrue(recipes.stream().allMatch(r -> r.getCategory() != null),
+                "every recipe carries a category");
+        assertTrue(build.stream().allMatch(r -> r.getInputs() != null && !r.getInputs().isEmpty()),
+                "build recipes carry their input rows");
     }
 
     @Test

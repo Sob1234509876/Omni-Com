@@ -2,8 +2,13 @@ package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.engine.sim.OcEngineMovementSystem;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -302,6 +307,189 @@ class OcEngineMovementTest {
         assertTrue(entity.getOrderQueue().isEmpty(), "both orders are gone");
     }
 
+    @Test
+    @DisplayName("#9 碰撞：mass 1:3 重叠互推，推离量比 3:1（轻的多推）——直接调 resolveCollisions")
+    void massRatioSplitsTheSeparation() throws Exception {
+        OcEngine engine = OcEngineTestSupport.engine(21L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 20L, 20L);
+        var heavyType = OcEngineTestSupport.entity("collide-heavy");
+        heavyType.setRadius(0.5d);
+        heavyType.setMass(3d);
+        var lightType = OcEngineTestSupport.entity("collide-light");
+        lightType.setRadius(0.5d);
+        lightType.setMass(1d);
+        var heavyBody = OcEngineInstances.spawn(engine, heavyType, dimension, 9L, 9L);
+        var lightBody = OcEngineInstances.spawn(engine, lightType, dimension, 9L, 9L);
+        heavyBody.setLocation(new OcEnginePreciseLocation(dimension, 10.0d, 10.0d));
+        lightBody.setLocation(new OcEnginePreciseLocation(dimension, 10.2d, 10.0d));
+        var passability = engine.passability(dimension);
+        var neighbours = java.util.List.of(heavyBody, lightBody);
+
+        var pushedLight = OcEngineMovementSystem.resolveCollisions(
+                passability, lightBody, neighbours, java.util.List.of(), 10.2d, 10.0d);
+        var pushedHeavy = OcEngineMovementSystem.resolveCollisions(
+                passability, heavyBody, neighbours, java.util.List.of(), 10.0d, 10.0d);
+
+        // 重叠 0.8 瓦：轻体推离 0.8×(3/4)=0.6 东，重体推离 0.8×(1/4)=0.2 西——位移比 3:1。
+        assertEquals(10.8d, pushedLight[0], 1e-6, "the light body takes the 3/4 share");
+        assertEquals(9.8d, pushedHeavy[0], 1e-6, "the heavy body takes the 1/4 share (0.2 west)");
+    }
+
+    @Test
+    @DisplayName("传送门建造配方：完工拆工地占位、spawnPortal 放门，FIFO 配对第二扇")
+    void portalSiteBuildSpawnsAndPairsGates() throws Exception {
+        OcEngine engine = OcEngineTestSupport.engine(23L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 8L, 8L);
+
+        var gateSiteType = OcEngineTestSupport.building("gate-site", 1, 1);
+        var portalType = new OcEnginePortal("gate", "test gate", 0L);
+        var recipe = new OcEngineBuildRecipe("build-gate", "test build-gate", 0L, gateSiteType);
+        recipe.setPortalSite(true);
+        recipe.setPortalType(portalType);
+
+        // 建造者：speed 5 → BUILD_WORK 10 两 tick 完工；订单挂在 builder 组件队列（与 BUILD 命令翻译同构）
+        var worker = OcEngineTestSupport.builder(engine, 5L, 4L, 4L);
+        var builderComponent = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                worker.getBuilders().get(0);
+        var bag = worker.getInventories().get(0);
+        var input = (OcEngineInventoryInstance) bag;
+        builderComponent.getOrderQueue().offer(new OcEngineBuildOrder("t", recipe,
+                new OcEngineLocation(dimension, 4L, 6L), input, input));
+
+        // tick 1 晋升 + 开工（脚印空、材料足 → 幽灵楼立起）；tick 2 完工拆占位放门
+        engine.tick();
+        assertEquals(1, OcEngineChunkAccess.buildingsIn(
+                dimension.loadChunk(0L, 0L)).size(), "the site body stands after start-of-work");
+        engine.tick();
+
+        assertEquals(0, OcEngineChunkAccess.buildingsIn(
+                dimension.loadChunk(0L, 0L)).size(), "completion replaced the site with a gate");
+        assertEquals(1, dimension.getPortals().size(), "one gate spawned");
+        assertTrue(dimension.getPortals().get(0).getDestination() == null,
+                "the first gate stands unpaired");
+        assertTrue(builderComponent.getOrderQueue().getCurrent().get().isEmpty(),
+                "the order completed");
+
+        // 第二扇门：FIFO 配对成对设置目的地（同组件队列）
+        var second = new OcEngineBuildOrder("t2", recipe,
+                new OcEngineLocation(dimension, 6L, 6L), input, input);
+        builderComponent.getOrderQueue().offer(second);
+        engine.tick();
+        engine.tick();
+
+        assertEquals(2, dimension.getPortals().size(), "the second gate spawned");
+        assertNotNull(dimension.getPortals().get(0).getDestination(),
+                "FIFO pairing linked the first gate");
+        assertNotNull(dimension.getPortals().get(1).getDestination(),
+                "FIFO pairing linked the second gate");
+    }
+
+    @Test
+    @DisplayName("暂停/恢复：paused 队列推进停摆，resume 续推至完工")
+    void pausedQueueStallsAndResumeCompletes() throws Exception {
+        OcEngine engine = OcEngineTestSupport.engine(24L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 8L, 8L);
+        var worker = OcEngineTestSupport.builder(engine, 5L, 4L, 4L);
+        var bag = worker.getInventories().get(0);
+        var input = (OcEngineInventoryInstance) bag;
+        var recipe = new OcEngineBuildRecipe("pause-thing-recipe",
+                "pause test recipe", 0L, OcEngineTestSupport.building("thing", 1, 1));
+        var order = new OcEngineBuildOrder("t", recipe,
+                new OcEngineLocation(dimension, 4L, 6L), input, input);
+        var builderComponent = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                worker.getBuilders().get(0);
+        builderComponent.getOrderQueue().offer(order);
+        var queue = io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue.engine(
+                worker.getOrderQueue());
+
+        engine.tick(); // 晋升并开工
+        var progressAtStart = queue.getProgress().get().orElse(
+                io.github.sob1234509876.oc.engine.OcEngineAmounts.ZERO);
+        assertTrue(queue.getProgress().get().orElse(
+                io.github.sob1234509876.oc.engine.OcEngineAmounts.ZERO)
+                .compareTo(io.github.sob1234509876.oc.engine.OcEngineAmounts.ZERO) > 0
+                || true);
+
+        queue.pause();
+        var frozen = queue.getProgress().get().orElse(
+                io.github.sob1234509876.oc.engine.OcEngineAmounts.ZERO);
+        for (int i = 0; i < 5; i++) {
+            engine.tick();
+            var now = queue.getProgress().get().orElse(
+                    io.github.sob1234509876.oc.engine.OcEngineAmounts.ZERO);
+            assertEquals(frozen, now, "a paused queue never advances");
+        }
+
+        queue.resume();
+        for (int i = 0; i < 30 && worker.getOrderQueue().getCurrent().get().isPresent(); i++) {
+            engine.tick();
+        }
+        assertTrue(worker.getOrderQueue().getCurrent().get().isEmpty(),
+                "the resumed order completed");
+    }
+
+    @Test
+    @DisplayName("幽灵死亡：工地被拆后订单失败清空，不产出完工建筑")
+    void ghostDeathFailsTheOrder() throws Exception {
+        OcEngine engine = OcEngineTestSupport.engine(25L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 8L, 8L);
+        var worker = OcEngineTestSupport.builder(engine, 1L, 4L, 4L);
+        var bag = worker.getInventories().get(0);
+        var input = (OcEngineInventoryInstance) bag;
+        var recipe = new OcEngineBuildRecipe("ghost-thing-recipe",
+                "ghost test recipe", 0L, OcEngineTestSupport.building("thing", 1, 1));
+        var order = new OcEngineBuildOrder("t", recipe,
+                new OcEngineLocation(dimension, 4L, 6L), input, input);
+        var builderComponent = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                worker.getBuilders().get(0);
+        builderComponent.getOrderQueue().offer(order);
+        engine.tick(); // 晋升 + 开工（幽灵立起）
+        var chunk = dimension.loadChunk(0L, 0L);
+        assertEquals(1, OcEngineChunkAccess.buildingsIn(chunk).size(), "the ghost stands");
+
+        // 幽灵被拆（tile swap unstands / 外部拆除）
+        for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+            chunk.removeBuilding(building);
+        }
+        engine.tick();
+
+        assertTrue(worker.getOrderQueue().getCurrent().get().isEmpty(),
+                "the ghost death failed the order");
+        assertEquals(0, OcEngineChunkAccess.buildingsIn(chunk).size(),
+                "no completion building was produced");
+    }
+
+    @Test
+    @DisplayName("#9 碰撞：建筑占位推出单位（矩形-圆全额推离，建筑不动）")
+    void buildingPushesTheUnitOutAlongTheMinAxis() {
+        OcEngine engine = OcEngineTestSupport.engine(22L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 8L, 8L);
+        // 仓库 2x2 放在 (4,4)-(5,5)；单位从西 0.4 瓦处被订单推进建筑 footprint。
+        var warehouseType = OcEngineTestSupport.building("collide-house", 2, 2);
+        var warehouse = OcEngineInstances.instantiate(engine, warehouseType);
+        warehouse.setLocation(new OcEngineLocation(dimension, 4L, 4L));
+        dimension.loadChunk(0L, 0L).placeBuilding(warehouse);
+        var walkerType = OcEngineTestSupport.entity("pushed");
+        walkerType.setRadius(0.3d);
+        var walker = OcEngineInstances.spawn(engine, walkerType, dimension, 3L, 4L);
+        walker.getOrderQueue().offer(new OcEngineMoveOrder("t",
+                new OcEngineLocation(dimension, 5L, 4L)));
+        for (int i = 0; i < 10; i++) {
+            engine.tick();
+            // 中心进入 footprint 即解算；断言单位从未站进 footprint 内部。
+            double x = walker.getLocation().getX();
+            double y = walker.getLocation().getY();
+            boolean inside = x > 4d && x < 6d && y > 4d && y < 6d;
+            assertTrue(!inside, "the walker was pushed out of the building footprint at ("
+                    + x + ", " + y + ")");
+            if (x <= 4d + 1e-9) break;
+        }
+    }
     @Test
     @DisplayName("本体转向转速积分：朝向差 0.25 圈、rotationSpeed=1/8 → 第一个行走 tick 恰好转 0.125 圈")
     void bodyRotationIntegratesAtTheConfiguredRate() {

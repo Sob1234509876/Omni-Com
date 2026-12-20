@@ -2225,14 +2225,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 if (engine.getTick() < chunkRestoreRetryAfterTick.getOrDefault(key, 0L))
                     continue;
 
-                restoreRequestedChunks.add(key);
-
                 try {
                     ensureChunkLoaded(dimension, dimensionId, chunk.getX(), chunk.getY());
                     chunkRestoreFailures.remove(key);
                     chunkRestoreRetryAfterTick.remove(key);
                 } catch (@NonNull RuntimeException e) {
-                    restoreRequestedChunks.remove(key);
                     var failures = chunkRestoreFailures.merge(key, 1, Integer::sum);
                     chunkRestoreRetryAfterTick.put(key, engine.getTick() + restoreBackoffTicks(failures));
                     log.error("Chunk restore staging failed for {} ({}, {}); it retries in {} ticks",
@@ -2253,6 +2250,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     private OcServerChunkView unloadedChunkView(@NonNull OcEngineDimension dimension, long dimensionId, long chunkX, long chunkY) {
         var meta = chunkMeta(dimensionId, chunkX, chunkY);
         var saved = chunkDao.find(meta);
+        // Coordinate restore key: staged/complete membership lives across calls (the sweep and
+        // racing REST views share it). The chunk is UNLOADED here, so a complete-mark is stale
+        // (eviction dropped the bodies) and is cleared for a fresh restore this visit.
+        var restoreKey = chunkRestoreKey(dimensionId, chunkX, chunkY);
+        restoredChunks.remove(restoreKey);
+        var inFlight = restoreRequestedChunks.contains(restoreKey);
 
         int[] indices;
         // 种子与代数校验：存档的世界种子与当前世界种子不同 = 旧世界的陈旧地形；存档的生成
@@ -2287,41 +2290,61 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 originX + OcEngineApiChunk.DEFAULT_WIDTH, originY,
                 originY + OcEngineApiChunk.DEFAULT_HEIGHT);
 
+        // In-flight guard: another caller already staged this chunk's load — its task applies
+        // the tiles and restores the population; this call answers the FTP view only (no Mongo
+        // queries, no second task, no duplicate restore summaries).
+        if (inFlight) {
+            var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
+            view.setIndices(List.of(box(indices)));
+            view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getNameKey())));
+            view.setPortals(portalsOf(dimension, dimensionId, chunkX, chunkY));
+            return view;
+        }
+
         engine.submit(stagedTask(() -> {
             // A chunk two racing REST views staged loads runs this body twice; the second run
             // must not replay the archive over the first run's ground — setTile replaces the
             // cell's tile instance and would silently unstand the buildings the first run just
             // restored. Tile application only when this task's load is the one creating the
-            // chunk; the restore dedupes its instances either way.
-            var fresh = !dimension.isLoadedChunk(chunkX, chunkY);
-            var chunk = dimension.loadChunk(chunkX, chunkY);
+            // chunk; the restore dedupes its instances either way. On any failure the staging
+            // key is released (the outer catch rethrows after clearing) so the sweep can
+            // re-stage the restore instead of the chunk staying stuck in flight forever.
+            try {
+                var fresh = !dimension.isLoadedChunk(chunkX, chunkY);
+                var chunk = dimension.loadChunk(chunkX, chunkY);
 
-            if (fresh) {
-                var tiles = OcServerChunkCodec.tilesOf(tilesToApply, tilePaletteService.getTileTable());
-                // Row major decode, matching the codec's contract (index = y * width + x, the
-                // same order indicesOf and tileTypesOf use): column i % width first, row i /
-                // width second. The previous transposed order silently mirrored every restored
-                // chunk across its diagonal — the client kept drawing the archive grid correctly
-                // while the engine world walked on different terrain.
-                for (int i = 0; i < tiles.size(); i++) {
-                    chunk.setTile(i % OcEngineApiChunk.DEFAULT_WIDTH,
-                            i / OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
+                if (fresh) {
+                    var tiles = OcServerChunkCodec.tilesOf(tilesToApply, tilePaletteService.getTileTable());
+                    // Row major decode, matching the codec's contract (index = y * width + x, the
+                    // same order indicesOf and tileTypesOf use): column i % width first, row i /
+                    // width second. The previous transposed order silently mirrored every restored
+                    // chunk across its diagonal — the client kept drawing the archive grid correctly
+                    // while the engine world walked on different terrain.
+                    for (int i = 0; i < tiles.size(); i++) {
+                        chunk.setTile(i % OcEngineApiChunk.DEFAULT_WIDTH,
+                                i / OcEngineApiChunk.DEFAULT_WIDTH, tiles.get(i));
+                    }
                 }
+                // The restore bookkeeping is coordinate-keyed and the completion mark lands BEFORE
+                // the summary log: the mark is what stops the sweep from re-staging this chunk, so
+                // a log emitted before the mark would read like an in-flight loop after a crash
+                // freeze (exactly the misreading the previous incident produced).
+                var counts = restoreChunkInstances(dimension, chunk, entityDocs, buildingDocs);
+                restoredChunks.add(restoreKey);
+                restoreRequestedChunks.remove(restoreKey);
+                // The view a client fetched before this restore ran carries no population: the
+                // ready frame tells it to fetch again now that the chunk really holds its units
+                // and buildings.
+                tickCollector.chunkLoaded(dimensionId, chunkX, chunkY);
+                log.info("Restored chunk ({}, {}) in dimension {}: {} entities, {} buildings, {} docs skipped",
+                        chunkX, chunkY, dimensionId, counts[0], counts[1], counts[2]);
+            } catch (@NonNull RuntimeException e) {
+                // Release both keys so the sweep re-stages the restore next tick instead of
+                // the chunk staying stuck in flight forever.
+                restoreRequestedChunks.remove(restoreKey);
+                restoredChunks.remove(restoreKey);
+                throw e;
             }
-            // The restore bookkeeping is coordinate-keyed and the completion mark lands BEFORE
-            // the summary log: the mark is what stops the sweep from re-staging this chunk, so
-            // a log emitted before the mark would read like an in-flight loop after a crash
-            // freeze (exactly the misreading the previous incident produced).
-            var counts = restoreChunkInstances(dimension, chunk, entityDocs, buildingDocs);
-            var restoreKey = chunkRestoreKey(dimensionId, chunkX, chunkY);
-            restoredChunks.add(restoreKey);
-            restoreRequestedChunks.remove(restoreKey);
-            // The view a client fetched before this restore ran carries no population: the
-            // ready frame tells it to fetch again now that the chunk really holds its units
-            // and buildings.
-            tickCollector.chunkLoaded(dimensionId, chunkX, chunkY);
-            log.info("Restored chunk ({}, {}) in dimension {}: {} entities, {} buildings, {} docs skipped",
-                    chunkX, chunkY, dimensionId, counts[0], counts[1], counts[2]);
         }));
 
         var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
@@ -2930,6 +2953,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setInventories(inventorySummaries(instance.getInventories()));
         dto.setBuilder(builderSummary(instance));
         dto.setOwnerId(entityOwners.get(apiId(instance.getId())));
+        // Team lives on the TYPE for entities (instances inherit it); buildings carry it per instance.
+        dto.setTeam(instance.getType().getTeam().getNameKey());
+        var firstTurret = instance.getTurrets().isEmpty() ? null : instance.getTurrets().get(0);
+        dto.setTurretRotation(firstTurret == null ? null : firstTurret.getRotation());
+        dto.setMaxHealth(decimal(instance.getType().getMaxHealth()));
+        dto.setMaxShield(decimal(instance.getType().getMaxShield()));
         return dto;
     }
 
@@ -3090,6 +3119,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setInventories(inventorySummaries(instance.getInventories()));
         dto.setOwnerId(buildingOwner(instance));
         dto.setBuilding(instance.isBuilding());
+        var firstTurret = instance.getTurrets().isEmpty() ? null : instance.getTurrets().get(0);
+        dto.setTurretRotation(firstTurret == null ? null : firstTurret.getRotation());
+        dto.setMaxHealth(decimal(instance.getType().getMaxHealth()));
+        dto.setMaxShield(decimal(instance.getType().getMaxShield()));
         return dto;
     }
 

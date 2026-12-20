@@ -38,6 +38,9 @@ public class OcServerApiBuilding implements OcInstanceView {
     public static final String INVENTORIES_FIELD = "inventories";
     public static final String OWNER_ID_FIELD = "ownerId";
     public static final String IS_BUILDING_FIELD = "isBuilding";
+    public static final String TURRET_ROTATION_FIELD = "turretRotation";
+    public static final String MAX_HEALTH_FIELD = "maxHealth";
+    public static final String MAX_SHIELD_FIELD = "maxShield";
 
     @Id
     private long id;
@@ -71,5 +74,16 @@ public class OcServerApiBuilding implements OcInstanceView {
     // ownership gates (TRANSFER source, LOAD source, INSTRUCTION_SET) for its owner again.
     @Nullable
     private Long ownerId;
+
+    // The first turret instance's facing in circles (turret posts); null without a turret.
+    @Nullable
+    private Double turretRotation;
+
+    // Type maximums for the client's health/shield bars.
+    @Nullable
+    private String maxHealth;
+
+    @Nullable
+    private String maxShield;
 
 }

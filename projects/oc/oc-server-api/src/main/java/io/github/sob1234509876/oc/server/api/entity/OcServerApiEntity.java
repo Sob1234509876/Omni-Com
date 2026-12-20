@@ -37,6 +37,10 @@ public class OcServerApiEntity implements OcInstanceView {
     public static final String CARRIER_FIELD = "carrier";
     public static final String INVENTORIES_FIELD = "inventories";
     public static final String BUILDER_FIELD = "builder";
+    public static final String TEAM_FIELD = "team";
+    public static final String TURRET_ROTATION_FIELD = "turretRotation";
+    public static final String MAX_HEALTH_FIELD = "maxHealth";
+    public static final String MAX_SHIELD_FIELD = "maxShield";
     public static final String OWNER_ID_FIELD = "ownerId";
 
     @Id
@@ -60,6 +64,23 @@ public class OcServerApiEntity implements OcInstanceView {
     private List<@NonNull Inventory> inventories;
     @Nullable
     private Builder builder;
+
+    // The owning team's registry key (the client maps it to the selection-ring color).
+    @Nullable
+    private String team;
+
+    // The first turret instance's facing in circles (tanks); null when the type mounts no
+    // turret. Movement deltas do not stream it — the 250 ms full rows refresh it.
+    @Nullable
+    private Double turretRotation;
+
+    // Type maximums for the client's health/shield bars (decimal strings, same spelling as
+    // health/shield).
+    @Nullable
+    private String maxHealth;
+
+    @Nullable
+    private String maxShield;
     // The player the instance is claimed for (the avatar, a trained unit, a built carrier):
     // the MOVEMENT/ATTACK/TRAIN and inventory ownership gates answer through it. Null while
     // nobody owns the instance (a night spawn, a restored document written before owners were

@@ -57,6 +57,10 @@ export interface OcRegistryEntry {
   decelerationSpeed?: number;
   /** 转向速率（圈/tick，1.0 = 一 tick 转满一圈；客户端炮塔/车体朝向插值可用） */
   rotationSpeed?: number;
+  /** 配方家族标记（仅 recipe kind：produce/train/build），选择器按它精确过滤 */
+  category?: string;
+  /** 配方材料行（item 注册名 + 精确数量字符串；仅 recipe kind 携带） */
+  inputs?: Array<{ name: string; amount: string }>;
 }
 
 /** GET /private/oc/player（OcApiPlayer，首次调用触发服务端生成 avatar 实体） */
@@ -136,6 +140,13 @@ export interface OcEntity extends OcEntityComponentSlots {
    */
   width?: number;
   height?: number;
+  /** 阵营注册名（选中圈按阵营着色） */
+  team?: string;
+  /** 第一门炮的朝向（圈）；坦克等带炮塔单位渲染炮塔用 */
+  turretRotation?: number;
+  /** 类型生命/护盾上限（十进制字符串；血条/盾条分母） */
+  maxHealth?: string;
+  maxShield?: string;
 }
 
 /**
@@ -153,10 +164,17 @@ export interface OcBuilding {
   height: number;
   health: string;
   shield: string;
-  factory?: OcFactoryDetail | null;
-  inventories?: OcInventoryDetail[] | null;
+  /** 阵营注册名（选中圈着色；缺席保留客户端已有值） */
+  team?: string;
+  /** 第一门炮的朝向（圈）；turret-post 等带炮塔建筑渲染炮管用，缺席 = 无炮塔 */
+  turretRotation?: number;
+  /** 类型生命/护盾上限（十进制字符串；血条/盾条分母） */
+  maxHealth?: string;
+  maxShield?: string;
   /** 施工中标记：true = 建造订单未完成（半透明渲染、不可操作、不回血、可被攻击） */
   isBuilding: boolean;
+  factory?: OcFactoryDetail | null;
+  inventories?: OcInventoryDetail[] | null;
 }
 
 /**
@@ -365,6 +383,13 @@ export interface OcEntityChangeLine extends OcEntityComponentSlots {
   radius?: number;
   health: string;
   shield: string;
+  /** 阵营注册名（选中圈着色；缺席保留客户端已有值） */
+  team?: string;
+  /** 第一门炮的朝向（圈）；坦克等带炮塔单位渲染炮塔用 */
+  turretRotation?: number;
+  /** 类型生命/护盾上限（十进制字符串；血条/盾条分母） */
+  maxHealth?: string;
+  maxShield?: string;
 }
 
 /**

@@ -72,6 +72,28 @@ interface InterpRecord {
   lerpDurationMs: number;
   /** 预测路径显示跟随的上帧时刻（毫秒）：blend 系数按帧间隔换算 */
   lastBlendAt: number;
+  /** 旋转（圈，服务端样本值；movement 增量 dr 并入，全量行绝对覆盖） */
+  serverRot: number;
+  /** 当前显示旋转（圈）：沿最短弧匀速滑向 serverRot */
+  displayRot: number;
+  /** 旋转线性插值段：从 rotFrom 沿最短弧滑到 rotTo，时长 rotDurationMs */
+  rotFrom: number;
+  rotTo: number;
+  rotStartAt: number;
+  rotDurationMs: number;
+}
+
+/** ±0.5 圈的最短角差（跨 0/1 边界回绕） */
+function shortestTurnDelta(from: number, to: number): number {
+  let delta = (to - from) % 1;
+  if (delta > 0.5) delta -= 1;
+  else if (delta < -0.5) delta += 1;
+  return delta;
+}
+
+function wrap01(value: number): number {
+  const v = value % 1;
+  return v < 0 ? v + 1 : v;
 }
 
 const records = new Map<number, InterpRecord>();
@@ -108,7 +130,38 @@ export function ensure(id: number, x: number, y: number, nowMs: number): void {
     lerpStartAt: nowMs,
     lerpDurationMs: 0,
     lastBlendAt: nowMs,
+    serverRot: 0,
+    displayRot: 0,
+    rotFrom: 0,
+    rotTo: 0,
+    rotStartAt: nowMs,
+    rotDurationMs: 0,
   });
+}
+
+/** 旋转绝对样本（全量行 rotation）：displayRot 在 100~300ms 内沿最短弧滑到新值 */
+export function applyRotation(id: number, rotation: number, nowMs: number): void {
+  const record = records.get(id);
+  if (record === undefined) return;
+  record.serverRot = wrap01(rotation);
+  record.rotFrom = record.displayRot;
+  record.rotTo = record.serverRot;
+  record.rotStartAt = nowMs;
+  record.rotDurationMs = Math.min(Math.max(nowMs - record.lastAt, 100), 300);
+}
+
+/** 旋转增量（movement 帧 dr，已回绕）：并入样本值，随下一帧滑到新朝向 */
+export function applyRotationDelta(id: number, dr: number): void {
+  const record = records.get(id);
+  if (record === undefined) return;
+  record.serverRot = wrap01(record.serverRot + dr);
+}
+
+/** 旋转读取；记录缺失返回 null（调用方回退 entity.rotation） */
+export function rotOf(id: number): number | null {
+  const record = records.get(id);
+  if (record === undefined) return null;
+  return record.displayRot;
 }
 
 /** 服务端新位置到达：观测路径设线性插值段；预测路径做线性校准；>12 瓦硬吸附 */
@@ -192,6 +245,16 @@ export function setTarget(id: number, x: number | null, y: number | null): void 
 export function tick(id: number, nowMs: number): void {
   const record = records.get(id);
   if (record === undefined) return;
+
+  // #2 旋转线性插值：displayRot 沿最短弧匀速滑向 serverRot（时长 = 旋转采样间隔钳
+  // 100~300ms），跨 0/1 边界回绕； movement 增量与全量行都喂 serverRot。
+  const rotT =
+    record.rotDurationMs <= 0
+      ? 1
+      : Math.min(Math.max((nowMs - record.rotStartAt) / record.rotDurationMs, 0), 1);
+  record.displayRot = wrap01(
+    record.rotFrom + shortestTurnDelta(record.rotFrom, record.rotTo) * rotT,
+  );
 
   if (record.kinematics !== null) {
     if (record.predTargetX !== null && record.predTargetY !== null) {

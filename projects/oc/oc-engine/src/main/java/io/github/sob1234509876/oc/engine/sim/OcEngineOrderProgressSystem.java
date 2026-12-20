@@ -7,6 +7,7 @@ import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
@@ -141,8 +142,13 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull OcEngineApiFactoryInstance factory, @NonNull Object owner) {
         OcEngineOrderQueue<OcEngineApiOrder> queue =
                 OcEngineOrderQueue.engine(factory.getOrderQueue());
-        // A paused queue stalls entirely: no promotion, no timeout burn, no advance.
+        // A paused queue stalls entirely: no promotion, no timeout burn, no advance. The
+        // factory's stride throttles the advance itself (production-rate content knob).
         if (queue.isPaused()) {
+            return;
+        }
+        if (factory.getType().getTickStride() > 1
+                && engine.getTick() % factory.getType().getTickStride() != 0) {
             return;
         }
         promote(engine, queue, owner);
@@ -157,6 +163,13 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             advanceTrain(engine, factory, order, owner, queue);
         }
     }
+
+    // FIFO queue of player-built gates awaiting a peer: the first completion stands unpaired,
+    // the next completion pairs with it (destinations set both ways) and both leave the queue.
+    // Oldest-first per the pairing requirement.
+    @NonNull
+    private final java.util.ArrayDeque<OcEnginePortalInstance> unpairedGates =
+            new java.util.ArrayDeque<>();
 
     // Build orders advance by the builder speed; completion places the building. A freshly
     // promoted order whose footprint forbids the recipe output is dropped before anything is
@@ -533,6 +546,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull OcEngineApiBuilderInstance builder, @NonNull OcEngineBuildOrder order,
             @NonNull Object owner, @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
         OcEngineInventoryInstance input = order.getInput();
+        var output = order.getRecipe().getOutput();
         if (!order.isStarted()) {
             // Authoritative occupancy re-check at the moment of payment (the per-tick gate
             // already dropped most races; this one guards the same-tick window).
@@ -575,7 +589,6 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         // The builder faces the footprint centre while building, integrated at the builder
         // type's turning rate (no movement order competes during a build).
         if (owner instanceof OcEngineEntityInstance worker && worker.getChunk() != null) {
-            var output = order.getRecipe().getOutput();
             double centerX = order.getLocation().getX() + output.getWidth() / 2.0;
             double centerY = order.getLocation().getY() + output.getHeight() / 2.0;
             double dxC = centerX - worker.getLocation().getX();
@@ -591,9 +604,47 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         if (!OcEngineAmounts.atLeast(progressOf(queue), order.getTotalWork())) {
             return;
         }
-        // Completion: promote the site body in place — regeneration and its own queues resume;
-        // nothing instantiates here any more.
-        site.setBuilding(false);
+        // Completion: portal-site builds spawn their gate at the footprint centre and pair FIFO
+        // with the oldest unpaired player-built gate; ordinary builds promote the site body in
+        // place (regeneration and its own queues resume). The gate replaces the site body — a
+        // gate is a portal instance, not a building.
+        var portalType = order.getRecipe().getPortalType();
+        var portalRecipe = order.getRecipe().isPortalSite() && portalType != null;
+        var startChunk = site.getChunk();
+        if (portalRecipe) {
+            try {
+                var gateDimension = startChunk != null
+                        ? OcEngineChunkAccess.dimensionOf(engine, startChunk)
+                        : engine.dimensions().get(0);
+                var gate = OcEngineInstances.spawnPortal(engine, gateDimension, portalType,
+                        (long) Math.floor(order.getLocation().getX()
+                                + output.getWidth() / 2.0),
+                        (long) Math.floor(order.getLocation().getY()
+                                + output.getHeight() / 2.0));
+                if (startChunk != null) {
+                    startChunk.removeBuilding(site);
+                }
+                // FIFO pairing: pair with the oldest unpaired player-built gate; the first
+                // completion stands unpaired awaiting its peer.
+                var peer = unpairedGates.poll();
+                if (peer != null) {
+                    peer.setDestination(new OcEngineLocation(gateDimension,
+                            gate.getLocation().getX(), gate.getLocation().getY()));
+                    gate.setDestination(new OcEngineLocation(gateDimension,
+                            peer.getLocation().getX(), peer.getLocation().getY()));
+                } else {
+                    unpairedGates.add(gate);
+                }
+            } catch (@NonNull RuntimeException e) {
+                // The portal site check refused the tile despite the buildable gate: fall back
+                // to promoting the site as an ordinary building rather than eating the paid
+                // materials. The engine module carries no logger — the promoted body is the
+                // visible trace, fixable by the player with a fresh order.
+                site.setBuilding(false);
+            }
+        } else {
+            site.setBuilding(false);
+        }
         queue.clearCurrent();
     }
 

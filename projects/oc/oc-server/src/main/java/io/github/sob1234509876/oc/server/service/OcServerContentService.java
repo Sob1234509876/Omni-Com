@@ -6,10 +6,12 @@ import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.server.api.registry.OcRegistryEntry;
+import io.github.sob1234509876.oc.server.api.registry.OcRegistryInput;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -209,22 +211,39 @@ public class OcServerContentService {
             for (var recipe : engine.registryOf(OcEngineApiRecipe.class).values()) {
                 var entry = entryOf(recipe, languageBundle);
                 entry.setCategory("produce");
+                entry.setInputs(inputsOf(recipe.getInput()));
                 out.add(entry);
             }
             for (var recipe : engine.registryOf(OcEngineApiEntityRecipe.class).values()) {
                 var entry = entryOf(recipe, languageBundle);
                 entry.setCategory("train");
+                entry.setInputs(inputsOf(recipe.getInput()));
                 out.add(entry);
             }
             for (var recipe : engine.registryOf(OcEngineApiBuildRecipe.class).values()) {
                 var entry = entryOf(recipe, languageBundle);
                 entry.setCategory("build");
+                entry.setInputs(inputsOf(recipe.getInput()));
                 out.add(entry);
             }
         } else {
             throw OcServerCommandRejected.badRequest("Unknown registry kind");
         }
 
+        return out;
+    }
+
+    // The recipe's input rows for the registry projection: item registry key plus the exact
+    // decimal amount string (the spelling the transfer commands carry).
+    @NonNull
+    private List<@NonNull OcRegistryInput> inputsOf(
+            @NonNull Iterable<OcEngineApiItemStack> input) {
+        var out = new ArrayList<OcRegistryInput>();
+        for (var stack : input) {
+            out.add(new OcRegistryInput(
+                    stack.getType().getNameKey(),
+                    OcServerEngineService.decimal(stack.getAmount())));
+        }
         return out;
     }
 

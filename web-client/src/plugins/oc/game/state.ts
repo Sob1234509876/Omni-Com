@@ -47,6 +47,13 @@ export interface GameEntity {
   health: string;
   shield: string;
   radius: number;
+  /** 阵营注册名（选中圈按阵营着色；缺席 = 中立默认色） */
+  team: string | null;
+  /** 第一门炮的朝向（圈，服务端权威）；缺席 = 无炮塔/旧服务端 */
+  turretRotation: number | null;
+  /** 类型生命/护盾上限（十进制字符串；血条/盾条分母；缺席 = 不画条） */
+  maxHealth: string | null;
+  maxShield: string | null;
   /* 实时组件实例详情（实体行统一携带；无该组件 = null）：
    * factory/carrier/builder.id 与 inventories[].id 是 PRODUCE/TRAIN/BUILD/DEBARK/
    * TRANSFER 等命令真正执行的组件槽位 id，面板段落与命令 payload 都按它取 */
@@ -67,13 +74,18 @@ export interface GameBuilding {
   height: number;
   health: string;
   shield: string;
+  /** 施工中标记（半透明渲染、不可操作、不回血） */
+  isBuilding: boolean;
+  /** 第一门炮的朝向（圈）；turret-post 等建筑渲染炮管用 */
+  turretRotation: number | null;
+  /** 类型生命/护盾上限（十进制字符串；血条/盾条分母） */
+  maxHealth: string | null;
+  maxShield: string | null;
   /* 实时组件实例详情（建筑行统一携带；无该组件 = null）：
    * factory.id 是 PRODUCE/TRAIN 命令的组件槽位 id，inventories[].id 是 TRANSFER
    * 命令的源库存槽位 id，面板建筑条目的工厂/库存段落按它渲染与发命令 */
   factory: OcFactoryDetail | null;
   inventories: OcInventoryDetail[] | null;
-  /** 施工中标记：建造订单未完成（半透明渲染、不可操作、不回血、可被攻击） */
-  isBuilding: boolean;
 }
 
 /** 游戏内传送门（= OcServerApiPortal；锚点瓦片整数坐标，目的地未配对时三槽位 null） */
@@ -170,9 +182,12 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       height: line.height ?? 1,
       health: line.health,
       shield: line.shield,
+      isBuilding: (line as { isBuilding?: boolean }).isBuilding === true,
+      turretRotation: line.turretRotation ?? previous?.turretRotation ?? null,
+      maxHealth: line.maxHealth ?? previous?.maxHealth ?? null,
+      maxShield: line.maxShield ?? previous?.maxShield ?? null,
       factory: line.factory ?? null,
       inventories: line.inventories ?? null,
-      isBuilding: (line as { isBuilding?: boolean }).isBuilding === true,
     });
     if (previous !== undefined && previous.typeName !== line.typeName) {
       // 理论不发生（建筑类型不变），防御：类型变了把实体表里的旧影清掉；
@@ -209,6 +224,13 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       health: line.health,
       shield: line.shield,
       radius: line.radius ?? previous?.radius ?? DEFAULT_ENTITY_RADIUS,
+      team: line.team ?? previous?.team ?? null,
+      turretRotation:
+        line.turretRotation === undefined
+          ? (previous?.turretRotation ?? null)
+          : line.turretRotation,
+      maxHealth: line.maxHealth === undefined ? (previous?.maxHealth ?? null) : line.maxHealth,
+      maxShield: line.maxShield === undefined ? (previous?.maxShield ?? null) : line.maxShield,
       factory,
       carrier,
       inventories,
@@ -216,6 +238,8 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     };
     entities.set(line.id, entity);
     mirrorDetails(line.id, entity);
+    // 旋转：全量行的 rotation 是绝对样本，喂 interp 做最短弧线性插值
+    interp.applyRotation(line.id, rotation, nowMs);
     // 换维度或位置跳变 = 传送：丢掉旧插值记录，让显示位置直接落在服务端新位置。
     // 否则记录里留着另一个维度的坐标和「一瞬跨过半张地图」算出来的速度，单位看起来在
     // 原地抽搐或朝错误方向漂移。信任守卫生效时位置未回退，插值记录照常保留（无跳变）。
@@ -234,6 +258,8 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       // 位置，但把偏差告知 interp 做软校准——用本地当前位置而非校验行旧位置）。
       interp.applyServer(line.id, entity.x, entity.y, nowMs);
     }
+    // 旋转：全量行的 rotation 是绝对样本，喂给 interp 做线性插值（displayRot 沿最短弧滑）
+    interp.applyRotation(line.id, rotation, nowMs);
     // 运动学预测：registry 带该类型的运动学参数才启用（无 → interp 内部走纯观测回退）。
     // 传送丢弃记录后由 ensure/applyServer 重建预测态，并按当前订单快照恢复预测目标。
     const kinematics = entityKinematics(line.typeName);
@@ -249,7 +275,7 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
 
 /** 实体离场清理（applyChange 的 remove 分支与 entity-changed 的 removed 列表共用）：
  * 出实体/建筑表、订单快照、详情镜像、插值记录与选中态联动清除 */
-function removeEntityEverywhere(id: number, nowMs: number): void {
+export function removeEntityEverywhere(id: number, nowMs: number): void {
   entities.delete(id);
   buildings.delete(id);
   orderSnapshots.delete(id);
@@ -275,6 +301,8 @@ export function applyMovementDeltas(deltas: OcMovementDelta[], nowMs: number): v
     entity.rotation = (((entity.rotation + dr) % 1) + 1) % 1;
     lastDeltaAt.set(id, nowMs);
     interp.applyServer(id, entity.x, entity.y, nowMs);
+    interp.applyRotationDelta(id, dr);
+    interp.applyRotationDelta(id, dr);
     bumpUi(nowMs);
   }
 }
@@ -337,6 +365,10 @@ export function ingestBuildings(list: OcBuilding[]): void {
   for (const item of list) {
     buildings.set(item.id, {
       ...item,
+      isBuilding: item.isBuilding === true,
+      turretRotation: item.turretRotation ?? null,
+      maxHealth: item.maxHealth ?? null,
+      maxShield: item.maxShield ?? null,
       factory: item.factory ?? null,
       inventories: item.inventories ?? null,
     });

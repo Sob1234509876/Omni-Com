@@ -10,6 +10,7 @@ import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import lombok.NonNull;
 
@@ -131,7 +132,11 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         }
         for (OcEngineDimension dimension : engine.dimensions()) {
             for (OcEngineChunk chunk : loadedChunks(dimension)) {
-                for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                // The chunk's neighbour lists computed once per tick: the collision resolution
+                // walks them per walker, so per-entity re-scans would be quadratic.
+                var neighbours = OcEngineChunkAccess.entitiesIn(chunk);
+                var buildings = OcEngineChunkAccess.buildingsIn(chunk);
+                for (OcEngineEntityInstance entity : neighbours) {
                     OcEngineApiMoveOrder move = moveOrderOf(entity);
                     if (move == null) {
                         continue;
@@ -142,7 +147,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
                         // advance pauses until the engagement resolves.
                         continue;
                     }
-                    tickWalk(engine, dimension, entity, move);
+                    tickWalk(engine, dimension, chunk, neighbours, buildings, entity, move);
                 }
             }
         }
@@ -154,6 +159,8 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     }
 
     private void tickWalk(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineChunk chunk, @NonNull List<@NonNull OcEngineEntityInstance> neighbours,
+            @NonNull List<@NonNull OcEngineBuildingInstance> buildings,
             @NonNull OcEngineEntityInstance entity, @NonNull OcEngineApiMoveOrder move) {
         OcEngineOrderQueue<OcEngineApiOrder> queue =
                 OcEngineOrderQueue.engine(entity.getOrderQueue());
@@ -248,7 +255,107 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             return;
         }
         // The location write re-buckets the entity across chunk borders on its own.
-        entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
+        // #9 碰撞解算：先落步再解重叠（每 tick 一次收敛，不迭代）——单位-单位按质量反比
+        // 互推（mass 1:3 → 位移 3:1），单位-建筑建筑不动、单位沿最小穿透轴全额推出；推离
+        // 落点仍要过瓦片探针（不许推进石头）。邻居查询用调用方每 tick 备好的本区块列表，
+        // O(区块内实体×建筑)，无跨区块搜索。
+        var separated = resolveCollisions(passability, entity, neighbours, buildings,
+                resolved[0], resolved[1]);
+        entity.setLocation(new OcEnginePreciseLocation(dimension, separated[0], separated[1]));
+    }
+
+    // 碰撞解算：见调用点注释。返回推离后的落点；推不出去（贴墙）就原位返回。
+    @NonNull
+    public static double[] resolveCollisions(
+            @NonNull OcEnginePathFinder.OcEnginePassability passability,
+            @NonNull OcEngineEntityInstance self,
+            @NonNull List<@NonNull OcEngineEntityInstance> neighbours,
+            @NonNull List<@NonNull OcEngineBuildingInstance> buildings,
+            double x, double y) {
+        double selfRadius = self.getType().getRadius();
+        double selfMass = Math.max(self.getType().getMass(), 1e-9);
+        double pushX = 0d;
+        double pushY = 0d;
+
+        for (var other : neighbours) {
+            if (other == self) {
+                continue;
+            }
+            double otherRadius = other.getType().getRadius();
+            double dx = x - other.getLocation().getX();
+            double dy = y - other.getLocation().getY();
+            double dist = Math.sqrt(dx * dx + dy * dy);
+            double minDist = selfRadius + otherRadius;
+            if (dist >= minDist) {
+                continue;
+            }
+            double otherMass = Math.max(other.getType().getMass(), 1e-9);
+            // 圆心几乎重合时给固定方向的分离推量，避免除零卡死。
+            if (dist <= 1e-9d) {
+                dx = 1d;
+                dy = 0d;
+                dist = 1d;
+            }
+            double overlap = minDist - dist;
+            double selfShare = otherMass / (selfMass + otherMass);
+            pushX += (dx / dist) * overlap * selfShare;
+            pushY += (dy / dist) * overlap * selfShare;
+        }
+
+        for (var building : buildings) {
+            if (building.getLocation() == null) {
+                continue;
+            }
+            // 矩形-圆：最近点在圆外沿径向推出；圆心被覆盖时沿最近面全额推出。
+            double bx = building.getLocation().getX();
+            double by = building.getLocation().getY();
+            double width = building.getType().getWidth();
+            double height = building.getType().getHeight();
+            double closestX = Math.min(Math.max(x, bx), bx + width);
+            double closestY = Math.min(Math.max(y, by), by + height);
+            double dx = x - closestX;
+            double dy = y - closestY;
+            double d2 = dx * dx + dy * dy;
+            if (d2 > selfRadius * selfRadius) {
+                continue;
+            }
+            if (d2 <= 1e-9d) {
+                double left = x - bx;
+                double right = bx + width - x;
+                double top = y - by;
+                double bottom = by + height - y;
+                double minFace = Math.min(Math.min(left, right), Math.min(top, bottom));
+                if (minFace == left) {
+                    pushX += -(left + selfRadius);
+                } else if (minFace == right) {
+                    pushX += right + selfRadius;
+                } else if (minFace == top) {
+                    pushY += -(top + selfRadius);
+                } else {
+                    pushY += bottom + selfRadius;
+                }
+            } else {
+                double d = Math.sqrt(d2);
+                double overlap = selfRadius - d;
+                pushX += (dx / d) * overlap;
+                pushY += (dy / d) * overlap;
+            }
+        }
+
+        if (Math.abs(pushX) <= MOVEMENT_EPSILON && Math.abs(pushY) <= MOVEMENT_EPSILON) {
+            return new double[]{x, y};
+        }
+        // 推离落点过瓦片探针：整推不可通行则退轴推，再不可行则放弃（贴墙推离不打穿石头）。
+        if (passableCircle(passability, x, y, x + pushX, y + pushY)) {
+            return new double[]{x + pushX, y + pushY};
+        }
+        if (pushX != 0d && passableCircle(passability, x, y, x + pushX, y)) {
+            return new double[]{x + pushX, y};
+        }
+        if (pushY != 0d && passableCircle(passability, x, y, x, y + pushY)) {
+            return new double[]{x, y + pushY};
+        }
+        return new double[]{x, y};
     }
 
     // One stall-accounting step for the walk; true while the walk may continue. Progress is the

@@ -78,4 +78,10 @@ public class OcRegistryEntry {
     @Nullable
     private String category;
 
+    // The recipe's input rows (item registry key + exact amount string); present on recipe
+    // entries, absent elsewhere. The client renders the cost list and pre-checks the payer's
+    // stock from it.
+    @Nullable
+    private java.util.List<@NonNull OcRegistryInput> inputs;
+
 }

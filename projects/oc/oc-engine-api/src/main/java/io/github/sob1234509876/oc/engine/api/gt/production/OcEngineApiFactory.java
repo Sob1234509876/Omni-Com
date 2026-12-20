@@ -16,4 +16,8 @@ public interface OcEngineApiFactory extends OcEngineApiTypeAncestor,
     @NonNull
     OcGggIntegerNumber getSpeedMultiplier();
 
+    // Advance stride in ticks (1 = every tick): additive extension so the progress system can
+    // integrate the content-configured production slowness through the API face.
+    int getTickStride();
+
 }

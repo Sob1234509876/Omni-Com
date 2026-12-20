@@ -103,6 +103,8 @@ public class OcTestContentFactory {
     public static final String BUILD_SMELTER_RECIPE_KEY = "oc.testplugin.build-recipe.build-smelter";
     public static final String BUILD_IRON_MINE_RECIPE_KEY = "oc.testplugin.build-recipe.build-iron-mine";
     public static final String BUILD_TURRET_POST_RECIPE_KEY = "oc.testplugin.build-recipe.build-turret-post";
+    public static final String GATE_SITE_BUILDING_KEY = "oc.testplugin.building.gate-site";
+    public static final String BUILD_GATE_RECIPE_KEY = "oc.testplugin.build-recipe.build-gate";
     public static final String TRAIN_SOLDIER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-soldier";
     public static final String TRAIN_PLAYER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-player";
     public static final String TRAIN_ENGINEER_RECIPE_KEY = "oc.testplugin.entity-recipe.train-engineer";
@@ -256,6 +258,7 @@ public class OcTestContentFactory {
         var sidearm = new OcEngineTurret(PLAYER_SIDEARM_TURRET_KEY,
                 "oc.testplugin.turret.player-sidearm.description", 0L, sidearmShell);
         sidearm.setTicksPerAttack(5);
+        sidearm.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
 
         // The player: the engine's built-in body enriched into the classic engineer-fighter —
         // the plugin adds the draft art, the faction, one cargo bag, one construction arm (the
@@ -290,7 +293,10 @@ public class OcTestContentFactory {
         var assembler = new OcEngineFactory("oc.testplugin.factory.warehouse-assembler",
                 "oc.testplugin.factory.warehouse-assembler.description", 0L);
         assembler.setBatchSize(OcEngineAmounts.ONE);
+        // speedMultiplier 是整数数量，1/3 不可表达：用户要求的工厂 ÷3 改走 tickStride=3
+        // （每 3 tick 推进 1 批，精确 ÷3），倍率调用点保持 ONE。
         assembler.setSpeedMultiplier(OcEngineAmounts.ONE);
+        assembler.setTickStride(3);
         warehouse.getFactories().add(assembler);
         // Tile surface semantics as content data: the warehouse wants buildable ground — the
         // engine's order progress system drops any of its build orders whose anchor tile
@@ -362,6 +368,7 @@ public class OcTestContentFactory {
         var cannonTurret = new OcEngineTurret(CANNON_TURRET_KEY,
                 "oc.testplugin.turret.cannon-turret.description", 0L, cannonShell);
         cannonTurret.setTicksPerAttack(5);
+        cannonTurret.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
         // The turret barrel art of the turret post; the cannon turret is the type mounted there.
         cannonTurret.setTexture(texture("buildings", "turret-post-turret"));
         // The tank shell carries an area share around the impact: half the direct damage
@@ -380,6 +387,7 @@ public class OcTestContentFactory {
         var tankCannon = new OcEngineTurret(TANK_CANNON_TURRET_KEY,
                 "oc.testplugin.turret.tank-cannon.description", 0L, tankShell);
         tankCannon.setTicksPerAttack(10);
+        tankCannon.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
         tankCannon.setTexture(texture("entities", "tank-turret"));
 
         // The anti bullet battery: the Rust style laser defense — a close range battery that
@@ -400,7 +408,8 @@ public class OcTestContentFactory {
         var baseTruck = new OcEngineEntity(BASE_TRUCK_ENTITY_KEY,
                 "oc.testplugin.entity.base-truck.description", 0L);
         baseTruck.setEntityType(EntityType.PASSIVE);
-        baseTruck.setMaxSpeed(2d / 3d);
+        baseTruck.setMaxSpeed(2d / 9d); // 用户要求全体降速 1/3（2/3 → 2/9）
+        baseTruck.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         baseTruck.setRadius(0.3d);
         baseTruck.setMaxHealth(OcEngineAmounts.natural(50L));
         baseTruck.setMaxShield(OcEngineAmounts.ZERO);
@@ -424,7 +433,8 @@ public class OcTestContentFactory {
         var builderUnit = new OcEngineEntity(BUILDER_UNIT_ENTITY_KEY,
                 "oc.testplugin.entity.builder-unit.description", 0L);
         builderUnit.setEntityType(EntityType.PASSIVE);
-        builderUnit.setMaxSpeed(1d / 3d);
+        builderUnit.setMaxSpeed(1d / 9d); // 用户要求全体降速 1/3（1/3 → 1/9）
+        builderUnit.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         builderUnit.setRadius(0.3d);
         builderUnit.setMaxHealth(OcEngineAmounts.natural(50L));
         builderUnit.setMaxShield(OcEngineAmounts.ZERO);
@@ -455,7 +465,8 @@ public class OcTestContentFactory {
         var soldier = new OcEngineEntity(SOLDIER_ENTITY_KEY,
                 "oc.testplugin.entity.soldier.description", 0L);
         soldier.setEntityType(EntityType.SOLDIER);
-        soldier.setMaxSpeed(1d);
+        soldier.setMaxSpeed(1d / 3d); // 用户要求全体降速 1/3（1 → 1/3）
+        soldier.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         soldier.setRadius(0.3d);
         soldier.setMaxHealth(OcEngineAmounts.natural(200L));
         soldier.setMaxShield(OcEngineAmounts.ZERO);
@@ -471,7 +482,8 @@ public class OcTestContentFactory {
         var tank = new OcEngineEntity(TANK_ENTITY_KEY,
                 "oc.testplugin.entity.tank.description", 0L);
         tank.setEntityType(EntityType.SOLDIER);
-        tank.setMaxSpeed(1d / 3d);
+        tank.setMaxSpeed(1d / 9d); // 用户要求全体降速 1/3（1/3 → 1/9）
+        tank.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         tank.setRadius(0.5d);
         tank.setMaxHealth(OcEngineAmounts.natural(500L));
         tank.setMaxShield(OcEngineAmounts.ZERO);
@@ -527,7 +539,9 @@ public class OcTestContentFactory {
         var smelterAssembler = new OcEngineFactory("oc.testplugin.factory.smelter-assembler",
                 "oc.testplugin.factory.smelter-assembler.description", 0L);
         smelterAssembler.setBatchSize(OcEngineAmounts.ONE);
+        // 同上：工厂 ÷3 走 tickStride=3。
         smelterAssembler.setSpeedMultiplier(OcEngineAmounts.ONE);
+        smelterAssembler.setTickStride(3);
         smelter.getFactories().add(smelterAssembler);
         smelter.setTexture(texture("buildings", SMELTER_BUILDING_NAME));
         smelter.setRender(OcTestSingleColorRender.of(SMELTER_COLOR));
@@ -597,6 +611,29 @@ public class OcTestContentFactory {
         gate.setTexture(texture("projectiles", "gate-portal"));
         gate.getEntityWhiteList().add(crewTag);
 
+        // 玩家建造的地狱门：1x1 工地占位类型（tilesCanBeOn 与其他建筑同款 buildable）+
+        // 建造配方（20 铁锭 + 20 铁矿）。portalSite/portalType 让 advanceBuild 的完工分支
+        // 拆掉工地占位、改为 spawnPortal 放门（未配对 → 与最旧未配对门 FIFO 配对）。
+        // OcEngineBuildRecipe 的 output 槽位需要一个 building 类型——工地占位就是那个取舍：
+        // 门本体是 portal 实例不是建筑，没有占位类型配方构造器无法成立。
+        var gateSite = new OcEngineBuilding(GATE_SITE_BUILDING_KEY,
+                "oc.testplugin.building.gate-site.description", 0L);
+        gateSite.setWidth(1);
+        gateSite.setHeight(1);
+        gateSite.setMaxHealth(OcEngineAmounts.natural(200L));
+        gateSite.getTilesCanBeOn().add(buildableTag);
+        gateSite.setTexture(texture("buildings", "gate-portal"));
+        var buildGate = new OcEngineBuildRecipe(BUILD_GATE_RECIPE_KEY,
+                "oc.testplugin.build-recipe.build-gate.description", 0L, gateSite);
+        buildGate.getInput()
+                .add(OcEngineItemStack.of(ironIngot, OcEngineAmounts.natural(20L)));
+        buildGate.getInput()
+                .add(OcEngineItemStack.of(ironOre, OcEngineAmounts.natural(20L)));
+        buildGate.setPortalSite(true);
+        buildGate.setPortalType(gate);
+        buildGate.getRecipeUsers().add(playerArm);
+        buildGate.getRecipeUsers().add(builderArm);
+
         // The undead faction: an absolute enemy team of its own (hostile to every non undead
         // team, allied with itself), colored the dark purple the client keys hostile bodies on.
         var undead = new OcEngineApiAbsoluteEnemyTeam(UNDEAD_TEAM_KEY,
@@ -630,10 +667,12 @@ public class OcTestContentFactory {
         var clawTurret = new OcEngineTurret(ZOMBIE_CLAW_TURRET_KEY,
                 "oc.testplugin.turret.zombie-claws.description", 0L, clawSwipe);
         clawTurret.setTicksPerAttack(20);
+        clawTurret.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
         var zombie = new OcEngineEntity(ZOMBIE_ENTITY_KEY,
                 "oc.testplugin.entity.zombie.description", 0L);
         zombie.setEntityType(EntityType.SOLDIER);
-        zombie.setMaxSpeed(1d / 3d);
+        zombie.setMaxSpeed(1d / 9d); // 用户要求全体降速 1/3（1/3 → 1/9）
+        zombie.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         zombie.setRadius(0.3d);
         zombie.setMaxHealth(OcEngineAmounts.natural(50L));
         zombie.setMaxShield(OcEngineAmounts.ZERO);
@@ -642,7 +681,8 @@ public class OcTestContentFactory {
         var demon = new OcEngineEntity(DEMON_ENTITY_KEY,
                 "oc.testplugin.entity.demon.description", 0L);
         demon.setEntityType(EntityType.SOLDIER);
-        demon.setMaxSpeed(2d / 3d);
+        demon.setMaxSpeed(2d / 9d); // 用户要求全体降速 1/3（2/3 → 2/9）
+        demon.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         demon.setRadius(0.5d);
         demon.setMaxHealth(OcEngineAmounts.natural(300L));
         demon.setMaxShield(OcEngineAmounts.ZERO);
@@ -651,7 +691,8 @@ public class OcTestContentFactory {
         var hellhound = new OcEngineEntity(HELLHOUND_ENTITY_KEY,
                 "oc.testplugin.entity.hellhound.description", 0L);
         hellhound.setEntityType(EntityType.SOLDIER);
-        hellhound.setMaxSpeed(4d / 3d);
+        hellhound.setMaxSpeed(4d / 9d); // 用户要求全体降速 1/3（4/3 → 4/9）
+        hellhound.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         hellhound.setRadius(0.4d);
         hellhound.setMaxHealth(OcEngineAmounts.natural(80L));
         hellhound.setMaxShield(OcEngineAmounts.ZERO);
@@ -697,6 +738,7 @@ public class OcTestContentFactory {
         engine.registryOf(OcEngineApiEntity.class).put(tank.getNameKey(), tank);
         engine.registryOf(OcEngineApiBuilding.class).put(turretPost.getNameKey(), turretPost);
         engine.registryOf(OcEngineApiBuilding.class).put(ironMine.getNameKey(), ironMine);
+        engine.registryOf(OcEngineApiBuilding.class).put(gateSite.getNameKey(), gateSite);
         engine.registryOf(OcEngineApiBuilding.class).put(smelter.getNameKey(), smelter);
         engine.registryOf(OcEngineApiTurret.class).put(cannonTurret.getNameKey(), cannonTurret);
         engine.registryOf(OcEngineApiTurret.class).put(tankCannon.getNameKey(), tankCannon);

@@ -78,6 +78,19 @@ export const ANIMATED_TYPES: ReadonlySet<string> = new Set([
 /** 敌对系渲染主色（--oc 主题外的游戏内容色，同 tiles 兜底色表逻辑） */
 export const HOSTILE_COLOR = "#d04040";
 
+/**
+ * 选中圈按阵营着色（#10）：键 = 实体行 team 注册名，值 = 圈色。undead 系沿用敌对红；
+ * 玩家阵营沿用旧 ally 模板的绿（服务端 team 类型不携带颜色值，客户端建表映射并注明）。
+ * 未知阵营回退主题 accent。
+ */
+export const TEAM_RING_COLORS: Readonly<Record<string, string>> = {
+  "oc.testplugin.team.undead": HOSTILE_COLOR,
+  "oc.testplugin.team.player": "#5adf5a",
+};
+
+/** entity-changed ID 通道的并发拉取上限：尖峰（区块恢复批量详情变更）超出部分跳过 */
+export const ENTITY_FETCH_CONCURRENCY = 8;
+
 /** 建筑/面板缩写名字的最大字符数 */
 export const LABEL_MAX_CHARS = 6;
 
@@ -103,7 +116,6 @@ export const CHUNK_KEEP_RANGE = 8;
 export const RADAR_RADIUS_TILES = 320;
 
 /** entity-changed ID 通道的并发拉取上限：尖峰（区块恢复批量详情变更）超出部分跳过 */
-export const ENTITY_FETCH_CONCURRENCY = 8;
 
 /** 面板收缩状态的 localStorage 键前缀（键 oc.panel-shrink.<typeName>） */
 export const PANEL_SHRINK_PREFIX = "oc.panel-shrink.";

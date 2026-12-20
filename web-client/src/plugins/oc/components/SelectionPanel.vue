@@ -119,12 +119,16 @@ function setAmount(entry: SelectionEntry, value: string): void {
 
 function onProduce(entry: SelectionEntry, recipeName: string | null): void {
   if (recipeName === null) return;
-  commandProduce(entry.representativeId, recipeName, amountOf(entry) || "1");
+  const factoryId = factoryInfo(entry.typeName, entry.representativeId)?.id;
+  if (factoryId === undefined) return;
+  commandProduce(entry.representativeId, factoryId, recipeName, amountOf(entry) || "1");
 }
 
 function onTrain(entry: SelectionEntry, recipeName: string | null): void {
   if (recipeName === null) return;
-  commandTrain(entry.representativeId, recipeName);
+  const factoryId = factoryInfo(entry.typeName, entry.representativeId)?.id;
+  if (factoryId === undefined) return;
+  commandTrain(entry.representativeId, factoryId, recipeName);
 }
 
 /* ---------- 载货 / 卸下 ---------- */
