@@ -20,7 +20,10 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   removal is settled only after a full engine scan, so a unit crossing a
   chunk border is neither reported as removed nor has its document
   deleted. Removals beyond 256 per frame carry over to the next cycle
-  instead of being dropped.
+  instead of being dropped. The set is keyed by dimension and chunk
+  coordinates: an identity-keyed table answered an empty set for every
+  chunk (a reader's chunk handle is not the scanned instance), which
+  under set semantics would have deleted the whole world on the client.
 - Warehouse, furnace and gate buildings can be built again. A build site
   was instantiated in the builder's chunk rather than at the order's
   destination (wrapping its anchor onto another tile and silently
@@ -53,7 +56,8 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   shield bar when not at full shield, health above shield, below the
   body. A site under construction (full health and shield) shows none.
 - The selection ring takes the owner's team colour instead of the theme
-  accent; building rows carry `team` for it.
+  accent; building rows carry `team` for it (a building type has no
+  team, so an owned building's `neutral` row resolves through its owner).
 - Unit-to-building collision: buildings never move, the unit takes the
   whole overlap push, footprints are impassable to pathing, a static
   unit is pushed out of a site placed under it, and a destination inside

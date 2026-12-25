@@ -121,8 +121,10 @@ public class OcServerDirtyTrackerService {
     // the scan against every id the scan saw alive — a body alive anywhere is never reported
     // removed (the old code told clients to delete every chunk-crossing unit, and filed its
     // document for deletion when the new chunk happened to be scanned first).
-    // The last completed scan's rows per chunk (identity keyed, immutable lists: entity rows
-    // then building rows), with
+    // The last completed scan's rows per chunk (keyed by scanKey — the loaded chunk lists hand
+    // out whatever instance they hold and a reader's loadChunk is not guaranteed to be that same
+    // object, so identity would answer "no rows" forever; immutable lists, entity rows then
+    // building rows), with
     // the engine tick it was taken at. The 250 ms full-row verification reads these instead of
     // walking the live chunk lists: a REST read racing the tick thread could return a partial
     // list (a body half removed, an iterator mid resize), and under set semantics a partial
@@ -190,8 +192,7 @@ public class OcServerDirtyTrackerService {
     public void afterTick(@NonNull OcEngine engine) {
         long dimensionId = 0;
         var currentScan = new Scan();
-        var rows = new IdentityHashMap<@NonNull OcEngineChunk,
-                @NonNull List<@NonNull OcInstanceView>>();
+        var rows = new HashMap<@NonNull String, @NonNull List<@NonNull OcInstanceView>>();
         for (OcEngineDimension dimension : engine.dimensions()) {
             for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
                 if (!(raw instanceof OcEngineChunk chunk))
@@ -207,7 +208,7 @@ public class OcServerDirtyTrackerService {
                 var buildingRows = diffBuildings(chunk, fresh, currentScan);
                 var chunkRows = new ArrayList<@NonNull OcInstanceView>(entityRows);
                 chunkRows.addAll(buildingRows);
-                rows.put(chunk, List.copyOf(chunkRows));
+                rows.put(scanKey(dimensionId, chunk.getX(), chunk.getY()), List.copyOf(chunkRows));
             }
             diffPortals(dimension, dimensionId);
             dimensionId++;
@@ -222,13 +223,17 @@ public class OcServerDirtyTrackerService {
     // The last scan's entity rows of the chunk, or null when no scan of the current engine tick
     // covers it (the chunk loaded since, or no tick ever ran) — the caller then reads live.
     @Nullable
-    public List<@NonNull OcInstanceView> scannedEntityRows(long engineTick,
-            @NonNull OcEngineChunk chunk) {
+    public List<@NonNull OcInstanceView> scannedEntityRows(long engineTick, long dimensionId,
+            long chunkX, long chunkY) {
         var rows = scanRows;
 
         if (rows.tick() != engineTick)
             return null;
-        return rows.rows().get(chunk);
+        return rows.rows().get(scanKey(dimensionId, chunkX, chunkY));
+    }
+
+    private static @NonNull String scanKey(long dimensionId, long chunkX, long chunkY) {
+        return dimensionId + ":" + chunkX + ":" + chunkY;
     }
 
     // Files the scan's deferred removals: an id the scan saw alive somewhere only booked a
@@ -624,7 +629,7 @@ public class OcServerDirtyTrackerService {
 
     // A completed scan's entity rows with the engine tick they were read at.
     private record ScanRows(long tick,
-            @NonNull Map<@NonNull OcEngineChunk, @NonNull List<@NonNull OcInstanceView>> rows) {
+            @NonNull Map<@NonNull String, @NonNull List<@NonNull OcInstanceView>> rows) {
 
         private static final ScanRows EMPTY = new ScanRows(-1L, Map.of());
     }

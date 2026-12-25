@@ -2159,7 +2159,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // that (taken after a whole tick, published whole) and is served whenever it is as
         // fresh as the world — a live walk here would race the tick thread's removals. Only a
         // chunk no scan of the current tick covers is read live.
-        var scanned = dirtyTracker.scannedEntityRows(engine.getTick(), chunk);
+        var scanned = dirtyTracker.scannedEntityRows(engine.getTick(), dimensionId, chunkX, chunkY);
 
         if (scanned != null)
             return scanned;

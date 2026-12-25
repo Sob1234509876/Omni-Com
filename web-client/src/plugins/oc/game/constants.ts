@@ -87,6 +87,8 @@ export const TEAM_RING_COLORS: Readonly<Record<string, string>> = {
 
 /** 玩家阵营的注册名（阵营→颜色表 TEAM_RING_COLORS 的键之一） */
 export const PLAYER_TEAM = "oc.testplugin.team.player";
+/** 无阵营类型的建筑在服务端行上的 team 值 */
+const NEUTRAL_TEAM = "neutral";
 
 /** 带阵营/签署玩家信息的对象（GameEntity / GameBuilding 的交集） */
 interface TeamBearer {
@@ -95,13 +97,15 @@ interface TeamBearer {
 }
 
 /**
- * 对象 → 选中圈色（#10）：实体行的 team 直接查表；行上没有 team（旧服务端）时退一步
- * 按「签署玩家 = 本玩家」认作玩家阵营。未知阵营/无法推导 → null（调用方回退 accent）。
+ * 对象 → 选中圈色（#10）：实体行的 team 直接查表；行上没有 team（旧服务端）或建筑行的
+ * team 是无专属颜色的 neutral（服务端建筑类型不带阵营）时，退一步按「签署玩家 = 本玩家」
+ * 认作玩家阵营。未知阵营/无法推导 → null（调用方回退 accent）。
  */
 export function teamColorOf(subject: TeamBearer, selfPlayerId: number | null): string | null {
   const byTeam = subject.team === null ? undefined : TEAM_RING_COLORS[subject.team];
   if (byTeam !== undefined) return byTeam;
-  if (subject.team === null && selfPlayerId !== null && subject.ownerId === selfPlayerId) {
+  const uncoloured = subject.team === null || subject.team === NEUTRAL_TEAM;
+  if (uncoloured && selfPlayerId !== null && subject.ownerId === selfPlayerId) {
     return TEAM_RING_COLORS[PLAYER_TEAM] ?? null;
   }
   return null;
