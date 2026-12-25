@@ -483,9 +483,9 @@ class OcTestContentRegistrationTest {
 
         var gate = (io.github.sob1234509876.oc.engine.gt.OcEnginePortal)
                 OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_KEY);
-        assertEquals(5, gate.getRate());
+        assertEquals(10, gate.getRate());
         OcTestSupport.assertAmount(20L, gate.getMaxFlow());
-        OcTestSupport.assertAmount(5L, gate.getFlowRegenerationRate());
+        OcTestSupport.assertAmount(1L, gate.getFlowRegenerationRate());
         assertEquals(1, gate.getEntityWhiteList().size());
         assertEquals(OcTestContentFactory.CREW_TAG_KEY,
                 gate.getEntityWhiteList().get(0).getNameKey());

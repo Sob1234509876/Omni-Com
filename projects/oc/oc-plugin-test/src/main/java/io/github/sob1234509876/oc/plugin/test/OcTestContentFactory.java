@@ -615,8 +615,8 @@ public class OcTestContentFactory {
         var gate = new OcEnginePortal(GATE_PORTAL_KEY,
                 "oc.testplugin.portal.gate.description", 0L);
         gate.setMaxFlow(OcEngineAmounts.natural(20L));
-        gate.setFlowRegenerationRate(OcEngineAmounts.natural(5L));
-        gate.setRate(5);
+        gate.setFlowRegenerationRate(OcEngineAmounts.natural(1L));
+        gate.setRate(10);
         gate.setTexture(texture("projectiles", "gate-portal"));
         gate.getEntityWhiteList().add(crewTag);
 
