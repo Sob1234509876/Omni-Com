@@ -24,6 +24,11 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 - Rows that arrive out of order are dropped by request issue time: a
   poll response that left before a batch pull no longer drags units back
   one tick when it lands late.
+- `interp.ts` slides instead of snapping: every server row is a keyframe
+  and the display moves from the previous one to it in a straight line at
+  constant speed over one server tick (facing along the shortest arc). A
+  jump over 12 tiles and a unit's first sample still land directly, and a
+  repeated row for the same position does not restart the slide.
 
 ### Fixed
 - A killed unit now leaves the client. Every periodic check is a set,
