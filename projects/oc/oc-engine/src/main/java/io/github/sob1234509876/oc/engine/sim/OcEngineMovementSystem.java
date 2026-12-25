@@ -258,8 +258,18 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         double dx = finalTarget[0] - x;
         double dy = finalTarget[1] - y;
         if (dx * dx + dy * dy > 1e-12d) {
+            // Head first, then walk: the body turns toward the waypoint at its turn rate and
+            // does not advance on a tick that still ends short of the heading (a unit ordered
+            // backwards pivots on the spot before setting off). The turret is not part of this
+            // — it aims on its own in the combat system.
             entity.setRotation(rotateToward(entity.getRotation(), rotationOf(dx, dy),
                     entity.getType().getRotationSpeed()));
+            // A type with no turn rate cannot pivot at all: it walks whatever way it faces.
+            if (entity.getType().getRotationSpeed() > 0d
+                    && Math.abs(turnDelta(entity.getRotation(), rotationOf(dx, dy)))
+                            > HEADING_TOLERANCE) {
+                return;
+            }
         }
 
         // The step clamp is the second half of the brake: a step never runs past the waypoint,
@@ -625,6 +635,20 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     // across the 0/1 boundary (a difference of 0.9 circles is a 0.1 circle turn the other way)
     // and advances at most maxDeltaCircles towards it, so a rotationSpeed below 1 turns over
     // several ticks while the default 1 still snaps any up-to-one-circle turn inside the tick.
+    /** A body within this many circles of its heading counts as facing it and may advance. */
+    private static final double HEADING_TOLERANCE = 1d / 180d;
+
+    /** Signed shortest turn (circles, ±0.5) from currentRotation to targetRotation. */
+    static double turnDelta(double currentRotation, double targetRotation) {
+        double delta = (targetRotation - currentRotation) % 1d;
+        if (delta > 0.5d) {
+            delta -= 1d;
+        } else if (delta < -0.5d) {
+            delta += 1d;
+        }
+        return delta;
+    }
+
     static double rotateToward(double currentRotation, double targetRotation,
             double maxDeltaCircles) {
         double delta = (targetRotation - currentRotation) % 1d;

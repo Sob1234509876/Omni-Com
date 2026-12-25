@@ -29,6 +29,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   constant speed over one server tick (facing along the shortest arc). A
   jump over 12 tiles and a unit's first sample still land directly, and a
   repeated row for the same position does not restart the slide.
+- A walking unit heads for its waypoint before it advances. The body
+  used to turn and step on the same tick, so at a third of a circle per
+  tick the turn was over before it could be seen; a tick that still ends
+  more than 2° short of the heading now only turns. A type without a
+  turn rate walks the way it faces as before, and the turret is not part
+  of this.
 
 ### Fixed
 - A killed unit now leaves the client. Every periodic check is a set,
