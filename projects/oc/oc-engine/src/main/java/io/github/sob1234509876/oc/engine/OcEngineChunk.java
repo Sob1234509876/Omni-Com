@@ -85,6 +85,14 @@ public class OcEngineChunk implements OcEngineApiChunk {
     @Override
     public void setTile(int tileX, int tileY, @NonNull OcEngineApiTile tile) {
         requireInside(tileX, tileY);
+        // A standing building occupies every tile of its footprint (placeBuilding): swapping
+        // one of them lifts the WHOLE building first, otherwise its other cells would keep a
+        // reference nothing enumerates any more — a body invisible to every grid walk that
+        // still blocked movement and footprint checks for good.
+        if (tileInstances[tileX][tileY].getBuilding().orElse(null)
+                instanceof OcEngineBuildingInstance standing) {
+            removeBuilding(standing);
+        }
         tileInstances[tileX][tileY] = newTileInstance(tile);
     }
 
@@ -94,27 +102,64 @@ public class OcEngineChunk implements OcEngineApiChunk {
         return new OcEngineTileInstance("t" + tileIds.incrementAndGet(), tile);
     }
 
-    // Engine internal build flow entry: stands a finished building on its anchor tile (its current
-    // getLocation() local cell) and registers the chunk back-reference. The production system
-    // places the location before calling this; replacing a tile through setTile afterwards
-    // silently unstands the building, which engine content never does.
+    // Engine internal build flow entry: stands a building on its footprint — every tile of the
+    // width by height rectangle anchored at the building's current getLocation() cell, across
+    // the chunk borders a footprint may straddle — and registers the anchor tile's chunk as the
+    // back-reference (the one chunk that enumerates the building, see
+    // OcEngineChunkAccess#buildingsIn). The anchor must lie inside this chunk. Occupying the
+    // whole footprint is what makes a multi tile body solid: movement (a footprint tile is
+    // impassable), the build orders' occupancy gate and the unit push-out all read it.
+    // Replacing a footprint tile through setTile afterwards unstands the building.
     public void placeBuilding(@NonNull OcEngineBuildingInstance building) {
+        forEachFootprintTile(building, (tileX, tileY, chunk) ->
+                ((OcEngineTileInstance) chunk.tileInstances[tileX][tileY]).setBuilding(building));
+
         OcEngineTileInstance anchor =
                 (OcEngineTileInstance) tileInstances[localX(building)][localY(building)];
         anchor.setBuilding(building);
         building.setChunk(this);
     }
 
-    // Engine internal removal entry: lifts the building off its anchor tile and clears the chunk
-    // back-reference. A no-op registration wise when the anchor tile no longer points at the
-    // building (its cell was replaced).
+    // Engine internal removal entry: lifts the building off every tile of its footprint and
+    // clears the chunk back-reference. A no-op registration wise when no footprint tile points
+    // at the building any more.
     public void removeBuilding(@NonNull OcEngineBuildingInstance building) {
-        OcEngineTileInstance anchor =
-                (OcEngineTileInstance) tileInstances[localX(building)][localY(building)];
-        if (anchor.getBuilding().orElse(null) == building) {
-            anchor.setBuilding(null);
-        }
+        forEachFootprintTile(building, (tileX, tileY, chunk) -> {
+            if (chunk.tileInstances[tileX][tileY].getBuilding().orElse(null) == building) {
+                ((OcEngineTileInstance) chunk.tileInstances[tileX][tileY]).setBuilding(null);
+            }
+        });
         building.setChunk(null);
+    }
+
+    // Runs the visitor on every tile of the building's footprint with the chunk that owns the
+    // tile. A location without a resolvable engine dimension (a foreign OcEngineApiLocation) has
+    // no world to resolve neighbours from: the footprint collapses to the anchor cell here.
+    private void forEachFootprintTile(@NonNull OcEngineBuildingInstance building,
+            @NonNull FootprintTileVisitor visitor) {
+        long anchorX = building.getLocation().getX();
+        long anchorY = building.getLocation().getY();
+        long width = building.getType().getWidth();
+        long height = building.getType().getHeight();
+        var dimension = building.getLocation().getDimension();
+
+        for (long tileY = anchorY; tileY < anchorY + height; tileY++) {
+            for (long tileX = anchorX; tileX < anchorX + width; tileX++) {
+                int localTileX = Math.floorMod(tileX, DEFAULT_WIDTH);
+                int localTileY = Math.floorMod(tileY, DEFAULT_HEIGHT);
+                OcEngineChunk chunk = dimension instanceof OcEngineDimension engineDimension
+                        ? engineDimension.loadChunk(Math.floorDiv(tileX, DEFAULT_WIDTH),
+                                Math.floorDiv(tileY, DEFAULT_HEIGHT))
+                        : this;
+                visitor.visit(localTileX, localTileY, chunk);
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface FootprintTileVisitor {
+
+        void visit(int tileX, int tileY, @NonNull OcEngineChunk chunk);
     }
 
     private int localX(@NonNull OcEngineBuildingInstance building) {

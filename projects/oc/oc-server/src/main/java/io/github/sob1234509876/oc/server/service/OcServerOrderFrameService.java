@@ -161,7 +161,10 @@ public class OcServerOrderFrameService {
         snapshots.keySet().retainAll(seen);
     }
 
-    // The owner's factory and builder component queues.
+    // The owner's factory and builder component queues. An entity's builder frame is hosted
+    // by the ENTITY: its hostId is the owner entity's api id, the unit the client draws the
+    // build line from (several arms on one body share the host — the per-queue diff still
+    // emits one frame per arm).
     private void observeComponents(@NonNull OcEngine engine, @NonNull OcEngineEntityInstance owner,
             long dimensionId, @NonNull Set<@NonNull Object> seen) {
         for (OcEngineApiFactoryInstance factory : owner.getFactories()) {
@@ -169,7 +172,7 @@ public class OcServerOrderFrameService {
                     factory.getOrderQueue(), factoryGainPerTick(factory), seen);
         }
         for (OcEngineApiBuilderInstance builder : owner.getBuilders()) {
-            observe(engine, HostKind.BUILDER, apiId(builder.getId()), dimensionId,
+            observe(engine, HostKind.BUILDER, apiId(owner.getId()), dimensionId,
                     builder.getOrderQueue(), builderGainPerTick(builder), seen);
         }
     }

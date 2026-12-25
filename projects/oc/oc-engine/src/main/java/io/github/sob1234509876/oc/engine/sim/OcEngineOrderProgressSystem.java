@@ -7,15 +7,14 @@ import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
-import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
-import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilderInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiLoadOrder;
@@ -30,6 +29,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineBoardOrder;
@@ -38,6 +38,7 @@ import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -186,10 +187,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             queue.clearCurrent();
             promote(engine, queue, owner);
         }
-        if (dropBuildOnForbiddenTile(queue)) {
-            promote(engine, queue, owner);
-        }
-        if (dropBuildOnOccupiedFootprint(queue)) {
+        if (dropBlockedBuild(engine, queue)) {
             promote(engine, queue, owner);
         }
         OcEngineApiOrder current = currentOf(queue);
@@ -198,93 +196,81 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         }
     }
 
-    // The build order tile gate, run every tick while the current order has not paid its inputs
-    // yet (started is still false) — so the check lands on the promotion tick, before any
-    // material is consumed, and a dropped order needs no refund semantics. Every tile of the
-    // recipe output's full footprint (width by height, anchored at order.getLocation()) must
-    // carry at least one tag of the output's tilesCanBeOn list, matched by name like the
-    // instruction system's item matching; an empty list means any ground. One bad tile anywhere
-    // in the footprint drops the order (clearCurrent) and the caller promotes the next pending
-    // one the same tick. Ground the world cannot resolve (the tile's chunk is not loaded) stays
-    // unrestricted, like the other lookups here.
-    private boolean dropBuildOnForbiddenTile(@NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+    // The build order site gate, run every tick while the current order has not paid its
+    // inputs yet (started is still false) — so the check lands on the promotion tick, before any
+    // material is consumed, and a dropped order needs no refund semantics. One verdict covers
+    // both refusals (siteBlockReason): ground the output cannot stand on, and a footprint that
+    // overlaps a standing body. The server's BUILD translation asks the same question at command
+    // time, so a player learns the refusal up front instead of watching an order vanish.
+    private boolean dropBlockedBuild(@NonNull OcEngine engine,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
         OcEngineApiOrder current = currentOf(queue);
         if (!(current instanceof OcEngineBuildOrder order) || order.isStarted()) {
             return false;
         }
-        var output = order.getRecipe().getOutput();
+        if (siteBlockReason(engine, order.getRecipe(), order.getLocation()) == null) {
+            return false;
+        }
+        queue.clearCurrent();
+        return true;
+    }
+
+    // Why a build recipe cannot be raised at the location, or null when the site is free. Two
+    // rules over the recipe output's full footprint (width by height, anchored at the location):
+    //
+    // Ground — every tile must carry at least one tag of the output's tilesCanBeOn list, matched
+    // by name like the instruction system's item matching; an empty list means any ground.
+    //
+    // Occupancy — every tile must be bare: any standing body there (a complete building or a
+    // site body under construction — both occupy their whole footprint) makes the footprint
+    // taken. This is the stacking guard: two build orders pointed at overlapping footprints must
+    // never stack bodies, and a one tile building must not drop into a big one's off-anchor cells.
+    //
+    // Ground the world cannot resolve (the tile's chunk is not loaded) stays unrestricted, like
+    // the other world lookups here.
+    @Nullable
+    public static String siteBlockReason(@NonNull OcEngine engine,
+            @NonNull OcEngineApiBuildRecipe recipe, @NonNull OcEngineApiLocation location) {
+        var output = recipe.getOutput();
+        if (!(location.getDimension() instanceof OcEngineDimension dimension)) {
+            return null;
+        }
         var allowedTags = output.getTilesCanBeOn();
-        if (allowedTags.isEmpty()) {
-            return false;
-        }
-        if (!(order.getLocation().getDimension() instanceof OcEngineDimension dimension)) {
-            return false;
-        }
         List<String> allowedNames = new ArrayList<>();
         for (var tag : allowedTags) {
             allowedNames.add(tag.getNameKey());
         }
-        for (long tileY = order.getLocation().getY();
-                tileY < order.getLocation().getY() + output.getHeight(); tileY++) {
-            for (long tileX = order.getLocation().getX();
-                    tileX < order.getLocation().getX() + output.getWidth(); tileX++) {
+        for (long tileY = location.getY(); tileY < location.getY() + output.getHeight(); tileY++) {
+            for (long tileX = location.getX(); tileX < location.getX() + output.getWidth(); tileX++) {
                 long chunkX = Math.floorDiv(tileX, OcEngineChunk.DEFAULT_WIDTH);
                 long chunkY = Math.floorDiv(tileY, OcEngineChunk.DEFAULT_HEIGHT);
                 if (!dimension.isLoadedChunk(chunkX, chunkY)) {
-                    return false;
+                    continue;
                 }
-                OcEngineApiTile tile = dimension.loadChunk(chunkX, chunkY).getTileInstance(
+                var tile = dimension.loadChunk(chunkX, chunkY).getTileInstance(
                         Math.floorMod(tileX, OcEngineChunk.DEFAULT_WIDTH),
-                        Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getType();
+                        Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT));
+                if (tile.getBuilding().orElse(null) != null) {
+                    return "the footprint overlaps a standing building at tile ("
+                            + tileX + ", " + tileY + ")";
+                }
+                if (allowedNames.isEmpty()) {
+                    continue;
+                }
                 boolean matches = false;
-                for (var tag : tile.getTags()) {
+                for (var tag : tile.getType().getTags()) {
                     if (allowedNames.contains(tag.getNameKey())) {
                         matches = true;
                         break;
                     }
                 }
                 if (!matches) {
-                    queue.clearCurrent();
-                    return true;
+                    return "the ground at tile (" + tileX + ", " + tileY
+                            + ") cannot take " + output.getNameKey();
                 }
             }
         }
-        return false;
-    }
-
-    // The build order occupancy gate, run every tick while the current order has not paid its
-    // inputs yet (the twin of the forbidden-tile gate): any building already standing on the
-    // recipe output's footprint — a complete building or another site body — drops the order
-    // before anything is paid. This is the stacking-bug fix: two build orders pointed at the
-    // same footprint used to stack two bodies on one anchor.
-    private boolean dropBuildOnOccupiedFootprint(@NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
-        OcEngineApiOrder current = currentOf(queue);
-        if (!(current instanceof OcEngineBuildOrder order) || order.isStarted()) {
-            return false;
-        }
-        var output = order.getRecipe().getOutput();
-        if (!(order.getLocation().getDimension() instanceof OcEngineDimension dimension)) {
-            return false;
-        }
-        for (long tileY = order.getLocation().getY();
-                tileY < order.getLocation().getY() + output.getHeight(); tileY++) {
-            for (long tileX = order.getLocation().getX();
-                    tileX < order.getLocation().getX() + output.getWidth(); tileX++) {
-                long chunkX = Math.floorDiv(tileX, OcEngineChunk.DEFAULT_WIDTH);
-                long chunkY = Math.floorDiv(tileY, OcEngineChunk.DEFAULT_HEIGHT);
-                if (!dimension.isLoadedChunk(chunkX, chunkY)) {
-                    return false;
-                }
-                if (dimension.loadChunk(chunkX, chunkY).getTileInstance(
-                        Math.floorMod(tileX, OcEngineChunk.DEFAULT_WIDTH),
-                        Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getBuilding()
-                        .orElse(null) != null) {
-                    queue.clearCurrent();
-                    return true;
-                }
-            }
-        }
-        return false;
+        return null;
     }
 
     // The entity's own mixed queue: promotion with lazy move planning, timeout, and the orders
@@ -548,9 +534,9 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         OcEngineInventoryInstance input = order.getInput();
         var output = order.getRecipe().getOutput();
         if (!order.isStarted()) {
-            // Authoritative occupancy re-check at the moment of payment (the per-tick gate
-            // already dropped most races; this one guards the same-tick window).
-            if (footprintOccupied(engine, order)) {
+            // Authoritative site re-check at the moment of payment (the per-tick gate already
+            // dropped most races; this one guards the same-tick window).
+            if (siteBlockReason(engine, order.getRecipe(), order.getLocation()) != null) {
                 queue.clearCurrent();
                 return;
             }
@@ -560,19 +546,21 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             consumeInputs(input, order.getRecipe().getInput(), OcEngineAmounts.ONE);
             order.setStarted(true);
             // Start of work: the site body stands right away — instantiate, mark translucent,
-            // anchor and place (location first, then the chunk write, the build flow's order).
+            // anchor and place (location first, then the footprint write, the build flow's order).
+            // The site stands at the ORDER's location, in that tile's own chunk — never in the
+            // builder's: the old code placed it through the builder's chunk, which wrapped the
+            // anchor into that chunk's local grid whenever the site lay in another chunk and
+            // silently overwrote whatever stood on the wrapped cell.
             OcEngineBuildingInstance site = OcEngineInstances.instantiate(engine,
                     order.getRecipe().getOutput());
             site.setBuilding(true);
-            OcEngineChunk startChunk = owner instanceof OcEngineEntityInstance entity
-                    ? entity.getChunk()
-                    : owner instanceof OcEngineBuildingInstance buildingOwner
-                            ? buildingOwner.getChunk() : null;
-            if (startChunk != null) {
-                OcEngineDimension startDimension = OcEngineChunkAccess.dimensionOf(engine, startChunk);
-                site.setLocation(new OcEngineLocation(startDimension,
+            if (order.getLocation().getDimension() instanceof OcEngineDimension siteDimension) {
+                site.setLocation(new OcEngineLocation(siteDimension,
                         order.getLocation().getX(), order.getLocation().getY()));
-                startChunk.placeBuilding(site);
+                siteDimension.loadChunk(Math.floorDiv(order.getLocation().getX(),
+                                OcEngineChunk.DEFAULT_WIDTH),
+                        Math.floorDiv(order.getLocation().getY(), OcEngineChunk.DEFAULT_HEIGHT))
+                        .placeBuilding(site);
             }
             order.setBuilding(site);
         }
@@ -604,78 +592,49 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         if (!OcEngineAmounts.atLeast(progressOf(queue), order.getTotalWork())) {
             return;
         }
-        // Completion: portal-site builds spawn their gate at the footprint centre and pair FIFO
+        // Completion: portal-site builds replace the site body with their gate and pair FIFO
         // with the oldest unpaired player-built gate; ordinary builds promote the site body in
-        // place (regeneration and its own queues resume). The gate replaces the site body — a
-        // gate is a portal instance, not a building.
+        // place (regeneration and its own queues resume). A gate is a portal instance, not a
+        // building, anchored at the footprint's top-left tile like every portal — the site type
+        // therefore carries the gate's own footprint, and the body is lifted BEFORE the spawn:
+        // its tiles are impassable while it stands, and the portal site rule would refuse them.
         var portalType = order.getRecipe().getPortalType();
         var portalRecipe = order.getRecipe().isPortalSite() && portalType != null;
         var startChunk = site.getChunk();
         if (portalRecipe) {
+            var gateDimension = startChunk != null
+                    ? OcEngineChunkAccess.dimensionOf(engine, startChunk)
+                    : (OcEngineDimension) order.getLocation().getDimension();
+            if (startChunk != null) {
+                startChunk.removeBuilding(site);
+            }
             try {
-                var gateDimension = startChunk != null
-                        ? OcEngineChunkAccess.dimensionOf(engine, startChunk)
-                        : engine.dimensions().get(0);
                 var gate = OcEngineInstances.spawnPortal(engine, gateDimension, portalType,
-                        (long) Math.floor(order.getLocation().getX()
-                                + output.getWidth() / 2.0),
-                        (long) Math.floor(order.getLocation().getY()
-                                + output.getHeight() / 2.0));
-                if (startChunk != null) {
-                    startChunk.removeBuilding(site);
-                }
+                        order.getLocation().getX(), order.getLocation().getY());
                 // FIFO pairing: pair with the oldest unpaired player-built gate; the first
-                // completion stands unpaired awaiting its peer.
+                // completion stands unpaired awaiting its peer. Each destination carries the
+                // gate it points at in that gate's own dimension.
                 var peer = unpairedGates.poll();
                 if (peer != null) {
-                    peer.setDestination(new OcEngineLocation(gateDimension,
-                            gate.getLocation().getX(), gate.getLocation().getY()));
-                    gate.setDestination(new OcEngineLocation(gateDimension,
-                            peer.getLocation().getX(), peer.getLocation().getY()));
+                    peer.setDestination(gate.getLocation());
+                    gate.setDestination(peer.getLocation());
                 } else {
                     unpairedGates.add(gate);
                 }
             } catch (@NonNull RuntimeException e) {
-                // The portal site check refused the tile despite the buildable gate: fall back
-                // to promoting the site as an ordinary building rather than eating the paid
-                // materials. The engine module carries no logger — the promoted body is the
-                // visible trace, fixable by the player with a fresh order.
+                // The portal site check refused the tile despite the free buildable site: the
+                // site body stands again, promoted, rather than eating the paid materials. The
+                // engine module carries no logger — the promoted body is the visible trace,
+                // fixable by the player with a fresh order.
                 site.setBuilding(false);
+                if (startChunk != null) {
+                    startChunk.placeBuilding(site);
+                }
             }
         } else {
             site.setBuilding(false);
         }
         queue.clearCurrent();
-    }
-
-    // The authoritative occupancy check for a build order's footprint: any tile of the width by
-    // height rectangle anchored at the order location carrying a standing building (complete or
-    // another site body) makes the footprint occupied. Unloaded ground stays unrestricted, like
-    // the other world lookups here.
-    private boolean footprintOccupied(@NonNull OcEngine engine,
-            @NonNull OcEngineBuildOrder order) {
-        var output = order.getRecipe().getOutput();
-        if (!(order.getLocation().getDimension() instanceof OcEngineDimension dimension)) {
-            return false;
-        }
-        for (long tileY = order.getLocation().getY();
-                tileY < order.getLocation().getY() + output.getHeight(); tileY++) {
-            for (long tileX = order.getLocation().getX();
-                    tileX < order.getLocation().getX() + output.getWidth(); tileX++) {
-                long chunkX = Math.floorDiv(tileX, OcEngineChunk.DEFAULT_WIDTH);
-                long chunkY = Math.floorDiv(tileY, OcEngineChunk.DEFAULT_HEIGHT);
-                if (!dimension.isLoadedChunk(chunkX, chunkY)) {
-                    continue;
-                }
-                if (dimension.loadChunk(chunkX, chunkY).getTileInstance(
-                        Math.floorMod(tileX, OcEngineChunk.DEFAULT_WIDTH),
-                        Math.floorMod(tileY, OcEngineChunk.DEFAULT_HEIGHT)).getBuilding()
-                        .orElse(null) != null) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     // Whether the inventory covers the listed input stacks batches times over.

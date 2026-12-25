@@ -5,6 +5,7 @@ import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEngineLanguagePack;
 import io.github.sob1234509876.oc.engine.OcEngineMap;
+import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.OcEngineTile;
 import io.github.sob1234509876.oc.engine.OcEngineWeather;
@@ -269,6 +270,14 @@ public class OcTestContentFactory {
                 .get(PLAYER_ENTITY_KEY);
         player.setTeam(playerFaction);
         player.setTexture(texture("entities", PLAYER_ENTITY_NAME));
+        // #8 全体降速 1/3：玩家本体 1 → 1/3 瓦/tick，转向 1 → 1/3 圈/tick。
+        player.setMaxSpeed(1d / 3d);
+        player.setRotationSpeed(1d / 3d);
+        // 加速度/减速度保持 1 不缩放，判断如下：期望速度 desired = min(maxSpeed, √(2·decel·dist))
+        // 恒 ≤ maxSpeed，步长又夹到剩余距离，收敛性与 decel 的取值无关、不会发散；而 accel 与
+        // decel 都 ≥ 任何类型的 maxSpeed（最大 4/9）， ramps 在一 tick 内饱和——与降速前
+        // maxSpeed ≤ 1 时「一 tick 到全速」的形态完全一致。若同比缩到 1/3，行为逐 tick 相同
+        // （仍一 tick 饱和），所以无需改动，保留默认值。
         var playerBag = new OcEngineInventory("oc.testplugin.inventory.player-bag",
                 "oc.testplugin.inventory.player-bag.description", 0L);
         playerBag.setInputBus(true);
@@ -611,18 +620,21 @@ public class OcTestContentFactory {
         gate.setTexture(texture("projectiles", "gate-portal"));
         gate.getEntityWhiteList().add(crewTag);
 
-        // 玩家建造的地狱门：1x1 工地占位类型（tilesCanBeOn 与其他建筑同款 buildable）+
-        // 建造配方（20 铁锭 + 20 铁矿）。portalSite/portalType 让 advanceBuild 的完工分支
+        // 玩家建造的地狱门：工地占位类型（tilesCanBeOn 与其他建筑同款 buildable）+ 建造
+        // 配方（#7：20 铁锭 + 20 铁矿）。portalSite/portalType 让 advanceBuild 的完工分支
         // 拆掉工地占位、改为 spawnPortal 放门（未配对 → 与最旧未配对门 FIFO 配对）。
         // OcEngineBuildRecipe 的 output 槽位需要一个 building 类型——工地占位就是那个取舍：
         // 门本体是 portal 实例不是建筑，没有占位类型配方构造器无法成立。
+        // 足迹 2x2 = 门本体的占地（OcEngineInstances 的传送门足迹，锚点在左上角）：工地
+        // 必须把门将占据的四格全部预留住，否则邻格的建筑会让完工时的传送门落点检查
+        // 拒绝放门（门落点四格必须全空且可通行）。
         var gateSite = new OcEngineBuilding(GATE_SITE_BUILDING_KEY,
                 "oc.testplugin.building.gate-site.description", 0L);
-        gateSite.setWidth(1);
-        gateSite.setHeight(1);
+        gateSite.setWidth(OcEngineInstances.PORTAL_FOOTPRINT);
+        gateSite.setHeight(OcEngineInstances.PORTAL_FOOTPRINT);
         gateSite.setMaxHealth(OcEngineAmounts.natural(200L));
         gateSite.getTilesCanBeOn().add(buildableTag);
-        gateSite.setTexture(texture("buildings", "gate-portal"));
+        gateSite.setTexture(texture("projectiles", "gate-portal"));
         var buildGate = new OcEngineBuildRecipe(BUILD_GATE_RECIPE_KEY,
                 "oc.testplugin.build-recipe.build-gate.description", 0L, gateSite);
         buildGate.getInput()
@@ -653,6 +665,7 @@ public class OcTestContentFactory {
         hellfire.setLifespan(80L);
         var hellfireTurret = new OcEngineTurret(HELLFIRE_TURRET_KEY,
                 "oc.testplugin.turret.hellfire-turret.description", 0L, hellfire);
+        hellfireTurret.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
         // The zombie's claws: a melee reach of about two tiles (lifespan x speed minus the
         // terminal tick) and a five wound swing on a one second cooldown — twenty hits to fell
         // the 100 health player, so the night pressure hurts without erasing an inattentive
@@ -717,6 +730,10 @@ public class OcTestContentFactory {
                 .put(buildIronMine.getNameKey(), buildIronMine);
         engine.registryOf(OcEngineApiBuildRecipe.class)
                 .put(buildTurretPost.getNameKey(), buildTurretPost);
+        // The gate recipe joins the build family: without this put the recipe existed as an
+        // object nobody could look up — no builder offered it and BUILD answered "not found".
+        engine.registryOf(OcEngineApiBuildRecipe.class)
+                .put(buildGate.getNameKey(), buildGate);
         engine.registryOf(OcEngineApiEntityRecipe.class).put(trainPlayer.getNameKey(), trainPlayer);
         engine.registryOf(OcEngineApiEntityRecipe.class)
                 .put(trainEngineer.getNameKey(), trainEngineer);

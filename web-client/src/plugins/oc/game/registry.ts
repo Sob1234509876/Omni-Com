@@ -113,6 +113,13 @@ export function entityKinematics(typeName: string): EntityKinematics | null {
   return { maxSpeed, accelerationSpeed, decelerationSpeed };
 }
 
+/** 类型名 → 转向速率（圈/tick，注册表 entity/building 条目 rotationSpeed 原值；车体与
+ * 首门炮共用——注册表无 turret kind）；无条目/未带字段 → null（朝向走匀速插值） */
+export function rotationSpeedOf(typeName: string): number | null {
+  const value = entryOf(typeName)?.rotationSpeed;
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : null;
+}
+
 /** 条目显示名：服务端解析好的 displayName 优先，缺席回退注册名本身 */
 export function displayNameOf(entry: OcRegistryEntry): string {
   return entry.displayName ?? entry.name;

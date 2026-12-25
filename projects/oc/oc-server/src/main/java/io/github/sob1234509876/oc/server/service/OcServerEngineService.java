@@ -61,6 +61,7 @@ import io.github.sob1234509876.oc.engine.order.OcEngineUnloadOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.engine.sim.OcEngineDeterministicRandom;
 import io.github.sob1234509876.oc.engine.sim.OcEnginePathFinder;
+import io.github.sob1234509876.oc.engine.sim.OcEngineOrderProgressSystem;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
@@ -70,6 +71,7 @@ import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
@@ -1135,11 +1137,24 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 // sitting in the queue with zero feedback — the shared 400 contract replaces it.
                 requireCoveredInputs(input, recipe.getInput(), OcEngineAmounts.ONE, recipe.getNameKey());
 
+                // The site gate, the same verdict the order progress system applies on the
+                // order's first tick: ground the output cannot stand on, or a footprint that
+                // overlaps a standing body. Without it the order entered the queue and was
+                // dropped silently one tick later — the "build does nothing" report. Refused
+                // here under the shared 400 contract; unloaded ground stays unrestricted (the
+                // engine resolves it when the chunk loads).
+                var site = new OcEngineLocation(dimension, x, y);
+                var blocked = OcEngineOrderProgressSystem.siteBlockReason(engine, recipe, site);
+
+                if (blocked != null)
+                    throw OcServerCommandRejected.badRequest("cannot build " + recipe.getNameKey()
+                            + " at (" + x + ", " + y + "): " + blocked);
+
                 // The site anchor waits for the building: the claim lands the tick it stands here.
                 pendingBuildClaims.put(buildClaimKey(command.getDimensionId(), x, y), command.getPlayerId());
 
                 yield (Object) offer(builder.getOrderQueue(), new OcEngineBuildOrder(issuer, recipe,
-                        new OcEngineLocation(dimension, x, y), output, input));
+                        site, output, input));
             }
             case LOAD -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
@@ -2124,7 +2139,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // chunk is loaded on demand (archive or noise preview) and answers empty — its entities,
     // if any, arrive through the websocket frames once the next tick observes the chunk.
     @NonNull
-    public List<@NonNull OcServerApiEntity> entitiesOfChunk(long dimensionId, long x, long y) {
+    public List<@NonNull OcInstanceView> entitiesOfChunk(long dimensionId, long x, long y) {
         var chunkX = Math.floorDiv(x, OcEngineApiChunk.DEFAULT_WIDTH);
         var chunkY = Math.floorDiv(y, OcEngineApiChunk.DEFAULT_HEIGHT);
         var dimension = requireDimension(dimensionId);
@@ -2135,7 +2150,22 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         }
 
         var chunk = dimension.loadChunk(chunkX, chunkY);
-        return entitiesOf(dimensionId, chunk);
+
+        // Set semantics for the periodic verification: the answer is the complete id set of
+        // the chunk — entity rows followed by building rows (the same OcInstanceView shape the
+        // by-id pull answers for a building; ids share one space, a building row carries
+        // width/height), so a destroyed building leaves the set exactly like a killed unit.
+        // It must be one consistent read. The tick thread's last scan is exactly
+        // that (taken after a whole tick, published whole) and is served whenever it is as
+        // fresh as the world — a live walk here would race the tick thread's removals. Only a
+        // chunk no scan of the current tick covers is read live.
+        var scanned = dirtyTracker.scannedEntityRows(engine.getTick(), chunk);
+
+        if (scanned != null)
+            return scanned;
+        var live = new ArrayList<@NonNull OcInstanceView>(entitiesOf(dimensionId, chunk));
+        live.addAll(buildingsOf(dimensionId, chunk));
+        return live;
     }
 
     // Every entity of one dimension's loaded chunks as DTOs (bullets filtered out by the chunk
@@ -3119,6 +3149,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setInventories(inventorySummaries(instance.getInventories()));
         dto.setOwnerId(buildingOwner(instance));
         dto.setBuilding(instance.isBuilding());
+        dto.setTeam(instance.getTeam().getNameKey());
         var firstTurret = instance.getTurrets().isEmpty() ? null : instance.getTurrets().get(0);
         dto.setTurretRotation(firstTurret == null ? null : firstTurret.getRotation());
         dto.setMaxHealth(decimal(instance.getType().getMaxHealth()));

@@ -72,15 +72,63 @@ interface InterpRecord {
   lerpDurationMs: number;
   /** 预测路径显示跟随的上帧时刻（毫秒）：blend 系数按帧间隔换算 */
   lastBlendAt: number;
-  /** 旋转（圈，服务端样本值；movement 增量 dr 并入，全量行绝对覆盖） */
-  serverRot: number;
-  /** 当前显示旋转（圈）：沿最短弧匀速滑向 serverRot */
-  displayRot: number;
-  /** 旋转线性插值段：从 rotFrom 沿最短弧滑到 rotTo，时长 rotDurationMs */
-  rotFrom: number;
-  rotTo: number;
-  rotStartAt: number;
-  rotDurationMs: number;
+  /** 车体朝向 */
+  body: Facing;
+  /** 炮塔朝向（首门炮）；无炮塔 = null */
+  turret: Facing | null;
+  /** 记录刚建立、车体尚未吃到首个样本：首个样本直接落位（不做从 0 起的转身动画） */
+  fresh: boolean;
+}
+
+/**
+ * 一个朝向的双路径插值（车体/炮塔共用；单位 = 圈）：
+ * - 预测路径（注册表下发的转速 turnRate + 预测目标 target 时启用）：pred 逐帧按服务端
+ *   OcEngineMovementSystem.rotateToward 同式积分（每 tick 最多转 turnRate 圈、最短弧），
+ *   服务端样本不直接拽显示值，只重设「pred → 服务端」的校正量并随 200ms 窗口归零；
+ * - 回退路径（无转速或无目标）：两次样本之间从当前显示值沿最短弧**匀速**滑到新样本
+ *   （时长 = 实际样本间隔，钳 100~300ms）。
+ */
+interface Facing {
+  /** 服务端权威朝向（圈；movement 增量 dr 并入，全量行绝对覆盖） */
+  server: number;
+  /** 当前显示朝向（圈） */
+  display: number;
+  /** 匀速插值段：从 lerpFrom 沿最短弧滑到 lerpTo，时长 lerpDurationMs */
+  lerpFrom: number;
+  lerpTo: number;
+  lerpStartAt: number;
+  lerpDurationMs: number;
+  /** 最近一次样本到达时刻（毫秒）：插值时长 = 实际样本间隔 */
+  lastSampleAt: number;
+  /** 转速（圈/tick，registry rotationSpeed 原值）；null = 无运动学 → 匀速插值 */
+  turnRate: number | null;
+  /** 预测朝向（圈）：预测路径的本地积分结果 */
+  pred: number;
+  /** 预测目标朝向（圈；null = 无目标 → 回退路径） */
+  target: number | null;
+  /** 上一次预测推进时刻（毫秒） */
+  lastPredAt: number;
+  /** 校正量（圈，样本到达时 pred→server 的最短弧差），随窗口线性归零 */
+  corr: number;
+  corrStartAt: number;
+}
+
+function newFacing(nowMs: number): Facing {
+  return {
+    server: 0,
+    display: 0,
+    lerpFrom: 0,
+    lerpTo: 0,
+    lerpStartAt: nowMs,
+    lerpDurationMs: 0,
+    lastSampleAt: nowMs,
+    turnRate: null,
+    pred: 0,
+    target: null,
+    lastPredAt: nowMs,
+    corr: 0,
+    corrStartAt: nowMs,
+  };
 }
 
 /** ±0.5 圈的最短角差（跨 0/1 边界回绕） */
@@ -89,6 +137,75 @@ function shortestTurnDelta(from: number, to: number): number {
   if (delta > 0.5) delta -= 1;
   else if (delta < -0.5) delta += 1;
   return delta;
+}
+
+/** 服务端 rotateToward 同式：朝 to 沿最短弧最多转 maxDelta 圈 */
+function rotateToward(current: number, to: number, maxDelta: number): number {
+  const delta = shortestTurnDelta(current, to);
+  return wrap01(current + Math.sign(delta) * Math.min(Math.abs(delta), Math.max(maxDelta, 0)));
+}
+
+function predicting(facing: Facing): boolean {
+  return facing.turnRate !== null && facing.target !== null;
+}
+
+/** 预测路径启用瞬间：pred 从当前显示值起算，旧校正量作废（车体/炮塔首见即连续） */
+function armPrediction(facing: Facing, nowMs: number): void {
+  facing.pred = facing.display;
+  facing.lastPredAt = nowMs;
+  facing.corr = 0;
+  facing.corrStartAt = nowMs;
+}
+
+/** 从当前显示值起一段匀速插值（时长钳 100~300ms；0 = 立即吸附） */
+function startLerp(facing: Facing, nowMs: number, durationMs: number): void {
+  facing.lerpFrom = facing.display;
+  facing.lerpTo = facing.server;
+  facing.lerpStartAt = nowMs;
+  const duration = durationMs <= 0 ? 1 : Math.min(Math.max(durationMs, LERP_MIN_MS), LERP_MAX_MS);
+  facing.lerpDurationMs = duration;
+}
+
+/** 绝对样本：预测路径只重设校正量；回退路径起一段匀速插值（时长 = 实际样本间隔） */
+function applyFacingSample(facing: Facing, server: number, nowMs: number): void {
+  facing.server = wrap01(server);
+  const interval = nowMs - facing.lastSampleAt;
+  facing.lastSampleAt = nowMs;
+  if (predicting(facing)) {
+    facing.corr = shortestTurnDelta(facing.pred, facing.server);
+    facing.corrStartAt = nowMs;
+    return;
+  }
+  startLerp(facing, nowMs, interval);
+}
+
+function tickFacing(facing: Facing, nowMs: number): void {
+  if (predicting(facing)) {
+    const dtSec = Math.min(Math.max((nowMs - facing.lastPredAt) / 1000, 0), MAX_PREDICT_SEC);
+    facing.lastPredAt = nowMs;
+    if (dtSec > 0) {
+      facing.pred = rotateToward(
+        facing.pred,
+        facing.target as number,
+        (facing.turnRate as number) * (dtSec / TICK_SEC),
+      );
+    }
+    const t = (nowMs - facing.corrStartAt) / CALIBRATION_WINDOW_MS;
+    facing.display = wrap01(facing.pred + facing.corr * (1 - Math.min(Math.max(t, 0), 1)));
+    return;
+  }
+  const t =
+    facing.lerpDurationMs <= 0
+      ? 1
+      : Math.min(Math.max((nowMs - facing.lerpStartAt) / facing.lerpDurationMs, 0), 1);
+  facing.display = wrap01(
+    facing.lerpFrom + shortestTurnDelta(facing.lerpFrom, facing.lerpTo) * t,
+  );
+}
+
+/** 位移向量（瓦片）→ 朝向角（圈，与服务端 rotationOf 同式） */
+function rotationOfTurns(dx: number, dy: number): number {
+  return Math.atan2(dy, dx) / (Math.PI * 2);
 }
 
 function wrap01(value: number): number {
@@ -130,38 +247,113 @@ export function ensure(id: number, x: number, y: number, nowMs: number): void {
     lerpStartAt: nowMs,
     lerpDurationMs: 0,
     lastBlendAt: nowMs,
-    serverRot: 0,
-    displayRot: 0,
-    rotFrom: 0,
-    rotTo: 0,
-    rotStartAt: nowMs,
-    rotDurationMs: 0,
+    body: newFacing(nowMs),
+    turret: null,
+    fresh: true,
   });
 }
 
-/** 旋转绝对样本（全量行 rotation）：displayRot 在 100~300ms 内沿最短弧滑到新值 */
+/** 首见样本直接落位（entity.rotation / turretRotation 是全量行的绝对值） */
+function initFacing(facing: Facing, server: number): void {
+  const value = wrap01(server);
+  facing.server = value;
+  facing.display = value;
+  facing.pred = value;
+}
+
+/** 车体绝对样本（全量行 rotation / 首见）：沿最短弧插值/校正到新值 */
 export function applyRotation(id: number, rotation: number, nowMs: number): void {
   const record = records.get(id);
   if (record === undefined) return;
-  record.serverRot = wrap01(rotation);
-  record.rotFrom = record.displayRot;
-  record.rotTo = record.serverRot;
-  record.rotStartAt = nowMs;
-  record.rotDurationMs = Math.min(Math.max(nowMs - record.lastAt, 100), 300);
+  if (record.fresh) {
+    record.fresh = false;
+    initFacing(record.body, rotation);
+    return;
+  }
+  applyFacingSample(record.body, rotation, nowMs);
 }
 
-/** 旋转增量（movement 帧 dr，已回绕）：并入样本值，随下一帧滑到新朝向 */
+/** 车体增量（movement 帧 dr，已回绕）：并入样本值 */
 export function applyRotationDelta(id: number, dr: number): void {
   const record = records.get(id);
   if (record === undefined) return;
-  record.serverRot = wrap01(record.serverRot + dr);
+  record.body.server = wrap01(record.body.server + dr);
 }
 
-/** 旋转读取；记录缺失返回 null（调用方回退 entity.rotation） */
+/** 炮塔绝对样本（全量行 turretRotation）：无炮塔（null）时丢弃炮塔记录 */
+export function applyTurret(id: number, rotation: number | null | undefined, nowMs: number): void {
+  const record = records.get(id);
+  if (record === undefined) return;
+  if (rotation === null || rotation === undefined) {
+    record.turret = null;
+    return;
+  }
+  if (record.turret === null) {
+    // 炮塔记录继承车体转速（注册表无 turret kind，转速取宿主实体条目）
+    const turret = newFacing(nowMs);
+    turret.turnRate = record.body.turnRate;
+    initFacing(turret, rotation);
+    record.turret = turret;
+    return;
+  }
+  applyFacingSample(record.turret, rotation, nowMs);
+}
+
+/** 车体显示朝向；记录缺失返回 null（调用方回退 entity.rotation） */
 export function rotOf(id: number): number | null {
   const record = records.get(id);
   if (record === undefined) return null;
-  return record.displayRot;
+  return record.body.display;
+}
+
+/** 炮塔显示朝向（圈）；无记录/无炮塔 = null（调用方回退 entity.turretRotation 或不画） */
+export function turretOf(id: number): number | null {
+  const record = records.get(id);
+  if (record === undefined || record.turret === null) return null;
+  return record.turret.display;
+}
+
+/**
+ * 设置转向速率（registry rotationSpeed，圈/tick；null = 无运动学，朝向走匀速插值）。
+ * 车体与炮塔同值。
+ */
+export function setTurnRate(id: number, circlesPerTick: number | null, nowMs: number): void {
+  const record = records.get(id);
+  if (record === undefined) return;
+  const wasPredictingBody = predicting(record.body);
+  const wasPredictingTurret = record.turret !== null && predicting(record.turret);
+  record.body.turnRate = circlesPerTick;
+  if (record.turret !== null) record.turret.turnRate = circlesPerTick;
+  // 路径切换瞬间从当前显示值续接：→ 预测以显示值为 pred 起点；→ 回退起一段短插值
+  rearm(record.body, wasPredictingBody, nowMs);
+  if (record.turret !== null) rearm(record.turret, wasPredictingTurret, nowMs);
+}
+
+/** 转速变更后的路径续接（目标不变）：预测路径的启用状态与变更前不同才切换 */
+function rearm(facing: Facing, wasPredicting: boolean, nowMs: number): void {
+  const nowPredicting = predicting(facing);
+  if (!wasPredicting && nowPredicting) armPrediction(facing, nowMs);
+  else if (wasPredicting && !nowPredicting) startLerp(facing, nowMs, LERP_MIN_MS);
+}
+
+/**
+ * 炮塔预测目标（世界坐标；null = 无显式目标）。服务端炮塔只在有目标时按转速转向
+ * （OcEngineCombatSystem.stepTurret），无目标时停在原地——客户端同款：无目标走匀速
+ * 插值贴住服务端样本。
+ */
+export function setTurretTarget(
+  id: number,
+  x: number | null,
+  y: number | null,
+  nowMs: number,
+): void {
+  const record = records.get(id);
+  if (record === undefined || record.turret === null) return;
+  armOrFollow(
+    record.turret,
+    x === null || y === null ? null : rotationOfTurns(x - record.predX, y - record.predY),
+    nowMs,
+  );
 }
 
 /** 服务端新位置到达：观测路径设线性插值段；预测路径做线性校准；>12 瓦硬吸附 */
@@ -239,6 +431,11 @@ export function setTarget(id: number, x: number | null, y: number | null): void 
   if (record === undefined) return;
   record.predTargetX = x;
   record.predTargetY = y;
+  // 位置目标清除（订单结束）时车体预测目标一并清除；新目标的方向由预测推进逐帧给出
+  if (x === null && y === null && record.body.target !== null) {
+    record.body.target = null;
+    startLerp(record.body, record.lastPredAt, LERP_MIN_MS);
+  }
 }
 
 /** rAF 每帧推进单个实体：预测路径积分 + 线性校准，回退路径匀速滑行 */
@@ -246,15 +443,9 @@ export function tick(id: number, nowMs: number): void {
   const record = records.get(id);
   if (record === undefined) return;
 
-  // #2 旋转线性插值：displayRot 沿最短弧匀速滑向 serverRot（时长 = 旋转采样间隔钳
-  // 100~300ms），跨 0/1 边界回绕； movement 增量与全量行都喂 serverRot。
-  const rotT =
-    record.rotDurationMs <= 0
-      ? 1
-      : Math.min(Math.max((nowMs - record.rotStartAt) / record.rotDurationMs, 0), 1);
-  record.displayRot = wrap01(
-    record.rotFrom + shortestTurnDelta(record.rotFrom, record.rotTo) * rotT,
-  );
+  // #2 朝向插值：车体 + 炮塔各推进一格（预测路径按转速积分 + 校正，回退路径匀速滑行）
+  tickFacing(record.body, nowMs);
+  if (record.turret !== null) tickFacing(record.turret, nowMs);
 
   if (record.kinematics !== null) {
     if (record.predTargetX !== null && record.predTargetY !== null) {
@@ -311,6 +502,11 @@ function advancePrediction(record: InterpRecord, nowMs: number): void {
     // 原地，随后校准窗口会把它拉到服务端吸附的格心。
     record.predTargetX = null;
     record.predTargetY = null;
+    // 到达 = 车体不再转向：预测目标清空，朝向切回匀速插值贴住服务端样本
+    if (predicting(record.body)) {
+      record.body.target = null;
+      startLerp(record.body, nowMs, LERP_MIN_MS);
+    }
     const decel = kinematics.decelerationSpeed;
     record.predSpeed = decel > 0 ? Math.max(0, record.predSpeed - decel * ticks) : 0;
     return;
@@ -330,6 +526,10 @@ function advancePrediction(record: InterpRecord, nowMs: number): void {
   }
   if (record.predSpeed <= PRED_SPEED_EPSILON) {
     record.predSpeed = 0;
+    if (predicting(record.body)) {
+      record.body.target = null;
+      startLerp(record.body, nowMs, LERP_MIN_MS);
+    }
     return;
   }
 
@@ -337,6 +537,16 @@ function advancePrediction(record: InterpRecord, nowMs: number): void {
   const step = Math.min(record.predSpeed * ticks, dist);
   record.predX += (dx / dist) * step;
   record.predY += (dy / dist) * step;
+  // 车体预测目标 = 行走方向（服务端每 tick rotateToward 朝向航点）；目标随 pred 推进刷新
+  armOrFollow(record.body, rotationOfTurns(dx, dy), nowMs);
+}
+
+/** 设定朝向的预测目标并处理路径切换（启用 = pred 从显示值起算；停用 = 起一段短插值） */
+function armOrFollow(facing: Facing, target: number | null, nowMs: number): void {
+  const wasPredicting = predicting(facing);
+  facing.target = target;
+  if (!wasPredicting && predicting(facing)) armPrediction(facing, nowMs);
+  else if (wasPredicting && !predicting(facing)) startLerp(facing, nowMs, LERP_MIN_MS);
 }
 
 /** 显示坐标读取；记录缺失时返回 null（调用方回退服务端坐标） */

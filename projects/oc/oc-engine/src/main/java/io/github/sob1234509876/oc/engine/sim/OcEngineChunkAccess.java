@@ -49,21 +49,40 @@ public class OcEngineChunkAccess {
     }
 
     // The buildings standing in the chunk, in tile grid order (ascending y, then x —
-    // deterministic). Buildings live on the tile instances (getBuilding()), so this walk is the
-    // replacement for the old chunk building list; the server's dirty tracking and every system
-    // iterate it.
+    // deterministic). Buildings live on the tile instances (getBuilding()) across their WHOLE
+    // footprint (OcEngineChunk#placeBuilding), so this walk is the replacement for the old chunk
+    // building list; the server's dirty tracking and every system iterate it. A body is
+    // reported once, from its anchor tile and by the chunk registered as its back-reference:
+    // the other footprint cells point at the same instance and must not list it again, and a
+    // footprint cell reaching into this chunk from a neighbour belongs to that neighbour.
     @NonNull
-    public List<@NonNull OcEngineBuildingInstance> buildingsIn(@NonNull OcEngineChunk chunk) {
+    public static List<@NonNull OcEngineBuildingInstance> buildingsIn(@NonNull OcEngineChunk chunk) {
         List<OcEngineBuildingInstance> found = new ArrayList<>();
         for (int tileY = 0; tileY < OcEngineApiChunk.DEFAULT_HEIGHT; tileY++) {
             for (int tileX = 0; tileX < OcEngineApiChunk.DEFAULT_WIDTH; tileX++) {
                 if (chunk.getTileInstance(tileX, tileY).getBuilding()
-                        .orElse(null) instanceof OcEngineBuildingInstance building) {
+                        .orElse(null) instanceof OcEngineBuildingInstance building
+                        && building.getChunk() == chunk
+                        && Math.floorMod(building.getLocation().getX(), OcEngineApiChunk.DEFAULT_WIDTH)
+                                == tileX
+                        && Math.floorMod(building.getLocation().getY(), OcEngineApiChunk.DEFAULT_HEIGHT)
+                                == tileY) {
                     found.add(building);
                 }
             }
         }
         return found;
+    }
+
+    // Whether a building's footprint covers the tile: every footprint cell holds the body
+    // (OcEngineChunk#placeBuilding), so the lookup is one tile read. The shared movement ground
+    // rule answers "impassable" for these tiles — bodies never walk through a building, and a
+    // planned route steers around it instead of ramming it until the stall budget ends the order.
+    public static boolean buildingOn(@NonNull OcEngineDimension dimension, int tileX, int tileY) {
+        OcEngineChunk chunk = dimension.loadChunk(Math.floorDiv(tileX, OcEngineApiChunk.DEFAULT_WIDTH),
+                Math.floorDiv(tileY, OcEngineApiChunk.DEFAULT_HEIGHT));
+        return chunk.getTileInstance(Math.floorMod(tileX, OcEngineApiChunk.DEFAULT_WIDTH),
+                Math.floorMod(tileY, OcEngineApiChunk.DEFAULT_HEIGHT)).getBuilding().isPresent();
     }
 
     // Adds a bullet to the chunk's entity list so the server push sees the spawn.

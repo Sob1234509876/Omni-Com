@@ -255,10 +255,15 @@ class OcTestContentMechanicsTest {
                 (io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance)
                         smelter.getFactories().get(0), recipe, OcEngineAmounts.natural(2L));
 
+        // #8 工厂速率 ÷3（tickStride 3）：首批在 tick 0 推进，下一批等到 tick 3。
         engine.tick();
         OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY),
-                "one batch (two ore) ran per tick");
+                "one batch (two ore) ran on the stride tick");
         OcTestSupport.assertAmount(1L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_INGOT_ITEM_KEY));
+        engine.tick();
+        engine.tick();
+        OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY),
+                "no advance between stride ticks");
         engine.tick();
         OcTestSupport.assertAmount(0L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_ORE_ITEM_KEY));
         OcTestSupport.assertAmount(2L, OcEngineInventoryAccess.amountOf(stock, OcEngine.IRON_INGOT_ITEM_KEY));

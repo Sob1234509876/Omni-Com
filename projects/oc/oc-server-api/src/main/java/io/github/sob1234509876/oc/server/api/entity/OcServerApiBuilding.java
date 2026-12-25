@@ -38,6 +38,7 @@ public class OcServerApiBuilding implements OcInstanceView {
     public static final String INVENTORIES_FIELD = "inventories";
     public static final String OWNER_ID_FIELD = "ownerId";
     public static final String IS_BUILDING_FIELD = "isBuilding";
+    public static final String TEAM_FIELD = "team";
     public static final String TURRET_ROTATION_FIELD = "turretRotation";
     public static final String MAX_HEALTH_FIELD = "maxHealth";
     public static final String MAX_SHIELD_FIELD = "maxShield";
@@ -74,6 +75,11 @@ public class OcServerApiBuilding implements OcInstanceView {
     // ownership gates (TRANSFER source, LOAD source, INSTRUCTION_SET) for its owner again.
     @Nullable
     private Long ownerId;
+
+    // The owning team's registry key, the same spelling the entity rows carry (the client maps
+    // it to the selection-ring color).
+    @Nullable
+    private String team;
 
     // The first turret instance's facing in circles (turret posts); null without a turret.
     @Nullable

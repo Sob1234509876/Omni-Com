@@ -48,9 +48,10 @@ class OcServerEntityEndpointTest {
         var entities = fx.engineService.entitiesOfChunk(0, 5, 5);
 
         assertEquals(1, entities.size());
-        assertEquals(OcServerEngineService.apiId(player.getId()), entities.get(0).getId());
-        assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY, entities.get(0).getTypeName());
-        assertEquals(0L, entities.get(0).getDimensionId());
+        assertEquals(OcServerEngineService.apiId(player.getId()), row(entities, 0).getId());
+        assertEquals(OcServerTestContent.PLAYER_ENTITY_KEY,
+                row(entities, 0).getTypeName());
+        assertEquals(0L, row(entities, 0).getDimensionId());
     }
 
     @Test
@@ -65,9 +66,9 @@ class OcServerEntityEndpointTest {
         var playerChunk = fx.engineService.entitiesOfChunk(0, 2, 2);
 
         assertEquals(1, neighborChunk.size());
-        assertEquals(OcServerEngineService.apiId(neighbor.getId()), neighborChunk.get(0).getId());
+        assertEquals(OcServerEngineService.apiId(neighbor.getId()), row(neighborChunk, 0).getId());
         assertEquals(1, playerChunk.size());
-        assertEquals(OcServerEngineService.apiId(player.getId()), playerChunk.get(0).getId());
+        assertEquals(OcServerEngineService.apiId(player.getId()), row(playerChunk, 0).getId());
     }
 
     @Test
@@ -79,10 +80,10 @@ class OcServerEntityEndpointTest {
         var entities = fx.engineService.entitiesOfDimension(0);
 
         assertEquals(1, entities.size());
-        assertEquals(OcServerEngineService.apiId(player.getId()), entities.get(0).getId());
-        assertEquals(0L, entities.get(0).getDimensionId());
-        assertEquals(player.getLocation().getX(), entities.get(0).getX());
-        assertEquals(player.getLocation().getY(), entities.get(0).getY());
+        assertEquals(OcServerEngineService.apiId(player.getId()), row(entities, 0).getId());
+        assertEquals(0L, row(entities, 0).getDimensionId());
+        assertEquals(player.getLocation().getX(), row(entities, 0).getX());
+        assertEquals(player.getLocation().getY(), row(entities, 0).getY());
     }
 
     @Test
@@ -118,4 +119,10 @@ class OcServerEntityEndpointTest {
         assertEquals(7L, snapshot.entities().get(0).getId());
     }
 
+
+    // The endpoint answers entity rows then building rows as one OcInstanceView list; every
+    // row of these tests is an entity.
+    private OcServerApiEntity row(java.util.List<?> rows, int index) {
+        return (OcServerApiEntity) rows.get(index);
+    }
 }

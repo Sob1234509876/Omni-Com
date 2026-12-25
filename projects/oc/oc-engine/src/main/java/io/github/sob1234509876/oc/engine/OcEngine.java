@@ -399,14 +399,18 @@ public class OcEngine implements OcEngineApiEngine {
     }
 
     // The passability view of the dimension the path finder and the movement system share: water
-    // and rock tiles block movement, everything else costs one step per tile.
+    // and rock tiles block movement, every tile a building's footprint covers blocks movement
+    // too (a solid body, not open ground — the collision push-out keeps circles out of it, this
+    // rule keeps the centres and the planned routes out of it), everything else costs one step
+    // per tile.
     @NonNull
     public OcEnginePathFinder.OcEnginePassability passability(@NonNull OcEngineDimension dimension) {
         return new OcEnginePathFinder.OcEnginePassability() {
             @Override
             public boolean passable(int tileX, int tileY) {
                 String tile = tileName(dimension, tileX, tileY);
-                return !"water".equals(tile) && !"rock".equals(tile);
+                return !"water".equals(tile) && !"rock".equals(tile)
+                        && !OcEngineChunkAccess.buildingOn(dimension, tileX, tileY);
             }
 
             @Override

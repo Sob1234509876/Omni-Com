@@ -65,9 +65,6 @@ export const ENGINEER_TYPES: ReadonlySet<string> = new Set([
   "oc.testplugin.entity.builder-unit",
 ]);
 
-/** 带独立炮塔的类型（炮塔朝向客户端独立维护） */
-export const TURRET_TYPES: ReadonlySet<string> = new Set(["oc.testplugin.entity.tank"]);
-
 /** 循环两帧动画的类型（客户端帧动画表现：轻微上下浮动） */
 export const ANIMATED_TYPES: ReadonlySet<string> = new Set([
   "oc.testplugin.entity.zombie",
@@ -87,6 +84,28 @@ export const TEAM_RING_COLORS: Readonly<Record<string, string>> = {
   "oc.testplugin.team.undead": HOSTILE_COLOR,
   "oc.testplugin.team.player": "#5adf5a",
 };
+
+/** 玩家阵营的注册名（阵营→颜色表 TEAM_RING_COLORS 的键之一） */
+export const PLAYER_TEAM = "oc.testplugin.team.player";
+
+/** 带阵营/签署玩家信息的对象（GameEntity / GameBuilding 的交集） */
+interface TeamBearer {
+  team: string | null;
+  ownerId: number | null;
+}
+
+/**
+ * 对象 → 选中圈色（#10）：实体行的 team 直接查表；行上没有 team（旧服务端）时退一步
+ * 按「签署玩家 = 本玩家」认作玩家阵营。未知阵营/无法推导 → null（调用方回退 accent）。
+ */
+export function teamColorOf(subject: TeamBearer, selfPlayerId: number | null): string | null {
+  const byTeam = subject.team === null ? undefined : TEAM_RING_COLORS[subject.team];
+  if (byTeam !== undefined) return byTeam;
+  if (subject.team === null && selfPlayerId !== null && subject.ownerId === selfPlayerId) {
+    return TEAM_RING_COLORS[PLAYER_TEAM] ?? null;
+  }
+  return null;
+}
 
 /** entity-changed ID 通道的并发拉取上限：尖峰（区块恢复批量详情变更）超出部分跳过 */
 export const ENTITY_FETCH_CONCURRENCY = 8;

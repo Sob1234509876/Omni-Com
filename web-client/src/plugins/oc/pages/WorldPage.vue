@@ -23,6 +23,7 @@ import * as chunks from "../game/chunks";
 import {
   CHUNK_TILES,
   ENTITY_FETCH_CONCURRENCY,
+  VERIFICATION_MAX_DRIFT,
 } from "../game/constants";
 import { gameCamera } from "../game/camera";
 import { startPingLoop, stopPingLoop } from "../game/debug";
@@ -126,7 +127,8 @@ function wireEvents(): void {
  * 移动平滑的关键在于位置更新频率：REST 按 250ms 拉取相机所在区块的实体（瓦片坐标语义、
  * 服务端按含它的区块返回），ingest 走 interp 的速度估算 + 外推，移动呈现为连续行走而非瞬移。
  * WS 增量帧降级为辅助通道：生灭/删除等事件更快送达，但不再承担移动的平滑性。
- * 只增改不删（删除仍由 WS 增量帧负责），失败静默下一轮再试。 */
+ * 删除是双通道：WS entity-changed 的 removed 列表 + 本轮响应的 set 语义对账（见
+ * pollEntities），任一通道单独就能把消失的实体清掉；失败静默下一轮再试。 */
 const ENTITY_POLL_INTERVAL_MS = 250;
 
 function viewportChunks(): Array<{ x: number; y: number }> {
@@ -169,36 +171,58 @@ async function pollEntities(): Promise<void> {
     }),
   );
   const now = performance.now();
-  // #1 周期校验 = set 语义：每轮 fulfilled 响应就是该轮所询区块的实体集合权威快照。
-  // ingest 后，对每个 fulfilled 区块遍历已知实体——同区块但不在本轮并集里的 = 已消失
-  // （击杀），本地移除；跨区块移动者在本轮另一区块的响应里，并集保护它不被误删；
-  // 某区块响应被 800ms 时延守卫丢弃时该区块不参与 sweep，其成员不动，下一轮自然对齐。
+  // 等待期间切了维度：这轮响应对旧维度有效，入表无害（行带 dimensionId），但 sweep 只
+  // 对发起时的维度做
+  const sweeping = currentDimensionId.value === dimension;
+  // #1 周期校验 = set 语义：每个 fulfilled 响应就是该区块此刻的实体集合权威快照。本轮
+  // 所有 fulfilled 区块的并集之外、且位置完全被这些区块覆盖的已知实体 = 已消失（击杀），
+  // 本地直接移除（removeEntityEverywhere：选中集/插值器/订单缓存一并清），不依赖 WS。
+  // 某区块响应失败或被 800ms 时延守卫丢弃时不进集合：贴着它的实体不判定，下一轮再对齐。
   const roundUnion = new Set<number>();
-  const fulfilledChunks: Array<{ cx: number; cy: number }> = [];
+  const coveredChunks = new Set<string>();
+  const chunkKey = (cx: number, cy: number): string => `${cx},${cy}`;
   for (const result of results) {
     if (result.status !== "fulfilled") continue;
     for (const item of result.value.list) roundUnion.add(item.id);
-    fulfilledChunks.push({
-      cx: Math.floor(result.value.chunk.x / CHUNK_TILES),
-      cy: Math.floor(result.value.chunk.y / CHUNK_TILES),
-    });
+    coveredChunks.add(
+      chunkKey(
+        Math.floor(result.value.chunk.x / CHUNK_TILES),
+        Math.floor(result.value.chunk.y / CHUNK_TILES),
+      ),
+    );
     ingestEntities(result.value.list, now);
   }
-  for (const { cx, cy } of fulfilledChunks) {
+  if (sweeping) {
     for (const [id, entity] of entities) {
-      if (entity.dimensionId !== dimension) continue;
-      if (
-        Math.floor(entity.x / CHUNK_TILES) === cx &&
-        Math.floor(entity.y / CHUNK_TILES) === cy &&
-        !roundUnion.has(id)
-      ) {
-        removeEntityEverywhere(id, now);
+      if (entity.dimensionId !== dimension || roundUnion.has(id)) continue;
+      // 安全边界：本地位置可落后服务端（校验守卫下最多 VERIFICATION_MAX_DRIFT 瓦），
+      // 以它为中心向外扩这么多，触到的区块必须全部在本轮集合里才可判定——否则实体
+      // 可能刚跨进未查询的邻区，不能删
+      const cx0 = Math.floor((entity.x - VERIFICATION_MAX_DRIFT) / CHUNK_TILES);
+      const cx1 = Math.floor((entity.x + VERIFICATION_MAX_DRIFT) / CHUNK_TILES);
+      const cy0 = Math.floor((entity.y - VERIFICATION_MAX_DRIFT) / CHUNK_TILES);
+      const cy1 = Math.floor((entity.y + VERIFICATION_MAX_DRIFT) / CHUNK_TILES);
+      let covered = true;
+      for (let cy = cy0; cy <= cy1 && covered; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          if (!coveredChunks.has(chunkKey(cx, cy))) {
+            covered = false;
+            break;
+          }
+        }
       }
+      if (covered) removeEntityEverywhere(id, now);
     }
   }
   // 选中实体的订单快照固定周期校验：路线虚线的数据源。WS order-update 帧断连窗口
-  // 会丢，这里的无条件重拉（无 TTL，在途去重）保证下一轮 250ms 必有确认快照
-  ordersCache.refreshFor(selectedIds.value);
+  // 会丢，这里的无条件重拉（无 TTL，在途去重）保证下一轮 250ms 必有确认快照。
+  // #8 建造光束的数据源也是订单快照：视野内所有带建造者组件的单位都校验（不要求选中），
+  // 否则只有在选中建造者时才看得见光束和施工态建筑
+  const builderIds: number[] = [];
+  for (const [id, entity] of entities) {
+    if (entity.dimensionId === dimension && entity.builder !== null) builderIds.push(id);
+  }
+  ordersCache.refreshFor([...selectedIds.value, ...builderIds]);
 }
 
 /* ---------- entity-changed ID 通道的拉取调度 ----------

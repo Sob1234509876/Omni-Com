@@ -343,4 +343,39 @@ class OcServerOrderFrameTest {
         return instance;
     }
 
+    @Test
+    @DisplayName("builder hostKind 的 order-update 帧 hostId = 建造者实体 id（客户端按实体画建造线）")
+    void builderFramesAreHostedByTheOwnerEntity() {
+        var fx = OcServerTestSupport.fixture();
+        var type = new OcEngineEntity("frame-builder-host", "test builder host", 0L);
+        var arm = new io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder(
+                "frame-arm", "test arm", 0L);
+        arm.setSpeed(OcEngineAmounts.ONE);
+        type.getBuilders().add(arm);
+        var bag = new OcEngineInventory("frame-bag", "test bag", 0L);
+        type.getInventories().add(bag);
+        var worker = OcEngineInstances.spawn(fx.engine, type, fx.engine.dimensions().get(0), 2L, 2L);
+        var armInstance = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance)
+                worker.getBuilders().get(0);
+        armInstance.setOwner(worker);
+        var building = new io.github.sob1234509876.oc.engine.gt.OcEngineBuilding(
+                "frame-hut", "test hut", 0L);
+        var recipe = new io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe(
+                "frame-hut-recipe", "test hut recipe", 0L, building);
+        var order = new io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder(
+                "t", recipe, new OcEngineLocation(fx.engine.dimensions().get(0), 6L, 6L),
+                (io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance) worker.getInventories().get(0),
+                (io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance) worker.getInventories().get(0));
+        armInstance.getOrderQueue().offer(order);
+
+        fx.engine.tick();
+        fx.orderFrameService.afterTick(fx.engine);
+
+        var builderFrames = fx.orderFrameService.drainFrames().stream()
+                .filter(f -> "builder".equals(f.frame().get("hostKind"))).toList();
+        assertEquals(1, builderFrames.size(), "the build order produced one builder frame");
+        assertEquals(OcServerEngineService.apiId(worker.getId()), builderFrames.get(0).frame().get("hostId"),
+                "the host is the builder ENTITY, not the arm component");
+    }
+
 }

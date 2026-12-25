@@ -58,22 +58,32 @@ class OcServerOpeningBaseTest {
                 "the site (" + warehouseX + ", " + warehouseY + ") stays inside the ±"
                         + OcServerEngineService.OPENING_BASE_RADIUS + " window");
 
-        // The warehouse footprint and the tile the player body stands on must all be walkable
-        // (the search rejects water and rock).
+        // The warehouse footprint must have been walkable ground for the site search (it
+        // rejects water and rock) — the standing body now makes its own tiles impassable, so
+        // the terrain is read off the tile types — and the footprint is solid for movement.
+        var ground = surface(fx).loadChunk(Math.floorDiv(warehouseX, OcEngineApiChunk.DEFAULT_WIDTH),
+                Math.floorDiv(warehouseY, OcEngineApiChunk.DEFAULT_HEIGHT));
         for (int dx = 0; dx < 2; dx++) {
             for (int dy = 0; dy < 2; dy++) {
-                assertTrue(passability.passable((int) (warehouseX + dx), (int) (warehouseY + dy)),
+                String tile = ground.getTileInstance(
+                        Math.floorMod((int) (warehouseX + dx), OcEngineApiChunk.DEFAULT_WIDTH),
+                        Math.floorMod((int) (warehouseY + dy), OcEngineApiChunk.DEFAULT_HEIGHT))
+                        .getType().getNameKey();
+                assertTrue(!"water".equals(tile) && !"rock".equals(tile),
                         "warehouse footprint tile (" + (warehouseX + dx) + ", " + (warehouseY + dy)
-                                + ") must be walkable");
+                                + ") must be walkable ground");
+                assertFalse(passability.passable((int) (warehouseX + dx), (int) (warehouseY + dy)),
+                        "the whole footprint is solid once the warehouse stands on it");
             }
         }
-        assertTrue(passability.passable((int) spawned.getLocation().getX(),
-                        (int) spawned.getLocation().getY()),
+        // The tile under the body: floored, never truncated — the site may sit at negative
+        // coordinates, where (int) -57.5 names the neighbouring tile (the warehouse's own).
+        long bodyX = (long) Math.floor(spawned.getLocation().getX());
+        long bodyY = (long) Math.floor(spawned.getLocation().getY());
+        assertTrue(passability.passable((int) bodyX, (int) bodyY),
                 "the player body stands on walkable ground");
 
         // The player body is adjacent to the footprint, not on it.
-        long bodyX = (long) Math.floor(spawned.getLocation().getX());
-        long bodyY = (long) Math.floor(spawned.getLocation().getY());
         assertTrue(bodyX < warehouseX || bodyX >= warehouseX + 2 || bodyY < warehouseY
                         || bodyY >= warehouseY + 2,
                 "the player body (" + bodyX + ", " + bodyY + ") stands beside the warehouse");

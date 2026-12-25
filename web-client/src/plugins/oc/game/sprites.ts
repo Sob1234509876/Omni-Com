@@ -1,6 +1,5 @@
 import type { GameBuilding, GameEntity } from "./state";
-import { entities, orderSnapshots } from "./state";
-import { ANIMATED_TYPES, HOSTILE_COLOR, HOSTILE_TYPES, TURRET_TYPES } from "./constants";
+import { ANIMATED_TYPES, HOSTILE_COLOR, HOSTILE_TYPES } from "./constants";
 import { capsOfType } from "./registry";
 import { loadTexture, resolveTextureUrl } from "./textures";
 
@@ -8,7 +7,7 @@ import { loadTexture, resolveTextureUrl } from "./textures";
  * Canvas 矢量精灵：把 textures-draft/entities/*.svg 的造型配色移植成 path 绘制。
  * 精灵在 64×64 的局部坐标系里「朝上」绘制（与服务端 rotationOf 的 atan2 约定对齐：
  * 调用方统一 rotate(rotation*2π + π/2) —— rotation=0（朝 +X/东）时精灵转到朝右）。
- * tank 的炮塔独立旋转（攻击目标时瞄准目标，其余跟随移动方向）；带 animated 标记
+ * tank 的炮塔独立绘制（见 drawTurret，朝向由 render 层从 interp 取显示值）；带 animated 标记
  * （ANIMATED_TYPES）的类型两帧循环轻微浮动。
  * 服务端在 registry 条目下发 textureUrl 且贴图已加载时优先贴图路径（造型配色由
  * 贴图自带，类型专属矢量逻辑跳过）；未就绪/加载失败/字段缺席完整走矢量回退。
@@ -178,40 +177,27 @@ const SPRITE_PAINTERS: Record<string, (ctx: CanvasRenderingContext2D) => void> =
 
 /* ---------- 炮塔 ---------- */
 
-/** 攻击类订单（当前订单打这些类型且带 targetId 时炮塔瞄准目标） */
-const AIM_ORDER_TYPES: ReadonlySet<string> = new Set(["attack", "attack-move"]);
-
-/** 炮塔角速度（圈/秒）——转向不瞬移 */
-const TURRET_TURN_RATE = 1.2;
-
-function shortestTurnDelta(from: number, to: number): number {
-  let delta = (to - from) % 1;
-  if (delta > 0.5) delta -= 1;
-  if (delta < -0.5) delta += 1;
-  return delta;
-}
-
-/** 每帧推进所有 tank 的炮塔角：攻击订单 → 瞄准目标；否则跟随移动方向 */
-export function updateTurrets(dtSec: number): void {
-  for (const entity of entities.values()) {
-    if (!TURRET_TYPES.has(entity.typeName)) continue;
-    let desired = entity.rotation;
-    const order = orderSnapshots.get(entity.id)?.current ?? null;
-    if (
-      order !== null &&
-      AIM_ORDER_TYPES.has(order.type) &&
-      order.targetId !== undefined
-    ) {
-      const target = entities.get(order.targetId);
-      if (target !== undefined) {
-        desired = rotationOfTurns(target.x - entity.x, target.y - entity.y);
-      }
-    }
-    const maxStep = TURRET_TURN_RATE * dtSec;
-    const delta = shortestTurnDelta(entity.turretAngle, desired);
-    entity.turretAngle +=
-      Math.abs(delta) <= maxStep ? delta : Math.sign(delta) * maxStep;
-  }
+/**
+ * 炮塔（#3）：坦克与炮台共用，在车体/底座之后按独立朝向叠加。资源里只有车体/底座
+ * 贴图（/public/oc/texture 按 kind+name 只出类型贴图，炮塔贴图没有下发通道），所以
+ * 炮塔走矢量：dome + 炮管，在 64×64 局部坐标系里「朝上」绘制后按朝向旋转。
+ * sizePx = 炮塔局部 64 盒的边长（像素）。
+ */
+export function drawTurret(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  rotationTurns: number,
+  sizePx: number,
+): void {
+  const scale = sizePx / 64;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(spriteAngle(rotationTurns));
+  ctx.scale(scale, scale);
+  ctx.translate(-32, -32);
+  drawTankTurret(ctx);
+  ctx.restore();
 }
 
 function drawTankTurret(ctx: CanvasRenderingContext2D): void {
@@ -292,16 +278,6 @@ export function drawEntity(
     (SPRITE_PAINTERS[entity.typeName] ?? drawDefault)(ctx);
   }
   ctx.restore();
-
-  if (entity.typeName === "oc.testplugin.entity.tank") {
-    ctx.save();
-    ctx.translate(sx, sy - bob);
-    ctx.rotate(spriteAngle(entity.turretAngle));
-    ctx.scale(scale, scale);
-    ctx.translate(-32, -32);
-    drawTankTurret(ctx);
-    ctx.restore();
-  }
 }
 
 /* ---------- 建筑 ---------- */

@@ -22,7 +22,7 @@ import {
   VERIFICATION_MAX_DRIFT,
   VERIFICATION_TRUST_MS,
 } from "./constants";
-import { entityKinematics } from "./registry";
+import { entityKinematics, rotationSpeedOf } from "./registry";
 import * as interp from "./interp";
 
 /**
@@ -42,8 +42,6 @@ export interface GameEntity {
   y: number;
   /** 朝向，单位 = 圈（服务端 rotationOf：atan2/(2π)，1 = 一整圈） */
   rotation: number;
-  /** 炮塔朝向（圈）；仅 TURRET_TYPES 维护，其余等于 rotation */
-  turretAngle: number;
   health: string;
   shield: string;
   radius: number;
@@ -54,6 +52,8 @@ export interface GameEntity {
   /** 类型生命/护盾上限（十进制字符串；血条/盾条分母；缺席 = 不画条） */
   maxHealth: string | null;
   maxShield: string | null;
+  /** 签署归属的玩家 id（阵营色推导）；无 = null */
+  ownerId: number | null;
   /* 实时组件实例详情（实体行统一携带；无该组件 = null）：
    * factory/carrier/builder.id 与 inventories[].id 是 PRODUCE/TRAIN/BUILD/DEBARK/
    * TRANSFER 等命令真正执行的组件槽位 id，面板段落与命令 payload 都按它取 */
@@ -81,6 +81,10 @@ export interface GameBuilding {
   /** 类型生命/护盾上限（十进制字符串；血条/盾条分母） */
   maxHealth: string | null;
   maxShield: string | null;
+  /** 阵营注册名（行上带了就用；旧服务端不带时为 null） */
+  team: string | null;
+  /** 签署归属的玩家 id（阵营色推导：等于本玩家 → 玩家阵营色）；无 = null */
+  ownerId: number | null;
   /* 实时组件实例详情（建筑行统一携带；无该组件 = null）：
    * factory.id 是 PRODUCE/TRAIN 命令的组件槽位 id，inventories[].id 是 TRANSFER
    * 命令的源库存槽位 id，面板建筑条目的工厂/库存段落按它渲染与发命令 */
@@ -182,13 +186,28 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       height: line.height ?? 1,
       health: line.health,
       shield: line.shield,
-      isBuilding: (line as { isBuilding?: boolean }).isBuilding === true,
-      turretRotation: line.turretRotation ?? previous?.turretRotation ?? null,
+      isBuilding: line.isBuilding ?? previous?.isBuilding ?? false,
+      team: line.team ?? previous?.team ?? null,
+      ownerId: line.ownerId === undefined ? (previous?.ownerId ?? null) : line.ownerId,
+      turretRotation:
+        line.turretRotation === undefined
+          ? (previous?.turretRotation ?? null)
+          : line.turretRotation,
       maxHealth: line.maxHealth ?? previous?.maxHealth ?? null,
       maxShield: line.maxShield ?? previous?.maxShield ?? null,
       factory: line.factory ?? null,
       inventories: line.inventories ?? null,
     });
+    // #3 建筑炮塔进 interp：记录锚在 footprint 中心，转速取注册表（建筑条目同样下发
+    // rotationSpeed），turretRotation 绝对样本做最短弧插值/转速预测；render 每帧 tick
+    interp.ensure(
+      line.id,
+      line.x + (line.width ?? 1) / 2,
+      line.y + (line.height ?? 1) / 2,
+      nowMs,
+    );
+    interp.setTurnRate(line.id, rotationSpeedOf(line.typeName), nowMs);
+    interp.applyTurret(line.id, buildings.get(line.id)?.turretRotation ?? null, nowMs);
     if (previous !== undefined && previous.typeName !== line.typeName) {
       // 理论不发生（建筑类型不变），防御：类型变了把实体表里的旧影清掉；
       // 清实体必须联动清选中，否则 selectedIds 挂死 id（命令入口过滤后静默）
@@ -220,7 +239,6 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       x: keepDeltaPosition && previous !== undefined ? previous.x : line.x,
       y: keepDeltaPosition && previous !== undefined ? previous.y : line.y,
       rotation,
-      turretAngle: previous?.turretAngle ?? rotation,
       health: line.health,
       shield: line.shield,
       radius: line.radius ?? previous?.radius ?? DEFAULT_ENTITY_RADIUS,
@@ -231,6 +249,7 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
           : line.turretRotation,
       maxHealth: line.maxHealth === undefined ? (previous?.maxHealth ?? null) : line.maxHealth,
       maxShield: line.maxShield === undefined ? (previous?.maxShield ?? null) : line.maxShield,
+      ownerId: line.ownerId === undefined ? (previous?.ownerId ?? null) : line.ownerId,
       factory,
       carrier,
       inventories,
@@ -238,8 +257,6 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     };
     entities.set(line.id, entity);
     mirrorDetails(line.id, entity);
-    // 旋转：全量行的 rotation 是绝对样本，喂 interp 做最短弧线性插值
-    interp.applyRotation(line.id, rotation, nowMs);
     // 换维度或位置跳变 = 传送：丢掉旧插值记录，让显示位置直接落在服务端新位置。
     // 否则记录里留着另一个维度的坐标和「一瞬跨过半张地图」算出来的速度，单位看起来在
     // 原地抽搐或朝错误方向漂移。信任守卫生效时位置未回退，插值记录照常保留（无跳变）。
@@ -250,7 +267,12 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     ) {
       interp.drop(line.id);
     }
+    // 记录被丢弃/重建（首见或传送）：炮塔样本在 ensure 之后重喂一次，新记录直接落位
     interp.ensure(line.id, line.x, line.y, nowMs);
+    // 朝向样本在 ensure 之后喂：记录首见/重建时直接落位，否则做最短弧插值。车体的
+    // rotation 与炮塔的 turretRotation 都是全量行的绝对样本（#2 旋转插值 / #3 炮塔）
+    interp.applyRotation(line.id, rotation, nowMs);
+    interp.applyTurret(line.id, entity.turretRotation, nowMs);
     if (!keepDeltaPosition) {
       interp.applyServer(line.id, line.x, line.y, nowMs);
     } else if (previous !== undefined && Math.hypot(line.x - previous.x, line.y - previous.y) > 0) {
@@ -258,16 +280,17 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       // 位置，但把偏差告知 interp 做软校准——用本地当前位置而非校验行旧位置）。
       interp.applyServer(line.id, entity.x, entity.y, nowMs);
     }
-    // 旋转：全量行的 rotation 是绝对样本，喂给 interp 做线性插值（displayRot 沿最短弧滑）
-    interp.applyRotation(line.id, rotation, nowMs);
     // 运动学预测：registry 带该类型的运动学参数才启用（无 → interp 内部走纯观测回退）。
     // 传送丢弃记录后由 ensure/applyServer 重建预测态，并按当前订单快照恢复预测目标。
+    // #2 转速：注册表带该类型的 rotationSpeed 才启用转向预测（车体/炮塔同值）；
+    // registry 晚于实体到达时每行重设，setTurnRate 内部按需切换路径
+    interp.setTurnRate(line.id, rotationSpeedOf(line.typeName), nowMs);
     const kinematics = entityKinematics(line.typeName);
     if (kinematics !== null) {
       interp.setKinematics(line.id, kinematics);
-      const snapshot = orderSnapshots.get(line.id);
-      applyPredictionTarget(line.id, snapshot?.current ?? null, snapshot?.state ?? "running");
     }
+    const snapshot = orderSnapshots.get(line.id);
+    applyPredictionTarget(line.id, snapshot?.current ?? null, snapshot?.state ?? "running");
     buildings.delete(line.id);
   }
   bumpUi(nowMs);
@@ -301,7 +324,6 @@ export function applyMovementDeltas(deltas: OcMovementDelta[], nowMs: number): v
     entity.rotation = (((entity.rotation + dr) % 1) + 1) % 1;
     lastDeltaAt.set(id, nowMs);
     interp.applyServer(id, entity.x, entity.y, nowMs);
-    interp.applyRotationDelta(id, dr);
     interp.applyRotationDelta(id, dr);
     bumpUi(nowMs);
   }
@@ -354,24 +376,50 @@ export function ingestEntities(list: OcEntity[], nowMs: number): void {
         carrier: item.carrier ?? null,
         inventories: item.inventories ?? null,
         builder: item.builder ?? null,
+        // 行上的可选字段原样透传（undefined = 未变保留已有值）：阵营/炮塔朝向/血盾
+        // 上限是选中圈色、炮塔绘制与血条的数据源，施工态标记决定建筑半透明
+        ...(item.team !== undefined ? { team: item.team } : {}),
+        ...(item.turretRotation !== undefined ? { turretRotation: item.turretRotation } : {}),
+        ...(item.maxHealth !== undefined ? { maxHealth: item.maxHealth } : {}),
+        ...(item.maxShield !== undefined ? { maxShield: item.maxShield } : {}),
+        ...(item.ownerId !== undefined ? { ownerId: item.ownerId } : {}),
+        ...(item.isBuilding !== undefined ? { isBuilding: item.isBuilding } : {}),
       },
       nowMs,
     );
   }
 }
 
-/** REST 建筑列表入表（chunk view；详情槽位缺席归一为 null，与建筑行写入路径同形） */
-export function ingestBuildings(list: OcBuilding[]): void {
+/**
+ * REST 建筑列表入表（chunk view）：统一走 applyChange 的建筑分支（与按 ID 拉到的建筑行
+ * 同一条写入路径——施工态/炮塔朝向/血盾上限的保留语义、interp 炮塔记录、类型变更
+ * 防御都在那里）。详情槽位缺席归一为 null。
+ */
+export function ingestBuildings(list: OcBuilding[], nowMs: number = performance.now()): void {
   for (const item of list) {
-    buildings.set(item.id, {
-      ...item,
-      isBuilding: item.isBuilding === true,
-      turretRotation: item.turretRotation ?? null,
-      maxHealth: item.maxHealth ?? null,
-      maxShield: item.maxShield ?? null,
-      factory: item.factory ?? null,
-      inventories: item.inventories ?? null,
-    });
+    applyChange(
+      {
+        id: item.id,
+        typeName: item.typeName,
+        kind: "set",
+        dimensionId: item.dimensionId,
+        x: item.x,
+        y: item.y,
+        width: item.width,
+        height: item.height,
+        health: item.health,
+        shield: item.shield,
+        ...(item.team !== undefined ? { team: item.team } : {}),
+        ...(item.turretRotation !== undefined ? { turretRotation: item.turretRotation } : {}),
+        ...(item.maxHealth !== undefined ? { maxHealth: item.maxHealth } : {}),
+        ...(item.maxShield !== undefined ? { maxShield: item.maxShield } : {}),
+        ...(item.ownerId !== undefined ? { ownerId: item.ownerId } : {}),
+        isBuilding: item.isBuilding === true,
+        factory: item.factory ?? null,
+        inventories: item.inventories ?? null,
+      },
+      nowMs,
+    );
   }
 }
 
@@ -433,10 +481,12 @@ export function applyPortalUpdate(frame: OcPortalUpdateFrame, nowMs: number): vo
 /* ---------- 订单帧 ---------- */
 
 export function applyOrderUpdate(frame: OcOrderUpdateFrame, nowMs: number): void {
-  if (frame.hostKind !== "entity") {
+  if (frame.hostKind !== "entity" && frame.hostKind !== "builder") {
     bumpUi(nowMs);
     return;
   }
+  // #8 建造订单挂在建造者的队列上（hostKind = builder，hostId = 建造者实体 id）：与
+  // entity 队列同表缓存，建造光束按 orderSnapshots 里的 build 订单取施工点
   orderSnapshots.set(frame.hostId, {
     current: frame.current,
     progress: frame.progress,
@@ -476,6 +526,17 @@ function applyPredictionTarget(
     interp.setTarget(entityId, current.destinationX + 0.5, current.destinationY + 0.5);
   } else {
     interp.setTarget(entityId, null, null);
+  }
+  // #3 炮塔预测目标：攻击订单带 targetId 且目标在表 → 瞄准目标坐标；否则无目标
+  // （服务端自动索敌的最近敌对目标客户端不复刻，交 250ms 样本的匀速插值）
+  const aiming =
+    !finished && current !== null && current.type === "attack" && current.targetId !== undefined
+      ? entities.get(current.targetId)
+      : undefined;
+  if (aiming !== undefined) {
+    interp.setTurretTarget(entityId, aiming.x, aiming.y, performance.now());
+  } else {
+    interp.setTurretTarget(entityId, null, null, performance.now());
   }
 }
 

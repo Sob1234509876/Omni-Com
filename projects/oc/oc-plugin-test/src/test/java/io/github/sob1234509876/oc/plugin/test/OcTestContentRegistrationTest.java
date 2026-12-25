@@ -106,7 +106,7 @@ class OcTestContentRegistrationTest {
         OcEngineEntity player = OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY);
         // The plugin enriches the engine built-in body in place, so this pins the built-in walk
         // speed (one tile per tick, the user tuned value) through the plugin path.
-        assertEquals(1d, player.getMaxSpeed());
+        assertEquals(1d / 3d, player.getMaxSpeed()); // #8 降速 1/3（1 → 1/3）
         assertEquals(0.3d, player.getRadius());
         OcTestSupport.assertAmount(100L, player.getMaxHealth());
         OcTestSupport.assertAmount(0L, player.getMaxShield());
@@ -135,7 +135,7 @@ class OcTestContentRegistrationTest {
         OcEngineEntity truck = OcTestSupport.entity(engine,
                 OcTestContentFactory.BASE_TRUCK_ENTITY_KEY);
         assertEquals(EntityType.PASSIVE, truck.getEntityType());
-        assertEquals(2d / 3d, truck.getMaxSpeed());
+        assertEquals(2d / 9d, truck.getMaxSpeed()); // #8 降速 1/3（2/3 → 2/9）
         assertEquals(1, truck.getCarriers().size());
         var bed = (io.github.sob1234509876.oc.engine.gt.OcEngineCarrier) truck.getCarriers().get(0);
         assertEquals("oc.testplugin.carrier.truck-bed", bed.getNameKey());
@@ -148,13 +148,13 @@ class OcTestContentRegistrationTest {
 
         OcEngineEntity builder = OcTestSupport.entity(engine,
                 OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY);
-        assertEquals(1d / 3d, builder.getMaxSpeed());
+        assertEquals(1d / 9d, builder.getMaxSpeed()); // #8 降速 1/3（1/3 → 1/9）
         assertEquals(1, builder.getBuilders().size());
         OcTestSupport.assertAmount(5L, builder.getBuilders().get(0).getSpeed());
 
         OcEngineEntity soldier = OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, soldier.getEntityType());
-        assertEquals(1d, soldier.getMaxSpeed());
+        assertEquals(1d / 3d, soldier.getMaxSpeed()); // #8 降速 1/3（1 → 1/3）
         OcTestSupport.assertAmount(200L, soldier.getMaxHealth());
         assertEquals(1, soldier.getTurrets().size());
         assertSame(OcTestSupport.turret(engine, OcTestContentFactory.CANNON_TURRET_KEY),
@@ -167,7 +167,7 @@ class OcTestContentRegistrationTest {
         OcEngine engine = OcTestSupport.engine(6L);
         OcEngineEntity tank = OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, tank.getEntityType());
-        assertEquals(1d / 3d, tank.getMaxSpeed());
+        assertEquals(1d / 9d, tank.getMaxSpeed()); // #8 降速 1/3（1/3 → 1/9）
         assertEquals(0.5d, tank.getRadius());
         OcTestSupport.assertAmount(500L, tank.getMaxHealth());
         // The trained tank fights for the player faction (combat reads the type's team).
@@ -185,7 +185,8 @@ class OcTestContentRegistrationTest {
     void buildingsAreRegistered() {
         OcEngine engine = OcTestSupport.engine(7L);
         var registry = engine.registryOf(OcEngineApiBuilding.class);
-        assertEquals(4, registry.size());
+        // warehouse/turret-post/iron-mine/smelter plus the hell gate's site placeholder (#7).
+        assertEquals(5, registry.size());
 
         OcEngineBuilding warehouse = OcTestSupport.building(engine,
                 OcTestContentFactory.WAREHOUSE_BUILDING_KEY);
@@ -331,7 +332,7 @@ class OcTestContentRegistrationTest {
                 trainTank.getRecipeUsers().get(0).getNameKey());
 
         // build-warehouse/smelter/iron-mine/turret-post; train-player/engineer/tank/soldier
-        assertEquals(4, engine.registryOf(OcEngineApiBuildRecipe.class).size());
+        assertEquals(5, engine.registryOf(OcEngineApiBuildRecipe.class).size()); // + build-gate (#7)
         assertEquals(4, engine.registryOf(OcEngineApiEntityRecipe.class).size());
     }
 
@@ -587,7 +588,7 @@ class OcTestContentRegistrationTest {
         OcEngineEntity zombie = OcTestSupport.entity(engine,
                 OcTestContentFactory.ZOMBIE_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, zombie.getEntityType());
-        assertEquals(1d / 3d, zombie.getMaxSpeed());
+        assertEquals(1d / 9d, zombie.getMaxSpeed()); // #8 降速 1/3（1/3 → 1/9）
         assertEquals(0.3d, zombie.getRadius());
         OcTestSupport.assertAmount(50L, zombie.getMaxHealth());
         OcTestSupport.assertAmount(0L, zombie.getMaxShield());
@@ -597,7 +598,7 @@ class OcTestContentRegistrationTest {
 
         OcEngineEntity demon = OcTestSupport.entity(engine, OcTestContentFactory.DEMON_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, demon.getEntityType());
-        assertEquals(2d / 3d, demon.getMaxSpeed());
+        assertEquals(2d / 9d, demon.getMaxSpeed()); // #8 降速 1/3（2/3 → 2/9）
         assertEquals(0.5d, demon.getRadius());
         OcTestSupport.assertAmount(300L, demon.getMaxHealth());
         assertEquals(1, demon.getTurrets().size());
@@ -607,7 +608,7 @@ class OcTestContentRegistrationTest {
         OcEngineEntity hellhound = OcTestSupport.entity(engine,
                 OcTestContentFactory.HELLHOUND_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, hellhound.getEntityType());
-        assertEquals(4d / 3d, hellhound.getMaxSpeed());
+        assertEquals(4d / 9d, hellhound.getMaxSpeed()); // #8 降速 1/3（4/3 → 4/9）
         assertEquals(0.4d, hellhound.getRadius());
         OcTestSupport.assertAmount(80L, hellhound.getMaxHealth());
         assertEquals(0, hellhound.getTurrets().size(), "the hound bites, it does not shoot");

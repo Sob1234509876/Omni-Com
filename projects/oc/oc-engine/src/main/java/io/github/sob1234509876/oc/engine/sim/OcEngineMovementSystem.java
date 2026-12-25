@@ -139,6 +139,10 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
                 for (OcEngineEntityInstance entity : neighbours) {
                     OcEngineApiMoveOrder move = moveOrderOf(entity);
                     if (move == null) {
+                        // A body at rest is solid against buildings too: a site raised under a
+                        // standing unit (its centre was on the footprint before the body existed)
+                        // pushes it out instead of leaving it inside the wall for good.
+                        pushOutOfBuildings(engine, dimension, entity, buildings);
                         continue;
                     }
                     if (move instanceof OcEngineApiAttackMoveOrder
@@ -150,6 +154,24 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
                     tickWalk(engine, dimension, chunk, neighbours, buildings, entity, move);
                 }
             }
+        }
+    }
+
+    // The building push-out of a non-walking body at its current position (see resolveCollisions:
+    // the building never moves, the unit takes the whole overlap).
+    private static void pushOutOfBuildings(@NonNull OcEngine engine,
+            @NonNull OcEngineDimension dimension, @NonNull OcEngineEntityInstance entity,
+            @NonNull List<@NonNull OcEngineBuildingInstance> buildings) {
+        if (entity.getChunk() == null || buildings.isEmpty()) {
+            return;
+        }
+        double x = entity.getLocation().getX();
+        double y = entity.getLocation().getY();
+        var separated = resolveCollisions(engine.passability(dimension), entity,
+                List.of(), buildings, x, y);
+
+        if (separated[0] != x || separated[1] != y) {
+            entity.setLocation(new OcEnginePreciseLocation(dimension, separated[0], separated[1]));
         }
     }
 
@@ -199,7 +221,12 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         double[] finalTarget = new double[]{waypoints.get(0).getX(), waypoints.get(0).getY()};
         double distance = distance(x, y, finalTarget);
         if (waypoints.size() == 1 && distance < move.getArrivalRadius()) {
-            snap(entity, dimension, finalTarget[0], finalTarget[1]);
+            // The snap is a landing like any other: it still goes through the collision
+            // resolution, or the arrival would park the body inside a building for good (it
+            // stops walking here, and only walkers resolved overlaps).
+            var landed = resolveCollisions(engine.passability(dimension), entity,
+                    neighbours, buildings, finalTarget[0], finalTarget[1]);
+            snap(entity, dimension, landed[0], landed[1]);
             queue.addProgress(OcEngineAmounts.ONE);
             queue.clearCurrent();
             walks.remove(entity.getId());
@@ -248,6 +275,13 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         double stepY = dy / distance * stepLength;
         OcEnginePathFinder.OcEnginePassability passability = engine.passability(dimension);
         double[] resolved = resolveStep(passability, x, y, stepX, stepY);
+        // Slide along a building face before landing: a step whose landing circle overlaps a
+        // body tries the two full-length axis slides (a footprint is axis aligned, so the slide
+        // IS the along-the-face motion). Without it every diagonal step towards a wall would
+        // land inside and be pushed back out — a one-step sawtooth on the normal — and a body
+        // walking straight into the face would alternate in and out until the stall budget
+        // ended the order.
+        resolved = slideAlongBuildings(passability, entity, buildings, x, y, stepX, stepY, resolved);
         double travelled = distance(x, y, resolved[0], resolved[1]);
         if (travelled <= MOVEMENT_EPSILON) {
             // Wedged: report a standstill so the acceleration does not build momentum.
@@ -256,15 +290,94 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         }
         // The location write re-buckets the entity across chunk borders on its own.
         // #9 碰撞解算：先落步再解重叠（每 tick 一次收敛，不迭代）——单位-单位按质量反比
-        // 互推（mass 1:3 → 位移 3:1），单位-建筑建筑不动、单位沿最小穿透轴全额推出；推离
-        // 落点仍要过瓦片探针（不许推进石头）。邻居查询用调用方每 tick 备好的本区块列表，
-        // O(区块内实体×建筑)，无跨区块搜索。
+        // 互推（mass 1:3 → 位移 3:1），单位-建筑建筑不动（质量视为无穷，单位承担全部
+        // 重叠推量）；推离落点仍要过瓦片探针（不许推进石头）。邻居查询用调用方每 tick
+        // 备好的本区块列表，O(区块内实体×建筑)，无跨区块搜索。
         var separated = resolveCollisions(passability, entity, neighbours, buildings,
                 resolved[0], resolved[1]);
         entity.setLocation(new OcEnginePreciseLocation(dimension, separated[0], separated[1]));
     }
 
-    // 碰撞解算：见调用点注释。返回推离后的落点；推不出去（贴墙）就原位返回。
+    // The building-face slide of one landed step (see the call site): the terrain-resolved
+    // landing when it is already clear of every building, else the first axis slide that is
+    // both terrain-passable and building-clear, else the terrain-resolved landing unchanged (the
+    // push-out below takes the residual).
+    @NonNull
+    private static double[] slideAlongBuildings(
+            @NonNull OcEnginePathFinder.OcEnginePassability passability,
+            @NonNull OcEngineEntityInstance self,
+            @NonNull List<@NonNull OcEngineBuildingInstance> buildings,
+            double fromX, double fromY, double stepX, double stepY, double @NonNull [] resolved) {
+        if (buildings.isEmpty()) {
+            return resolved;
+        }
+        if (clearOfBuildings(self, buildings, resolved[0], resolved[1])) {
+            return resolved;
+        }
+        double length = Math.sqrt(stepX * stepX + stepY * stepY);
+
+        if (stepX != 0d) {
+            double slideX = fromX + Math.signum(stepX) * length;
+            if (passableCircle(passability, fromX, fromY, slideX, fromY)
+                    && clearOfBuildings(self, buildings, slideX, fromY)) {
+                return new double[]{slideX, fromY};
+            }
+        }
+        if (stepY != 0d) {
+            double slideY = fromY + Math.signum(stepY) * length;
+            if (passableCircle(passability, fromX, fromY, fromX, slideY)
+                    && clearOfBuildings(self, buildings, fromX, slideY)) {
+                return new double[]{fromX, slideY};
+            }
+        }
+        return resolved;
+    }
+
+    // Whether the body circle at the position overlaps no building footprint. The push-out
+    // parks a resting body exactly on contact (penetration 0), so a body held against a face
+    // is clear and slides along it.
+    private static boolean clearOfBuildings(@NonNull OcEngineEntityInstance self,
+            @NonNull List<@NonNull OcEngineBuildingInstance> buildings,
+            double x, double y) {
+        for (var building : buildings) {
+            if (circlePenetration(self, building, x, y) > 0d) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The depth the body circle sinks into one building footprint: 0 when clear. Rectangle
+    // against circle through the closest point on the rectangle.
+    private static double circlePenetration(@NonNull OcEngineEntityInstance self,
+            @NonNull OcEngineBuildingInstance building, double x, double y) {
+        if (building.getLocation() == null) {
+            return 0d;
+        }
+        double bx = building.getLocation().getX();
+        double by = building.getLocation().getY();
+        double closestX = Math.min(Math.max(x, bx), bx + building.getType().getWidth());
+        double closestY = Math.min(Math.max(y, by), by + building.getType().getHeight());
+        double dx = x - closestX;
+        double dy = y - closestY;
+        double radius = self.getType().getRadius();
+        double d2 = dx * dx + dy * dy;
+
+        if (d2 > radius * radius) {
+            return 0d;
+        }
+        // The centre inside the rectangle: the depth is the radius plus the run to the nearest
+        // face, so the slide comparison stays meaningful for a fully sunken body.
+        if (d2 <= 1e-9d) {
+            double toFace = Math.min(Math.min(x - bx, bx + building.getType().getWidth() - x),
+                    Math.min(y - by, by + building.getType().getHeight() - y));
+            return radius + toFace;
+        }
+        return radius - Math.sqrt(d2);
+    }
+
+    // 碰撞解算：见调用点注释。返回推离后的落点；推不出去（贴墙）就原位返回。单位-单位
+    // 互推只对走了这一步的单位结算（neighbours 为空列表 = 只解建筑重叠）。
     @NonNull
     public static double[] resolveCollisions(
             @NonNull OcEnginePathFinder.OcEnginePassability passability,
@@ -459,9 +572,10 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         return new double[]{fromX, fromY};
     }
 
-    // Centre rule against the terrain: the new centre tile must be passable. The old engine's
-    // body circle against building footprints is not ported because the new API has no obstacle
-    // marking on buildings; buildings are placed on tiles the movement treats like open ground.
+    // Centre rule against the shared ground: the new centre tile must be passable — terrain
+    // (water, rock) and every tile a building footprint covers (the engine's passability view
+    // answers both), so a step never lands a centre inside a body. The residual circle overlap
+    // at a face or a corner is the collision resolution's share.
     private static boolean passableCircle(@NonNull OcEnginePathFinder.OcEnginePassability passability,
             double fromX, double fromY, double toX, double toY) {
         int fromTileX = (int) Math.floor(fromX);

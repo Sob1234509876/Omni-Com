@@ -530,6 +530,40 @@ class OcServerCommandTranslationTest {
     }
 
     @Test
+    @DisplayName("#5 BUILD 占位预检：足迹压在已站立建筑上拒绝 400，拆除后同一落点受理")
+    void buildOverAStandingBuildingRejected() {
+        var fx = fixture();
+        var drone = spawnBuilder(fx, 2, 2);
+        stockOre(fx, drone.getInventories().get(0), 2L);
+        var warehouse = spawnWarehouse(fx, 4, 4);
+
+        // The 2x2 footprint at (3,3) covers (4,4) — the warehouse's anchor.
+        var command = fx.command(OcServerApiCommandType.BUILD);
+        command.setComponentId(OcServerEngineService.apiId(drone.getBuilders().get(0).getId()));
+        command.setRecipeName(OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY);
+        command.setDimensionId(0L);
+        command.setX(3.0);
+        command.setY(3.0);
+
+        var rejected = assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(command));
+        assertEquals(400, rejected.getStatus());
+        assertTrue(rejected.getMessage().contains("cannot build"));
+        assertTrue(rejected.getMessage().contains("overlaps a standing building at tile (4, 4)"),
+                "the description names the refused tile");
+        assertNull(drone.getBuilders().get(0).getOrderQueue().peek(), "the refused order never queues");
+        assertEquals(0L, OcEngineInventoryAccess.amountOf(drone.getInventories().get(0),
+                OcEngine.IRON_ORE_ITEM_KEY).compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(2L))),
+                "nothing was paid for a refused order");
+
+        // Lifted: the same site is free again and the order is accepted.
+        warehouse.getChunk().removeBuilding(warehouse);
+        var accepted = assertInstanceOf(OcEngineBuildOrder.class,
+                fx.engineService.submitCommand(command));
+        assertSame(accepted, drone.getBuilders().get(0).getOrderQueue().peek());
+    }
+
+    @Test
     @DisplayName("BUILD 物资足够照常受理并建成建筑（回归保障）")
     void buildWithStockedInputsPlacesBuilding() {
         var fx = fixture();

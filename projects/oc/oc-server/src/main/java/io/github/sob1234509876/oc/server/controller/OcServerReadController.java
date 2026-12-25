@@ -1,6 +1,5 @@
 package io.github.sob1234509876.oc.server.controller;
 
-import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
@@ -55,11 +54,11 @@ public class OcServerReadController {
         return ocServerReadService.getChunk(dimensionId, x, y);
     }
 
-    // The live entities of the chunk that contains the world tile coordinate (x, y): x/y are
-    // tile coordinates (a camera or player position), the server maps them onto the containing
-    // chunk. The /public/oc/chunk endpoint above keeps chunk coordinates (tile/64).
+    // The live rows (entities, then buildings) of the chunk that contains the world tile
+    // coordinate (x, y): x/y are tile coordinates (a camera or player position), the server
+    // maps them onto the containing chunk. One JSON array of OcInstanceView rows. The /public/oc/chunk endpoint above keeps chunk coordinates (tile/64).
     @GetMapping("/public/oc/entities")
-    public ResponseEntity<@Nullable List<@NonNull OcServerApiEntity>> getEntities(@RequestParam("dimensionId") long dimensionId,
+    public ResponseEntity<@Nullable List<@NonNull OcInstanceView>> getEntities(@RequestParam("dimensionId") long dimensionId,
                                                                   @RequestParam("x") long x,
                                                                   @RequestParam("y") long y) {
         return ocServerReadService.getEntities(dimensionId, x, y);

@@ -1,7 +1,6 @@
 package io.github.sob1234509876.oc.server.service;
 
 import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
-import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
@@ -49,9 +48,10 @@ public class OcServerReadService {
     }
 
     // The entities endpoint behind GET /public/oc/entities: x/y are world tile coordinates and
-    // the answer is the containing chunk's live entity list (the engine service does the
-    // tile-to-chunk floorDiv). Errors follow the shared contract.
-    public ResponseEntity<@Nullable List<@NonNull OcServerApiEntity>> getEntities(long dimensionId, long x, long y) {
+    // the answer is the containing chunk's complete row set — entities then buildings, the
+    // periodic verification's authoritative id set (the engine service does the tile-to-chunk
+    // floorDiv). Errors follow the shared contract.
+    public ResponseEntity<@Nullable List<@NonNull OcInstanceView>> getEntities(long dimensionId, long x, long y) {
         try {
             return ResponseEntity.ok(ocServerEngineService.entitiesOfChunk(dimensionId, x, y));
         } catch (@NonNull OcServerCommandRejected e) {

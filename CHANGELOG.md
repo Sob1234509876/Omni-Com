@@ -10,6 +10,64 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Fixed
+- A killed unit now leaves the client. Every periodic check is a set,
+  not an add: the 250 ms entity poll answers with the complete id set of
+  the covered chunks (building rows ride on `GET /public/oc/entities`
+  after the entity rows, same shape as the `entityViewById` fallback),
+  and the client drops every local entity and building that is absent
+  from it — selected set, interpolators and order snapshots included.
+  The `entity-changed` frame's `removed` list is still consumed, and a
+  removal is settled only after a full engine scan, so a unit crossing a
+  chunk border is neither reported as removed nor has its document
+  deleted. Removals beyond 256 per frame carry over to the next cycle
+  instead of being dropped.
+- Warehouse, furnace and gate buildings can be built again. A build site
+  was instantiated in the builder's chunk rather than at the order's
+  destination (wrapping its anchor onto another tile and silently
+  overwriting the building standing there), a 2x2 footprint only
+  reserved its anchor tile, and a dropped order produced no feedback at
+  all. The site now lands in the destination's own chunk, the whole
+  footprint reserves its tiles (replacing any of them tears the
+  building down), and a BUILD command is checked up front — missing
+  inputs, unbuildable ground or an occupied footprint answer 400 with a
+  description.
+- The gate build recipe is registered. It was never added to the
+  registry, its site texture path threw during content registration and
+  its language pack entries were missing. Cost stays 20 iron ingots +
+  20 iron ore, and the gate site reserves 2x2.
+- Body and turret facing interpolate. The client replays the server's
+  `rotateToward` from the registry's `rotationSpeed` (shortest-arc
+  uniform lerp as the fallback), for the chassis and the turret alike.
+- Tank and turret-post turrets are drawn again, and the 250 ms poll now
+  carries `team`, `turretRotation`, `maxHealth`, `maxShield` and
+  `isBuilding` into the local state — the poll is the main channel and
+  dropped all of them, which is why turrets, translucent sites, team
+  rings and bars could never show.
+- The build beams and the translucent site show for every builder in
+  view: order snapshots were only refreshed for the selected entity and
+  `hostKind:"builder"` frames were discarded. A builder frame's `hostId`
+  is now the builder entity id (it was the builder arm component's).
+
+### Added
+- Units and buildings show a health bar when not at full health and a
+  shield bar when not at full shield, health above shield, below the
+  body. A site under construction (full health and shield) shows none.
+- The selection ring takes the owner's team colour instead of the theme
+  accent; building rows carry `team` for it.
+- Unit-to-building collision: buildings never move, the unit takes the
+  whole overlap push, footprints are impassable to pathing, a static
+  unit is pushed out of a site placed under it, and a destination inside
+  a building drops the order on the tick it is promoted instead of
+  stalling for 600 ticks.
+
+### Changed
+- Units and turrets move and turn at a third of their former speed,
+  factories produce at a third of the rate (`tickStride` 3, training
+  included). Acceleration and deceleration are unchanged.
+- Buildable ground is still grass only; an attempt elsewhere is now
+  rejected with a description instead of silently doing nothing.
+
+### Fixed
 - The movement display no longer overshoots and flies back. Two client
   artifacts stacked on top of server stalls: two server positions arriving
   a few milliseconds apart (an event frame and a REST snapshot colliding,

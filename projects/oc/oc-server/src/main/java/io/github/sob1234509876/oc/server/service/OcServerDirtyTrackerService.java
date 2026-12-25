@@ -8,6 +8,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
@@ -113,6 +114,23 @@ public class OcServerDirtyTrackerService {
     @NonNull
     private final Set<@NonNull Long> removedIds = ConcurrentHashMap.newKeySet();
 
+    // Verdicts deferred by one afterTick scan (see afterTick). A "missing id" seen in one
+    // chunk's diff is NOT yet a removal: a cross-chunk mover reads as missing in its old chunk
+    // and as new in its new one inside the same scan, and the chunk iteration order decides
+    // which diff runs first. Removals are therefore only filed here and settled at the end of
+    // the scan against every id the scan saw alive — a body alive anywhere is never reported
+    // removed (the old code told clients to delete every chunk-crossing unit, and filed its
+    // document for deletion when the new chunk happened to be scanned first).
+    // The last completed scan's rows per chunk (identity keyed, immutable lists: entity rows
+    // then building rows), with
+    // the engine tick it was taken at. The 250 ms full-row verification reads these instead of
+    // walking the live chunk lists: a REST read racing the tick thread could return a partial
+    // list (a body half removed, an iterator mid resize), and under set semantics a partial
+    // answer deletes live units. Published whole at the end of the scan; valid only while the
+    // engine tick is unchanged, because nothing but a tick mutates the world.
+    @NonNull
+    private volatile ScanRows scanRows = ScanRows.EMPTY;
+
 
     // Chunk coordinates (dimension identity + chunk x/y) already tracked.
     @NonNull
@@ -171,7 +189,9 @@ public class OcServerDirtyTrackerService {
     // still on this thread.
     public void afterTick(@NonNull OcEngine engine) {
         long dimensionId = 0;
-
+        var currentScan = new Scan();
+        var rows = new IdentityHashMap<@NonNull OcEngineChunk,
+                @NonNull List<@NonNull OcInstanceView>>();
         for (OcEngineDimension dimension : engine.dimensions()) {
             for (OcEngineApiChunk raw : dimension.getLoadedChunks()) {
                 if (!(raw instanceof OcEngineChunk chunk))
@@ -183,14 +203,54 @@ public class OcServerDirtyTrackerService {
                 if (fresh)
                     tickCollector.chunkLoaded(dimensionId, chunk.getX(), chunk.getY());
 
-                diffEntities(chunk, fresh);
-                diffBuildings(chunk, fresh);
+                var entityRows = diffEntities(chunk, fresh, currentScan);
+                var buildingRows = diffBuildings(chunk, fresh, currentScan);
+                var chunkRows = new ArrayList<@NonNull OcInstanceView>(entityRows);
+                chunkRows.addAll(buildingRows);
+                rows.put(chunk, List.copyOf(chunkRows));
             }
             diffPortals(dimension, dimensionId);
             dimensionId++;
         }
 
+        settleRemovals(currentScan);
+        scanRows = new ScanRows(engine.getTick(), rows);
+
         chunkScanCallback.run();
+    }
+
+    // The last scan's entity rows of the chunk, or null when no scan of the current engine tick
+    // covers it (the chunk loaded since, or no tick ever ran) — the caller then reads live.
+    @Nullable
+    public List<@NonNull OcInstanceView> scannedEntityRows(long engineTick,
+            @NonNull OcEngineChunk chunk) {
+        var rows = scanRows;
+
+        if (rows.tick() != engineTick)
+            return null;
+        return rows.rows().get(chunk);
+    }
+
+    // Files the scan's deferred removals: an id the scan saw alive somewhere only booked a
+    // chunk change (its new chunk's add/set already saved it); an id seen nowhere left the
+    // world — document deletion, the frame's removed list.
+    private void settleRemovals(@NonNull Scan currentScan) {
+        for (var payload : currentScan.goneEntities) {
+            if (currentScan.alive.contains(payload.getId()))
+                continue;
+            fileRemoval("entity:" + payload.getId(), payload.getId());
+        }
+        for (var payload : currentScan.goneBuildings) {
+            if (currentScan.alive.contains(payload.getId()))
+                continue;
+            fileRemoval("building:" + payload.getId(), payload.getId());
+        }
+    }
+
+    private void fileRemoval(@NonNull String key, long apiId) {
+        dirty.remove(key);
+        removals.add(key);
+        removedIds.add(apiId);
     }
 
     // The portal delta of this tick against the previous snapshot, keyed by api id over the
@@ -236,7 +296,8 @@ public class OcServerDirtyTrackerService {
     // payload is a set — that set is the walking unit's position stream — and a missing id is a
     // remove (framed from the stored payload, so a gone instance is never reconverted). The doc
     // variants ride alongside so the dirty map files the uncapped persistence payloads.
-    private void diffEntities(@NonNull OcEngineChunk chunk, boolean fresh) {
+    private List<@NonNull OcServerApiEntity> diffEntities(@NonNull OcEngineChunk chunk,
+            boolean fresh, @NonNull Scan currentScan) {
         var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiEntity>();
         var docs = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiEntity>();
 
@@ -248,6 +309,8 @@ public class OcServerDirtyTrackerService {
 
         Map<@NonNull Long, @NonNull OcServerApiEntity> previous =
                 fresh ? Map.of() : entitySnapshots.getOrDefault(chunk, Map.of());
+
+        currentScan.alive.addAll(current.keySet());
 
         for (var entry : current.entrySet()) {
             var before = previous.get(entry.getKey());
@@ -274,7 +337,7 @@ public class OcServerDirtyTrackerService {
         }
         for (var entry : previous.entrySet()) {
             if (!current.containsKey(entry.getKey()))
-                track(KIND_REMOVE, entry.getValue(), null);
+                currentScan.goneEntities.add(entry.getValue());
             // The movement baseline deliberately SURVIVES a remove: a cross-chunk mover reads
             // as remove (old chunk) plus add (new chunk) in one cycle, and the add must still
             // diff against the pre-move baseline to carry the jump. A permanently removed id
@@ -306,6 +369,7 @@ public class OcServerDirtyTrackerService {
         }
 
         entitySnapshots.put(chunk, current);
+        return List.copyOf(current.values());
     }
 
     // Quantizes a raw delta to the wire precision (decimals): deltas smaller than the smallest
@@ -355,7 +419,8 @@ public class OcServerDirtyTrackerService {
     // id is a remove. A setTile on a standing building shows up as that remove; a swap on an
     // empty cell changes no payload and pushes no frame. The doc variants ride alongside so the
     // dirty map files the uncapped persistence payloads.
-    private void diffBuildings(@NonNull OcEngineChunk chunk, boolean fresh) {
+    private List<@NonNull OcServerApiBuilding> diffBuildings(@NonNull OcEngineChunk chunk,
+            boolean fresh, @NonNull Scan currentScan) {
         var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiBuilding>();
         var docs = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiBuilding>();
 
@@ -367,6 +432,8 @@ public class OcServerDirtyTrackerService {
 
         Map<@NonNull Long, @NonNull OcServerApiBuilding> previous =
                 fresh ? Map.of() : buildingSnapshots.getOrDefault(chunk, Map.of());
+
+        currentScan.alive.addAll(current.keySet());
 
         for (var entry : current.entrySet()) {
             var before = previous.get(entry.getKey());
@@ -384,44 +451,33 @@ public class OcServerDirtyTrackerService {
         }
         for (var entry : previous.entrySet()) {
             if (!current.containsKey(entry.getKey()))
-                track(KIND_REMOVE, entry.getValue(), null);
+                currentScan.goneBuildings.add(entry.getValue());
         }
 
         buildingSnapshots.put(chunk, current);
+        return List.copyOf(current.values());
     }
 
-    // Files one entity payload into the dirty/removal sets, and a real removal into the
-    // entity-changed frame's removed list. The two sets reconcile per id: a remove after an
-    // add/set of the same cycle drops the stale dirty payload (the id truly left the world),
-    // and an add/set after a remove clears the pending deletion — the cross chunk mover is
-    // alive at its new address and only needs its document saved. The dirty map takes the doc
-    // variant (uncapped inventory lists).
+    // Files one entity payload into the dirty map. The remove kind is settled by the scan
+    // (settleRemovals) and never reaches here; an add/set clears a pending deletion — the cross
+    // chunk mover is alive at its new address and only needs its document saved. The dirty map
+    // takes the doc variant (uncapped inventory lists).
     private void track(@NonNull String kind, @NonNull OcServerApiEntity payload,
             @Nullable OcServerApiEntity doc) {
-        if (KIND_REMOVE.equals(kind)) {
-            dirty.remove("entity:" + payload.getId());
-            removals.add("entity:" + payload.getId());
-            removedIds.add(payload.getId());
-        } else {
-            removals.remove("entity:" + payload.getId());
-            dirty.put("entity:" + payload.getId(), doc);
-        }
+        if (KIND_REMOVE.equals(kind))
+            return;
+        removals.remove("entity:" + payload.getId());
+        dirty.put("entity:" + payload.getId(), doc);
     }
 
-    // Files one building payload into the dirty/removal sets; the same per id reconciliation as
-    // the entity side. A real removal also rides the entity-changed frame's removed list
-    // (buildings share the entity id space on that channel). The dirty map takes the doc
-    // variant (uncapped inventory lists).
+    // Files one building payload into the dirty map; the same per id reconciliation as the
+    // entity side, removals settled by the scan like the entities.
     private void track(@NonNull String kind, @NonNull OcServerApiBuilding payload,
             @Nullable OcServerApiBuilding doc) {
-        if (KIND_REMOVE.equals(kind)) {
-            dirty.remove("building:" + payload.getId());
-            removals.add("building:" + payload.getId());
-            removedIds.add(payload.getId());
-        } else {
-            removals.remove("building:" + payload.getId());
-            dirty.put("building:" + payload.getId(), doc);
-        }
+        if (KIND_REMOVE.equals(kind))
+            return;
+        removals.remove("building:" + payload.getId());
+        dirty.put("building:" + payload.getId(), doc);
     }
 
     // Removes and returns every dirty payload. Single-consumer by contract: only the tick
@@ -555,6 +611,22 @@ public class OcServerDirtyTrackerService {
         default @NonNull OcServerApiBuilding buildingDoc(@NonNull OcEngineBuildingInstance building) {
             return building(building);
         }
+    }
+
+    // One scan's deferred verdicts: every api id the scan saw alive, and the payloads whose id
+    // went missing from a chunk snapshot (settled against the alive set at scan end).
+    private static final class Scan {
+
+        private final Set<@NonNull Long> alive = new HashSet<>();
+        private final List<@NonNull OcServerApiEntity> goneEntities = new ArrayList<>();
+        private final List<@NonNull OcServerApiBuilding> goneBuildings = new ArrayList<>();
+    }
+
+    // A completed scan's entity rows with the engine tick they were read at.
+    private record ScanRows(long tick,
+            @NonNull Map<@NonNull OcEngineChunk, @NonNull List<@NonNull OcInstanceView>> rows) {
+
+        private static final ScanRows EMPTY = new ScanRows(-1L, Map.of());
     }
 
     // Identity of one tracked chunk: dimension object identity plus chunk coordinates.

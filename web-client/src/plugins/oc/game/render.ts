@@ -3,31 +3,31 @@ import type { GameInput } from "./input";
 import { tileOf, DEFAULT_FOOTPRINT } from "./input";
 import * as interp from "./interp";
 import * as chunks from "./chunks";
-import { updateTurrets, drawEntity, drawBuilding, drawSelectionRing } from "./sprites";
+import { drawEntity, drawBuilding, drawSelectionRing, drawTurret } from "./sprites";
 import {
   buildings,
   buildPlacing,
   currentDimensionId,
   entities,
   orderSnapshots,
+  playerId,
   portals,
   selectedIds,
 } from "./state";
 import { waypointsOf } from "./orders";
-import { capsOfType } from "./registry";
 import {
   CHUNK_KEEP_RANGE,
   CHUNK_TILES,
   HOSTILE_COLOR,
   PAN_BOOST_FACTOR,
-  TEAM_RING_COLORS,
+  teamColorOf,
 } from "./constants";
-import { capsOf, entryOf } from "./registry";
+import { capsOf, capsOfType, entryOf } from "./registry";
 import { loadTexture, resolveTextureUrl } from "./textures";
 
 /**
  * 渲染循环（rAF 单循环）：每帧依次做相机平移（边缘滚动 + 方向键/WASD，Ctrl 加速）→
- * 插值推进 → 炮塔角推进 → 视野区块保障 + LRU → 绘制（地形离屏贴图 → 建筑层 →
+ * 插值推进（位置 + 朝向）→ 视野区块保障 + LRU → 绘制（地形离屏贴图 → 建筑层 →
  * 订单路径 → 实体层 + 选中圈 → 建造 ghost → 框选矩形）。UI 色（accent）从 canvas
  * 计算样式读。
  */
@@ -103,11 +103,16 @@ export class GameRenderer {
     );
     this.camera.panByInput(dx * boost + edge.dx, dy * boost + edge.dy, dtSec);
 
-    /* 插值 + 炮塔 */
+    /* 插值（位置 + 车体/炮塔朝向） */
     for (const entity of entities.values()) {
       if (entity.dimensionId === dimension) interp.tick(entity.id, now);
     }
-    updateTurrets(dtSec);
+    // 带炮塔的建筑只有朝向要推进（位置不动）
+    for (const building of buildings.values()) {
+      if (building.dimensionId === dimension && building.turretRotation !== null) {
+        interp.tick(building.id, now);
+      }
+    }
 
     /* 视野区块保障 + 定期 LRU */
     const halfW = this.width / 2 / this.camera.tileSize;
@@ -206,9 +211,11 @@ export class GameRenderer {
         sx <= this.width &&
         sy <= this.height;
       if (!visible) continue;
+      // #10 选中描边用所属阵营色（行上无 team 时按签署玩家推导），未知阵营回退 accent
+      const selected = selectedIds.value.includes(building.id);
       // 施工中的建筑（isBuilding 幽灵楼）半透明绘制：可辨识的脚手架观感，
       // 完工转正后恢复正常不透明
-      const ghost = (building as { isBuilding?: boolean }).isBuilding === true;
+      const ghost = building.isBuilding;
       if (ghost) ctx.globalAlpha = 0.5;
       drawBuilding(
         ctx,
@@ -216,34 +223,30 @@ export class GameRenderer {
         sx,
         sy,
         ts,
-        selectedIds.value.includes(building.id) ? accent : null,
+        selected ? (teamColorOf(building, playerId.value) ?? accent) : null,
       );
-      if (ghost) ctx.globalAlpha = 1;
-      // #3 炮塔：带炮塔建筑（turret-post）画炮管（短粗线段按 turretRotation 指向；
-      // 资源里无独立炮塔贴图，线段是明示取舍）。中心 = footprint 中心。
-      if (building.turretRotation !== null && building.turretRotation !== undefined) {
-        const cx2 = sx + (building.width * ts) / 2;
-        const cy2 = sy + (building.height * ts) / 2;
-        const angle = building.turretRotation * Math.PI * 2;
-        const len = ts * 0.9;
-        ctx.strokeStyle = "#4d5836";
-        ctx.lineWidth = Math.max(2, ts * 0.16);
-        ctx.beginPath();
-        ctx.moveTo(cx2, cy2);
-        ctx.lineTo(cx2 + Math.cos(angle) * len, cy2 + Math.sin(angle) * len);
-        ctx.stroke();
+      // #3 炮塔：带炮塔建筑（turret-post）在底座之上叠炮塔，朝向取 interp 的显示值
+      // （最短弧插值 + 转速预测），中心 = footprint 中心，炮塔盒边长 = 短边 × 0.95
+      const cx2 = sx + (building.width * ts) / 2;
+      const cy2 = sy + (building.height * ts) / 2;
+      if (building.turretRotation !== null) {
+        const turret = interp.turretOf(building.id) ?? building.turretRotation;
+        drawTurret(ctx, cx2, cy2, turret, Math.min(building.width, building.height) * ts * 0.95);
       }
-      // #11 血条/盾条：health < maxHealth 时画（血条在盾条上方），宽度 = 占地宽。
-      this.drawBars(
-        ctx,
-        sx,
-        sy,
-        building.width * ts,
-        building.health,
-        building.shield,
-        building.maxHealth,
-        building.maxShield,
-      );
+      if (ghost) ctx.globalAlpha = 1;
+      // #11 血条/盾条贴在占地底边下方；施工态（满血满盾的脚手架）不显示
+      if (!ghost) {
+        this.drawBars(
+          ctx,
+          sx,
+          sy + building.height * ts + 2,
+          building.width * ts,
+          building.health,
+          building.shield,
+          building.maxHealth,
+          building.maxShield,
+        );
+      }
     }
   }
 
@@ -311,7 +314,7 @@ export class GameRenderer {
     const accent = this.accent();
     for (const entity of entities.values()) {
       if (entity.dimensionId !== dimension) continue;
-      // #2 旋转：优先用 interp 的显示旋转（线性插值），缺席回退实体 rotation
+      // #2 旋转：优先用 interp 的显示旋转（最短弧插值 + 转速预测），缺席回退实体 rotation
       const rotation = interp.rotOf(entity.id) ?? entity.rotation;
       const display = interp.displayOf(entity.id) ?? { x: entity.x, y: entity.y };
       const sx = this.camera.worldToScreenX(display.x, this.width);
@@ -321,27 +324,26 @@ export class GameRenderer {
       drawEntity(ctx, { ...entity, rotation }, sx, sy, ts, now);
       // #10 选中圈按阵营着色（undead 系红、玩家阵营绿、未知回退 accent）
       if (selectedIds.value.includes(entity.id)) {
-        const teamColor = entity.team !== null ? TEAM_RING_COLORS[entity.team] : undefined;
-        drawSelectionRing(ctx, sx, sy, entity.radius * ts * 1.15, teamColor ?? accent);
+        drawSelectionRing(
+          ctx,
+          sx,
+          sy,
+          entity.radius * ts * 1.15,
+          teamColorOf(entity, playerId.value) ?? accent,
+        );
       }
-      // #3 炮塔：坦克等带炮塔单位画短粗线段炮管按 turretRotation 指向（无独立炮塔
-      // 贴图资源，线段是明示取舍）；turretAngle 客户端跟踪 + wire 值均按此绘制。
-      if (entity.turretRotation !== null && entity.turretRotation !== undefined) {
-        const angle = entity.turretRotation * Math.PI * 2;
-        const len = entity.radius * ts * 1.2;
-        ctx.strokeStyle = "#4d5836";
-        ctx.lineWidth = Math.max(2, ts * 0.14);
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(sx + Math.cos(angle) * len, sy + Math.sin(angle) * len);
-        ctx.stroke();
+      // #3 炮塔：坦克等带炮塔单位在车体之上叠炮塔，朝向取 interp 的显示值（车体贴图
+      // 路径与矢量路径都走到这里——贴图只含车体，不含炮塔）
+      if (entity.turretRotation !== null) {
+        const turret = interp.turretOf(entity.id) ?? entity.turretRotation;
+        drawTurret(ctx, sx, sy, turret, entity.radius * ts * 2.4);
       }
-      // #11 血条/盾条：宽度 = 半径×2（钳最小 18px），血条在盾条上方
+      // #11 血条/盾条贴在脚下；宽度 = 直径×1.5（钳最小 18px）
       this.drawBars(
         ctx,
-        sx - (entity.radius * ts),
-        sy - (entity.radius * ts) - ts * 0.5,
-        Math.max(entity.radius * 2 * ts, 18),
+        sx - Math.max(entity.radius * 1.5 * ts, 9),
+        sy + entity.radius * ts + 2,
+        Math.max(entity.radius * 3 * ts, 18),
         entity.health,
         entity.shield,
         entity.maxHealth,
@@ -350,7 +352,10 @@ export class GameRenderer {
     }
   }
 
-  /** #11 血条/盾条：底黑 + 红（生命）+ 蓝（护盾），血条在盾条上方；上限缺席不画对应条 */
+  /**
+   * #11 血条/盾条：底黑 + 红（生命）+ 蓝（护盾），血条在盾条上方；非满血才画血条、
+   * 非满盾才画盾条（满血满盾 = 不画），上限缺席不画对应条。
+   */
   private drawBars(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -363,21 +368,23 @@ export class GameRenderer {
   ): void {
     const maxHp = Number(maxHealth ?? NaN);
     const maxSp = Number(maxShield ?? NaN);
+    const hp = Number(health);
+    const sp = Number(shield);
     const h = Math.max(3, widthPx * 0.12);
     const gap = 2;
     let top = y;
-    if (Number.isFinite(maxHp) && maxHp > 0) {
+    if (Number.isFinite(maxHp) && maxHp > 0 && hp < maxHp) {
       ctx.fillStyle = "#101010";
       ctx.fillRect(x, top, widthPx, h);
       ctx.fillStyle = "#d04040";
-      ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, Number(health) / maxHp)), h);
+      ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, hp / maxHp)), h);
       top += h + gap;
     }
-    if (Number.isFinite(maxSp) && maxSp > 0) {
+    if (Number.isFinite(maxSp) && maxSp > 0 && sp < maxSp) {
       ctx.fillStyle = "#101010";
       ctx.fillRect(x, top, widthPx, h);
       ctx.fillStyle = "#4080e0";
-      ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, Number(shield) / maxSp)), h);
+      ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, sp / maxSp)), h);
     }
   }
 

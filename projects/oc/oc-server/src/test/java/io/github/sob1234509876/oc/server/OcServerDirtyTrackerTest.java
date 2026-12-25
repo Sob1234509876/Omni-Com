@@ -8,11 +8,13 @@ import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
+import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
+import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
@@ -20,6 +22,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -326,6 +332,160 @@ class OcServerDirtyTrackerTest {
         assertTrue(fx.dirtyTracker.drainRemovedIds(256).contains(id),
                 "the building removal rides the entity-changed removed list");
         assertTrue(fx.dirtyTracker.drainDirty().isEmpty());
+    }
+
+    @Test
+    @DisplayName("#1 击杀：移除当 tick 的 removed 列表带该 ID，全量行不再含它，Mongo 文档被真正删除")
+    void killReportsRemovedAndFullRowsAndDocumentFollow() {
+        var fx = OcServerTestSupport.fixture();
+        var survivor = fx.spawnPlayer(2, 2);
+        var victim = fx.spawnPlayer(3, 3);
+        long victimId = OcServerEngineService.apiId(victim.getId());
+        long survivorId = OcServerEngineService.apiId(survivor.getId());
+        var chunk = fx.engine.dimensions().get(0).loadChunk(0, 0);
+
+        // The victim is known to clients and persisted before it dies.
+        fx.engineService.tickOnce();
+        fx.engineService.saveOnce();
+        assertNotNull(fx.entityDao.entities.get(victimId), "the victim's document is on disk");
+        assertTrue(idsOf(fx.engineService.entitiesOfChunk(0L, 2L, 2L)).contains(victimId),
+                "the full-row answer lists the living victim");
+
+        // The kill: the combat system's own removal primitive (list removal + chunk detach).
+        chunk.getEntities().remove(victim);
+        victim.setChunk(null);
+        fx.engine.tick();
+        fx.dirtyTracker.afterTick(fx.engine);
+
+        var removed = fx.dirtyTracker.drainRemovedIds(256);
+        assertTrue(removed.contains(victimId), "the removal rides the removed list on the very tick");
+        assertFalse(removed.contains(survivorId), "a living body is never reported removed");
+        assertTrue(fx.dirtyTracker.getRemovals().contains("entity:" + victimId));
+
+        // The periodic full-row verification is a SET: the gone id is simply absent.
+        assertFalse(idsOf(fx.engineService.entitiesOfChunk(0L, 2L, 2L)).contains(victimId),
+                "the full-row answer no longer carries the victim");
+        assertFalse(fx.engineService.chunkView(0L, 0L, 0L).getEntities().stream()
+                .anyMatch(row -> row.getId() == victimId));
+        assertTrue(idsOf(fx.engineService.entitiesOfChunk(0L, 2L, 2L)).contains(survivorId));
+
+        // The document is really deleted (not left to resurrect on the next restart).
+        fx.engineService.tickOnce();
+        fx.engineService.saveOnce();
+        assertFalse(fx.entityDao.entities.containsKey(victimId), "the document is deleted");
+        assertTrue(fx.entityDao.entities.containsKey(survivorId));
+        fx.engineService.saveOnce();
+        assertFalse(fx.entityDao.entities.containsKey(victimId), "a later pass does not resurrect it");
+    }
+
+    @Test
+    @DisplayName("#1 批量死亡：超过单帧上限的移除分帧全部带到，一个不丢")
+    void massDeathsAreAllReportedAcrossCycles() {
+        var fx = OcServerTestSupport.fixture();
+        var chunk = fx.engine.dimensions().get(0).loadChunk(0, 0);
+        var victims = new ArrayList<OcEngineEntityInstance>();
+        for (var i = 0; i < 300; i++) {
+            victims.add(fx.spawnPlayer(6, 6));
+        }
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.dirtyTracker.drainRemovedIds(256);
+
+        for (var victim : victims) {
+            chunk.getEntities().remove(victim);
+            victim.setChunk(null);
+        }
+        fx.dirtyTracker.afterTick(fx.engine);
+
+        var reported = new HashSet<Long>();
+        reported.addAll(fx.dirtyTracker.drainRemovedIds(256));
+        reported.addAll(fx.dirtyTracker.drainRemovedIds(256));
+        assertEquals(300, reported.size(), "every dead id is reported, the overflow on the next cycle");
+        assertTrue(fx.dirtyTracker.drainRemovedIds(256).isEmpty(), "nothing is left over");
+        assertEquals(300, fx.dirtyTracker.drainRemovals().size(), "every document is filed for deletion");
+    }
+
+    @Test
+    @DisplayName("#1 跨区块移动不是移除：两种扫描顺序下都不进 removed 列表、不删文档")
+    void chunkCrossingIsNeverARemovalInEitherScanOrder() {
+        var fx = OcServerTestSupport.fixture();
+        var dimension = fx.engine.dimensions().get(0);
+        dimension.loadChunk(1, 0);
+        // Scanned later -> earlier: the old chunk's diff runs after the new chunk's add.
+        var westbound = fx.spawnPlayer(70, 2);
+        // Scanned earlier -> later: the old chunk's diff runs before the new chunk's add.
+        var eastbound = fx.spawnPlayer(2, 2);
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.dirtyTracker.drainDirty();
+        fx.dirtyTracker.drainRemovedIds(256);
+
+        westbound.setLocation(new OcEnginePreciseLocation(dimension, 2.5d, 2.5d));
+        eastbound.setLocation(new OcEnginePreciseLocation(dimension, 65.5d, 2.5d));
+        fx.dirtyTracker.afterTick(fx.engine);
+
+        var removed = fx.dirtyTracker.drainRemovedIds(256);
+        assertFalse(removed.contains(OcServerEngineService.apiId(westbound.getId())));
+        assertFalse(removed.contains(OcServerEngineService.apiId(eastbound.getId())));
+        assertTrue(fx.dirtyTracker.drainRemovals().isEmpty(),
+                "a living mover's document is never filed for deletion");
+        var dirty = fx.dirtyTracker.drainDirty();
+        assertTrue(dirty.containsKey("entity:" + OcServerEngineService.apiId(westbound.getId())));
+        assertTrue(dirty.containsKey("entity:" + OcServerEngineService.apiId(eastbound.getId())));
+    }
+
+    @Test
+    @DisplayName("#1 全量行是 tick 线程的整次扫描：扫描后的世界写入不渗入该 tick 的答案")
+    void fullRowsAreTheLastWholeScan() {
+        var fx = OcServerTestSupport.fixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var player = fx.spawnPlayer(2, 2);
+        long id = OcServerEngineService.apiId(player.getId());
+        fx.dirtyTracker.afterTick(fx.engine);
+
+        // A world write after the scan (no tick between) must not leak into the answer of the
+        // scan's tick: the set is the whole scan, never a partially updated live walk.
+        dimension.loadChunk(0, 0).getEntities().remove(player);
+        assertTrue(idsOf(fx.engineService.entitiesOfChunk(0L, 2L, 2L)).contains(id));
+        // A chunk no scan covers (it loaded after) answers live.
+        dimension.loadChunk(5, 0);
+        assertTrue(fx.engineService.entitiesOfChunk(0L, 5L * 64 + 2, 2L).isEmpty());
+    }
+
+    private Set<Long> idsOf(List<? extends OcInstanceView> rows) {
+        var ids = new HashSet<Long>();
+        for (var row : rows) {
+            ids.add(((OcServerApiEntity) row).getId());
+        }
+        return ids;
+    }
+
+    @Test
+    @DisplayName("周期校验行含建筑：同一数组里实体行在前、建筑行在后，建筑带 team；建筑被拆后离开集合")
+    void verificationRowsCarryBuildingsAndTheirTeam() {
+        var fx = OcServerTestSupport.fixture();
+        var player = fx.spawnPlayer(2, 2);
+        var chunk = fx.engine.dimensions().get(0).loadChunk(0, 0);
+        var warehouse = placeWarehouse(fx, chunk, 6, 6);
+        long playerId = OcServerEngineService.apiId(player.getId());
+        long buildingId = OcServerEngineService.apiId(warehouse.getId());
+
+        fx.dirtyTracker.afterTick(fx.engine);
+
+        var rows = fx.engineService.entitiesOfChunk(0L, 2L, 2L);
+        assertEquals(2, rows.size(), "the set holds the unit and the building");
+        assertEquals(playerId, ((OcServerApiEntity) rows.get(0)).getId());
+        var buildingRow = (OcServerApiBuilding) rows.get(1);
+        assertEquals(buildingId, buildingRow.getId());
+        assertEquals(6L, buildingRow.getX());
+        assertEquals(2, buildingRow.getWidth());
+        assertFalse(buildingRow.isBuilding());
+        assertNotNull(buildingRow.getTeam(), "the building row carries its team");
+
+        chunk.removeBuilding(warehouse);
+        fx.dirtyTracker.afterTick(fx.engine);
+        assertTrue(idsOf(fx.engineService.entitiesOfChunk(0L, 2L, 2L)).contains(playerId));
+        assertFalse(idsOf(fx.engineService.entitiesOfChunk(0L, 2L, 2L)).contains(buildingId),
+                "a demolished building leaves the periodic set");
+        assertTrue(fx.dirtyTracker.drainRemovedIds(256).contains(buildingId));
     }
 
     // Instantiates the warehouse type and stands it on the chunk's anchor tile, engine thread style.

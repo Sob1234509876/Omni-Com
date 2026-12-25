@@ -147,6 +147,10 @@ export interface OcEntity extends OcEntityComponentSlots {
   /** 类型生命/护盾上限（十进制字符串；血条/盾条分母） */
   maxHealth?: string;
   maxShield?: string;
+  /** 签署归属的玩家 id（阵营色推导；未签署 = null） */
+  ownerId?: number | null;
+  /** 施工中标记（仅建筑行携带：按 ID 拉到的施工态建筑） */
+  isBuilding?: boolean;
 }
 
 /**
@@ -173,6 +177,8 @@ export interface OcBuilding {
   maxShield?: string;
   /** 施工中标记：true = 建造订单未完成（半透明渲染、不可操作、不回血、可被攻击） */
   isBuilding: boolean;
+  /** 签署归属的玩家 id（行上无 team 时选中圈色由它推导） */
+  ownerId?: number | null;
   factory?: OcFactoryDetail | null;
   inventories?: OcInventoryDetail[] | null;
 }
@@ -390,6 +396,10 @@ export interface OcEntityChangeLine extends OcEntityComponentSlots {
   /** 类型生命/护盾上限（十进制字符串；血条/盾条分母） */
   maxHealth?: string;
   maxShield?: string;
+  /** 签署归属的玩家 id（阵营色推导） */
+  ownerId?: number | null;
+  /** 施工中标记（建筑行） */
+  isBuilding?: boolean;
 }
 
 /**
