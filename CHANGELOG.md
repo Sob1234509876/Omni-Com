@@ -35,6 +35,9 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   more than 2° short of the heading now only turns. A type without a
   turn rate walks the way it faces as before, and the turret is not part
   of this.
+- The tank hull turns a full circle in two seconds (`rotationSpeed`
+  1/20 circle per tick; it was a third of a circle per tick). The tank
+  cannon's own turn rate is unchanged.
 
 ### Fixed
 - A killed unit now leaves the client. Every periodic check is a set,

@@ -288,8 +288,10 @@ class OcTestContentFeedbackTest {
             var type = (OcEngineEntity) OcTestSupport.entity(engine, entry.getKey());
             assertEquals(entry.getValue() / 3d, type.getMaxSpeed(), 1e-12,
                     entry.getKey() + " walks a third of its old speed");
-            assertEquals(1d / 3d, type.getRotationSpeed(), 1e-12,
-                    entry.getKey() + " turns a third of a circle per tick");
+            // The tank hull was slowed further on request: a full circle in two seconds.
+            double turnRate = entry.getKey().equals(OcTestContentFactory.TANK_ENTITY_KEY) ? 1d / 20d
+                    : 1d / 3d;
+            assertEquals(turnRate, type.getRotationSpeed(), 1e-12, entry.getKey() + " turn rate");
             // The ramp judgement: both ramp rates stay at or above every maxSpeed, so the
             // speed saturates within one tick exactly as before and the arrival brake
             // (desired = min(maxSpeed, sqrt(2 * decel * dist)), step clamped to the distance)

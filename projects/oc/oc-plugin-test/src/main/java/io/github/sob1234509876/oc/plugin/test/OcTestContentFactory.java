@@ -492,7 +492,7 @@ public class OcTestContentFactory {
                 "oc.testplugin.entity.tank.description", 0L);
         tank.setEntityType(EntityType.SOLDIER);
         tank.setMaxSpeed(1d / 9d); // 用户要求全体降速 1/3（1/3 → 1/9）
-        tank.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
+        tank.setRotationSpeed(1d / 20d); // 用户要求车体全速 2 秒转一圈（1/20 圈/tick）
         tank.setRadius(0.5d);
         tank.setMaxHealth(OcEngineAmounts.natural(500L));
         tank.setMaxShield(OcEngineAmounts.ZERO);
