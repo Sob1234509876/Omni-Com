@@ -472,4 +472,130 @@ class OcEngineCombatTest {
                 "the enemy stepping in is acquired and fired on");
         assertNotNull(post.getChunk(), "the rig stayed alive through the exchange");
     }
+
+    // Lays a column of rock across the stamped ground: every tile of chunk (0, 0) and (1, 0)
+    // at the given x, except the gap tile — the detour a straight march cannot take.
+    private static void rockWall(OcEngineDimension dimension, int wallX, int gapTileY) {
+        OcEngineTile rock = new OcEngineTile("rock", "test rock", 0L, "#6b6b6b");
+        for (int tileY = 0; tileY < OcEngineChunk.DEFAULT_HEIGHT; tileY++) {
+            if (tileY == gapTileY) {
+                continue;
+            }
+            dimension.loadChunk(0L, 0L).setTile(wallX, tileY, rock);
+            dimension.loadChunk(1L, 0L).setTile(wallX, tileY, rock);
+        }
+    }
+
+    private static double distanceTo(OcEngineEntityInstance from, OcEngineEntityInstance to) {
+        double dx = to.getLocation().getX() - from.getLocation().getX();
+        double dy = to.getLocation().getY() - from.getLocation().getY();
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    @Test
+    @DisplayName("攻击订单寻路：目标在石墙另一侧时绕过墙追击并击杀，而不是卡在墙前")
+    void attackOrderRoutesAroundAWallToReachItsTarget() {
+        OcEngine engine = OcEngineTestSupport.engine(31L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 15L);
+        rockWall(dimension, 6, 15);
+        OcEngineEntity chaserType = OcEngineTestSupport.entity("hunter");
+        chaserType.setTeam(OcEngineTeams.ENEMY);
+        chaserType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
+        OcEngineEntityInstance hunter = OcEngineInstances.spawn(engine, chaserType, dimension,
+                2L, 7L);
+        OcEngineEntityInstance prey = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("cornered"), dimension, 10L, 7L);
+        hunter.getOrderQueue().offer(new OcEngineAttackOrder("test", prey));
+
+        // The only way round the wall is its southern gap (tile row 15), so the hunter must
+        // leave the straight line north-south by several tiles before it closes on the prey.
+        double widestDetour = 0d;
+        int ticks = 0;
+        while (prey.getChunk() != null && ticks < 400) {
+            engine.tick();
+            ticks++;
+            widestDetour = Math.max(widestDetour,
+                    hunter.getLocation().getY() - hunter.getLocation().getX());
+        }
+        assertNull(prey.getChunk(), "the chase rounded the wall and killed the target, took "
+                + ticks + " ticks, hunter at " + hunter.getLocation().getX() + ","
+                + hunter.getLocation().getY());
+        assertTrue(widestDetour > 4d, "the hunter walked around the wall, not into it");
+        // The kill lands in the turret step; the chase step of the next tick completes the order.
+        engine.tick();
+        assertTrue(hunter.getOrderQueue().getCurrent().get().isEmpty(),
+                "target death completed the attack order");
+    }
+
+    @Test
+    @DisplayName("攻击建筑寻路：建筑在石墙另一侧时绕过墙进入接触范围并拆掉它")
+    void attackOrderRoutesAroundAWallToBatterABuilding() {
+        OcEngine engine = OcEngineTestSupport.engine(32L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 15L);
+        rockWall(dimension, 6, 15);
+        OcEngineEntity ramType = OcEngineTestSupport.entity("ram");
+        ramType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
+        OcEngineEntityInstance ram = OcEngineInstances.spawn(engine, ramType, dimension,
+                2L, 7L);
+        OcEngineBuildingInstance tower = OcEngineInstances.instantiate(engine,
+                OcEngineTestSupport.building("tower", 2, 2));
+        tower.setLocation(new OcEngineLocation(dimension, 10L, 7L));
+        dimension.loadChunk(0L, 0L).placeBuilding(tower);
+        ram.getOrderQueue().offer(new OcEngineAttackOrder("test", tower));
+
+        double widestDetour = 0d;
+        int ticks = 0;
+        while (tower.getChunk() != null && ticks < 400) {
+            engine.tick();
+            ticks++;
+            widestDetour = Math.max(widestDetour,
+                    ram.getLocation().getY() - ram.getLocation().getX());
+        }
+        assertNull(tower.getChunk(), "the ram rounded the wall and battered the tower down, took "
+                + ticks + " ticks, ram at " + ram.getLocation().getX() + ","
+                + ram.getLocation().getY());
+        assertTrue(widestDetour > 4d, "the ram walked around the wall, not into it");
+        assertTrue(ram.getOrderQueue().getCurrent().get().isEmpty(),
+                "building death completed the attack order");
+    }
+
+    @Test
+    @DisplayName("攻击订单走不通：目标被岩石围死、订单无超时，追击在停滞预算耗尽后自行结束")
+    void attackOrderEndsWhenTheTargetIsSealedIn() {
+        OcEngine engine = OcEngineTestSupport.engine(33L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 15L);
+        OcEngineTile rock = new OcEngineTile("rock", "test rock", 0L, "#6b6b6b");
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        // A rock ring around the prey's tile: no route exists at all.
+        for (int tileY = 6; tileY <= 8; tileY++) {
+            for (int tileX = 9; tileX <= 11; tileX++) {
+                if (tileX != 10 || tileY != 7) {
+                    chunk.setTile(tileX, tileY, rock);
+                }
+            }
+        }
+        OcEngineEntityInstance hunter = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("hunter"), dimension, 2L, 7L);
+        OcEngineEntityInstance prey = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("sealed"), dimension, 10L, 7L);
+        // No timeout budget: only the walk's own stall accounting can end this order.
+        hunter.getOrderQueue().offer(new OcEngineAttackOrder("test", prey, 0L));
+
+        for (int i = 0; i < 550; i++) {
+            engine.tick();
+        }
+        assertTrue(hunter.getOrderQueue().getCurrent().get().isPresent(),
+                "inside the stall budget the order is still current");
+        assertNotNull(prey.getChunk(), "the sealed prey is untouched");
+        for (int i = 0; i < 150; i++) {
+            engine.tick();
+        }
+        assertTrue(hunter.getOrderQueue().getCurrent().get().isEmpty(),
+                "the wedged chase ended itself after the stall budget");
+    }
 }

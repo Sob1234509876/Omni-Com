@@ -15,6 +15,17 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   empty ground keeps its single-click behaviour.
 
 ### Changed
+- Attack orders pathfind. A chase and a building assault used to step in
+  a straight line through the movement step primitive and stopped in
+  front of whatever stood between; they now hold an implicit move order
+  and hand every marching tick to the movement system, so they get the
+  same waypoints, turning-before-advancing, braking and collision
+  resolution as a move. The route is an A* one when the target has no
+  line of sight within 48 tiles (replanned at most every 20 ticks, or
+  after 8 stuck ticks), a straight march otherwise; a target more than
+  48 tiles away is marched at directly first. The old stall budget (600
+  ticks) and the order timeout end a chase that cannot get through. The
+  chaser still holds at 0.75 tiles from the target, not at weapon range.
 - A turret without a texture of its own is no longer drawn: only the
   tank's and the gun post's turrets render (`TURRET_VISIBLE_TYPES`). The
   player's sidearm, the hellfire and the zombie claw still fire, they

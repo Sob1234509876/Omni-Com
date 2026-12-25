@@ -13,6 +13,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -125,8 +126,11 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         // Sweep: walks whose queue no longer executes a move order (completed elsewhere, timed
         // out, cancelled) lose their speed ramp state.
         for (Walk walk : List.copyOf(walks.values())) {
+            // A chase route (the combat system's implicit move target) is not the queue's current
+            // order, so the sweep leaves its ramp and stall bookkeeping alone while it runs.
             if (!(walk.entity.getOrderQueue().getCurrent().get().orElse(null)
-                    instanceof OcEngineApiMoveOrder)) {
+                    instanceof OcEngineApiMoveOrder)
+                    && !engine.getCombatSystem().isChasing(walk.entity)) {
                 walks.remove(walk.entity.getId());
             }
         }
@@ -195,20 +199,70 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             walks.remove(entity.getId());
             return;
         }
+        walkStep(engine, dimension, chunk, neighbours, buildings, entity, move, walk, queue, true);
+    }
+
+    // Whether a route is used up: only the final waypoint is left and the walker already stands
+    // on it. The combat system replans a chase route on this.
+    public static boolean routeExhausted(@NonNull OcEngineApiMoveOrder move,
+            @NonNull OcEngineEntityInstance entity) {
+        List<OcEngineApiPreciseLocation> waypoints = move.getWaypoints();
+        return waypoints.size() == 1
+                && distance(entity.getLocation().getX(), entity.getLocation().getY(),
+                        waypoints.get(0).getX(), waypoints.get(0).getY()) <= WAYPOINT_RADIUS;
+    }
+
+    // One tick of a chase route for the combat system: the same stall accounting and the same
+    // walk step (turn first, brake, slide, collision resolution) a move order takes, but nothing
+    // completes — arrival on the final waypoint simply holds, and the progress is the caller's
+    // business. WEDGED when the walk outlived its stall budget (the caller drops the order),
+    // otherwise whether the body moved this tick.
+    public ChaseStep stepChase(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineEntityInstance entity, @NonNull OcEngineApiMoveOrder route) {
+        if (!(entity.getChunk() instanceof OcEngineChunk)) {
+            // Loaded into a carrier or otherwise out of the world: nothing to steer.
+            return ChaseStep.HOLD;
+        }
+        OcEngineChunk chunk = (OcEngineChunk) entity.getChunk();
+        Walk walk = walks.computeIfAbsent(entity.getId(), key -> new Walk(entity));
+        if (!accountProgress(entity, route, walk)) {
+            walks.remove(entity.getId());
+            return ChaseStep.WEDGED;
+        }
+        return walkStep(engine, dimension, chunk, OcEngineChunkAccess.entitiesIn(chunk),
+                OcEngineChunkAccess.buildingsIn(chunk), entity, route, walk, null, false)
+                ? ChaseStep.MOVED : ChaseStep.HOLD;
+    }
+
+    // The outcome of one chase route tick.
+    public enum ChaseStep {
+        MOVED, HOLD, WEDGED
+    }
+
+    // The walk step shared by the move order walk and the chase routes: consumes reached
+    // waypoints (counting the queue's work when there is one), brakes, turns, lands the step and
+    // resolves the collisions. A null queue (a chase route) never completes on arrival and
+    // reports no work; a move order snaps onto its goal and completes. Whether the body moved.
+    private boolean walkStep(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineChunk chunk, @NonNull List<@NonNull OcEngineEntityInstance> neighbours,
+            @NonNull List<@NonNull OcEngineBuildingInstance> buildings,
+            @NonNull OcEngineEntityInstance entity, @NonNull OcEngineApiMoveOrder move,
+            @NonNull Walk walk, @Nullable OcEngineOrderQueue<OcEngineApiOrder> queue,
+            boolean completeOnArrival) {
         if (entity.getChunk() == null) {
             // Loaded into a carrier or otherwise out of the world: nothing to steer.
-            return;
+            return false;
         }
         if (move.getDestination().getDimension() != dimension) {
             // Walking across dimensions is not a thing; only portals move entities between
             // worlds.
-            return;
+            return false;
         }
         List<OcEngineApiPreciseLocation> waypoints = move.getWaypoints();
         if (waypoints.isEmpty()) {
             // Not planned yet (the order becomes current before the progress system planned it),
             // or planning failed and the drop is pending: nothing to follow this tick.
-            return;
+            return false;
         }
         double x = entity.getLocation().getX();
         double y = entity.getLocation().getY();
@@ -216,11 +270,17 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
                 && distance(x, y, waypoints.get(0).getX(), waypoints.get(0).getY())
                         <= WAYPOINT_RADIUS) {
             waypoints.remove(0);
-            queue.addProgress(OcEngineAmounts.ONE);
+            if (queue != null) {
+                queue.addProgress(OcEngineAmounts.ONE);
+            }
         }
         double[] finalTarget = new double[]{waypoints.get(0).getX(), waypoints.get(0).getY()};
         double distance = distance(x, y, finalTarget);
         if (waypoints.size() == 1 && distance < move.getArrivalRadius()) {
+            if (!completeOnArrival) {
+                // A chase route holds on its final waypoint.
+                return false;
+            }
             // The snap is a landing like any other: it still goes through the collision
             // resolution, or the arrival would park the body inside a building for good (it
             // stops walking here, and only walkers resolved overlaps).
@@ -230,7 +290,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             queue.addProgress(OcEngineAmounts.ONE);
             queue.clearCurrent();
             walks.remove(entity.getId());
-            return;
+            return true;
         }
 
         // Desired speed is the kinematic arrival brake: vApproach is the highest speed the
@@ -268,7 +328,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             if (entity.getType().getRotationSpeed() > 0d
                     && Math.abs(turnDelta(entity.getRotation(), rotationOf(dx, dy)))
                             > HEADING_TOLERANCE) {
-                return;
+                return false;
             }
         }
 
@@ -279,7 +339,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         // information; there desired stays maxSpeed and this clamp alone does the arrival.
         double stepLength = Math.min(walk.currentSpeed, distance);
         if (stepLength <= MOVEMENT_EPSILON) {
-            return;
+            return false;
         }
         double stepX = dx / distance * stepLength;
         double stepY = dy / distance * stepLength;
@@ -296,7 +356,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         if (travelled <= MOVEMENT_EPSILON) {
             // Wedged: report a standstill so the acceleration does not build momentum.
             walk.currentSpeed = 0d;
-            return;
+            return false;
         }
         // The location write re-buckets the entity across chunk borders on its own.
         // #9 碰撞解算：先落步再解重叠（每 tick 一次收敛，不迭代）——单位-单位按质量反比
@@ -306,6 +366,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         var separated = resolveCollisions(passability, entity, neighbours, buildings,
                 resolved[0], resolved[1]);
         entity.setLocation(new OcEnginePreciseLocation(dimension, separated[0], separated[1]));
+        return true;
     }
 
     // The building-face slide of one landed step (see the call site): the terrain-resolved
@@ -486,7 +547,8 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     // order — waypoint following, plain walking and the arrival snap all improve it, while a
     // wedged standstill (and every tick an order spends out of the world, out of its dimension
     // or without a planned route) does not. Combat-paused attack move ticks never reach here,
-    // so an engagement does not burn the walk's budget.
+    // so an engagement does not burn the walk's budget. A chase route without waypoints (its
+    // goal could not be planned for) never improves, so it stalls out the same way.
     private boolean accountProgress(@NonNull OcEngineEntityInstance entity,
             @NonNull OcEngineApiMoveOrder move, @NonNull Walk walk) {
         if (walk.order != move) {
@@ -531,8 +593,8 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
     // than stopping dead at it. The step is split into substeps of at most MAX_SUBSTEP_LENGTH so
     // no probe can straddle a one tile wide wall (each substep's landing tile is checked); every
     // substep tries the full step first, then the two full-length axis slides, then stops the walk
-    // there (the already walked substeps stay). Shared with the combat system's chase march and
-    // the boarding march, which take their whole type speed in one call.
+    // there (the already walked substeps stay). Shared with the boarding march,
+    // which takes its whole type speed in one call.
     static double[] resolveStep(@NonNull OcEnginePathFinder.OcEnginePassability passability,
             double fromX, double fromY, double stepX, double stepY) {
         double length = Math.sqrt(stepX * stepX + stepY * stepY);

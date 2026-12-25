@@ -4,6 +4,7 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
+import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
@@ -11,11 +12,14 @@ import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackOrder;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
+import io.github.sob1234509876.oc.engine.api.order.OcEngineApiMoveOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
+import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
@@ -24,7 +28,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 // Fourth in the pipeline, right after movement: runs one combat step. A turret no longer deals
 // instant damage but spawns a bullet instance that flies with its own lifespan, and an anti
@@ -43,8 +50,8 @@ import java.util.List;
 // instances rotate on combat business, tracking their resolved target, and bullets fly along
 // the firing direction.
 //
-// The step is ordered: attack orders march first (the chaser steps towards its target before the
-// shots of this tick fly), then the bullets fly (so a hit lands on the position the target
+// The step is ordered: attack orders march first (the chaser follows its route towards its target
+// before the shots of this tick fly), then the bullets fly (so a hit lands on the position the target
 // actually occupies), then the batteries intercept, then the turrets cool down and fire. Turrets
 // always free fire on automatic acquisition — an OcEngineApiAttackOrder never arms a turret
 // explicitly; enemies met on the way take shots but do not change the chase, and the order
@@ -61,6 +68,82 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     // The building footprint sweep stride of the hit path, in tiles.
     private static final double BUILDING_SWEEP_STRIDE = 0.5d;
 
+    // Chase routes: an attack order never marches straight at its target. The combat system holds
+    // an implicit move target per chaser — a move order the queue never sees, carrying waypoints
+    // like any planned move — and hands every chase tick to the movement system, which follows
+    // the route with the same turn-first walk, terrain slide and collision resolution a move
+    // order gets. A route is laid straight to the goal when the goal is in line of sight; a goal
+    // behind terrain or a building is planned with the A* path finder (an obstacle is exactly the
+    // case the straight march got stuck on).
+
+    // Chases plan A* routes only for goals this close: a distant goal lies mostly in ground that
+    // is not even loaded, and a search there would pull the whole map in. A farther goal is
+    // marched straight at until it comes into range — or until the march wedges.
+    private static final double PLAN_RADIUS = 48d;
+
+    // Replanning throttle for A* routes: at most one search per chaser per this many ticks.
+    private static final long REPLAN_INTERVAL_TICKS = 20L;
+
+    // A straight march that stood still this many ticks in a row is wedged on something: it is
+    // planned with A* regardless of the planning radius (still under the replan interval).
+    private static final long STUCK_TICKS_BEFORE_PLAN = 8L;
+
+    // A failed search is not repeated for the same goal tile for this many ticks: a target walled
+    // in would otherwise cost a full budget sweep every replan interval.
+    private static final long FAILED_PLAN_RETRY_TICKS = 120L;
+
+    // Expansion budget of one chase search. A chase plans within the planning radius only, so it
+    // needs a fraction of the move orders' budget — and a walled in target sweeps that much
+    // cheaper before it answers "unreachable".
+    private static final int CHASE_EXPANSION_BUDGET = 1 << 14;
+
+    // Per chaser route state.
+    private static final class Chase {
+
+        @NonNull
+        private final OcEngineEntityInstance entity;
+
+        @NonNull
+        private final OcEngineApiAttackOrder order;
+
+        // The implicit move target; null until a route was laid (and while every plan fails).
+        @Nullable
+        private OcEngineApiMoveOrder route;
+
+        // Whether the current route is a straight one (no search behind it).
+        private boolean straight;
+
+        // The tile the current route ends on.
+        private int goalTileX;
+        private int goalTileY;
+
+        private long plannedTick = -1L;
+
+        // Consecutive ticks the walk did not move.
+        private long stuckTicks;
+
+        // The goal tile of the last failed search and when it failed.
+        private int failedTileX;
+        private int failedTileY;
+        private long failedTick = -1L;
+
+        private Chase(@NonNull OcEngineEntityInstance entity,
+                @NonNull OcEngineApiAttackOrder order) {
+            this.entity = entity;
+            this.order = order;
+        }
+    }
+
+    // Insertion ordered like the movement system's walks.
+    @NonNull
+    private final Map<String, Chase> chases = new LinkedHashMap<>();
+
+    // Whether the entity currently follows a chase route (the movement system keeps its walk
+    // state alive on this).
+    public boolean isChasing(@NonNull OcEngineEntityInstance entity) {
+        return chases.containsKey(entity.getId());
+    }
+
     @Override
     public @NonNull String name() {
         return "combat";
@@ -68,6 +151,14 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
     @Override
     public void tick(@NonNull OcEngine engine) {
+        // Sweep: a chase whose order is no longer current (completed, timed out, cancelled) or
+        // whose executor left the world loses its route state.
+        for (Chase chase : List.copyOf(chases.values())) {
+            if (chase.entity.getChunk() == null
+                    || chase.entity.getOrderQueue().getCurrent().get().orElse(null) != chase.order) {
+                chases.remove(chase.entity.getId());
+            }
+        }
         for (OcEngineDimension dimension : engine.dimensions()) {
             List<OcEngineChunk> chunks = chunksOf(dimension);
             for (OcEngineChunk chunk : chunks) {
@@ -86,9 +177,9 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     }
 
     // Attack order march: every entity whose queue executes an attack order resolves its target
-    // kind. An entity target runs the classic chase (the movement step primitive, so terrain
-    // still slides the step), a building target runs the footprint assault; one work unit is
-    // added per marching tick. The order completes — not progress driven — when the target dies
+    // kind. An entity target runs the chase, a building target runs the footprint assault; both
+    // follow a planned route (see the chase notes above) and add one work unit per tick the body
+    // actually moved. The order completes — not progress driven — when the target dies
     // or left the world.
     private void stepAttackOrders(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
             @NonNull OcEngineChunk chunk) {
@@ -102,9 +193,9 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                     OcEngineOrderQueue.engine(entity.getOrderQueue());
             OcEngineApiInstanceAncestor<?> target = order.getTarget();
             if (target instanceof OcEngineEntityInstance concreteTarget) {
-                chaseEntity(engine, dimension, entity, concreteTarget, queue);
+                chaseEntity(engine, dimension, entity, concreteTarget, order, queue);
             } else if (target instanceof OcEngineBuildingInstance concreteBuilding) {
-                assaultBuilding(engine, dimension, entity, concreteBuilding, queue);
+                assaultBuilding(engine, dimension, entity, concreteBuilding, order, queue);
             } else {
                 // A foreign target kind cannot be chased: the order completes unused.
                 queue.clearCurrent();
@@ -112,10 +203,12 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         }
     }
 
-    // The entity chase: step towards the live position, hold inside striking distance.
+    // The entity chase: follow the route towards the live position, hold inside striking
+    // distance.
     private void chaseEntity(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
             @NonNull OcEngineEntityInstance entity,
             @NonNull OcEngineEntityInstance target,
+            @NonNull OcEngineApiAttackOrder order,
             @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
         if (target.getChunk() == null
                 || OcEngineAmounts.natural(target.getHealth()).isZero()) {
@@ -127,11 +220,10 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             // Chasing across dimensions is not a thing; only portals move entities.
             return;
         }
-        double fromX = entity.getLocation().getX();
-        double fromY = entity.getLocation().getY();
-        double dx = target.getLocation().getX() - fromX;
-        double dy = target.getLocation().getY() - fromY;
-        double distance = Math.sqrt(dx * dx + dy * dy);
+        double targetX = target.getLocation().getX();
+        double targetY = target.getLocation().getY();
+        double distance = distance(entity.getLocation().getX(), entity.getLocation().getY(),
+                targetX, targetY);
         // The entity body never turns towards the target here: facing belongs to the movement
         // system alone (it writes the heading of the actual step). The turret aiming below is
         // the only combat-side rotation.
@@ -139,19 +231,12 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             // In striking distance: hold position, the turrets do the rest.
             return;
         }
-        double stepLength = entity.getType().getMaxSpeed();
-        if (stepLength <= 0d) {
+        if (entity.getType().getMaxSpeed() <= 0d) {
             return;
         }
-        double[] resolved = OcEngineMovementSystem.resolveStep(engine.passability(dimension),
-                fromX, fromY, dx / distance * stepLength, dy / distance * stepLength);
-        double travelled = Math.sqrt(Math.pow(resolved[0] - fromX, 2d)
-                + Math.pow(resolved[1] - fromY, 2d));
-        if (travelled <= 1e-4d) {
-            return;
-        }
-        entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
-        queue.addProgress(OcEngineAmounts.ONE);
+        // The route ends on the target's live position, so the last stretch closes on the body
+        // wherever inside its tile it stands.
+        advanceChase(engine, dimension, entity, queue, order, targetX, targetY);
     }
 
     // The building assault: the chase marches on the footprint centre, and in contact — the
@@ -164,6 +249,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     private void assaultBuilding(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
             @NonNull OcEngineEntityInstance entity,
             @NonNull OcEngineBuildingInstance building,
+            @NonNull OcEngineApiAttackOrder order,
             @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
         if (building.getChunk() == null
                 || OcEngineAmounts.natural(building.getHealth()).isZero()) {
@@ -179,8 +265,6 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         double centerY = building.getLocation().getY() + building.getType().getHeight() / 2d;
         double fromX = entity.getLocation().getX();
         double fromY = entity.getLocation().getY();
-        double dx = centerX - fromX;
-        double dy = centerY - fromY;
         // Same facing rule as the entity chase: the body keeps its movement heading, only the
         // turrets rotate (they aim in their own step below).
         boolean inContact = Math.abs(fromX - centerX)
@@ -188,20 +272,17 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 && Math.abs(fromY - centerY)
                 <= building.getType().getHeight() / 2d + CHASE_CLOSE_RADIUS;
         if (!inContact) {
-            double distance = Math.sqrt(dx * dx + dy * dy);
-            double stepLength = entity.getType().getMaxSpeed();
-            if (stepLength <= 0d || distance <= 1e-12d) {
+            if (entity.getType().getMaxSpeed() <= 0d) {
                 return;
             }
-            double[] resolved = OcEngineMovementSystem.resolveStep(engine.passability(dimension),
-                    fromX, fromY, dx / distance * stepLength, dy / distance * stepLength);
-            double travelled = Math.sqrt(Math.pow(resolved[0] - fromX, 2d)
-                    + Math.pow(resolved[1] - fromY, 2d));
-            if (travelled <= 1e-4d) {
+            // The footprint itself is impassable ground, so the route ends on the free tile
+            // around the footprint nearest to the attacker — contact range from there.
+            int[] approach = approachTile(engine.passability(dimension), fromX, fromY, building);
+            if (approach == null) {
                 return;
             }
-            entity.setLocation(new OcEnginePreciseLocation(dimension, resolved[0], resolved[1]));
-            queue.addProgress(OcEngineAmounts.ONE);
+            advanceChase(engine, dimension, entity, queue, order,
+                    approach[0] + 0.5d, approach[1] + 0.5d);
             return;
         }
         queue.addProgress(OcEngineAmounts.ONE);
@@ -216,6 +297,169 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         if (OcEngineAmounts.natural(building.getHealth()).isZero()) {
             queue.clearCurrent();
         }
+    }
+
+    // One tick towards the chase goal. Keeps the chaser's route in step with the goal — laid or
+    // re-laid on the triggers below — and then hands the tick to the movement system; a walk that
+    // outlives its stall budget ends the order. One work unit per tick the body moved.
+    private void advanceChase(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue,
+            @NonNull OcEngineApiAttackOrder order, double goalX, double goalY) {
+        Chase chase = chases.get(entity.getId());
+        if (chase == null || chase.order != order) {
+            chase = new Chase(entity, order);
+            chases.put(entity.getId(), chase);
+        }
+        int goalTileX = (int) Math.floor(goalX);
+        int goalTileY = (int) Math.floor(goalY);
+        // Triggers: no route yet; the route is used up short of the goal; the goal moved to
+        // another tile; a straight march wedged on something.
+        boolean goalMoved = goalTileX != chase.goalTileX || goalTileY != chase.goalTileY;
+        boolean needsPlan = chase.route == null
+                || OcEngineMovementSystem.routeExhausted(chase.route, entity)
+                || goalMoved
+                || (chase.stuckTicks >= STUCK_TICKS_BEFORE_PLAN && chase.straight);
+        long sincePlan = engine.getTick() - chase.plannedTick;
+        if (needsPlan && (chase.route == null || sincePlan >= REPLAN_INTERVAL_TICKS
+                || (goalMoved && chase.straight))) {
+            planChase(engine, dimension, chase, goalX, goalY, goalTileX, goalTileY);
+        }
+        OcEngineApiMoveOrder route = chase.route;
+        OcEngineMovementSystem.ChaseStep step = route == null
+                ? OcEngineMovementSystem.ChaseStep.HOLD
+                : engine.getMovementSystem().stepChase(engine, dimension, entity, route);
+        if (step == OcEngineMovementSystem.ChaseStep.WEDGED) {
+            // The route cannot be walked any further (the goal is walled in, the ground closed
+            // over it): the order ends here like a stalled move.
+            queue.clearCurrent();
+            chases.remove(entity.getId());
+            return;
+        }
+        if (step != OcEngineMovementSystem.ChaseStep.MOVED) {
+            chase.stuckTicks++;
+            return;
+        }
+        chase.stuckTicks = 0L;
+        queue.addProgress(OcEngineAmounts.ONE);
+    }
+
+    // Lays (or re-lays) the chase route towards the goal. A goal in line of sight — or one
+    // beyond the planning radius, or an executor standing on impassable ground the search cannot
+    // start from — gets a straight one waypoint route; otherwise A* plans around the obstacles.
+    // A route keeps its goal tile while the plan fails, so the chaser walks the stale route out
+    // and the stall budget decides; a search that failed for a goal tile is not repeated for it.
+    private void planChase(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull Chase chase, double goalX, double goalY, int goalTileX, int goalTileY) {
+        OcEngineEntityInstance entity = chase.entity;
+        OcEngineOrderProgressSystem progress = engine.getOrderProgressSystem();
+        double fromX = entity.getLocation().getX();
+        double fromY = entity.getLocation().getY();
+        int startX = (int) Math.floor(fromX);
+        int startY = (int) Math.floor(fromY);
+        var passability = engine.passability(dimension);
+        boolean straight = !passability.passable(startX, startY)
+                || distance(fromX, fromY, goalX, goalY) > PLAN_RADIUS
+                || progress.hasLineOfSight(engine, dimension, startX, startY, goalTileX, goalTileY);
+        chase.plannedTick = engine.getTick();
+        if (straight) {
+            OcEngineApiPreciseLocation goal = new OcEnginePreciseLocation(dimension, goalX, goalY);
+            List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
+            waypoints.add(goal);
+            adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, true);
+            return;
+        }
+        if (chase.failedTick >= 0L && chase.failedTileX == goalTileX
+                && chase.failedTileY == goalTileY
+                && engine.getTick() - chase.failedTick < FAILED_PLAN_RETRY_TICKS) {
+            return;
+        }
+        Optional<List<long[]>> path = progress.findRoute(engine, dimension, startX, startY,
+                goalTileX, goalTileY, CHASE_EXPANSION_BUDGET);
+        if (path.isEmpty()) {
+            chase.failedTileX = goalTileX;
+            chase.failedTileY = goalTileY;
+            chase.failedTick = engine.getTick();
+            if (chase.route == null) {
+                // Never laid: an empty route, so the walk still runs its stall accounting and
+                // ends the order when nothing improves.
+                chase.route = new OcEngineMoveOrder(chase.order.getIssuer(),
+                        new OcEngineLocation(dimension, goalTileX, goalTileY));
+                finishRoute(chase, goalTileX, goalTileY, false);
+            }
+            return;
+        }
+        List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
+        for (long[] tile : path.get()) {
+            waypoints.add(new OcEnginePreciseLocation(dimension, tile[0] + 0.5d, tile[1] + 0.5d));
+        }
+        // The goal itself closes the route (the search stops on the tile centre, short of a body
+        // standing at the tile's rim); the approach is clear from the last corner.
+        waypoints.add(new OcEnginePreciseLocation(dimension, goalX, goalY));
+        adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, false);
+    }
+
+    // Installs a route. The goal tile staying put (a target strolling inside its tile, a route
+    // re-laid towards the same end) refreshes the current route in place, so the stall budget
+    // keeps counting and a re-laid route cannot talk its way out of terminating; a new goal
+    // tile is a fresh move order whose stall accounting starts over.
+    private void adoptRoute(@NonNull Chase chase, @NonNull OcEngineDimension dimension,
+            @NonNull List<@NonNull OcEngineApiPreciseLocation> waypoints,
+            int goalTileX, int goalTileY, boolean straight) {
+        if (chase.route != null && chase.goalTileX == goalTileX
+                && chase.goalTileY == goalTileY) {
+            chase.route.getWaypoints().clear();
+            chase.route.getWaypoints().addAll(waypoints);
+        } else {
+            chase.route = new OcEngineMoveOrder(chase.order.getIssuer(),
+                    new OcEngineLocation(dimension, goalTileX, goalTileY));
+            chase.route.getWaypoints().addAll(waypoints);
+        }
+        finishRoute(chase, goalTileX, goalTileY, straight);
+    }
+
+    private void finishRoute(@NonNull Chase chase, int goalTileX, int goalTileY,
+            boolean straight) {
+        chase.straight = straight;
+        chase.goalTileX = goalTileX;
+        chase.goalTileY = goalTileY;
+    }
+
+    // The free tile around a building footprint (the one tile ring outside it) nearest to the
+    // attacker, by tile centre distance; null when the footprint is sealed in.
+    @Nullable
+    private static int[] approachTile(
+            @NonNull OcEnginePathFinder.OcEnginePassability passability,
+            double fromX, double fromY, @NonNull OcEngineBuildingInstance building) {
+        long anchorX = building.getLocation().getX();
+        long anchorY = building.getLocation().getY();
+        int width = building.getType().getWidth();
+        int height = building.getType().getHeight();
+        int[] best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (long y = anchorY - 1L; y <= anchorY + height; y++) {
+            for (long x = anchorX - 1L; x <= anchorX + width; x++) {
+                boolean edge = x == anchorX - 1L || x == anchorX + width
+                        || y == anchorY - 1L || y == anchorY + height;
+                if (!edge || !passability.passable((int) x, (int) y)) {
+                    continue;
+                }
+                double dx = x + 0.5d - fromX;
+                double dy = y + 0.5d - fromY;
+                double distance = dx * dx + dy * dy;
+                if (distance < bestDistance) {
+                    best = new int[]{(int) x, (int) y};
+                    bestDistance = distance;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static double distance(double fromX, double fromY, double toX, double toY) {
+        double dx = toX - fromX;
+        double dy = toY - fromY;
+        return Math.sqrt(dx * dx + dy * dy);
     }
 
     // The attack move cooperation query: the nearest enemy of the walker's own camp within the

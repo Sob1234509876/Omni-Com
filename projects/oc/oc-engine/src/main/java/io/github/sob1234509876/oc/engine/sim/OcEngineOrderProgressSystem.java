@@ -394,9 +394,31 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         return true;
     }
 
-    // ---------------------------------------------------------------------
-    // Production family
-    // ---------------------------------------------------------------------
+    // Whether the ground between two tiles is walkable in a straight line (the path finder's
+    // line of sight); the combat system asks this before it plans a chase route.
+    public boolean hasLineOfSight(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            int fromX, int fromY, int toX, int toY) {
+        return finder(engine, dimension).hasLineOfSight(fromX, fromY, toX, toY);
+    }
+
+    // A planned route between two tiles for a chase (the move orders plan through planRoute)
+    // under the caller's expansion budget: the smoothed corner waypoints in walk order, empty
+    // when the goal is unreachable within the budget.
+    @NonNull
+    public Optional<List<long[]>> findRoute(@NonNull OcEngine engine,
+            @NonNull OcEngineDimension dimension, int startX, int startY, int goalX, int goalY,
+            int maxExpansions) {
+        // The finder is stateless, so a chase builds its own budgeted one instead of sharing
+        // the move orders' full budget finder.
+        return new OcEnginePathFinder(engine.passability(dimension), 1.0d, maxExpansions)
+                .findPath(startX, startY, goalX, goalY);
+    }
+
+    private OcEnginePathFinder finder(@NonNull OcEngine engine,
+            @NonNull OcEngineDimension dimension) {
+        return finders.computeIfAbsent(dimension,
+                key -> new OcEnginePathFinder(engine.passability(key)));
+    }
 
     // One production step: capacity batchSize * speedMultiplier (at least one for degenerate
     // types), capped by the remaining amount and by what the inputs still cover; inputs are
