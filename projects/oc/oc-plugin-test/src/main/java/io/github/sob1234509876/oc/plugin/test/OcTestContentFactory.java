@@ -259,7 +259,7 @@ public class OcTestContentFactory {
         var sidearm = new OcEngineTurret(PLAYER_SIDEARM_TURRET_KEY,
                 "oc.testplugin.turret.player-sidearm.description", 0L, sidearmShell);
         sidearm.setTicksPerAttack(5);
-        sidearm.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
+        sidearm.setRotationSpeed(1d / 10d); // 用户要求炮塔全速 1 秒转一圈（1/10 圈/tick）
 
         // The player: the engine's built-in body enriched into the classic engineer-fighter —
         // the plugin adds the draft art, the faction, one cargo bag, one construction arm (the
@@ -377,7 +377,7 @@ public class OcTestContentFactory {
         var cannonTurret = new OcEngineTurret(CANNON_TURRET_KEY,
                 "oc.testplugin.turret.cannon-turret.description", 0L, cannonShell);
         cannonTurret.setTicksPerAttack(5);
-        cannonTurret.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
+        cannonTurret.setRotationSpeed(1d / 10d); // 用户要求炮塔全速 1 秒转一圈（1/10 圈/tick）
         // The turret barrel art of the turret post; the cannon turret is the type mounted there.
         cannonTurret.setTexture(texture("buildings", "turret-post-turret"));
         // The tank shell carries an area share around the impact: half the direct damage
@@ -396,7 +396,7 @@ public class OcTestContentFactory {
         var tankCannon = new OcEngineTurret(TANK_CANNON_TURRET_KEY,
                 "oc.testplugin.turret.tank-cannon.description", 0L, tankShell);
         tankCannon.setTicksPerAttack(10);
-        tankCannon.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
+        tankCannon.setRotationSpeed(1d / 10d); // 用户要求炮塔全速 1 秒转一圈（1/10 圈/tick）
         tankCannon.setTexture(texture("entities", "tank-turret"));
 
         // The anti bullet battery: the Rust style laser defense — a close range battery that
@@ -665,7 +665,7 @@ public class OcTestContentFactory {
         hellfire.setLifespan(80L);
         var hellfireTurret = new OcEngineTurret(HELLFIRE_TURRET_KEY,
                 "oc.testplugin.turret.hellfire-turret.description", 0L, hellfire);
-        hellfireTurret.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
+        hellfireTurret.setRotationSpeed(1d / 10d); // 用户要求炮塔全速 1 秒转一圈（1/10 圈/tick）
         // The zombie's claws: a melee reach of about two tiles (lifespan x speed minus the
         // terminal tick) and a five wound swing on a one second cooldown — twenty hits to fell
         // the 100 health player, so the night pressure hurts without erasing an inattentive
@@ -680,7 +680,7 @@ public class OcTestContentFactory {
         var clawTurret = new OcEngineTurret(ZOMBIE_CLAW_TURRET_KEY,
                 "oc.testplugin.turret.zombie-claws.description", 0L, clawSwipe);
         clawTurret.setTicksPerAttack(20);
-        clawTurret.setRotationSpeed(1d / 3d); // 用户要求炮塔转向 ÷3
+        clawTurret.setRotationSpeed(1d / 10d); // 用户要求炮塔全速 1 秒转一圈（1/10 圈/tick）
         var zombie = new OcEngineEntity(ZOMBIE_ENTITY_KEY,
                 "oc.testplugin.entity.zombie.description", 0L);
         zombie.setEntityType(EntityType.SOLDIER);

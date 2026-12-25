@@ -301,8 +301,9 @@ class OcTestContentFeedbackTest {
         }
 
         for (var raw : engine.registryOf(OcEngineApiTurret.class).values()) {
-            assertEquals(1d / 3d, ((OcEngineApiTurret) raw).getRotationSpeed(), 1e-12,
-                    raw.getNameKey() + " turns a third of a circle per tick");
+            // Slowed further on request: every turret turns a full circle in one second.
+            assertEquals(1d / 10d, ((OcEngineApiTurret) raw).getRotationSpeed(), 1e-12,
+                    raw.getNameKey() + " turns a tenth of a circle per tick");
         }
 
         // Factories produce at a third of the rate: one advance every third tick.

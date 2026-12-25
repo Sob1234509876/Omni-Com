@@ -36,8 +36,10 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   turn rate walks the way it faces as before, and the turret is not part
   of this.
 - The tank hull turns a full circle in two seconds (`rotationSpeed`
-  1/20 circle per tick; it was a third of a circle per tick). The tank
-  cannon's own turn rate is unchanged.
+  1/20 circle per tick; it was a third of a circle per tick).
+- Every turret (gun post, tank cannon, player sidearm, hellfire, zombie
+  claw) turns a full circle in one second (`rotationSpeed` 1/10 circle
+  per tick).
 
 ### Fixed
 - A killed unit now leaves the client. Every periodic check is a set,
