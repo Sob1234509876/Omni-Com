@@ -42,6 +42,7 @@ public class OcServerApiBuilding implements OcInstanceView {
     public static final String TURRET_ROTATION_FIELD = "turretRotation";
     public static final String MAX_HEALTH_FIELD = "maxHealth";
     public static final String MAX_SHIELD_FIELD = "maxShield";
+    public static final String PORTALS_FIELD = "portals";
 
     @Id
     private long id;
@@ -70,6 +71,10 @@ public class OcServerApiBuilding implements OcInstanceView {
     // type-use annotation the entity DTO writes stays implicit here.
     @Nullable
     private List<OcServerApiEntity.Inventory> inventories;
+    // One entry per portal component the building mounts (the PORTAL command's componentId
+    // slots); null while the type mounts none. The same quantized flow the entity rows carry.
+    @Nullable
+    private List<OcServerApiEntity.Portal> portals;
     // The player whose builder raised the building (the opening warehouse: its base's owner).
     // Null while nobody owns it. Persisted, so a restored building answers the inventory
     // ownership gates (TRANSFER source, LOAD source, INSTRUCTION_SET) for its owner again.

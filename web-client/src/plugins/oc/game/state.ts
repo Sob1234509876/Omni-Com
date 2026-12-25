@@ -13,6 +13,7 @@ import type {
   OcOrderUpdateFrame,
   OcPortal,
   OcPortalUpdateFrame,
+  OcPortalDetail,
 } from "../api/types";
 import { DEFAULT_ENTITY_RADIUS } from "./constants";
 import * as interp from "./interp";
@@ -53,6 +54,8 @@ export interface GameEntity {
   carrier: OcCarrierDetail | null;
   inventories: OcInventoryDetail[] | null;
   builder: OcBuilderDetail | null;
+  /** 挂载的传送门组件（每个一根能量条；null = 无该组件） */
+  portals: OcPortalDetail[] | null;
 }
 
 /** 游戏内建筑（占地 width×height 瓦片） */
@@ -82,6 +85,8 @@ export interface GameBuilding {
    * 命令的源库存槽位 id，面板建筑条目的工厂/库存段落按它渲染与发命令 */
   factory: OcFactoryDetail | null;
   inventories: OcInventoryDetail[] | null;
+  /** 挂载的传送门组件（每个一根能量条；null = 无该组件） */
+  portals: OcPortalDetail[] | null;
 }
 
 /** 游戏内传送门（= OcServerApiPortal；锚点瓦片整数坐标，目的地未配对时三槽位 null） */
@@ -191,6 +196,8 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       maxShield: line.maxShield ?? previous?.maxShield ?? null,
       factory: line.factory ?? null,
       inventories: line.inventories ?? null,
+      // 传送门流量：行上带了就整体替换（set：挂载组件的完整列表），旧服务端缺席保留已有值
+      portals: line.portals === undefined ? (previous?.portals ?? null) : line.portals,
     });
     // #3 建筑炮塔进 interp：记录锚在 footprint 中心，turretRotation 绝对值直写；render 每帧 tick
     interp.ensure(
@@ -238,6 +245,8 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       carrier,
       inventories,
       builder,
+      // 传送门流量：行上带了就整体替换（set：挂载组件的完整列表），缺席保留已有值
+      portals: line.portals === undefined ? (previous?.portals ?? null) : line.portals,
     };
     entities.set(line.id, entity);
     mirrorDetails(line.id, entity);
@@ -327,6 +336,8 @@ export function ingestEntities(list: OcEntity[], nowMs: number, issuedAt?: numbe
         ...(item.maxShield !== undefined ? { maxShield: item.maxShield } : {}),
         ...(item.ownerId !== undefined ? { ownerId: item.ownerId } : {}),
         ...(item.isBuilding !== undefined ? { isBuilding: item.isBuilding } : {}),
+        // 传送门组件列表：全量行始终携带（null 或数组），透传给 applyChange 整体替换
+        ...(item.portals !== undefined ? { portals: item.portals } : {}),
       },
       nowMs,
     );
@@ -360,6 +371,7 @@ export function ingestBuildings(list: OcBuilding[], nowMs: number = performance.
         isBuilding: item.isBuilding === true,
         factory: item.factory ?? null,
         inventories: item.inventories ?? null,
+        ...(item.portals !== undefined ? { portals: item.portals } : {}),
       },
       nowMs,
     );
@@ -416,6 +428,9 @@ export function applyPortalUpdate(frame: OcPortalUpdateFrame, nowMs: number): vo
       destinationDimensionId: frame.destinationDimensionId,
       destinationX: frame.destinationX,
       destinationY: frame.destinationY,
+      // 流量随帧替换（档内不变 → 不发帧；每 20 tick 服务端整体重发一次 set 自愈）
+      flow: frame.flow ?? null,
+      maxFlow: frame.maxFlow ?? null,
     });
   }
   bumpUi(nowMs);

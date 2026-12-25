@@ -40,8 +40,10 @@ class OcServerTickCollectorTest {
     void portalUpdatesTravelTheirOwnEvent() {
         var collector = new OcServerTickCollectorService();
 
-        collector.portalChange(1, 33, "oc.testplugin.portal.gate", "add", 10, 11, 0L, 4L, 5L);
-        collector.portalChange(0, 34, "oc.testplugin.portal.gate", "add", 4, 5, null, null, null);
+        collector.portalChange(1, 33, "oc.testplugin.portal.gate", "add", 10, 11, 0L, 4L, 5L,
+                "15", "20");
+        collector.portalChange(0, 34, "oc.testplugin.portal.gate", "add", 4, 5, null, null, null,
+                "20", "20");
 
         var frames = collector.drainBroadcastFrames();
         assertEquals(2, frames.size());
@@ -51,7 +53,10 @@ class OcServerTickCollectorTest {
         assertEquals(10L, frames.get(0).get(OcServerApiPortal.X_FIELD));
         assertEquals(0L, frames.get(0).get(OcServerApiPortal.DESTINATION_DIMENSION_ID_FIELD));
         assertEquals(4L, frames.get(0).get(OcServerApiPortal.DESTINATION_X_FIELD));
+        assertEquals("15", frames.get(0).get(OcServerApiPortal.FLOW_FIELD));
+        assertEquals("20", frames.get(0).get(OcServerApiPortal.MAX_FLOW_FIELD));
         assertNull(frames.get(1).get(OcServerApiPortal.DESTINATION_DIMENSION_ID_FIELD));
+        assertEquals("20", frames.get(1).get(OcServerApiPortal.FLOW_FIELD));
     }
 
 }

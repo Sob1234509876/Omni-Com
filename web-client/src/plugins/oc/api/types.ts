@@ -115,12 +115,25 @@ export interface OcBuilderDetail {
   speed: string;
 }
 
-/** 组件详情槽位（实体行统一携带；实体无该组件时为 null；建筑行只带 factory/inventories） */
+/**
+ * 宿主行上的一个传送门组件（OcServerApiEntity.Portal）：id = PORTAL 命令的 componentId
+ * 槽位；flow/maxFlow 是十进制字符串。服务端把 flow 量化到档位（上限的 5% 与 1 单位取大）
+ * 后下发，所以回充只在跨档时才改变行值；满额时 flow == maxFlow。
+ */
+export interface OcPortalDetail {
+  id: number;
+  flow: string;
+  maxFlow: string;
+}
+
+/** 组件详情槽位（实体行统一携带；实体无该组件时为 null；建筑行只带 factory/inventories/portals） */
 interface OcEntityComponentSlots {
   factory?: OcFactoryDetail | null;
   carrier?: OcCarrierDetail | null;
   inventories?: OcInventoryDetail[] | null;
   builder?: OcBuilderDetail | null;
+  /** 挂载的传送门组件（每个一根能量条）；null = 无该组件。全量行始终携带 → 整体替换 */
+  portals?: OcPortalDetail[] | null;
 }
 
 /** GET /public/oc/chunk 的实体条目（OcApiEntity；radius 为新增字段，缺席按 0.3 兜底） */
@@ -181,12 +194,15 @@ export interface OcBuilding {
   ownerId?: number | null;
   factory?: OcFactoryDetail | null;
   inventories?: OcInventoryDetail[] | null;
+  /** 挂载的传送门组件（每个一根能量条）；null = 无该组件 */
+  portals?: OcPortalDetail[] | null;
 }
 
 /**
  * 已放置的传送门（OcServerApiPortal）：x/y 是锚点瓦片整数坐标（2×2 占地的左上角），
  * 目的地三槽位在门未配对时为 null（客户端按惰性门渲染）；id 是组件实例 id =
  * PORTAL 命令的 componentId 槽位。传送门不持久化（服务端重启即无）。
+ * flow/maxFlow（十进制字符串）是量化后的流量预算；旧服务端缺席 → 不画能量条。
  */
 export interface OcPortal {
   id: number;
@@ -197,6 +213,8 @@ export interface OcPortal {
   destinationDimensionId: number | null;
   destinationX: number | null;
   destinationY: number | null;
+  flow?: string | null;
+  maxFlow?: string | null;
 }
 
 /**
@@ -403,8 +421,10 @@ export interface OcEntityChangeLine extends OcEntityComponentSlots {
 }
 
 /**
- * portal-update 帧：一个传送门的放置/目的地变更（独立的广播帧）。
+ * portal-update 帧：一个传送门的放置/目的地/流量变更（独立的广播帧）。
  * kind = add|set 为放置/目的地更新（upsert），remove = 拆除；目的地三槽位未配对时为 null。
+ * flow 只在跨档时触发 set，另外服务端每 20 tick 把所有已放置的门整体重发一次 set
+ * （丢帧自愈）；流量满时 flow == maxFlow（不画条）。
  */
 export interface OcPortalUpdateFrame {
   event: "portal-update";
@@ -417,6 +437,8 @@ export interface OcPortalUpdateFrame {
   destinationDimensionId: number | null;
   destinationX: number | null;
   destinationY: number | null;
+  flow?: string | null;
+  maxFlow?: string | null;
 }
 
 /** WS 变更行与 REST 实体/建筑统一后的本地实时对象视图（width 非空 = 建筑） */

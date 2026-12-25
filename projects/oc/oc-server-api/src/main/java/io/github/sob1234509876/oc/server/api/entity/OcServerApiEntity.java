@@ -42,6 +42,7 @@ public class OcServerApiEntity implements OcInstanceView {
     public static final String MAX_HEALTH_FIELD = "maxHealth";
     public static final String MAX_SHIELD_FIELD = "maxShield";
     public static final String OWNER_ID_FIELD = "ownerId";
+    public static final String PORTALS_FIELD = "portals";
 
     @Id
     private long id;
@@ -88,6 +89,11 @@ public class OcServerApiEntity implements OcInstanceView {
     // persisted). Persisted, so a restored unit stays its player's after a restart.
     @Nullable
     private Long ownerId;
+
+    // One entry per portal component the entity mounts (the PORTAL command's componentId
+    // slots); null while the type mounts none. The client draws one flow bar per entry.
+    @Nullable
+    private List<@NonNull Portal> portals;
 
     // The first factory component of the entity: the production slot the panel renders.
     @Data
@@ -159,6 +165,27 @@ public class OcServerApiEntity implements OcInstanceView {
         @NonNull
         private List<@NonNull ItemEntry> items;
         private boolean truncated;
+    }
+
+    // One portal component of the host with its flow budget: the component instance id and the
+    // decimal flow/maxFlow strings. flow is quantized to the wire step — max(5% of the budget,
+    // 1 unit) — so the per-tick refill changes the row (and the persisted document) only on a
+    // step crossing; a full budget carries flow == maxFlow.
+    @Data
+    @NoArgsConstructor
+    @RequiredArgsConstructor
+    public static class Portal {
+
+        public static final String ID_FIELD = "id";
+        public static final String FLOW_FIELD = "flow";
+        public static final String MAX_FLOW_FIELD = "maxFlow";
+
+        // The component instance id — the PORTAL command's componentId slot.
+        private long id;
+        @NonNull
+        private String flow;
+        @NonNull
+        private String maxFlow;
     }
 
     // One item stack of an inventory: the item registry key plus the decimal amount string.

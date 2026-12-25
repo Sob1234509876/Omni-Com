@@ -1,13 +1,16 @@
 package io.github.sob1234509876.oc.server;
 
+import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.OcEngineInstances;
 import io.github.sob1234509876.oc.engine.OcEngineLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
 import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandType;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -100,6 +104,163 @@ class OcServerPortalExposureTest {
             gate.setDestination(new OcEngineLocation(fx.engine.dimensions().get(0), 3L, 4L));
         }
         return gate;
+    }
+
+    @Test
+    @DisplayName("传送门流量 DTO：区块视图与 portal-update 帧带 flow/maxFlow（十进制字符串）")
+    void portalPayloadsCarryTheFlowBudget() {
+        var fx = OcServerTestSupport.fixture();
+        var gate = placeGate(fx, false);
+        budget(gate, 100);
+        gate.setFlow(OcEngineAmounts.natural(40L));
+
+        long chunkX = Math.floorDiv(GATE_X, OcEngineApiChunk.DEFAULT_WIDTH);
+        long chunkY = Math.floorDiv(GATE_Y, OcEngineApiChunk.DEFAULT_WIDTH);
+        OcServerApiPortal payload = fx.engineService.chunkView(0, chunkX, chunkY).getPortals().get(0);
+        assertEquals("40", payload.getFlow());
+        assertEquals("100", payload.getMaxFlow());
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        var add = portalUpdateFrames(fx);
+        assertEquals(1, add.size());
+        assertEquals("40", add.get(0).get(OcServerApiPortal.FLOW_FIELD));
+        assertEquals("100", add.get(0).get(OcServerApiPortal.MAX_FLOW_FIELD));
+    }
+
+    @Test
+    @DisplayName("流量跨档才报：档内回充不报，跨档报一次 set，回满报一次后保持静默")
+    void flowFramesFollowTheWireStep() {
+        var fx = OcServerTestSupport.fixture();
+        var gate = placeGate(fx, false);
+        budget(gate, 100);
+        gate.setFlow(OcEngineAmounts.natural(40L));
+        fx.dirtyTracker.afterTick(fx.engine);
+        assertEquals(1, portalUpdateFrames(fx).size(), "the placement pushes the add frame");
+
+        // Within the 5-unit step: the payload is unchanged, no frame.
+        gate.setFlow(OcEngineAmounts.natural(44L));
+        fx.dirtyTracker.afterTick(fx.engine);
+        assertTrue(portalUpdateFrames(fx).isEmpty(), "a refill inside the step reports nothing");
+
+        // The step crossing: one set frame carrying the new step value.
+        gate.setFlow(OcEngineAmounts.natural(45L));
+        fx.dirtyTracker.afterTick(fx.engine);
+        var crossed = portalUpdateFrames(fx);
+        assertEquals(1, crossed.size(), "the step crossing reports once");
+        assertEquals("set", crossed.get(0).get("kind"));
+        assertEquals("45", crossed.get(0).get(OcServerApiPortal.FLOW_FIELD));
+
+        // Full: the last crossing reports the exact maximum once, then the gate stays quiet.
+        gate.setFlow(OcEngineAmounts.natural(100L));
+        fx.dirtyTracker.afterTick(fx.engine);
+        var full = portalUpdateFrames(fx);
+        assertEquals(1, full.size());
+        assertEquals("100", full.get(0).get(OcServerApiPortal.FLOW_FIELD));
+        for (int scan = 0; scan < 5; scan++)
+            fx.dirtyTracker.afterTick(fx.engine);
+        assertTrue(portalUpdateFrames(fx).isEmpty(), "a full gate reports nothing");
+    }
+
+    @Test
+    @DisplayName("流量自愈：每 20 次扫描把已知的门整体重发一次 set（丢帧不会让条永久停错），其余周期不重发")
+    void placedPortalsAreResentPeriodically() {
+        var fx = OcServerTestSupport.fixture();
+        var gate = placeGate(fx, false);
+        budget(gate, 100);
+        gate.setFlow(OcEngineAmounts.natural(40L));
+        fx.dirtyTracker.afterTick(fx.engine);
+        portalUpdateFrames(fx);
+
+        // Scans 2..19 resend nothing; scan 20 resends the unchanged gate as a set.
+        for (int scan = 2; scan <= 20; scan++) {
+            fx.dirtyTracker.afterTick(fx.engine);
+            var frames = portalUpdateFrames(fx);
+            if (scan < 20) {
+                assertTrue(frames.isEmpty(), "scan " + scan + " is not a resync");
+            } else {
+                assertEquals(1, frames.size(), "the 20th scan resends the gate");
+                assertEquals("set", frames.get(0).get("kind"));
+                assertEquals("40", frames.get(0).get(OcServerApiPortal.FLOW_FIELD));
+            }
+        }
+
+        for (int scan = 21; scan < 40; scan++) {
+            fx.dirtyTracker.afterTick(fx.engine);
+            assertTrue(portalUpdateFrames(fx).isEmpty(), "scan " + scan + " is not a resync");
+        }
+        fx.dirtyTracker.afterTick(fx.engine);
+        assertEquals(1, portalUpdateFrames(fx).size(), "the 40th scan resends again");
+    }
+
+    @Test
+    @DisplayName("宿主行：实体挂载的传送门组件随行带 flow/maxFlow；档内回充不变行不报 id，跨档报一次")
+    void hostRowsCarryTheirPortalFlow() {
+        var fx = OcServerTestSupport.fixture();
+        var host = fx.spawnPlayer(2, 2);
+        var plain = fx.spawnPlayer(4, 4);
+        var type = new OcEnginePortal("oc.servertest.portal.mounted", "the rig gate", 0L);
+        type.setMaxFlow(OcEngineAmounts.natural(100L));
+        var mounted = OcEngineInstances.instantiate(fx.engine, type);
+        host.getPortals().add(mounted);
+        ((OcEnginePortalInstance) mounted).setFlow(OcEngineAmounts.natural(40L));
+
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
+        fx.dirtyTracker.drainDirty();
+
+        long hostId = OcServerEngineService.apiId(host.getId());
+        var row = (OcServerApiEntity) fx.engineService.entityViewById(hostId);
+        assertNotNull(row.getPortals());
+        assertEquals(1, row.getPortals().size(), "one entry per mounted portal");
+        assertEquals(OcServerEngineService.apiId(mounted.getId()), row.getPortals().get(0).getId());
+        assertEquals("40", row.getPortals().get(0).getFlow());
+        assertEquals("100", row.getPortals().get(0).getMaxFlow());
+        assertNull(((OcServerApiEntity) fx.engineService.entityViewById(
+                OcServerEngineService.apiId(plain.getId()))).getPortals(),
+                "a host without portal components carries null");
+
+        // Inside the step: the row is unchanged — no id, no dirty document.
+        ((OcEnginePortalInstance) mounted).setFlow(OcEngineAmounts.natural(44L));
+        fx.dirtyTracker.afterTick(fx.engine);
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty());
+        assertTrue(fx.dirtyTracker.drainDirty().isEmpty());
+
+        // The step crossing: the id rides entity-changed once.
+        ((OcEnginePortalInstance) mounted).setFlow(OcEngineAmounts.natural(45L));
+        fx.dirtyTracker.afterTick(fx.engine);
+        var ids = fx.dirtyTracker.drainDetailChangedEntityIds(256);
+        assertEquals(1, ids.size());
+        assertEquals(hostId, ids.get(0));
+        assertEquals("45", ((OcServerApiEntity) fx.engineService.entityViewById(hostId))
+                .getPortals().get(0).getFlow());
+    }
+
+    @Test
+    @DisplayName("quantizedFlow：步长 = max(上限的 5%, 1)，向下取档；满额、零上限与小上限原值下发")
+    void flowStepIsFivePercentOrOneUnit() {
+        assertEquals("95", exact(OcServerEngineService.quantizedFlow(
+                OcEngineAmounts.natural(99L), OcEngineAmounts.natural(100L))));
+        assertEquals("0", exact(OcServerEngineService.quantizedFlow(
+                OcEngineAmounts.natural(4L), OcEngineAmounts.natural(100L))));
+        assertEquals("100", exact(OcServerEngineService.quantizedFlow(
+                OcEngineAmounts.natural(100L), OcEngineAmounts.natural(100L))), "full reports exactly");
+        // 5% of 30 is 1.5 → the step rounds down to 1, so every unit is a step.
+        assertEquals("7", exact(OcServerEngineService.quantizedFlow(
+                OcEngineAmounts.natural(7L), OcEngineAmounts.natural(30L))));
+        // A budget below 20 steps moves in units already larger than 5%: exact.
+        assertEquals("7", exact(OcServerEngineService.quantizedFlow(
+                OcEngineAmounts.natural(7L), OcEngineAmounts.natural(10L))));
+        assertEquals("0", exact(OcServerEngineService.quantizedFlow(
+                OcEngineAmounts.ZERO, OcEngineAmounts.ZERO)), "a zero budget reports exactly");
+    }
+
+    // Gives the rig gate a budget of the given size (the type defaults to one unit of flow).
+    private static void budget(OcEnginePortalInstance gate, long maxFlow) {
+        gate.getType().setMaxFlow(OcEngineAmounts.natural(maxFlow));
+    }
+
+    private static String exact(OcGggIntegerNumber value) {
+        return value.asBigIntegerNumber().orElseThrow().getBigInteger().toString();
     }
 
     // The portal-update frames of one scan, drained once so later scans start clean.

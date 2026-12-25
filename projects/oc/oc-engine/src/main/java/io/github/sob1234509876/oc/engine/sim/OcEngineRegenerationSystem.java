@@ -6,6 +6,7 @@ import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import lombok.NonNull;
 
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ public final class OcEngineRegenerationSystem implements OcEngineSimulationSyste
     @Override
     public void tick(@NonNull OcEngine engine) {
         for (OcEngineDimension dimension : engine.dimensions()) {
+            regenerate(dimension);
             for (OcEngineChunk chunk : loadedChunks(dimension)) {
                 for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
                     regenerate(entity);
@@ -38,6 +40,17 @@ public final class OcEngineRegenerationSystem implements OcEngineSimulationSyste
                             pipe.getType().getMaxFlow()));
                 }
             }
+        }
+    }
+
+    // A placed portal (a world object on the dimension, not a component of an entity or a
+    // building) recharges exactly like a mounted one: it spent its flow on the entities it
+    // sent and never used to get it back.
+    private void regenerate(@NonNull OcEngineDimension dimension) {
+        for (OcEnginePortalInstance placed : dimension.getPortals()) {
+            placed.setFlow(OcEngineAmounts.min(
+                    OcEngineAmounts.add(placed.getFlow(), placed.getType().getFlowRegenerationRate()),
+                    placed.getType().getMaxFlow()));
         }
     }
 

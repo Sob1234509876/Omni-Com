@@ -91,6 +91,15 @@ export function teamColorOf(subject: TeamBearer, selfPlayerId: number | null): s
  * 与 GET /public/oc/entity?ids= 的上限）：一个帧的 ids 恰好装进一个请求，积压更多时分批 */
 export const ENTITY_CHANGED_BATCH_CAP = 256;
 
+/**
+ * 传送门流量（能量）条：黄色，与血条（红）、盾条（蓝）、建造光束（绿）区分开。
+ * 每个传送门组件一根，有 N 个画 N 根（纵向堆叠）；流量满时不画，空的也画（0%）。
+ */
+export const PORTAL_FLOW_COLOR = "#e8c840";
+
+/** 已放置传送门的占地边长（瓦片；锚点 = 2×2 占地的左上角，= 服务端 PORTAL_FOOTPRINT） */
+export const PORTAL_FOOTPRINT = 2;
+
 /** 建筑/面板缩写名字的最大字符数 */
 export const LABEL_MAX_CHARS = 6;
 

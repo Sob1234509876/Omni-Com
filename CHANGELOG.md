@@ -10,6 +10,15 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Portal flow bars. An instance carrying portal components shows one
+  yellow bar per portal below its health and shield bars, empty when the
+  flow is spent and not drawn while full. Rows carry `portals: [{id,
+  flow, maxFlow}]`, and a placed portal (the built gate, a world object
+  without a host) reports its flow on `portal-update` frames. Flow is
+  quantized to a twentieth of the capacity (at least one unit), so a
+  recharging portal only crosses a step about twice a second at the
+  content's rate, and every placed portal is re-sent whole each 20 scans
+  so a missed frame heals.
 - Double-clicking a unit selects every unit of the same type on screen
   (same dimension, owned by the player); double-clicking a building or
   empty ground keeps its single-click behaviour.
@@ -66,6 +75,9 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   per tick).
 
 ### Fixed
+- A placed portal recharges. The regeneration system only refilled the
+  portals mounted on entities and buildings, so a built gate spent its
+  flow on the first unit it sent and never got it back until a restart.
 - A killed unit now leaves the client. Every periodic check is a set,
   not an add: the 250 ms entity poll answers with the complete id set of
   the covered chunks (building rows ride on `GET /public/oc/entities`

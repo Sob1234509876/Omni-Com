@@ -1,5 +1,6 @@
 import type { Camera } from "./camera";
 import type { GameInput } from "./input";
+import type { OcPortalDetail } from "../api/types";
 import { tileOf, DEFAULT_FOOTPRINT } from "./input";
 import * as interp from "./interp";
 import * as chunks from "./chunks";
@@ -20,6 +21,8 @@ import {
   CHUNK_TILES,
   HOSTILE_COLOR,
   PAN_BOOST_FACTOR,
+  PORTAL_FLOW_COLOR,
+  PORTAL_FOOTPRINT,
   teamColorOf,
   turretVisible,
 } from "./constants";
@@ -34,6 +37,30 @@ import { loadTexture, resolveTextureUrl } from "./textures";
  */
 
 const PRUNE_INTERVAL_MS = 2000;
+
+/**
+ * 传送门流量（能量）条：底黑 + 黄色填充，几何风格同血条/盾条。流量满（flow >= maxFlow）
+ * 或上限缺席/为 0 时**不画**并原位返回 top；未满时都画——空流量也画（只剩黑底 = 0%）。
+ * 返回下一根条的 top（画了 = 本条高度 + 间隙，多根纵向堆叠）。
+ */
+function drawFlowBar(
+  ctx: CanvasRenderingContext2D,
+  flow: string | null | undefined,
+  maxFlow: string | null | undefined,
+  x: number,
+  top: number,
+  widthPx: number,
+): number {
+  const max = Number(maxFlow ?? NaN);
+  const current = Number(flow ?? NaN);
+  if (!Number.isFinite(max) || max <= 0 || !Number.isFinite(current) || current >= max) return top;
+  const h = Math.max(3, widthPx * 0.12);
+  ctx.fillStyle = "#101010";
+  ctx.fillRect(x, top, widthPx, h);
+  ctx.fillStyle = PORTAL_FLOW_COLOR;
+  ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, current / max)), h);
+  return top + h + 2;
+}
 
 export class GameRenderer {
   private canvas: HTMLCanvasElement;
@@ -180,21 +207,24 @@ export class GameRenderer {
       const entry = entryOf(portal.typeName);
       const textureUrl = entry === null ? undefined : capsOf(entry).textureUrl;
       const texture = textureUrl === undefined ? null : loadTexture(resolveTextureUrl(textureUrl));
+      const half = (PORTAL_FOOTPRINT / 2) * ts;
       if (texture !== null && texture.complete && texture.naturalWidth > 0) {
-        ctx.drawImage(texture, sx - ts, sy - ts, ts * 2, ts * 2);
-        continue;
+        ctx.drawImage(texture, sx - half, sy - half, half * 2, half * 2);
+      } else {
+        const r = ts * 0.6;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = this.accent();
+        ctx.lineWidth = Math.max(1.5, ts * 0.08);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sx, sy, r * 0.55, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.lineWidth = Math.max(1, ts * 0.05);
+        ctx.stroke();
       }
-      const r = ts * 0.6;
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.strokeStyle = this.accent();
-      ctx.lineWidth = Math.max(1.5, ts * 0.08);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(sx, sy, r * 0.55, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-      ctx.lineWidth = Math.max(1, ts * 0.05);
-      ctx.stroke();
+      // 流量能量条贴在门占地底边下方（已放置的门是独立世界对象，没有宿主行：条画在门自己脚下）
+      drawFlowBar(ctx, portal.flow, portal.maxFlow, sx - half, sy + half + 2, half * 2);
     }
   }
 
@@ -246,6 +276,7 @@ export class GameRenderer {
           building.shield,
           building.maxHealth,
           building.maxShield,
+          building.portals,
         );
       }
     }
@@ -349,6 +380,7 @@ export class GameRenderer {
         entity.shield,
         entity.maxHealth,
         entity.maxShield,
+        entity.portals,
       );
     }
   }
@@ -356,6 +388,7 @@ export class GameRenderer {
   /**
    * #11 血条/盾条：底黑 + 红（生命）+ 蓝（护盾），血条在盾条上方；非满血才画血条、
    * 非满盾才画盾条（满血满盾 = 不画），上限缺席不画对应条。
+   * 传送门能量条接在血/盾条下方（见 drawFlowBar）：宿主挂几个传送门就画几根。
    */
   private drawBars(
     ctx: CanvasRenderingContext2D,
@@ -366,6 +399,7 @@ export class GameRenderer {
     shield: string,
     maxHealth: string | null | undefined,
     maxShield: string | null | undefined,
+    portals: readonly OcPortalDetail[] | null | undefined,
   ): void {
     const maxHp = Number(maxHealth ?? NaN);
     const maxSp = Number(maxShield ?? NaN);
@@ -386,6 +420,10 @@ export class GameRenderer {
       ctx.fillRect(x, top, widthPx, h);
       ctx.fillStyle = "#4080e0";
       ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, sp / maxSp)), h);
+      top += h + gap;
+    }
+    for (const portal of portals ?? []) {
+      top = drawFlowBar(ctx, portal.flow, portal.maxFlow, x, top, widthPx);
     }
   }
 

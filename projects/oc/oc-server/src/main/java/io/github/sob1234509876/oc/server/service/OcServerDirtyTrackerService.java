@@ -144,8 +144,8 @@ public class OcServerDirtyTrackerService {
     private final Map<@NonNull OcEngineChunk, @NonNull Map<@NonNull Long, @NonNull OcServerApiBuilding>> buildingSnapshots = new IdentityHashMap<>();
 
     // The portal payload snapshot (api id to payload) of the previous tick per dimension.
-    // Portals are rare and change only at placement/destination time, so the diff almost always
-    // answers empty.
+    // Portals are rare and change only at placement/destination time or when the flow budget
+    // crosses a wire step, so the diff almost always answers empty.
     @NonNull
     private final Map<@NonNull OcEngineDimension, @NonNull Map<@NonNull Long, @NonNull OcServerApiPortal>> portalSnapshots = new IdentityHashMap<>();
 
@@ -188,6 +188,7 @@ public class OcServerDirtyTrackerService {
     // still on this thread.
     public void afterTick(@NonNull OcEngine engine) {
         long dimensionId = 0;
+        portalResync = ++portalScans % PORTAL_RESYNC_SCANS == 0;
         var currentScan = new Scan();
         var rows = new HashMap<@NonNull String, @NonNull List<@NonNull OcInstanceView>>();
         for (OcEngineDimension dimension : engine.dimensions()) {
@@ -273,9 +274,15 @@ public class OcServerDirtyTrackerService {
 
     // The portal delta of this tick against the previous snapshot, keyed by api id over the
     // dimension's placed portal list (identity/value diff like the buildings: unseen id is an
-    // add, a changed payload — the destination link — is a set, a vanished id is a remove).
+    // add, a changed payload — the destination link, or the flow budget crossing a wire step —
+    // is a set, a vanished id is a remove). The flow rides the quantized wire value, so a budget
+    // refilling every tick files a frame per step crossing only. Every PORTAL_RESYNC_SCANS-th
+    // scan re-sends every known gate as a set (upsert, idempotent client side): the frame is
+    // the placed gates' only flow channel besides the one-shot chunk view, so a dropped frame
+    // self-heals within one resync period instead of leaving a stale bar.
     private void diffPortals(@NonNull OcEngineDimension dimension, long dimensionId) {
         var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiPortal>();
+        boolean resync = portalResync;
 
         for (var portal : dimension.getPortals()) {
             var payload = converter.portal(portal);
@@ -292,6 +299,8 @@ public class OcServerDirtyTrackerService {
                 trackPortal(KIND_ADD, entry.getValue());
             else if (!before.equals(entry.getValue()))
                 trackPortal(KIND_SET, entry.getValue());
+            else if (resync)
+                trackPortal(KIND_SET, entry.getValue());
         }
         for (var entry : previous.entrySet()) {
             if (!current.containsKey(entry.getKey()))
@@ -306,8 +315,19 @@ public class OcServerDirtyTrackerService {
     private void trackPortal(@NonNull String kind, @NonNull OcServerApiPortal payload) {
         tickCollector.portalChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
                 kind, payload.getX(), payload.getY(), payload.getDestinationDimensionId(),
-                payload.getDestinationX(), payload.getDestinationY());
+                payload.getDestinationX(), payload.getDestinationY(), payload.getFlow(),
+                payload.getMaxFlow());
     }
+
+    // How many scans apart every placed portal is re-sent as a set (the dropped-frame self-heal
+    // of the flow channel); one scan per tick, so 20 scans = 2 s at the 100 ms tick rate.
+    public static final int PORTAL_RESYNC_SCANS = 20;
+
+    // The scan counter the portal resync judgement runs against (advanced once per afterTick,
+    // whatever the dimension count), and the current scan's verdict, read by every dimension's
+    // diffPortals.
+    private long portalScans;
+    private boolean portalResync;
 
     // The entity delta of this tick against the previous snapshot, bullets already filtered.
     // Keyed by api id over the payload value like the buildings: unseen id is an add, a changed
@@ -428,13 +448,16 @@ public class OcServerDirtyTrackerService {
         return quantize(wrapped, decimals);
     }
 
-    // Whether any of the four component detail slots differs between the two payloads.
+    // Whether any of the four component detail slots differs between the two payloads; the
+    // mounted portals' quantized flow counts as detail too (a step crossing rides the id
+    // channel; the refill itself never does).
     private boolean detailFieldsChanged(@NonNull OcServerApiEntity before,
             @NonNull OcServerApiEntity after) {
         return !java.util.Objects.equals(before.getFactory(), after.getFactory())
                 || !java.util.Objects.equals(before.getCarrier(), after.getCarrier())
                 || !java.util.Objects.equals(before.getInventories(), after.getInventories())
-                || !java.util.Objects.equals(before.getBuilder(), after.getBuilder());
+                || !java.util.Objects.equals(before.getBuilder(), after.getBuilder())
+                || !java.util.Objects.equals(before.getPortals(), after.getPortals());
     }
 
     // Whether the payload carries any component detail at all (a fresh entity with components

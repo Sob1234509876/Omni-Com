@@ -5,6 +5,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,13 +69,15 @@ public class OcServerTickCollectorService {
         return out;
     }
 
-    // Records one portal placement/destination change as its own broadcast frame (portals are
+    // Records one portal placement/destination/flow change as its own broadcast frame (portals are
     // world objects like buildings but rare, so a dedicated event keeps the other frames lean).
     // The destination slots are nullable — a gate placed but not yet linked carries nulls and
-    // the client renders it as inert.
+    // the client renders it as inert. The flow slots are the decimal integer strings of the
+    // quantized budget (null on a frame the tracker never fills).
     public void portalChange(long dimensionId, long id, @NonNull String typeName,
             @NonNull String kind, long x, long y,
-            Long destinationDimensionId, Long destinationX, Long destinationY) {
+            Long destinationDimensionId, Long destinationX, Long destinationY,
+            @Nullable String flow, @Nullable String maxFlow) {
         var frame = new LinkedHashMap<String, Object>();
 
         frame.put("event", "portal-update");
@@ -86,6 +90,8 @@ public class OcServerTickCollectorService {
         frame.put(OcServerApiPortal.DESTINATION_DIMENSION_ID_FIELD, destinationDimensionId);
         frame.put(OcServerApiPortal.DESTINATION_X_FIELD, destinationX);
         frame.put(OcServerApiPortal.DESTINATION_Y_FIELD, destinationY);
+        frame.put(OcServerApiPortal.FLOW_FIELD, flow);
+        frame.put(OcServerApiPortal.MAX_FLOW_FIELD, maxFlow);
 
         broadcastFrames.add(frame);
     }

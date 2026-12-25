@@ -19,6 +19,7 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstanc
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortalInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
@@ -3028,6 +3029,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setCarrier(carrierSummary(instance));
         dto.setInventories(inventorySummaries(instance.getInventories()));
         dto.setBuilder(builderSummary(instance));
+        dto.setPortals(instance.getPortals().isEmpty() ? null
+                : portalSummaries(instance.getPortals()));
         dto.setOwnerId(entityOwners.get(apiId(instance.getId())));
         // Team lives on the TYPE for entities (instances inherit it); buildings carry it per instance.
         dto.setTeam(instance.getType().getTeam().getNameKey());
@@ -3193,6 +3196,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setShield(decimal(instance.getShield()));
         dto.setFactory(factorySummary(instance.getFactories()));
         dto.setInventories(inventorySummaries(instance.getInventories()));
+        dto.setPortals(instance.getPortals().isEmpty() ? null
+                : portalSummaries(instance.getPortals()));
         dto.setOwnerId(buildingOwner(instance));
         dto.setBuilding(instance.isBuilding());
         dto.setTeam(instance.getTeam().getNameKey());
@@ -3231,14 +3236,17 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     // The portal payload: the component id (the PORTAL command's componentId slot), the anchor
-    // tile integers and the destination link — the destination slots stay null while the gate
-    // is unlinked (the portal system then skips it). A placed portal always carries its
-    // location; the null guard only covers an instance that never went through spawnPortal.
+    // tile integers, the destination link and the quantized flow budget — the destination slots
+    // stay null while the gate is unlinked (the portal system then skips it). A placed portal
+    // always carries its location; the null guard only covers an instance that never went
+    // through spawnPortal.
     @Override
     public @NonNull OcServerApiPortal portal(@NonNull OcEnginePortalInstance portal) {
         var dto = new OcServerApiPortal();
         dto.setId(apiId(portal.getId()));
         dto.setTypeName(portal.getType().getNameKey());
+        dto.setFlow(decimal(quantizedFlow(portal.getFlow(), portal.getType().getMaxFlow())));
+        dto.setMaxFlow(decimal(portal.getType().getMaxFlow()));
 
         var location = portal.getLocation();
         if (location == null)
@@ -3268,6 +3276,60 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 .orElseThrow(() -> new IllegalStateException(
                         "quantity is beyond the exact range the server serves"))
                 .toString();
+    }
+
+    // The flow wire step: a portal budget reports at most 20 steps below full, so a refill or a
+    // drain changes the wire value on a step crossing only, never every tick.
+    public static final int PORTAL_FLOW_STEPS = 20;
+
+    // Quantizes a portal flow to the wire step — max(5% of the budget, 1 unit), whichever is
+    // larger — so a budget that refills every tick only changes the payload on a step crossing.
+    // A full budget (or a budget of zero, which never draws a bar) reports exactly; a budget
+    // smaller than the step count already moves in units larger than 5% and reports exactly too.
+    // Excess beyond the exact range keeps the exact decimal spelling (decimal() then fails loudly
+    // like every other quantity).
+    @NonNull
+    public static OcGggIntegerNumber quantizedFlow(@NonNull OcGggIntegerNumber flow,
+            @NonNull OcGggIntegerNumber maxFlow) {
+        var max = maxFlow.asBigIntegerNumber().map(OcGggBigIntegerNumber::getBigInteger);
+        var current = flow.asBigIntegerNumber().map(OcGggBigIntegerNumber::getBigInteger);
+        if (max.isEmpty() || current.isEmpty())
+            return flow;
+
+        BigInteger ceiling = max.get();
+        BigInteger value = current.get();
+        BigInteger steps = BigInteger.valueOf(PORTAL_FLOW_STEPS);
+        if (ceiling.signum() <= 0 || value.compareTo(ceiling) >= 0 || ceiling.compareTo(steps) < 0)
+            return flow;
+
+        // The step rounds down, so the steps never overshoot the ceiling; the last step to full
+        // is the exact report above.
+        BigInteger step = ceiling.divide(steps);
+        return OcGggBigIntegerNumber.of(value.divide(step).multiply(step));
+    }
+
+    // One entry per portal component of the host (entities and buildings expose the same
+    // component list): the component id slot and the quantized flow budget for the client's
+    // flow bars; null while the host mounts none.
+    @Nullable
+    private OcServerApiEntity.Portal portalSummary(@NonNull OcEnginePortalInstance portal) {
+        var summary = new OcServerApiEntity.Portal();
+        summary.setId(apiId(portal.getId()));
+        summary.setFlow(decimal(quantizedFlow(portal.getFlow(), portal.getType().getMaxFlow())));
+        summary.setMaxFlow(decimal(portal.getType().getMaxFlow()));
+        return summary;
+    }
+
+    @NonNull
+    private List<OcServerApiEntity.Portal> portalSummaries(
+            @NonNull List<? extends @NonNull OcEngineApiPortalInstance> portals) {
+        if (portals.isEmpty())
+            return List.of();
+
+        var out = new ArrayList<OcServerApiEntity.Portal>();
+        for (var portal : portals)
+            out.add(portalSummary((OcEnginePortalInstance) portal));
+        return out;
     }
 
 }
