@@ -119,3 +119,18 @@ export const RADAR_RADIUS_TILES = 320;
 
 /** 面板收缩状态的 localStorage 键前缀（键 oc.panel-shrink.<typeName>） */
 export const PANEL_SHRINK_PREFIX = "oc.panel-shrink.";
+
+/**
+ * 有专属炮塔材质的类型（注册名）：坦克的 tank-turret、炮台的 turret-post-turret。其余带炮塔的
+ * 类型（玩家随身炮、地狱火、僵尸利爪）没有专门的炮塔材质，客户端不画炮塔——武器照常工作，
+ * 只是看不见。
+ */
+export const TURRET_VISIBLE_TYPES: ReadonlySet<string> = new Set([
+  "oc.testplugin.entity.tank",
+  "oc.testplugin.building.turret-post",
+]);
+
+/** 该类型是否画炮塔 */
+export function turretVisible(typeName: string): boolean {
+  return TURRET_VISIBLE_TYPES.has(typeName);
+}

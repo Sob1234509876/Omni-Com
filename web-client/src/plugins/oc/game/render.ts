@@ -21,6 +21,7 @@ import {
   HOSTILE_COLOR,
   PAN_BOOST_FACTOR,
   teamColorOf,
+  turretVisible,
 } from "./constants";
 import { capsOf, capsOfType, entryOf } from "./registry";
 import { loadTexture, resolveTextureUrl } from "./textures";
@@ -229,7 +230,7 @@ export class GameRenderer {
       // （最短弧插值 + 转速预测），中心 = footprint 中心，炮塔盒边长 = 短边 × 0.95
       const cx2 = sx + (building.width * ts) / 2;
       const cy2 = sy + (building.height * ts) / 2;
-      if (building.turretRotation !== null) {
+      if (building.turretRotation !== null && turretVisible(building.typeName)) {
         const turret = interp.turretOf(building.id) ?? building.turretRotation;
         drawTurret(ctx, cx2, cy2, turret, Math.min(building.width, building.height) * ts * 0.95);
       }
@@ -334,7 +335,7 @@ export class GameRenderer {
       }
       // #3 炮塔：坦克等带炮塔单位在车体之上叠炮塔，朝向取 interp 的显示值（车体贴图
       // 路径与矢量路径都走到这里——贴图只含车体，不含炮塔）
-      if (entity.turretRotation !== null) {
+      if (entity.turretRotation !== null && turretVisible(entity.typeName)) {
         const turret = interp.turretOf(entity.id) ?? entity.turretRotation;
         drawTurret(ctx, sx, sy, turret, entity.radius * ts * 2.4);
       }

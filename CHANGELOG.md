@@ -9,6 +9,19 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Added
+- Double-clicking a unit selects every unit of the same type on screen
+  (same dimension, owned by the player); double-clicking a building or
+  empty ground keeps its single-click behaviour.
+
+### Changed
+- A turret without a texture of its own is no longer drawn: only the
+  tank's and the gun post's turrets render (`TURRET_VISIBLE_TYPES`). The
+  player's sidearm, the hellfire and the zombie claw still fire, they
+  are just invisible. The two that render are still vector-drawn — the
+  `tank-turret.svg` and `turret-post-turret.svg` files have no delivery
+  path yet.
+
 ### Changed
 - Unit positions are no longer simulated on the client and the
   `movement` frame is gone. A unit whose quantized position or facing

@@ -7,6 +7,7 @@ import {
   entities,
   buildings,
   pendingTransfer,
+  playerId,
   selectOnly,
   selectedIds,
   toggleSelected,
@@ -220,6 +221,31 @@ export function attachGameInput(
     }
   }
 
+  /**
+   * 双击单位 = 选中视野内所有己方同类型单位（替换选择集）。「同类型」= typeName 相同；
+   * 「己方」= ownerId 等于本玩家 id（本玩家 id 取化身实体 playerId 的 ownerId，化身
+   * 未知时退化为被双击单位自身的 ownerId）；「视野内」= 屏幕坐标落在视口内（留出与渲染
+   * 剔除同量的边缘余量，贴边露出一半的单位也算），仅当前维度。
+   */
+  function selectSameTypeOnScreen(entityId: number): void {
+    const target = entities.get(entityId);
+    if (target === null || target === undefined) return;
+    const avatar = playerId.value === null ? undefined : entities.get(playerId.value);
+    const selfOwner = avatar?.ownerId ?? target.ownerId;
+    const { width, height } = view();
+    const margin = Math.max(target.radius * camera.tileSize, camera.tileSize) * 2;
+    const hits: number[] = [];
+    for (const entity of entities.values()) {
+      if (entity.dimensionId !== target.dimensionId) continue;
+      if (entity.typeName !== target.typeName || entity.ownerId !== selfOwner) continue;
+      const sx = camera.worldToScreenX(entity.x, width);
+      const sy = camera.worldToScreenY(entity.y, height);
+      if (sx < -margin || sx > width + margin || sy < -margin || sy > height + margin) continue;
+      hits.push(entity.id);
+    }
+    selectOnly(hits);
+  }
+
   function onContextMenu(event: MouseEvent): void {
     event.preventDefault();
     // 总闸内先做死选中清理（全部失效会提示并清空），再决定是否放行命令
@@ -242,8 +268,14 @@ export function attachGameInput(
     if (selectedIds.value.length === 0) return;
     cancelPendingClear(); // 双击成立：保留选择，不执行单击的清空
     const world = worldOf(event.offsetX, event.offsetY);
-    // 双击实体 = 命中实体（单击已处理选择），双击空地 = ATTACK_MOVE
-    if (hitEntity(world.x, world.y) !== null || hitBuilding(world.x, world.y) !== null) return;
+    // 双击实体 = 命中实体 → 全选视野内己方同类型；双击建筑 = 保持单击的选中；
+    // 双击空地 = ATTACK_MOVE
+    const entityId = hitEntity(world.x, world.y);
+    if (entityId !== null) {
+      selectSameTypeOnScreen(entityId);
+      return;
+    }
+    if (hitBuilding(world.x, world.y) !== null) return;
     commandAttackMove(world.x, world.y);
   }
 
