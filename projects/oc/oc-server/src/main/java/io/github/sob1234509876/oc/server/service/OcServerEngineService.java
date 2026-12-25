@@ -2626,12 +2626,29 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // ---------- instance resolution (loaded chunk traversal) ----------
 
     // The live entity instance with the api id, or null. Instances live in loaded chunk lists.
+    // The walk races the tick thread (chunk restore loads chunks, movement moves bodies between
+    // chunk lists): a map changed under the iterator throws ConcurrentModificationException, which
+    // used to surface as a 500 on every command issued during the restore phase. The lookup is
+    // read-only and idempotent, so it simply restarts on that.
     private OcEngineEntityInstance resolveEntity(Long entityId) {
         if (entityId == null)
             return null;
 
         var engineId = engineId(entityId);
 
+        for (int attempt = 0; attempt < RESOLVE_ATTEMPTS; attempt++) {
+            try {
+                return resolveEntityOnce(engineId);
+            } catch (java.util.ConcurrentModificationException raced) {
+                Thread.onSpinWait();
+            }
+        }
+        return resolveEntityOnce(engineId);
+    }
+
+    private static final int RESOLVE_ATTEMPTS = 8;
+
+    private OcEngineEntityInstance resolveEntityOnce(@NonNull String engineId) {
         for (OcEngineDimension dimension : engine.dimensions()) {
             for (var raw : dimension.getLoadedChunks()) {
                 if (!(raw instanceof OcEngineChunk chunk))

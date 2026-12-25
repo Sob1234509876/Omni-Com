@@ -24,6 +24,10 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   coordinates: an identity-keyed table answered an empty set for every
   chunk (a reader's chunk handle is not the scanned instance), which
   under set semantics would have deleted the whole world on the client.
+- A command no longer answers 500 while chunks are restoring. The
+  entity lookup behind ownership checks walked the live loaded-chunk
+  tables of the tick thread; it restarts on a concurrent modification
+  instead (read-only, idempotent).
 - Warehouse, furnace and gate buildings can be built again. A build site
   was instantiated in the builder's chunk rather than at the order's
   destination (wrapping its anchor onto another tile and silently
