@@ -328,7 +328,7 @@ class OcServerChunkRestoreTest {
     }
 
     @Test
-    @DisplayName("文档保真：脏表存 uncapped 库存清单；库存变更走 entity-changed，不进运动包")
+    @DisplayName("文档保真：脏表存 uncapped 库存清单；库存变更走 entity-changed")
     void dirtyMapFilesTheUncappedDocAndTheStockChangeRidesTheIdChannel() {
         var fx = restoreFixture();
         var dimension = fx.engine.dimensions().get(0);
@@ -353,13 +353,13 @@ class OcServerChunkRestoreTest {
 
         fx.dirtyTracker.afterTick(fx.engine);
 
-        // The stock change is detail-class: the id rides entity-changed, and a stationary unit
-        // whose floor changed streams no movement delta.
+        // The stock change is detail-class: the id rides entity-changed once (a stationary
+        // unit files no second id for a position change).
         var id = OcServerEngineService.apiId(hauler.getId());
         assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).contains(id),
                 "the stock change rides the entity-changed id channel");
-        assertTrue(fx.dirtyTracker.drainMovementDeltas().isEmpty(),
-                "a floor change streams no movement delta");
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty(),
+                "a stationary unit files no further id after the one report");
 
         var dirty = fx.dirtyTracker.drainDirty();
         var filed = (OcServerApiEntity) dirty.get("entity:" + id);

@@ -63,10 +63,20 @@ export function getEntities(
   return requestJson<OcEntity[]>(endpoints.entities, { query });
 }
 
-/** 单实体完整投影（entity-changed ID 通道的拉取侧；含详情四槽位） */
+/** 单实体完整投影（含详情四槽位；404 = 实体未存活） */
 export function getEntity(id: number): Promise<OcEntity> {
   const query: Query = { id };
   return requestJson<OcEntity>(endpoints.entity, { query });
+}
+
+/**
+ * 批量实体投影（entity-changed ID 通道的拉取侧）：ids 逗号分隔，最多 256 个；行形状同
+ * getEntity（含绝对位置 x/y/rotation/turretRotation 与详情四槽位，建筑行带 width/height），
+ * 顺序同请求。未存活的 id 直接不在数组里（不整体 404）。
+ */
+export function getEntitiesByIds(ids: number[]): Promise<OcEntity[]> {
+  const query: Query = { ids: ids.join(",") };
+  return requestJson<OcEntity[]>(endpoints.entity, { query });
 }
 
 /** 玩家档案：首次调用触发服务端给本账号生成 avatar 实体 */

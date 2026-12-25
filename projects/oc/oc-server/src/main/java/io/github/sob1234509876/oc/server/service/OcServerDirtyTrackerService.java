@@ -42,8 +42,8 @@ import java.util.concurrent.ConcurrentHashMap;
 // Why everything is diffed at the tick boundary. Entities and buildings both diff against a per
 // chunk snapshot taken at the end of the previous tick, keyed by api id over the payload value.
 // Entities come from entitiesIn: unseen id is an add, a changed payload is a set, a missing id is
-// a remove — the value diff is what makes walking units stream position sets at tick rate (the
-// old identity-only diff never pushed a movement, so clients only saw units move when the next
+// a remove — the value diff is what makes walking units file their id every tick (the old
+// identity-only diff never pushed a movement, so clients only saw units move when the next
 // chunk view or add happened to refresh them). Buildings come from
 // OcEngineChunkAccess#buildingsIn(OcEngineChunk) — since the TileInstance rework the chunk keeps
 // no building list at all, buildings stand on tile instances and the grid walk is the only
@@ -83,28 +83,23 @@ public class OcServerDirtyTrackerService {
     @NonNull
     private Set<@NonNull String> removals = ConcurrentHashMap.newKeySet();
 
-    // Api ids whose low-frequency detail fields changed this cycle — the payload of the
-    // entity-changed frame, whose clients pull the full projection per id. Detail-class fields
-    // are the four component slots plus health/shield (reclassified from the movement rows:
-    // combat damage is low-frequency account state, not movement). Position/rotation deltas
-    // never enter the set: those stream as quantized movement deltas.
+    // Api ids whose clients must refresh this cycle — the payload of the entity-changed frame,
+    // whose clients pull the full projection by id (the batch endpoint). Two classes of change
+    // file an id: detail fields (the four component slots plus health/shield — combat damage is
+    // low-frequency account state) and position/facing changes (x/y/rotation/turretRotation
+    // against the last reported baseline, quantized). There is no movement frame any more: an
+    // absolute row per changed id is the only position channel besides the periodic poll.
     @NonNull
     private final Set<@NonNull Long> detailChangedIds = ConcurrentHashMap.newKeySet();
 
-    // The cycle's movement deltas: entity api id to the [id, dx, dy, dr] row — the quantized
-    // position/rotation delta against the pre-push snapshot. GLOBAL baseline on purpose, not
-    // per client session: a client that misses a movement frame is off by exactly one delta
-    // and heals from the 250 ms full-row verification, so no per-session bookkeeping exists.
+    // The global baseline (entity api id to [x, y, rotation, turretRotation]) the position/facing
+    // change judgement diffs against. Per id across chunks — a cross-chunk mover's new chunk
+    // carries no payload history, and its arrival must still be judged against where it was.
+    // Entries drop when the id leaves the loaded world; ids that vanish silently (a chunk
+    // eviction) keep a stale entry until the id re-mints under a new instance (instance ids
+    // never repeat within a process).
     @NonNull
-    private final Map<@NonNull Long, @NonNull Object[]> movementDeltas = new LinkedHashMap<>();
-
-    // The global pre-push position baseline (entity api id to [x, y, rotation]) the movement
-    // deltas diff against. Per id across chunks — a cross-chunk mover's new chunk carries no
-    // payload history, and the delta must still carry the whole jump. Entries drop when the id
-    // leaves the loaded world; ids that vanish silently (a chunk eviction) keep a stale entry
-    // until the id re-mints under a new instance (instance ids never repeat within a process).
-    @NonNull
-    private final Map<@NonNull Long, double @NonNull []> lastPushedPositions = new HashMap<>();
+    private final Map<@NonNull Long, Object @NonNull []> lastReportedPositions = new HashMap<>();
 
     // Api ids (entities and buildings share the id space) whose instances left the world this
     // cycle — the removed list of the entity-changed frame. Independent of the removals set the
@@ -125,11 +120,13 @@ public class OcServerDirtyTrackerService {
     // out whatever instance they hold and a reader's loadChunk is not guaranteed to be that same
     // object, so identity would answer "no rows" forever; immutable lists, entity rows then
     // building rows), with
-    // the engine tick it was taken at. The 250 ms full-row verification reads these instead of
-    // walking the live chunk lists: a REST read racing the tick thread could return a partial
-    // list (a body half removed, an iterator mid resize), and under set semantics a partial
-    // answer deletes live units. Published whole at the end of the scan; valid only while the
-    // engine tick is unchanged, because nothing but a tick mutates the world.
+    // the engine tick it was taken at. The 250 ms full-row verification and the batch by-id pull
+    // (entityViewsById) read these instead of walking the live chunk lists: a REST read racing
+    // the tick thread could return a partial list (a body half removed, an iterator mid resize),
+    // and under set semantics a partial answer deletes live units. Published whole at the end of
+    // the scan, with the same rows indexed by api id (entities and buildings share the id
+    // space); valid only while the engine tick is unchanged, because nothing but a tick mutates
+    // the world.
     @NonNull
     private volatile ScanRows scanRows = ScanRows.EMPTY;
 
@@ -215,7 +212,12 @@ public class OcServerDirtyTrackerService {
         }
 
         settleRemovals(currentScan);
-        scanRows = new ScanRows(engine.getTick(), rows);
+        var byId = new HashMap<@NonNull Long, @NonNull OcInstanceView>();
+        for (var chunkRows : rows.values())
+            for (var row : chunkRows)
+                byId.put(row instanceof OcServerApiEntity entity ? entity.getId()
+                        : ((OcServerApiBuilding) row).getId(), row);
+        scanRows = new ScanRows(engine.getTick(), rows, Map.copyOf(byId));
 
         chunkScanCallback.run();
     }
@@ -230,6 +232,17 @@ public class OcServerDirtyTrackerService {
         if (rows.tick() != engineTick)
             return null;
         return rows.rows().get(scanKey(dimensionId, chunkX, chunkY));
+    }
+
+    // The last scan's row of one api id (entity or building), or null when no scan of the
+    // current engine tick saw it — the caller then resolves live.
+    @Nullable
+    public OcInstanceView scannedEntityRow(long engineTick, long apiId) {
+        var rows = scanRows;
+
+        if (rows.tick() != engineTick)
+            return null;
+        return rows.byId().get(apiId);
     }
 
     private static @NonNull String scanKey(long dimensionId, long chunkX, long chunkY) {
@@ -323,16 +336,17 @@ public class OcServerDirtyTrackerService {
             if (before == null) {
                 track(KIND_ADD, entry.getValue(), docs.get(entry.getKey()));
                 firstSeenIds.add(entry.getKey());
-                // A fresh entity is not a movement delta (no baseline to diff against): the
-                // clients first see it through the 250 ms full-row verification. Its details,
-                // however, have never streamed — the id rides the entity-changed frame.
+                // A fresh entity has no baseline to judge a position change against: clients
+                // first see it through the 250 ms full-row verification (or the next tick, if
+                // it moves). Its details, however, have never streamed — the id rides the
+                // entity-changed frame.
                 if (hasDetailSlots(entry.getValue()))
                     detailChangedIds.add(entry.getKey());
             } else if (!before.equals(entry.getValue())) {
                 track(KIND_SET, entry.getValue(), docs.get(entry.getKey()));
                 // Health/shield reclassified to the detail channel (combat damage is
                 // low-frequency account state, pulled per id), alongside the component slots;
-                // the movement deltas themselves diff against the global baseline below.
+                // the position/facing judgement runs against the global baseline below.
                 if (detailFieldsChanged(before, entry.getValue())
                         || !java.util.Objects.equals(before.getHealth(), entry.getValue().getHealth())
                         || !java.util.Objects.equals(before.getShield(), entry.getValue().getShield())) {
@@ -343,43 +357,57 @@ public class OcServerDirtyTrackerService {
         for (var entry : previous.entrySet()) {
             if (!current.containsKey(entry.getKey()))
                 currentScan.goneEntities.add(entry.getValue());
-            // The movement baseline deliberately SURVIVES a remove: a cross-chunk mover reads
-            // as remove (old chunk) plus add (new chunk) in one cycle, and the add must still
-            // diff against the pre-move baseline to carry the jump. A permanently removed id
-            // keeps one stale entry until its process ends — bounded, and instance ids never
-            // repeat within a process.
+            // The position baseline deliberately SURVIVES a remove: a cross-chunk mover reads
+            // as remove (old chunk) plus add (new chunk) in one cycle, and its first scan at
+            // the new address must still be judged against the pre-move baseline. A permanently
+            // removed id keeps one stale entry until its process ends — bounded, and instance
+            // ids never repeat within a process.
         }
 
-        // Movement deltas against the GLOBAL pre-push baseline — not the per-chunk snapshot,
-        // because a cross-chunk mover's new chunk carries no payload history and the delta must
-        // still carry the whole jump. Quantized to the wire precision; quantized-zero deltas
-        // mean no movement: no delta row, no traffic.
+        // The position/facing change judgement against the GLOBAL baseline — not the per-chunk
+        // snapshot, because a cross-chunk mover's new chunk carries no payload history. Judged
+        // at the wire precision (position 3 decimals, facing 4, wrapped to +/-0.5 circles): a
+        // quantized-zero change is "no change" — no id, no traffic, so floating point noise on
+        // an idle body never reaches the clients. A real change files the id on the
+        // entity-changed channel; the client pulls the absolute row (no delta arithmetic).
         for (var entry : current.entrySet()) {
             var payload = entry.getValue();
-            var baseline = lastPushedPositions.get(entry.getKey());
+            var baseline = lastReportedPositions.get(entry.getKey());
 
             if (baseline == null) {
-                lastPushedPositions.put(entry.getKey(),
-                        new double[]{payload.getX(), payload.getY(), payload.getRotation()});
+                lastReportedPositions.put(entry.getKey(), positionBaselineOf(payload));
                 continue;
             }
-            double dx = quantize(payload.getX() - baseline[0], 3);
-            double dy = quantize(payload.getY() - baseline[1], 3);
-            double dr = quantizeRotation(payload.getRotation() - baseline[2], 4);
-            lastPushedPositions.put(entry.getKey(),
-                    new double[]{payload.getX(), payload.getY(), payload.getRotation()});
-            if (dx != 0d || dy != 0d || dr != 0d) {
-                movementDeltas.put(entry.getKey(), new Object[]{entry.getKey(), dx, dy, dr});
-            }
+            boolean changed = quantize(payload.getX() - (double) baseline[0], 3) != 0d
+                    || quantize(payload.getY() - (double) baseline[1], 3) != 0d
+                    || quantizeRotation(payload.getRotation() - (double) baseline[2], 4) != 0d
+                    || turretChanged((@Nullable Double) baseline[3], payload.getTurretRotation());
+            lastReportedPositions.put(entry.getKey(), positionBaselineOf(payload));
+            if (changed)
+                detailChangedIds.add(entry.getKey());
         }
 
         entitySnapshots.put(chunk, current);
         return List.copyOf(current.values());
     }
 
+    // The position baseline of one payload: [x, y, rotation, turretRotation] (null turret).
+    private static Object @NonNull [] positionBaselineOf(@NonNull OcServerApiEntity payload) {
+        return new Object[]{payload.getX(), payload.getY(), payload.getRotation(),
+                payload.getTurretRotation()};
+    }
+
+    // Whether the first turret's facing left the wire precision: a null on either side only
+    // counts as a change when the other side carries a value.
+    private static boolean turretChanged(@Nullable Double before, @Nullable Double after) {
+        if (before == null || after == null)
+            return before != null || after != null;
+        return quantizeRotation(after - before, 4) != 0d;
+    }
+
     // Quantizes a raw delta to the wire precision (decimals): deltas smaller than the smallest
-    // nonzero wire increment are zero — the same rounding the movement frame carries, so a
-    // quantized-zero delta and "no change" are the same judgement.
+    // nonzero wire increment are zero, so a quantized-zero delta and "no change" are the same
+    // judgement.
     private static double quantize(double value, int decimals) {
         double factor = Math.pow(10d, decimals);
         if (Math.abs(value) < 1d / factor) {
@@ -499,7 +527,8 @@ public class OcServerDirtyTrackerService {
         return out;
     }
 
-    // Takes up to limit api ids whose detail fields changed this or an earlier cycle; a spike
+    // Takes up to limit api ids whose details or position/facing changed this or an earlier
+    // cycle; a spike
     // beyond the limit stays filed (ids are removed only when taken, so the entity-changed
     // frame truncates on spikes and the overflow re-reports on the next cycle — the client
     // pull is idempotent, a late report only delays the detail refresh).
@@ -514,21 +543,9 @@ public class OcServerDirtyTrackerService {
         }
 
         if (!detailChangedIds.isEmpty()) {
-            log.warn("Entity-changed frame truncated: {} detail-changed ids re-report next cycle",
+            log.warn("Entity-changed frame truncated: {} changed ids re-report next cycle",
                     detailChangedIds.size());
         }
-        return out;
-    }
-
-    // Takes and clears the cycle's movement deltas — the [id, dx, dy, dr] rows of the movement
-    // frame: quantized position/rotation deltas against the pre-push snapshot. The baseline is
-    // GLOBAL, not per client session: a client that misses a movement frame is off by exactly
-    // one delta and heals from the 250 ms full-row verification, so no per-session state is
-    // kept for it.
-    @NonNull
-    public List<@NonNull Object[]> drainMovementDeltas() {
-        var out = new ArrayList<@NonNull Object[]>(movementDeltas.values());
-        movementDeltas.clear();
         return out;
     }
 
@@ -629,9 +646,10 @@ public class OcServerDirtyTrackerService {
 
     // A completed scan's entity rows with the engine tick they were read at.
     private record ScanRows(long tick,
-            @NonNull Map<@NonNull String, @NonNull List<@NonNull OcInstanceView>> rows) {
+            @NonNull Map<@NonNull String, @NonNull List<@NonNull OcInstanceView>> rows,
+            @NonNull Map<@NonNull Long, @NonNull OcInstanceView> byId) {
 
-        private static final ScanRows EMPTY = new ScanRows(-1L, Map.of());
+        private static final ScanRows EMPTY = new ScanRows(-1L, Map.of(), Map.of());
     }
 
     // Identity of one tracked chunk: dimension object identity plus chunk coordinates.

@@ -70,7 +70,8 @@ public class OcServerApiEntity implements OcInstanceView {
     private String team;
 
     // The first turret instance's facing in circles (tanks); null when the type mounts no
-    // turret. Movement deltas do not stream it — the 250 ms full rows refresh it.
+    // turret. It rides the full rows (the entity-changed by-id pull and the 250 ms poll);
+    // a quantized change files the id on the entity-changed channel.
     @Nullable
     private Double turretRotation;
 

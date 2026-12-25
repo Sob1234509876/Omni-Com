@@ -18,10 +18,9 @@ import org.jetbrains.annotations.Nullable;
 //
 // Entity entries additionally carry the type's movement kinematics (maxSpeed and the
 // acceleration/deceleration ramps, in tiles per tick and tiles per tick squared — the units
-// OcEngineMovementSystem integrates). The client's movement prediction replays the server's
-// kinematic model from them and reconciles against server positions; every other kind answers
-// null for all three, and an entity kind from an older server answers null too (the client
-// falls back to pure position extrapolation then).
+// OcEngineMovementSystem integrates). The client currently does no prediction (positions are
+// written straight from the server rows) and only passes them through; every other kind
+// answers null for all three.
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor

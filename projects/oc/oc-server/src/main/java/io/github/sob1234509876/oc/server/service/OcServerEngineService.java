@@ -203,6 +203,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // and re-reports next cycle (the client pull is idempotent, a late report only delays).
     private static final int DETAIL_CHANGED_FRAME_CAP = 256;
 
+    // The entity-changed frame's id cap and the batch by-id pull's cap are the same number on
+    // purpose: one frame's ids always fit one GET /public/oc/entity?ids= request.
+    public static final int ENTITY_VIEWS_BATCH_CAP = DETAIL_CHANGED_FRAME_CAP;
+
     // Expansion budget of the command-time reachability pre-check (MOVE / ATTACK_MOVE). Small
     // on purpose — the check runs synchronously on a REST thread: a sealed goal within a few
     // thousand nodes is provably rejected, anything bigger answers inconclusive and the order
@@ -687,24 +691,13 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             }
         }
 
-        // The movement frame: quantized position/rotation deltas ([[id, dx, dy, dr], ...])
-        // against the pre-push snapshot — the GLOBAL baseline, not per client session. A client
-        // that misses a movement frame is off by exactly one delta and heals from the 250 ms
-        // full-row verification (no per-session bookkeeping exists for that). Zero-quantized
-        // entities are not in the list at all: no movement, no traffic.
-        var movementDeltas = dirtyTracker.drainMovementDeltas();
-        if (!movementDeltas.isEmpty()) {
-            var frame = new LinkedHashMap<String, Object>();
-            frame.put("event", "movement");
-            frame.put("d", movementDeltas);
-            eventBusService.push(List.of(), frame);
-        }
-
-        // The entity-changed frame: detail-field changes (the component slots plus
-        // health/shield, reclassified from the movement rows — combat damage is pulled per id,
-        // not streamed) and the cycle's removals. Broadcast; each list empty-omitted, the
-        // frame only sent when either carries ids. Caps live in the tracker's drains: a spike
-        // truncates and the overflow re-reports next cycle (the client pull is idempotent).
+        // The entity-changed frame: every id whose clients must re-pull the full row — detail
+        // changes (the component slots plus health/shield) AND position/facing changes (there
+        // is no movement frame any more: the client pulls the absolute rows in one batch per
+        // frame, see entityViewsById) — plus the cycle's removals. Broadcast; each list
+        // empty-omitted, the frame only sent when either carries ids. Caps live in the
+        // tracker's drains: a spike truncates and the overflow re-reports next cycle (the
+        // client pull is idempotent).
         var detailChangedIds = dirtyTracker.drainDetailChangedEntityIds(DETAIL_CHANGED_FRAME_CAP);
         var removedIds = dirtyTracker.drainRemovedIds(DETAIL_CHANGED_FRAME_CAP);
         if (!detailChangedIds.isEmpty() || !removedIds.isEmpty()) {
@@ -2198,9 +2191,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 entitiesOfDimension(dimensionId));
     }
 
-    // The per-entity full projection behind GET /public/oc/entity — the entity-changed ID
-    // channel's pull side: the same wire shape an entity-update row used to carry, WITH the
-    // four component detail slots (the slim rows stream movement fields only). Resolves across
+    // The per-entity full projection behind GET /public/oc/entity?id= (the single-id form; the
+    // entity-changed channel pulls through the batch form entityViewsById): the same wire shape
+    // an entity-update row used to carry, WITH the
+    // four component detail slots. Resolves across
     // every loaded dimension of every map (a detail pull has no dimension context); the shared
     // 404 contract answers when the id is not live in the loaded world (the client drops the
     // fetch silently — the remove frames own deletion).
@@ -2220,6 +2214,41 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             return building(building);
 
         throw OcServerCommandRejected.notFound("Entity " + entityId + " not found");
+    }
+
+    // The batch form behind GET /public/oc/entity?ids=a,b,c — the entity-changed channel's
+    // pull side (a frame carries up to a few hundred moving or wounded ids; one request per id
+    // would be a request storm). At most ENTITY_VIEWS_BATCH_CAP ids, answered as one row list
+    // of the same OcInstanceView shape the single-id form answers. Every row is the tick
+    // thread's last whole scan — the same snapshot the periodic verification serves, taken
+    // after a whole tick and published whole, never a half-updated live read — so a frame's ids
+    // always resolve to a state at least as fresh as the change that reported them; only an id
+    // no scan of the current tick covers (spawned since) resolves live. Ids not live in the
+    // loaded world are omitted from the answer, not 404s: one gone body in a batch must not
+    // fail the other rows (the remove frames own deletion, the client drops misses silently).
+    @NonNull
+    public List<@NonNull OcInstanceView> entityViewsById(@NonNull List<@NonNull Long> entityIds) {
+        if (entityIds.size() > ENTITY_VIEWS_BATCH_CAP)
+            throw OcServerCommandRejected.badRequest(
+                    "At most " + ENTITY_VIEWS_BATCH_CAP + " ids per entity batch");
+
+        var tick = engine.getTick();
+        var out = new ArrayList<@NonNull OcInstanceView>(entityIds.size());
+
+        for (var entityId : entityIds) {
+            var scanned = dirtyTracker.scannedEntityRow(tick, entityId);
+
+            if (scanned != null) {
+                out.add(scanned);
+                continue;
+            }
+            try {
+                out.add(entityViewById(entityId));
+            } catch (@NonNull OcServerCommandRejected notLive) {
+                // Not live in the loaded world: omitted, the rest of the batch still answers.
+            }
+        }
+        return out;
     }
 
     // Restores the population of every chunk the engine loaded on its own. The engine pins

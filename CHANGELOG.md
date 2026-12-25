@@ -9,6 +9,22 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Changed
+- Unit positions are no longer simulated on the client and the
+  `movement` frame is gone. A unit whose quantized position or facing
+  changed joins the `entity-changed` frame's `ids` like any other detail
+  change, and the client pulls the rows — in batches, through the new
+  `GET /public/oc/entity?ids=..` form (up to 256 ids, request order kept,
+  dead ids omitted, rows read from the tick thread's last whole scan).
+  `interp.ts` stays the single place positions are written and now
+  writes the server row straight through: the kinematic prediction, the
+  calibration window, the velocity estimate and the delta/row trust
+  guard are all removed. The display shows the server's 100 ms steps as
+  they are, on purpose, as a baseline before any smoothing returns.
+- Rows that arrive out of order are dropped by request issue time: a
+  poll response that left before a batch pull no longer drags units back
+  one tick when it lands late.
+
 ### Fixed
 - A killed unit now leaves the client. Every periodic check is a set,
   not an add: the 250 ms entity poll answers with the complete id set of

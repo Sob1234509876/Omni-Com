@@ -71,13 +71,25 @@ public class OcServerReadController {
     }
 
     // The full entity projection behind GET /public/oc/entity?id=: the entity-changed ID
-    // channel's pull side (detail changes notify by id, the client pulls this). Same wire shape
-    // an entity-update row used to carry, WITH the four component detail slots; resolves across
-    // every loaded dimension. 404 (description header) when the id is not live — the client
-    // drops the fetch silently, the remove frames own deletion.
-    @GetMapping("/public/oc/entity")
+    // channel's pull side, single-id form (detail changes notify by id, the client pulls this).
+    // Same wire shape an entity-update row used to carry, WITH the four component detail slots;
+    // resolves across every loaded dimension. 404 (description header) when the id is not live
+    // — the client drops the fetch silently, the remove frames own deletion.
+    @GetMapping(value = "/public/oc/entity", params = "id")
     public ResponseEntity<@Nullable OcInstanceView> getEntity(@RequestParam("id") long id) {
         return ocServerReadService.getEntity(id);
+    }
+
+    // The batch form of the endpoint above, GET /public/oc/entity?ids=1,2,3 (comma separated
+    // api ids, entities and buildings, at most 256): one JSON array of OcInstanceView rows.
+    // The entity-changed frame reports moving/wounded ids several times a second and the client
+    // pulls them all here in one request. Same security and CORS surface as the single-id form
+    // (public read). Ids not live are omitted from the array; a malformed or oversized id
+    // list is 400 (description header).
+    @GetMapping(value = "/public/oc/entity", params = "ids")
+    public ResponseEntity<@Nullable List<@NonNull OcInstanceView>> getEntities(
+            @RequestParam("ids") @NonNull String ids) {
+        return ocServerReadService.getEntities(ids);
     }
 
     // The player's own entity position: the client's "jump the camera to my unit" button data

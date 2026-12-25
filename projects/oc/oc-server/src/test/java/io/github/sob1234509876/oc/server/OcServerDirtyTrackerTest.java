@@ -32,40 +32,30 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The dirty tracker split by change frequency: movement fields (position/rotation) stream as
-// quantized deltas against the pre-push snapshot (zero-quantized deltas produce no traffic,
-// dropped frames self-heal from the 250 ms full-row verification), while detail-class fields
-// (the component slots plus health/shield) and removals notify as ids on the entity-changed
-// frame. Bullets are filtered out, and Mongo-facing removals are keyed for deletion.
+// The dirty tracker files one id channel: position/facing changes (judged against the last
+// reported baseline at the wire precision — a quantized-zero change files nothing), detail-class
+// fields (the component slots plus health/shield) and removals all notify as ids on the
+// entity-changed frame, and the client pulls the absolute rows by id (there is no movement
+// frame). Bullets are filtered out, and Mongo-facing removals are keyed for deletion.
 class OcServerDirtyTrackerTest {
 
-    // The movement delta row of the given id in the cycle, or null.
-    private Object[] movementDeltaOf(OcServerTestSupport.Fixture fx, long id) {
-        for (var row : fx.dirtyTracker.drainMovementDeltas()) {
-            if (((Number) row[0]).longValue() == id) {
-                return row;
-            }
-        }
-        return null;
-    }
-
     @Test
-    @DisplayName("详情字段变更与仅位置变更分流：位置走增量包，详情/血量走 entity-changed")
-    void detailChangesAndPositionChangesSplitIntoDifferentChannels() {
+    @DisplayName("位置变更与详情变更同走 entity-changed：同一 id 一周期只报一次，静止周期不报")
+    void positionChangesAndDetailChangesRideTheSameIdChannel() {
         var fx = OcServerTestSupport.fixture();
         var mover = fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDetailChangedEntityIds(256);
-        fx.dirtyTracker.drainMovementDeltas();
 
-        // Position-only change: a quantized movement delta, never an entity-changed id.
+        // Position-only change: the id rides entity-changed (the client pulls the absolute row).
         mover.setLocation(new OcEnginePreciseLocation(fx.engine.dimensions().get(0), 5.5d, 2.5d));
         fx.dirtyTracker.afterTick(fx.engine);
-        var delta = movementDeltaOf(fx, OcServerEngineService.apiId(mover.getId()));
-        assertNotNull(delta, "the position change streams as a movement delta");
-        assertEquals(3.0, (double) (Double) delta[1], 1e-9, "dx vs the pre-push baseline");
+        var movedIds = fx.dirtyTracker.drainDetailChangedEntityIds(256);
+        assertEquals(1, movedIds.size(), "exactly the moved entity's id");
+        assertTrue(movedIds.contains(OcServerEngineService.apiId(mover.getId())),
+                "the position change files the entity-changed id");
         assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty(),
-                "a position-only change files no entity-changed id");
+                "the drain removes reported ids (no duplicates next cycle)");
 
         // Detail change (a stock floor appears): the id rides the entity-changed channel.
         var bag = (io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance)
@@ -107,9 +97,8 @@ class OcServerDirtyTrackerTest {
         assertEquals("100", payload.getHealth());
         assertEquals("0", payload.getShield());
 
-        // First sight establishes the baseline: no movement delta exists to send.
-        assertTrue(fx.dirtyTracker.drainMovementDeltas().isEmpty(),
-                "a first sight carries no delta (the 250 ms full row introduces the entity)");
+        assertTrue(fx.dirtyTracker.drainRemovedIds(256).isEmpty(),
+                "a first sight is no removal (the 250 ms full row introduces the entity)");
 
         var chunkFrame = fx.tickCollector.drainBroadcastFrames();
         assertEquals(1, chunkFrame.size());
@@ -124,13 +113,13 @@ class OcServerDirtyTrackerTest {
     }
 
     @Test
-    @DisplayName("子弹增删不进脏表也不进运动包")
+    @DisplayName("子弹增删不进脏表也不进 entity-changed")
     void bulletsFilteredOut() {
         var fx = OcServerTestSupport.fixture();
         fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
-        fx.dirtyTracker.drainMovementDeltas();
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
 
         var chunk = fx.engine.dimensions().get(0).loadChunk(0, 0);
         var bulletType = new OcEngineBullet("shell", "test bullet", 0L);
@@ -146,7 +135,7 @@ class OcServerDirtyTrackerTest {
         assertFalse(dirty.containsKey("entity:9001"));
         assertTrue(dirty.isEmpty());
 
-        assertTrue(fx.dirtyTracker.drainMovementDeltas().isEmpty());
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty());
         assertTrue(fx.dirtyTracker.drainRemovals().isEmpty());
     }
 
@@ -172,16 +161,16 @@ class OcServerDirtyTrackerTest {
     }
 
     @Test
-    @DisplayName("同一 tick 内的区块间移动合并为一条增量：无待删除（不触发客户端失去选中）")
+    @DisplayName("同一 tick 内的区块间移动报一次 id 且带全跳变：无待删除（不触发客户端失去选中）")
     void chunkCrossingMergesIntoOneAddLine() {
         var fx = OcServerTestSupport.fixture();
         var player = fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
-        fx.dirtyTracker.drainMovementDeltas();
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
 
         // The movement-shaped crossing: one location write pulls the instance out of chunk (0,0)
-        // and into chunk (1,0); the delta diffs against the pre-push snapshot (2.5 → 65.5).
+        // and into chunk (1,0); the arrival is judged against the global baseline (2.5 → 65.5).
         player.setLocation(new OcEnginePreciseLocation(fx.engine.dimensions().get(0), 65.5d, 2.5d));
         fx.dirtyTracker.afterTick(fx.engine);
 
@@ -190,101 +179,122 @@ class OcServerDirtyTrackerTest {
                 "the mover is alive at its new address: no pending deletion");
         assertTrue(fx.dirtyTracker.drainDirty().containsKey("entity:" + id));
 
-        var delta = movementDeltaOf(fx, id);
-        assertNotNull(delta, "the crossing streams as one movement delta");
-        assertEquals(63.0, (double) (Double) delta[1], 1e-9,
-                "the delta carries the whole pre-push-to-arrival jump");
+        var ids = fx.dirtyTracker.drainDetailChangedEntityIds(256);
+        assertEquals(1, ids.size(), "the crossing files the id exactly once");
+        assertEquals(id, ids.get(0), "the crossing rides the entity-changed id channel");
+        var row = (OcServerApiEntity) fx.engineService.entityViewsById(List.of(id)).get(0);
+        assertEquals(65.5d, row.getX(), 1e-9,
+                "the pulled row carries the whole pre-move-to-arrival jump");
     }
 
     @Test
-    @DisplayName("同区块移动产生量化增量；量化精度内的微动不产生流量；血量变更走 entity-changed")
-    void walkingEntityStreamsQuantizedDeltas() {
+    @DisplayName("同区块移动报 id；静止周期不报；血量变更走同一通道")
+    void walkingEntityFilesItsIdEveryCycle() {
         var fx = OcServerTestSupport.fixture();
         var player = fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
-        fx.dirtyTracker.drainMovementDeltas();
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
 
-        // Stationary entity: equal payloads → no delta at all.
+        // Stationary entity: equal payloads → no id at all.
         fx.dirtyTracker.afterTick(fx.engine);
-        assertTrue(fx.dirtyTracker.drainMovementDeltas().isEmpty());
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty(),
+                "a stationary entity files no id");
 
-        // Same-chunk movement: the position delta vs the pre-push snapshot, quantized.
+        // Same-chunk movement.
         player.setLocation(new OcEnginePreciseLocation(fx.engine.dimensions().get(0), 5.5d, 2.5d));
         fx.dirtyTracker.afterTick(fx.engine);
 
         var id = OcServerEngineService.apiId(player.getId());
-        var delta = movementDeltaOf(fx, id);
-        assertNotNull(delta, "the walk streams one movement delta");
-        assertEquals(3.0, (double) (Double) delta[1], 1e-9, "dx = 5.5 - 2.5");
-        assertEquals(0.0, (double) (Double) delta[2], 1e-9, "dy unchanged");
-        assertEquals(0.0, (double) (Double) delta[3], 1e-9, "rotation unchanged");
+        assertEquals(List.of(id), fx.dirtyTracker.drainDetailChangedEntityIds(256),
+                "the walk files the entity's id once");
         assertTrue(fx.dirtyTracker.drainDirty().containsKey("entity:" + id));
         assertTrue(fx.dirtyTracker.drainRemovals().isEmpty());
     }
 
     @Test
-    @DisplayName("量化内微动零流量：0.0005 瓦位移与 0.00005 圈转向不进运动包")
+    @DisplayName("量化内微动零流量：0.0005 瓦位移与 0.00005 圈转向不报 id")
     void quantizedMicroJitterProducesNoTraffic() {
         var fx = OcServerTestSupport.fixture();
         var player = fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
-        fx.dirtyTracker.drainMovementDeltas();
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
 
         // Below the quantization precision (1e-3 position, 1e-4 rotation): quantized-zero,
-        // which is the same judgement as "no change" — no delta row.
+        // which is the same judgement as "no change" — no id.
         player.setLocation(new OcEnginePreciseLocation(fx.engine.dimensions().get(0),
                 2.5d + 0.0005d, 2.5d));
         player.setRotation(0.00005d);
         fx.dirtyTracker.afterTick(fx.engine);
 
-        assertTrue(fx.dirtyTracker.drainMovementDeltas().isEmpty(),
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty(),
                 "quantized-zero movement produces no traffic");
     }
 
     @Test
-    @DisplayName("旋转增量跨 0/1 边界回绕：0.9 → 0.1 的 dr 是 +0.2 而非 -0.8")
+    @DisplayName("车体朝向变化报 id（跨 0/1 边界的转向同样判定为变化）")
     void rotationDeltaWrapsAcrossTheBoundary() {
         var fx = OcServerTestSupport.fixture();
         var player = fx.spawnPlayer(2, 2);
         player.setRotation(0.9d);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
-        fx.dirtyTracker.drainMovementDeltas();
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
 
         player.setRotation(0.1d);
         fx.dirtyTracker.afterTick(fx.engine);
 
         var id = OcServerEngineService.apiId(player.getId());
-        var delta = movementDeltaOf(fx, id);
-        assertNotNull(delta, "the facing change streams a movement delta");
-        assertEquals(0.0, (double) (Double) delta[1], 1e-9, "no position component");
-        assertEquals(0.2, (double) (Double) delta[3], 1e-9,
-                "dr wraps the short way across the 0/1 boundary");
+        assertEquals(List.of(id), fx.dirtyTracker.drainDetailChangedEntityIds(256),
+                "the facing change files the entity-changed id");
     }
 
     @Test
-    @DisplayName("血量变更重分类为详情变更：进 entity-changed，不进运动包")
-    void healthChangesRideTheDetailChannel() {
+    @DisplayName("血量变更进 entity-changed：同一周期内移动 + 受损的实体只报一次")
+    void healthChangesRideTheDetailChannelOncePerCycle() {
         var fx = OcServerTestSupport.fixture();
         var player = fx.spawnPlayer(2, 2);
         fx.dirtyTracker.afterTick(fx.engine);
         fx.dirtyTracker.drainDirty();
-        fx.dirtyTracker.drainMovementDeltas();
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
 
         player.setHealth(OcGggBigIntegerNumber.of(BigInteger.valueOf(88L)));
+        player.setLocation(new OcEnginePreciseLocation(fx.engine.dimensions().get(0), 3.5d, 2.5d));
         fx.dirtyTracker.afterTick(fx.engine);
 
         var id = OcServerEngineService.apiId(player.getId());
-        assertTrue(fx.dirtyTracker.drainMovementDeltas().isEmpty(),
-                "a pure health change streams no movement delta");
-        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).contains(id),
-                "the health change rides the entity-changed id channel");
+        assertEquals(List.of(id), fx.dirtyTracker.drainDetailChangedEntityIds(256),
+                "the health change and the move share one id report");
     }
 
     @Test
-    @DisplayName("建筑 tile 扫描 diff：落成/受损/离格全部走 entity-changed（建筑不动，无运动增量）")
+    @DisplayName("#1 批量移动：300 个单位同时走动，超过单帧上限的 id 分帧全部带到，一个不丢")
+    void massMovementIsAllReportedAcrossCycles() {
+        var fx = OcServerTestSupport.fixture();
+        var dimension = fx.engine.dimensions().get(0);
+        var movers = new ArrayList<OcEngineEntityInstance>();
+        for (var i = 0; i < 300; i++) {
+            movers.add(fx.spawnPlayer(6, 6));
+        }
+        fx.dirtyTracker.afterTick(fx.engine);
+        fx.dirtyTracker.drainDetailChangedEntityIds(256);
+
+        for (var mover : movers)
+            mover.setLocation(new OcEnginePreciseLocation(dimension, 7.5d, 6.5d));
+        fx.dirtyTracker.afterTick(fx.engine);
+
+        var reported = new HashSet<Long>();
+        var first = fx.dirtyTracker.drainDetailChangedEntityIds(256);
+        assertEquals(256, first.size(), "the frame caps at 256 ids");
+        reported.addAll(first);
+        reported.addAll(fx.dirtyTracker.drainDetailChangedEntityIds(256));
+        assertEquals(300, reported.size(), "every moving id is reported, the overflow next cycle");
+        assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).isEmpty(), "nothing is left over");
+    }
+
+    @Test
+    @DisplayName("建筑 tile 扫描 diff：落成/受损/离格全部走 entity-changed")
     void buildingScanDiffTracksTileStanding() {
         var fx = OcServerTestSupport.fixture();
         var dimension = fx.engine.dimensions().get(0);
@@ -306,8 +316,6 @@ class OcServerDirtyTrackerTest {
         assertEquals(2, added.getWidth());
         assertTrue(fx.dirtyTracker.drainDetailChangedEntityIds(256).contains(id),
                 "the placement rides the entity-changed id channel");
-        assertTrue(fx.dirtyTracker.drainMovementDeltas().isEmpty(),
-                "buildings never stream movement deltas");
 
         // Damage changes the payload → detail-class id again.
         building.setHealth(OcGggBigIntegerNumber.of(BigInteger.valueOf(250L)));

@@ -8,7 +8,13 @@ import RadarBox from "../components/RadarBox.vue";
 import WorldTools from "../components/WorldTools.vue";
 import SelectionPanel from "../components/SelectionPanel.vue";
 import SelectionList from "../components/SelectionList.vue";
-import { getBootstrap, getEntities, getEntity, getPlayer, getPlayerEntity } from "../api/oc";
+import {
+  getBootstrap,
+  getEntities,
+  getEntitiesByIds,
+  getPlayer,
+  getPlayerEntity,
+} from "../api/oc";
 import {
   disconnectEventBus,
   ensureEventBus,
@@ -20,11 +26,7 @@ import {
 import { debugToast, showError } from "../errors";
 import { useOcSessionStore } from "../stores/session";
 import * as chunks from "../game/chunks";
-import {
-  CHUNK_TILES,
-  ENTITY_FETCH_CONCURRENCY,
-  VERIFICATION_MAX_DRIFT,
-} from "../game/constants";
+import { CHUNK_TILES, ENTITY_CHANGED_BATCH_CAP } from "../game/constants";
 import { gameCamera } from "../game/camera";
 import { startPingLoop, stopPingLoop } from "../game/debug";
 import * as ordersCache from "../game/orders";
@@ -32,8 +34,6 @@ import * as registry from "../game/registry";
 import { loadContentTexts, resetContentTexts } from "../game/i18n";
 import * as textures from "../game/textures";
 import {
-  applyChange,
-  applyMovementDeltas,
   applyOrderUpdate,
   applyRemovals,
   removeEntityEverywhere,
@@ -49,6 +49,7 @@ import {
   resetWorld,
   selectOnly,
   switchDimension,
+  buildings,
   entities,
 } from "../game/state";
 
@@ -56,7 +57,7 @@ import {
  * OC 游戏主页面（全屏 canvas 世界视图，叠在 TopNav + 侧轨框架内）：
  * - 引导：bootstrap（world/dimensions/engineName/mapName）→ getPlayer（avatar 生成）
  *   → WS 连接 → 订阅当前维度；
- * - WS 帧分发：movement → 增量运动包 / entity-changed → 详情 ID 拉取 + 移除清理 /
+ * - WS 帧分发：entity-changed → 变更 ID（位置/朝向/详情）批量拉取 + 移除清理 /
  *   snapshot → 订阅维度全量快照替换 / chunk 就绪 → 区块缓存重拉 / order-update →
  *   订单快照热更新；
  * - 生命周期：登录后连接（token 走查询参数），登出断开并清空世界；断线 3s 重连
@@ -81,9 +82,6 @@ function wireEvents(): void {
   if (wired) return;
   wired = true;
   unsubscribers.push(
-    onEvent("movement", (frame) => {
-      applyMovementDeltas(frame.d, performance.now());
-    }),
     onEvent("snapshot", (frame) => {
       // 订阅回应全量快照：清该维度旧实体后重放（实体条目走 entity-update 同款写入）
       applySnapshot(frame.dimensionId, frame.entities, performance.now());
@@ -95,14 +93,10 @@ function wireEvents(): void {
       applyPortalUpdate(frame, performance.now());
     }),
     onEvent("entity-changed", (frame) => {
-      // 详情低频变更的 ID 通道：只拉「已知」实体（在视野内被流式过 = entities 表成员，
-      // 被选中者亦在其中）；未知 id 忽略（区块轮询/快照会带全量行）。同一 id 在途去重，
-      // 并发上限外的本轮跳过（服务端下一轮 diff 重新上报）。removed 列表走与 remove
-      // 变更行同款的离场清理。
+      // 变更 ID 通道：位置/朝向变化的实体 + 详情变更的实体/建筑，全部排进批量拉取
+      // （queueEntityChangedFetch）。removed 列表走与 remove 变更行同款的离场清理。
       applyRemovals(frame.removed, performance.now());
-      for (const id of frame.ids) {
-        queueEntityDetailFetch(id);
-      }
+      queueEntityChangedFetch(frame.ids);
     }),
     onEvent("order-update", (frame) => {
       const now = performance.now();
@@ -124,9 +118,9 @@ function wireEvents(): void {
 }
 
 /* ---------- 实体 REST 高频轮询（实体信息的主通道） ----------
- * 移动平滑的关键在于位置更新频率：REST 按 250ms 拉取相机所在区块的实体（瓦片坐标语义、
- * 服务端按含它的区块返回），ingest 走 interp 的速度估算 + 外推，移动呈现为连续行走而非瞬移。
- * WS 增量帧降级为辅助通道：生灭/删除等事件更快送达，但不再承担移动的平滑性。
+ * REST 按 250ms 拉取相机所在区块的实体（瓦片坐标语义、服务端按含它的区块返回），入表走
+ * interp 的直写策略。位置的高频更新由 WS entity-changed → 批量拉取承担（每 100ms 一个
+ * 周期，见下方 ID 通道）；本轮询负责 set 语义的全量校验与视野内实体的首次带入。
  * 删除是双通道：WS entity-changed 的 removed 列表 + 本轮响应的 set 语义对账（见
  * pollEntities），任一通道单独就能把消失的实体清掉；失败静默下一轮再试。 */
 const ENTITY_POLL_INTERVAL_MS = 250;
@@ -151,8 +145,50 @@ function viewportChunks(): Array<{ x: number; y: number }> {
 
 /** 单次实体请求的时延上限（毫秒）：超过它说明服务端刚才卡了一下，这份快照在
  * 响应时刻已是几秒前的旧位置，入表会把显示位置拽回去（新快照先到、旧快照后到）。
- * 丢掉这一轮，下一轮 250ms 后自然会拿到新的。 */
+ * 丢掉这一轮，下一轮 250ms 后自然会拿到新的。批量拉取（flushEntityChangedFetch）同用。 */
 const ENTITY_POLL_MAX_LATENCY_MS = 800;
+
+/** sweep 判定的位置安全边界（瓦）：本地位置最多落后服务端一个拉取周期的步长 */
+const SWEEP_MARGIN_TILES = 3;
+
+type PollResult = PromiseSettledResult<{
+  chunk: { x: number; y: number };
+  list: Awaited<ReturnType<typeof getEntities>>;
+}>;
+
+/** 区块坐标键（与 pollRound.covered / coveredChunks 同一命名空间） */
+function chunkKey(cx: number, cy: number): string {
+  return `${cx},${cy}`;
+}
+
+/** 一轮在途的实体轮询：covered = 本轮请求的区块键；done = 已成功带回行的区块键 */
+interface PollRound {
+  covered: Set<string>;
+  done: Set<string>;
+}
+/** 在途的实体轮询轮次；null = 当前没有 */
+let pollRound: PollRound | null = null;
+
+/** 实体/建筑所在区块键；未知 id = null */
+function chunkKeyOf(id: number): string | null {
+  const subject = entities.get(id) ?? buildings.get(id);
+  if (subject === undefined) return null;
+  return chunkKey(
+    Math.floor(subject.x / CHUNK_TILES),
+    Math.floor(subject.y / CHUNK_TILES),
+  );
+}
+
+/** 轮询收尾：被成功带回行的区块里的积压 id 已由本轮刷新，清掉；其余交给批量拉取 */
+function settlePollRound(round: PollRound): void {
+  if (pollRound !== round) return;
+  pollRound = null;
+  for (const id of pendingChangedIds) {
+    const key = chunkKeyOf(id);
+    if (key !== null && round.done.has(key)) pendingChangedIds.delete(id);
+  }
+  void flushEntityChangedFetch();
+}
 
 async function pollEntities(): Promise<void> {
   if (!session.isLoggedIn) return;
@@ -161,15 +197,32 @@ async function pollEntities(): Promise<void> {
   const dimension = currentDimensionId.value;
   const issuedAt = performance.now();
   const chunksThisRound = viewportChunks();
-  const results = await Promise.allSettled(
-    chunksThisRound.map(async (chunk) => {
-      const list = await getEntities(dimension, chunk.x, chunk.y);
-      if (performance.now() - issuedAt > ENTITY_POLL_MAX_LATENCY_MS) {
-        throw new Error("stale entity snapshot");
-      }
-      return { chunk, list };
-    }),
-  );
+  // 本轮在途登记：期间到达的 entity-changed id 若落在本轮区块内就不再单独拉（合并请求，
+  // 避免同一 id 同时被两条通道拉）；轮询带回后由 settlePollRound 清掉这批积压 id
+  const round: PollRound = {
+    covered: new Set(
+      chunksThisRound.map((chunk) =>
+        chunkKey(Math.floor(chunk.x / CHUNK_TILES), Math.floor(chunk.y / CHUNK_TILES)),
+      )
+    ),
+    done: new Set(),
+  };
+  pollRound = round;
+  let results: PollResult[];
+  try {
+    results = await Promise.allSettled(
+      chunksThisRound.map(async (chunk) => {
+        const list = await getEntities(dimension, chunk.x, chunk.y);
+        if (performance.now() - issuedAt > ENTITY_POLL_MAX_LATENCY_MS) {
+          throw new Error("stale entity snapshot");
+        }
+        return { chunk, list };
+      })
+    );
+  } finally {
+    // 无论成败都收尾：失败的本轮没有 done 区块，积压 id 原样留给批量拉取
+    settlePollRound(round);
+  }
   const now = performance.now();
   // 等待期间切了维度：这轮响应对旧维度有效，入表无害（行带 dimensionId），但 sweep 只
   // 对发起时的维度做
@@ -180,28 +233,27 @@ async function pollEntities(): Promise<void> {
   // 某区块响应失败或被 800ms 时延守卫丢弃时不进集合：贴着它的实体不判定，下一轮再对齐。
   const roundUnion = new Set<number>();
   const coveredChunks = new Set<string>();
-  const chunkKey = (cx: number, cy: number): string => `${cx},${cy}`;
   for (const result of results) {
     if (result.status !== "fulfilled") continue;
     for (const item of result.value.list) roundUnion.add(item.id);
-    coveredChunks.add(
-      chunkKey(
-        Math.floor(result.value.chunk.x / CHUNK_TILES),
-        Math.floor(result.value.chunk.y / CHUNK_TILES),
-      ),
+    const key = chunkKey(
+      Math.floor(result.value.chunk.x / CHUNK_TILES),
+      Math.floor(result.value.chunk.y / CHUNK_TILES),
     );
-    ingestEntities(result.value.list, now);
+    coveredChunks.add(key);
+    round.done.add(key);
+    ingestEntities(result.value.list, now, issuedAt);
   }
   if (sweeping) {
     for (const [id, entity] of entities) {
       if (entity.dimensionId !== dimension || roundUnion.has(id)) continue;
-      // 安全边界：本地位置可落后服务端（校验守卫下最多 VERIFICATION_MAX_DRIFT 瓦），
+      // 安全边界：本地位置可落后服务端最多一个拉取周期（约 1~2 tick 的步长，取 3 瓦），
       // 以它为中心向外扩这么多，触到的区块必须全部在本轮集合里才可判定——否则实体
       // 可能刚跨进未查询的邻区，不能删
-      const cx0 = Math.floor((entity.x - VERIFICATION_MAX_DRIFT) / CHUNK_TILES);
-      const cx1 = Math.floor((entity.x + VERIFICATION_MAX_DRIFT) / CHUNK_TILES);
-      const cy0 = Math.floor((entity.y - VERIFICATION_MAX_DRIFT) / CHUNK_TILES);
-      const cy1 = Math.floor((entity.y + VERIFICATION_MAX_DRIFT) / CHUNK_TILES);
+      const cx0 = Math.floor((entity.x - SWEEP_MARGIN_TILES) / CHUNK_TILES);
+      const cx1 = Math.floor((entity.x + SWEEP_MARGIN_TILES) / CHUNK_TILES);
+      const cy0 = Math.floor((entity.y - SWEEP_MARGIN_TILES) / CHUNK_TILES);
+      const cy1 = Math.floor((entity.y + SWEEP_MARGIN_TILES) / CHUNK_TILES);
       let covered = true;
       for (let cy = cy0; cy <= cy1 && covered; cy++) {
         for (let cx = cx0; cx <= cx1; cx++) {
@@ -226,32 +278,54 @@ async function pollEntities(): Promise<void> {
 }
 
 /* ---------- entity-changed ID 通道的拉取调度 ----------
- * 详情四槽位已从移动行剥离：该通道按 id 拉全量投影并走 applyChange 入表。**不做已知性
- * 过滤**：entity-changed 的 id 覆盖实体与建筑（共用 id 空间，服务端建筑的落成/受损/库存
- * 变更也走此通道），也包含尚未入表的新实例（视野外的建造/训练）——一律按 ID 拉，入表
- * 时 applyChange 按行形态分流（建筑行带 width/height 落 buildings 表）。同一 id 在途去重；
- * 并发上限外的本轮跳过（服务端 diff 下一轮重新上报，无 TTL 无缓存语义）。
- */
-let entityFetchInFlight = 0;
-const entityFetchInFlightIds = new Set<number>();
+ * 帧上的 ids（位置/朝向变化的实体 + 详情变更的实体与建筑，共用 id 空间）排进 pendingChangedIds，
+ * 由 flushEntityChangedFetch 合并成**一个**批量请求（getEntitiesByIds，上限
+ * ENTITY_CHANGED_BATCH_CAP，积压更多则顺序分批）。**不做已知性过滤**：视野外的移动/建造/
+ * 训练同样按 id 拉，入表时 applyChange 按行形态分流（建筑行带 width/height 落 buildings 表）。
+ * 与 250ms 轮询的合并：轮询在途时，落在本轮区块内的 id 暂不单独拉——轮询成功带回后清掉
+ * 这批积压（settlePollRound），失败则原样留给批量拉取。同一时刻最多一个批量请求在途，
+ * 期间新到的 id 只入队（天然按 id 去重，不重复拉）。失败把本批 id 放回队列等下一次触发
+ * （新帧或下一轮轮询收尾）。 */
+let entityFetchInFlight = false;
+const pendingChangedIds = new Set<number>();
 
-function queueEntityDetailFetch(id: number): void {
-  if (entityFetchInFlightIds.has(id)) return;
-  if (entityFetchInFlight >= ENTITY_FETCH_CONCURRENCY) return;
-  entityFetchInFlight++;
-  entityFetchInFlightIds.add(id);
-  getEntity(id)
-    .then((entity) => {
-      // 404（实例已删除）或网络失败：静默丢弃（removed 列表负责清理）
-      ingestEntities([entity], performance.now());
-    })
-    .catch(() => {
-      // 404（实体已删除）或网络失败：静默丢弃
-    })
-    .finally(() => {
-      entityFetchInFlight--;
-      entityFetchInFlightIds.delete(id);
-    });
+function queueEntityChangedFetch(ids: number[]): void {
+  for (const id of ids) pendingChangedIds.add(id);
+  void flushEntityChangedFetch();
+}
+
+async function flushEntityChangedFetch(): Promise<void> {
+  if (entityFetchInFlight || pendingChangedIds.size === 0) return;
+  entityFetchInFlight = true;
+  try {
+    // 一次在途里把积压按上限顺序分批拉完，不让后到的帧插队造成新旧乱序
+    while (pendingChangedIds.size > 0) {
+      const round = pollRound;
+      const batch: number[] = [];
+      for (const id of pendingChangedIds) {
+        if (batch.length >= ENTITY_CHANGED_BATCH_CAP) break;
+        const key = chunkKeyOf(id);
+        if (round !== null && key !== null && round.covered.has(key)) continue; // 本轮轮询会带回
+        batch.push(id);
+        pendingChangedIds.delete(id);
+      }
+      if (batch.length === 0) return; // 全部在途于轮询：等 settlePollRound 再 flush
+      const issuedAt = performance.now();
+      try {
+        const list = await getEntitiesByIds(batch);
+        // 与轮询同款的时延守卫：过期的行入表会把显示位置拽回去，丢弃（下一帧会重报）
+        if (performance.now() - issuedAt <= ENTITY_POLL_MAX_LATENCY_MS) {
+          ingestEntities(list, performance.now(), issuedAt);
+        }
+      } catch {
+        // 网络失败：放回队列，等下一次触发重试（帧或轮询收尾都会再 flush）
+        for (const id of batch) pendingChangedIds.add(id);
+        return;
+      }
+    }
+  } finally {
+    entityFetchInFlight = false;
+  }
 }
 
 /* ---------- 角色维度跟随（轻量轮询 /player/entity） ----------

@@ -79,6 +79,34 @@ public class OcServerReadService {
         }
     }
 
+    // The batch form behind GET /public/oc/entity?ids=a,b,c (comma separated api ids, at most
+    // OcServerEngineService.ENTITY_VIEWS_BATCH_CAP): one row list of the same shape the
+    // single-id form answers, read from the tick thread's last whole scan. Ids not live in the
+    // loaded world are omitted (no 404 for the batch); only an oversized id list is rejected.
+    public ResponseEntity<@Nullable List<@NonNull OcInstanceView>> getEntities(@NonNull String ids) {
+        try {
+            return ResponseEntity.ok(ocServerEngineService.entityViewsById(parseEntityIds(ids)));
+        } catch (@NonNull OcServerCommandRejected e) {
+            return error(e);
+        }
+    }
+
+    // Splits the comma separated id list (blank tokens ignored); anything but a long is a 400.
+    @NonNull
+    private static List<@NonNull Long> parseEntityIds(@NonNull String ids) {
+        var out = new ArrayList<@NonNull Long>();
+        try {
+            for (var token : ids.split(",", -1)) {
+                if (token.isBlank())
+                    continue;
+                out.add(Long.parseLong(token.trim()));
+            }
+        } catch (@NonNull NumberFormatException e) {
+            throw OcServerCommandRejected.badRequest("ids must be comma separated numbers");
+        }
+        return out;
+    }
+
     // The player entity snapshot behind GET /private/oc/player/entity: the client's
     // jump-to-player camera data source. Errors follow the shared contract (status code plus
     // description header).

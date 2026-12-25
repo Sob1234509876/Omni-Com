@@ -49,13 +49,13 @@ export interface OcRegistryEntry {
   creationTime: number;
   /**
    * 实体条目运动学参数（仅 entity kind 携带；单位 = 瓦/tick，加速度为瓦/tick²，服务端
-   * OcEngineMovementSystem 的原值）。客户端移动预测用它复刻服务端运动模型；缺席（旧
-   * 服务端/非实体 kind）时走纯观测外推回退。
+   * OcEngineMovementSystem 的原值）。客户端当前不做预测（位置直写），仅原样透出；
+   * 缺席（旧服务端/非实体 kind）为 undefined。
    */
   maxSpeed?: number;
   accelerationSpeed?: number;
   decelerationSpeed?: number;
-  /** 转向速率（圈/tick，1.0 = 一 tick 转满一圈；客户端炮塔/车体朝向插值可用） */
+  /** 转向速率（圈/tick，1.0 = 一 tick 转满一圈） */
   rotationSpeed?: number;
   /** 配方家族标记（仅 recipe kind：produce/train/build），选择器按它精确过滤 */
   category?: string;
@@ -482,22 +482,11 @@ export function buildingToLive(building: OcBuilding): OcLiveObject {
 }
 
 /**
- * movement 帧：Minecraft 风格的增量运动包。d 行 = [id, dx, dy, dr]——与该实体上次推送
- * 值的差（位置 3 位小数、旋转 4 位小数且按 ±0.5 圈回绕）；量化后为零变化的实体不进
- * 列表。基线是服务端全局的（非按会话）：丢一帧 = 该实体位置偏差一个增量，250ms 的
- * 全量校准行自愈。
- */
-export type OcMovementDelta = [id: number, dx: number, dy: number, dr: number];
-
-export interface OcMovementFrame {
-  event: "movement";
-  d: OcMovementDelta[];
-}
-
-/**
- * entity-changed 帧：低频详情变更（组件槽位 + 血量/护盾）与移除的 ID 通知。ids = 详情
- * 变更、客户端按 id 拉全量投影的实体；removed = 已离场实体（客户端本地清理）。两个
- * 列表都可空（该帧仅在任一非空时发送）。
+ * entity-changed 帧：需要重新拉行的 ID 通知——位置/朝向变化（服务端按 tick 判定，位置 3
+ * 位小数、朝向 4 位小数量化后为零 = 不报；没有单独的 movement 帧，绝对位置只在这些拉回
+ * 的行里）与详情变更（组件槽位 + 血量/护盾）。客户端把 ids 排进一次批量拉取
+ * （getEntitiesByIds）后逐行入表；removed = 已离场实体（客户端本地清理）。单帧每列表
+ * 最多 256 个 id，溢出部分下一周期续报。两个列表都可空（该帧仅在任一非空时发送）。
  */
 export interface OcEntityChangedFrame {
   event: "entity-changed";
@@ -515,7 +504,6 @@ export type OcEventFrame =
   | { event: "snapshot"; dimensionId: number; tick: number; entities: OcEntity[] }
   | { event: "chunk"; dimensionId: number; x: number; y: number }
   | { event: "instruction-update"; name: string; state: string }
-  | OcMovementFrame
   | OcEntityChangedFrame
   | OcPortalUpdateFrame
   | OcOrderUpdateFrame;

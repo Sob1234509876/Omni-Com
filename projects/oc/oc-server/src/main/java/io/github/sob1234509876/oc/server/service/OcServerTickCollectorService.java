@@ -11,11 +11,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-// The broadcast-frame collector: dimension-less frames that are neither movement nor entity
-// detail data — chunk-loaded notifications, portal placements and instruction lifecycle. (The
-// former per-tick change lines were retired with the entity-update frame: movement travels as
-// the movement frame's quantized deltas and detail changes as entity-changed ids, both
-// assembled in OcServerEngineService.pushFrames from the dirty tracker's per-tick diff.)
+// The broadcast-frame collector: dimension-less frames that carry no entity rows —
+// chunk-loaded notifications, portal placements and instruction lifecycle. (The former
+// per-tick change lines were retired with the entity-update frame: position/facing and detail
+// changes alike travel as entity-changed ids, assembled in OcServerEngineService.pushFrames
+// from the dirty tracker's per-tick diff, and the client pulls the rows by id.)
 //
 // Written from the engine/scheduler thread (dirty tracker listeners) and from REST threads
 // (instruction lifecycle frames), drained by the scheduler thread — hence the concurrent

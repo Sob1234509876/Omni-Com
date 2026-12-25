@@ -9,20 +9,12 @@ import type {
   OcEntityChangeLine,
   OcFactoryDetail,
   OcInventoryDetail,
-  OcMovementDelta,
   OcOrderSnapshot,
-  OcOrderSummary,
   OcOrderUpdateFrame,
   OcPortal,
   OcPortalUpdateFrame,
 } from "../api/types";
-import {
-  DEFAULT_ENTITY_RADIUS,
-  TELEPORT_SNAP_TILES,
-  VERIFICATION_MAX_DRIFT,
-  VERIFICATION_TRUST_MS,
-} from "./constants";
-import { entityKinematics, rotationSpeedOf } from "./registry";
+import { DEFAULT_ENTITY_RADIUS } from "./constants";
 import * as interp from "./interp";
 
 /**
@@ -154,11 +146,13 @@ export function currentDimension(): OcDimension | null {
 let lastUiBump = 0;
 
 /**
- * 每实体最近一次收到 movement 增量的时刻（毫秒）：增量流是最新鲜的位置源，250ms
- * 全量校验行的位置在其新鲜窗口内不被采纳（VERIFICATION_TRUST_MS/VERIFICATION_MAX_DRIFT，
- * 见 constants）——校验行在服务端生成时早于最近增量，直接入表会把位置拽回去形成锯齿。
+ * 每实体最近一次入表行的请求发起时刻（毫秒，performance.now 基准）。位置行来自两条通道
+ * （250ms 区块轮询 / entity-changed 的批量拉取），响应到达顺序不保证与发起顺序一致：
+ * 先发起的旧响应后到会把位置拽回上一 tick。带 issuedAt 入表的行只在它不早于该实体已入表
+ * 的最新一行时采纳（纯到达顺序对齐，不做偏差容忍判断）；不带 issuedAt 的入表（WS 快照等）
+ * 无条件采纳。
  */
-const lastDeltaAt = new Map<number, number>();
+const appliedIssuedAt = new Map<number, number>();
 
 /** WS 高频节流：≥250ms 才 bump 一次 uiVersion */
 function bumpUi(nowMs: number): void {
@@ -198,15 +192,13 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       factory: line.factory ?? null,
       inventories: line.inventories ?? null,
     });
-    // #3 建筑炮塔进 interp：记录锚在 footprint 中心，转速取注册表（建筑条目同样下发
-    // rotationSpeed），turretRotation 绝对样本做最短弧插值/转速预测；render 每帧 tick
+    // #3 建筑炮塔进 interp：记录锚在 footprint 中心，turretRotation 绝对值直写；render 每帧 tick
     interp.ensure(
       line.id,
       line.x + (line.width ?? 1) / 2,
       line.y + (line.height ?? 1) / 2,
       nowMs,
     );
-    interp.setTurnRate(line.id, rotationSpeedOf(line.typeName), nowMs);
     interp.applyTurret(line.id, buildings.get(line.id)?.turretRotation ?? null, nowMs);
     if (previous !== undefined && previous.typeName !== line.typeName) {
       // 理论不发生（建筑类型不变），防御：类型变了把实体表里的旧影清掉；
@@ -224,20 +216,12 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     const inventories =
       line.inventories === undefined ? (previous?.inventories ?? null) : line.inventories;
     const builder = line.builder === undefined ? (previous?.builder ?? null) : line.builder;
-    // 位置信任守卫：增量流新鲜（500ms 内有过 movement 增量）且偏差 ≤3 瓦时，校验行的
-    // 位置是「生成时刻早于增量的旧值」，不采纳——保留增量已推进的位置，只更新标量与
-    // 详情。偏差超过 3 瓦 = 真失步，照常采纳做硬校准。首次出现（previous undefined）
-    // 无基线可比，照常落表。
-    const deltaFresh = nowMs - (lastDeltaAt.get(line.id) ?? -Infinity) < VERIFICATION_TRUST_MS;
-    const drift =
-      previous === undefined ? Infinity : Math.hypot(line.x - previous.x, line.y - previous.y);
-    const keepDeltaPosition = deltaFresh && drift <= VERIFICATION_MAX_DRIFT;
     const entity: GameEntity = {
       id: line.id,
       typeName: line.typeName,
       dimensionId: line.dimensionId,
-      x: keepDeltaPosition && previous !== undefined ? previous.x : line.x,
-      y: keepDeltaPosition && previous !== undefined ? previous.y : line.y,
+      x: line.x,
+      y: line.y,
       rotation,
       health: line.health,
       shield: line.shield,
@@ -257,40 +241,11 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     };
     entities.set(line.id, entity);
     mirrorDetails(line.id, entity);
-    // 换维度或位置跳变 = 传送：丢掉旧插值记录，让显示位置直接落在服务端新位置。
-    // 否则记录里留着另一个维度的坐标和「一瞬跨过半张地图」算出来的速度，单位看起来在
-    // 原地抽搐或朝错误方向漂移。信任守卫生效时位置未回退，插值记录照常保留（无跳变）。
-    if (
-      previous === undefined ||
-      previous.dimensionId !== line.dimensionId ||
-      Math.hypot(line.x - previous.x, line.y - previous.y) > TELEPORT_SNAP_TILES
-    ) {
-      interp.drop(line.id);
-    }
-    // 记录被丢弃/重建（首见或传送）：炮塔样本在 ensure 之后重喂一次，新记录直接落位
+    // 位置同步只经 interp（直写策略，见该文件头注释）：车体/炮塔朝向与位置都是行上的绝对值
     interp.ensure(line.id, line.x, line.y, nowMs);
-    // 朝向样本在 ensure 之后喂：记录首见/重建时直接落位，否则做最短弧插值。车体的
-    // rotation 与炮塔的 turretRotation 都是全量行的绝对样本（#2 旋转插值 / #3 炮塔）
     interp.applyRotation(line.id, rotation, nowMs);
     interp.applyTurret(line.id, entity.turretRotation, nowMs);
-    if (!keepDeltaPosition) {
-      interp.applyServer(line.id, line.x, line.y, nowMs);
-    } else if (previous !== undefined && Math.hypot(line.x - previous.x, line.y - previous.y) > 0) {
-      // 守卫生效且服务端与本地仍有偏差：偏差在容忍内，静默吸收进校准（不移动表内
-      // 位置，但把偏差告知 interp 做软校准——用本地当前位置而非校验行旧位置）。
-      interp.applyServer(line.id, entity.x, entity.y, nowMs);
-    }
-    // 运动学预测：registry 带该类型的运动学参数才启用（无 → interp 内部走纯观测回退）。
-    // 传送丢弃记录后由 ensure/applyServer 重建预测态，并按当前订单快照恢复预测目标。
-    // #2 转速：注册表带该类型的 rotationSpeed 才启用转向预测（车体/炮塔同值）；
-    // registry 晚于实体到达时每行重设，setTurnRate 内部按需切换路径
-    interp.setTurnRate(line.id, rotationSpeedOf(line.typeName), nowMs);
-    const kinematics = entityKinematics(line.typeName);
-    if (kinematics !== null) {
-      interp.setKinematics(line.id, kinematics);
-    }
-    const snapshot = orderSnapshots.get(line.id);
-    applyPredictionTarget(line.id, snapshot?.current ?? null, snapshot?.state ?? "running");
+    interp.applyServer(line.id, line.x, line.y, nowMs);
     buildings.delete(line.id);
   }
   bumpUi(nowMs);
@@ -303,30 +258,10 @@ export function removeEntityEverywhere(id: number, nowMs: number): void {
   buildings.delete(id);
   orderSnapshots.delete(id);
   entityDetails.delete(id);
-  lastDeltaAt.delete(id);
+  appliedIssuedAt.delete(id);
   interp.drop(id);
   removeSelected(id);
   bumpUi(nowMs);
-}
-
-/**
- * movement 帧的增量入表：对已知实体直接把 x/y/rotation 加上增量（旋转按 ±0.5 圈回绕
- * 归一到 [0,1)），并走 interp.applyServer 做预测校准。未知 id 静默忽略——增量包没有
- * 它的基线，250ms 后的全量校准行会以绝对行首次带出。丢一帧 movement 包的后果 = 该
- * 实体位置偏差一个增量，同样由校准行覆盖（自愈模型，见服务端基线注释）。
- */
-export function applyMovementDeltas(deltas: OcMovementDelta[], nowMs: number): void {
-  for (const [id, dx, dy, dr] of deltas) {
-    const entity = entities.get(id);
-    if (entity === undefined) continue;
-    entity.x += dx;
-    entity.y += dy;
-    entity.rotation = (((entity.rotation + dr) % 1) + 1) % 1;
-    lastDeltaAt.set(id, nowMs);
-    interp.applyServer(id, entity.x, entity.y, nowMs);
-    interp.applyRotationDelta(id, dr);
-    bumpUi(nowMs);
-  }
 }
 
 /** entity-changed 帧的 removed 列表：与 remove 变更行同款清理 */
@@ -355,9 +290,17 @@ function mirrorDetails(id: number, entity: GameEntity): void {
   });
 }
 
-/** REST 快照入表（entities 拉取/snapshot 帧；组件详情槽位随行带进 applyChange） */
-export function ingestEntities(list: OcEntity[], nowMs: number): void {
+/**
+ * REST 快照入表（entities 拉取/snapshot 帧；组件详情槽位随行带进 applyChange）。
+ * issuedAt = 这批行的请求发起时刻：早于该实体已入表最新一行的行跳过（见 appliedIssuedAt）；
+ * 省略 = 无顺序约束，无条件入表。
+ */
+export function ingestEntities(list: OcEntity[], nowMs: number, issuedAt?: number): void {
   for (const item of list) {
+    if (issuedAt !== undefined && issuedAt < (appliedIssuedAt.get(item.id) ?? -Infinity)) {
+      continue;
+    }
+    appliedIssuedAt.set(item.id, issuedAt ?? -Infinity);
     applyChange(
       {
         id: item.id,
@@ -495,49 +438,12 @@ export function applyOrderUpdate(frame: OcOrderUpdateFrame, nowMs: number): void
     paused: frame.current?.paused === true,
     pending: orderSnapshots.get(frame.hostId)?.pending ?? [],
   });
-  applyPredictionTarget(frame.hostId, frame.current, frame.state);
   bumpUi(nowMs);
 }
 
 export function setOrderSnapshot(entityId: number, snapshot: OcOrderSnapshot): void {
   orderSnapshots.set(entityId, snapshot);
-  applyPredictionTarget(entityId, snapshot.current, snapshot.state);
   uiVersion.value++;
-}
-
-/**
- * 当前订单 → 移动预测目标：仅 move/attack-move 且带终点时设置（+0.5 = 服务端 waypoint
- * 走瓦片中心，与 OcEngineMovementSystem 的 snap 一致）；订单完成/失败/清空（current
- * 为 null，或 state 已终态）时清除，预测随即减速停住并贴回服务端位置。
- */
-function applyPredictionTarget(
-  entityId: number,
-  current: OcOrderSummary | null,
-  state: OcOrderUpdateFrame["state"],
-): void {
-  const finished = state === "done" || state === "timeout" || state === "dropped";
-  const moving =
-    !finished &&
-    current !== null &&
-    (current.type === "move" || current.type === "attack-move") &&
-    current.destinationX !== undefined &&
-    current.destinationY !== undefined;
-  if (moving && current.destinationX !== undefined && current.destinationY !== undefined) {
-    interp.setTarget(entityId, current.destinationX + 0.5, current.destinationY + 0.5);
-  } else {
-    interp.setTarget(entityId, null, null);
-  }
-  // #3 炮塔预测目标：攻击订单带 targetId 且目标在表 → 瞄准目标坐标；否则无目标
-  // （服务端自动索敌的最近敌对目标客户端不复刻，交 250ms 样本的匀速插值）
-  const aiming =
-    !finished && current !== null && current.type === "attack" && current.targetId !== undefined
-      ? entities.get(current.targetId)
-      : undefined;
-  if (aiming !== undefined) {
-    interp.setTurretTarget(entityId, aiming.x, aiming.y, performance.now());
-  } else {
-    interp.setTurretTarget(entityId, null, null, performance.now());
-  }
 }
 
 /* ---------- 选择 ---------- */
@@ -586,7 +492,6 @@ export function switchDimension(dimensionId: number): void {
   orderSnapshots.clear();
   entityDetails.clear();
   portals.clear();
-  lastDeltaAt.clear();
   interp.reset();
   clearSelection();
 }
@@ -599,7 +504,6 @@ export function resetWorld(): void {
   orderSnapshots.clear();
   entityDetails.clear();
   portals.clear();
-  lastDeltaAt.clear();
   interp.reset();
   clearSelection();
   buildPlacing.value = null;

@@ -10,10 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The broadcast-frame collector: chunk loads, portal placements and instruction lifecycle
-// frames queue up and drain in order. (Movement travels as the movement frame's quantized
-// deltas and detail changes as entity-changed ids, both assembled in
-// OcServerEngineService.pushFrames from the dirty tracker's per-tick diff — the former
-// per-tick change lines retired with the entity-update frame.)
+// frames queue up and drain in order. (Position/facing and detail changes alike travel as
+// entity-changed ids, assembled in OcServerEngineService.pushFrames from the dirty tracker's
+// per-tick diff — the former per-tick change lines retired with the entity-update frame.)
 class OcServerTickCollectorTest {
 
     @Test

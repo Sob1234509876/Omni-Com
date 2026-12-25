@@ -22,30 +22,6 @@ export const PAN_BOOST_FACTOR = 2;
 /** 实体半径缺省兜底（服务端 radius 字段缺席时） */
 export const DEFAULT_ENTITY_RADIUS = 0.3;
 
-/**
- * 相邻两次服务端位置超过这个瓦片数 = 传送（过门、重新落地），不是行走：显示位置直接
- * 跳到新位置并清掉速度估算。最快的单位每 100ms 一 tick 也只走 4/3 格，行走永远够不到。
- */
-export const TELEPORT_SNAP_TILES = 12;
-
-/**
- * 移动预测的到达半径（瓦），与服务端 OcEngineMovementSystem 的 WAYPOINT_RADIUS = 0.25
- * 对齐：预测位置进入该半径即视为到达（清目标、按减速曲线停住），与服务端的航点消费
- * 时机一致，避免预测与服务端在到达判定上错位。
- */
-export const PREDICTION_ARRIVAL_RADIUS = 0.25;
-
-/**
- * 增量流新鲜窗口（毫秒）：实体在该窗口内收到过 movement 增量时，250ms 全量校验行的
- * 位置视为「生成时刻早于增量的旧值」不被采纳——防止校验行把增量已推进的位置拽回去，
- * 造成 ±1 瓦的锯齿抖动。窗口过期 = 增量流断了，校验行重新成为位置权威。
- */
-export const VERIFICATION_TRUST_MS = 500;
-
-/** 校验行位置偏差容忍（瓦）：新鲜窗口内偏差超过它 = 真失步（丢帧/服务端重置），
- * 采纳校验行位置做硬校准；容忍内的微小偏差忽略。 */
-export const VERIFICATION_MAX_DRIFT = 3;
-
 /** 敌对类型集合 → 红色系渲染（值 = 服务端注册名，即类型的 nameKey） */
 export const HOSTILE_TYPES: ReadonlySet<string> = new Set([
   "oc.testplugin.entity.zombie",
@@ -111,8 +87,9 @@ export function teamColorOf(subject: TeamBearer, selfPlayerId: number | null): s
   return null;
 }
 
-/** entity-changed ID 通道的并发拉取上限：尖峰（区块恢复批量详情变更）超出部分跳过 */
-export const ENTITY_FETCH_CONCURRENCY = 8;
+/** entity-changed ID 通道单次批量拉取的 id 上限（= 服务端 entity-changed 帧的 id 上限
+ * 与 GET /public/oc/entity?ids= 的上限）：一个帧的 ids 恰好装进一个请求，积压更多时分批 */
+export const ENTITY_CHANGED_BATCH_CAP = 256;
 
 /** 建筑/面板缩写名字的最大字符数 */
 export const LABEL_MAX_CHARS = 6;
