@@ -9,6 +9,17 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Changed
+- The oc-server-api daos no longer raise "Spring Data repository method"
+  inspection errors in the IDE. The daos are not Spring Data repositories —
+  each is implemented by hand on `MongoTemplate` and wired as a plain bean
+  — but the hand-written `findBy..` queries sat on an interface extending
+  `CrudRepository`, so the Spring inspection read them as derived queries
+  and judged them against that contract (two warnings per query, eight
+  queries). Each query set now lives on a sibling `..Queries` interface no
+  Spring Data type is in sight of, and the dao extends both; callers, the
+  implementations and the generic `CrudRepository` use keep their types.
+  Nothing changes at run time — the runtime log never carried the warnings.
 ### Added
 - Placed portals (the built gate) are selectable: the click hits entities
   first, then portals, then buildings; a selected portal shows its name,

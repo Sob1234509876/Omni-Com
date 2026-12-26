@@ -2,15 +2,13 @@ package io.github.sob1234509876.oc.server.api.entity;
 
 import org.springframework.data.repository.CrudRepository;
 
-import java.util.List;
-
-public interface OcServerApiEntityDao extends CrudRepository<OcServerApiEntity, Long> {
-
-    List<OcServerApiEntity> findByDimensionIdOrderById(long dimensionId);
-
-    // The entity documents whose precise position falls inside the half open tile rectangle
-    // [minX, maxX) x [minY, maxY) of one dimension — the chunk bounds query the chunk load
-    // restore runs before it re-spawns the documents as live instances.
-    List<OcServerApiEntity> findByDimensionIdAndXBetweenAndYBetween(long dimensionId,
-            double minX, double maxX, double minY, double maxY);
-}
+// The Spring Data face and the hand-written queries are split on purpose. The daos are not
+// Spring Data repositories: each is implemented by hand on MongoTemplate and wired as a plain
+// bean. But a `findBy..` declaration on an interface that extends CrudRepository is read as a
+// derived query and inspected as one, which is what raised the "Spring Data repository method"
+// inspection errors. The queries sit on a sibling interface no Spring Data type is in sight of;
+// the two are joined here, so callers, the implementations and the generic CrudRepository use
+// keep exactly their types.
+public interface OcServerApiEntityDao extends
+        CrudRepository<OcServerApiEntity, Long>,
+        OcServerApiEntityQueries {}
