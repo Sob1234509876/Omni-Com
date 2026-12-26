@@ -62,3 +62,8 @@ pnpm-lock.yaml
 
 ### Cross-AI coordination (never commit) ###
 Temporary Changes.md
+
+### Runtime logs ###
+# One log file per launch (logs/<start time>.log, see oc-plugin-test's logback-spring.xml).
+logs/
+*.log

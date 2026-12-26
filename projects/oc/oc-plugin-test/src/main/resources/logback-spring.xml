@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The single-process dev launch's logging: everything the merged process logs goes to the
+  console (as before) AND to one file per launch, logs/<start time>.log, named by the
+  oc.log.file system property Main sets before the context boots (yyyyMMdd-HHmmss). The file is
+  created by the logging system itself, so a boot that fails half way (MongoDB down, FTP down)
+  still leaves its stack traces on disk. Rolling is deliberately off: one launch, one file.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <property name="OC_LOG_DIR" value="${oc.log.dir:-logs}"/>
+    <property name="OC_LOG_FILE" value="${oc.log.file:-unknown-time}"/>
+
+    <appender name="FILE" class="ch.qos.logback.core.FileAppender">
+        <file>${OC_LOG_DIR}/${OC_LOG_FILE}.log</file>
+        <append>false</append>
+        <encoder>
+            <pattern>${CONSOLE_LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+</configuration>

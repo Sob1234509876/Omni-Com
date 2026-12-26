@@ -54,6 +54,8 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 //   beans (mongoTemplate) coexist by overriding and the last import wins (set below), and the OC
 //   and OSC JWKS services are still created although nothing verifies through them here — their
 //   startup pull is best-effort, so it only logs.
+// - Logging: logback-spring.xml in this module mirrors every log line into logs/<start time>.log
+//   (one file per launch, see stampLogFile), so a failed boot leaves its stack traces on disk.
 // - The plugin does NOT ride the production path (jar manifest attribute plus URLClassLoader
 //   via the oc-server plugins-folder scanner): on the run task classpath the plugin class is
 //   directly constructible, so a plain new is the same seam without the child loader. Dev and
@@ -80,6 +82,26 @@ public class Main {
         start(args);
     }
 
+    // One log file per launch, logs/<start time>.log: the timestamp is stamped before the context
+    // boots because logback-spring.xml names the file from it. Repeated launches inside one
+    // second (the launcher tests) get a sequence suffix rather than overwriting each other.
+    // The system property is only set when absent, so -Doc.log.file=... on the command line wins.
+    private static final java.time.format.DateTimeFormatter LOG_TIME =
+            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+
+    private static void stampLogFile() {
+        if (System.getProperty("oc.log.file") != null) {
+            return;
+        }
+        var now = java.time.LocalDateTime.now();
+        var name = now.format(LOG_TIME);
+        var directory = new java.io.File(System.getProperty("oc.log.dir", "logs")).getAbsoluteFile();
+        for (int suffix = 1; new java.io.File(directory, name + ".log").exists(); suffix++) {
+            name = now.format(LOG_TIME) + "-" + suffix;
+        }
+        System.setProperty("oc.log.file", name);
+    }
+
     // The boot + register entry the launcher tests reuse (kept as one seam so the tests boot
     // exactly what main boots).
     @NonNull
@@ -90,6 +112,7 @@ public class Main {
         // on, so the local context must tolerate the redefinition. The same-named collections
         // do not collide, which is what keeps the merged template functionally correct.
         application.setAllowBeanDefinitionOverriding(true);
+        stampLogFile();
         ConfigurableApplicationContext context = application.run(args);
         registerPlugin(context);
         return context;

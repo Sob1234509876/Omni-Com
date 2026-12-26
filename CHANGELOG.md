@@ -10,6 +10,14 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The dev launcher writes a log file: every line the merged process logs
+  is mirrored into `logs/<yyyy-MM-dd_HH-mm-ss>.log` next to the launcher
+  (one file per launch, a same-second relaunch gets a suffix; `-Doc.log.dir`
+  moves the directory, `-Doc.log.file` fixes the name). The file is opened
+  by the logging system before the context boots, so a failed start —
+  MongoDB or FTP down — leaves its stack traces on disk. `logs/` and
+  `*.log` are ignored.
+### Added
 - Portal flow bars. An instance carrying portal components shows one
   yellow bar per portal below its health and shield bars, empty when the
   flow is spent and not drawn while full. Rows carry `portals: [{id,
