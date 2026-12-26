@@ -20,6 +20,7 @@ public final class OcTestTankCannonTurret {
                 context.get(OcTestTankShellBullet.class, OcEngineBullet.class));
         tankCannon.setTicksPerAttack(10);
         tankCannon.setRotationSpeed(1d / 10d); // 用户要求炮塔全速 1 秒转一圈（1/10 圈/tick）
+        tankCannon.setRange(12d); // 用户要求坦克射程 12 Tile
         tankCannon.setTexture(OcTestTypeResources.texture("entities", "tank-turret"));
         return context.put(OcTestTankCannonTurret.class, tankCannon);
     }

@@ -389,7 +389,7 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("combat 组件：cannon/tank-cannon/player-sidearm/zombie-claws/hellfire 五对炮塔，tank-shell 搅带 1/2 溅射，laser-defense 在册")
+    @DisplayName("combat 组件：cannon/post-cannon/tank-cannon/player-sidearm/zombie-claws/hellfire 六种炮塔，tank-shell 搅带 1/2 溅射，laser-defense 在册")
     void combatComponentsAreRegistered() {
         OcEngine engine = OcTestSupport.engine(12L);
 
@@ -399,7 +399,15 @@ class OcTestContentRegistrationTest {
         var tankCannon = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
                 OcTestSupport.turret(engine, OcTestContentFactory.TANK_CANNON_TURRET_KEY);
         assertEquals(10, tankCannon.getTicksPerAttack());
-        assertEquals(5, engine.registryOf(OcEngineApiTurret.class).size());
+        assertEquals(6, engine.registryOf(OcEngineApiTurret.class).size());
+        // The ranges the content names: soldier 8, tank 12, turret post 16 (its own cannon type).
+        assertEquals(8d, turret.getRange(), 0d);
+        assertEquals(12d, tankCannon.getRange(), 0d);
+        var postCannon = (io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret)
+                OcTestSupport.turret(engine, "oc.testplugin.turret.post-cannon");
+        assertEquals(16d, postCannon.getRange(), 0d);
+        assertEquals(5, postCannon.getTicksPerAttack());
+        assertSame(postCannon.getBullet(), turret.getBullet(), "the post cannon fires the cannon shell");
         assertSame(turret.getBullet(), OcTestSupport.bullet(engine,
                 OcTestContentFactory.CANNON_SHELL_BULLET_KEY));
         assertSame(tankCannon.getBullet(), OcTestSupport.bullet(engine,

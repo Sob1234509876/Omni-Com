@@ -20,6 +20,14 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   for every selected unit the registry gives a `turretRange`, whether or
   not the type has a turret texture of its own (it used to be tied to
   the turret texture list, so a soldier or a demon showed none).
+- The test content names its ranges: soldier 8 tiles, tank 12, turret
+  post 16. The soldier and the turret post shared one cannon type, so
+  the post now mounts its own (`oc.testplugin.turret.post-cannon`, the
+  same shell, rate and barrel art, twice the reach); the turret registry
+  has six types. Before, the ranges were the shells' flight distances —
+  500, 480 and 500 tiles — which put the range circle far off screen
+  and halted every attack order on the spot. The laser defence test's
+  bait moved from 12 tiles out to 7, inside the soldier's new range.
 - Selecting a unit on an `attack` order draws a line from the unit to
   its target (the target's interpolated position, or the footprint
   centre for a building). The target comes from the order snapshot's

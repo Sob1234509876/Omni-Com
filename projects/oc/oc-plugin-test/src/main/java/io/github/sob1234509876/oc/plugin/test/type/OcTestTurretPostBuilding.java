@@ -21,7 +21,7 @@ public final class OcTestTurretPostBuilding {
                 "oc.testplugin.building.turret-post.description", 0L);
         turretPost.setMaxHealth(OcEngineAmounts.natural(300L));
         turretPost.setTexture(OcTestTypeResources.texture("buildings", "turret-post-base"));
-        turretPost.getTurrets().add(context.get(OcTestCannonTurret.class, OcEngineTurret.class));
+        turretPost.getTurrets().add(context.get(OcTestPostCannonTurret.class, OcEngineTurret.class));
         turretPost.getAntiBullet().add(context.get(OcTestLaserDefenseAntiBullet.class, OcEngineAntiBullet.class));
         return context.put(OcTestTurretPostBuilding.class, turretPost);
     }

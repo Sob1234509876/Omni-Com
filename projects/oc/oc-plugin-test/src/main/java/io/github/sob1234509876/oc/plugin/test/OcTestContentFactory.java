@@ -38,6 +38,7 @@ import io.github.sob1234509876.oc.plugin.test.type.OcTestBuilderUnitArm;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestBuilderUnitEntity;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestCannonShellBullet;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestCannonTurret;
+import io.github.sob1234509876.oc.plugin.test.type.OcTestPostCannonTurret;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestClawSwipeBullet;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestCrewEntityTag;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestDemonEntity;
@@ -275,6 +276,7 @@ public class OcTestContentFactory {
         // turret post, registered under their keys.
         var cannonShell = OcTestCannonShellBullet.create(context);
         var cannonTurret = OcTestCannonTurret.create(context);
+        var postCannon = OcTestPostCannonTurret.create(context);
         var tankShell = OcTestTankShellBullet.create(context);
         var tankCannon = OcTestTankCannonTurret.create(context);
 
@@ -413,6 +415,7 @@ public class OcTestContentFactory {
         engine.registryOf(OcEngineApiBuilding.class).put(gateSite.getNameKey(), gateSite);
         engine.registryOf(OcEngineApiBuilding.class).put(smelter.getNameKey(), smelter);
         engine.registryOf(OcEngineApiTurret.class).put(cannonTurret.getNameKey(), cannonTurret);
+        engine.registryOf(OcEngineApiTurret.class).put(postCannon.getNameKey(), postCannon);
         engine.registryOf(OcEngineApiTurret.class).put(tankCannon.getNameKey(), tankCannon);
         engine.registryOf(OcEngineApiTurret.class).put(sidearm.getNameKey(), sidearm);
         engine.registryOf(OcEngineApiTurret.class).put(clawTurret.getNameKey(), clawTurret);

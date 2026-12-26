@@ -117,10 +117,11 @@ class OcTestContentMechanicsTest {
         // The bait is an undead body: the soldier faction judges it hostile and opens fire,
         // while a same faction body would be ignored by the acquisition filter. It stands
         // beyond one cannon flight (the hit now sweeps the flight segment, so a bait inside
-        // the first five tile stride would be struck instead of flown over).
+        // the first five tile stride would be struck instead of flown over) and inside the
+        // soldier's 8 tile range.
         OcEngineEntityInstance bait = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
-                dimension, 16L, 10L);
+                dimension, 11L, 10L);
         var battery = (OcEngineAntiBulletInstance) post.getAntiBullet().get(0);
 
         // The soldier's cannon acquires the bait, fires on tick 5 and the shell passes over
