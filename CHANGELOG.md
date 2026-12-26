@@ -10,6 +10,22 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- Every registered test-content type is its own class in the new
+  `..oc.plugin.test.type` package (56 type classes plus `OcTestTypeContext`
+  and `OcTestTypeResources`): one final class per type with a `create`
+  factory, named by kind after the existing `OcTestTileTag` precedent
+  (`OcTestSoldierEntity`, `OcTestCannonTurret`, `OcTestRoadTile`...).
+  `OcTestContentFactory` keeps the entry points and the registration
+  order (the registries are insertion ordered) and shrinks from 833 to
+  488 lines; its `*_KEY` constants stay as aliases of the type classes'
+  `KEY`, so no other file changes. Values, textures and language keys
+  are moved verbatim.
+
+### Fixed
+- The gate flow test asserts the gate's configured rate. It still
+  expected `20 - 5` after the rate went to 10, and could not run at the
+  time because the engine did not compile.
+### Changed
 - The oc-server-api daos no longer raise "Spring Data repository method"
   inspection errors in the IDE. The daos are not Spring Data repositories —
   each is implemented by hand on `MongoTemplate` and wired as a plain bean
