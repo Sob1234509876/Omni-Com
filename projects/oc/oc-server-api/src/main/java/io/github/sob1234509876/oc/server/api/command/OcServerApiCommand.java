@@ -2,6 +2,7 @@ package io.github.sob1234509876.oc.server.api.command;
 
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 
@@ -33,6 +34,15 @@ import java.util.List;
 // - UNLOAD: entityId (carrier) + targetInventoryId + recipeName + amount — unload items from the
 //   carrier into the inventory.
 // - PORTAL: entityId + componentId (portal) — teleport the entity through the portal.
+// - ENTER_PORTAL: entityIds + componentId (portal) — every listed entity of the player walks
+//   up to the gate's footprint and goes through it (an engine order, see the order frames).
+// - PAUSE_ORDERS / RESUME_ORDERS / CANCEL_ORDERS: entityId (an entity host or a building host)
+//   (+ optional componentId: the factory/builder arm whose queue is meant; without it the
+//   entity host's own queue).
+// append (optional, default false) rides MOVE / ATTACK_MOVE / ATTACK / ENTER_PORTAL: false
+// interrupts the executor's movement-class orders first, true appends to the queue.
+// entityId is the entity (or, for the queue commands, building) host; entityIds is the
+// ENTER_PORTAL entity list.
 // - INSTRUCTION_SET: instructionName + instructionMode + sourceInventoryId + targetInventoryId +
 //   amount + itemTags (+ optional loops + intervalTicks) — register a transfer instruction
 //   between the two inventories.
@@ -65,6 +75,8 @@ public class OcServerApiCommand {
     public static final String ITEM_TAGS_FIELD = "itemTags";
     public static final String LOOPS_FIELD = "loops";
     public static final String INTERVAL_TICKS_FIELD = "intervalTicks";
+    public static final String APPEND_FIELD = "append";
+    public static final String ENTITY_IDS_FIELD = "entityIds";
 
     @Id
     private long id;
@@ -121,5 +133,12 @@ public class OcServerApiCommand {
     private String instructionMode;
     @Nullable
     private List<String> itemTags;
+    // The ENTER_PORTAL entity list: every entity api id that should go through the gate.
+    @Nullable
+    private List<@NonNull Long> entityIds;
+    // The queue discipline of MOVE / ATTACK_MOVE / ATTACK / ENTER_PORTAL: false (or absent)
+    // interrupts the movement-class orders first, true appends like every other order.
+    @Nullable
+    private Boolean append;
 
 }

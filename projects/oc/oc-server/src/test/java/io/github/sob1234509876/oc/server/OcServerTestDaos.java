@@ -4,6 +4,8 @@ import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
 import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDoc;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDocDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
@@ -16,6 +18,7 @@ import io.github.sob1234509876.oc.server.api.world.OcServerApiWorldDao;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -299,6 +302,93 @@ public final class OcServerTestDaos {
                             && e.getY() >= minY && e.getY() < maxY)
                     .sorted(Comparator.comparingLong(OcServerApiEntity::getId))
                     .toList();
+        }
+    }
+
+    // The placed portal documents' in-memory twin (the real one talks to the ocServerApiPortal
+    // collection).
+    public static final class MapPortalDocDao implements OcServerApiPortalDocDao {
+
+        public final Map<Long, OcServerApiPortalDoc> portalDocs = new LinkedHashMap<>();
+        public int saves;
+        public int deletes;
+
+        @Override
+        public <S extends OcServerApiPortalDoc> S save(S entity) {
+            saves++;
+            portalDocs.put(entity.getId(), entity);
+            return entity;
+        }
+
+        @Override
+        public <S extends OcServerApiPortalDoc> Iterable<S> saveAll(Iterable<S> entities) {
+            for (var s : entities)
+                save(s);
+
+            return entities;
+        }
+
+        @Override
+        public Optional<OcServerApiPortalDoc> findById(Long id) {
+            return Optional.ofNullable(portalDocs.get(id));
+        }
+
+        @Override
+        public boolean existsById(Long id) {
+            return portalDocs.containsKey(id);
+        }
+
+        @Override
+        public Iterable<OcServerApiPortalDoc> findAll() {
+            return List.copyOf(portalDocs.values());
+        }
+
+        @Override
+        public Iterable<OcServerApiPortalDoc> findAllById(Iterable<Long> ids) {
+            var out = new LinkedList<OcServerApiPortalDoc>();
+
+            for (var id : ids)
+                findById(id).ifPresent(out::add);
+
+            return out;
+        }
+
+        @Override
+        public long count() {
+            return portalDocs.size();
+        }
+
+        @Override
+        public void deleteById(Long id) {
+            deletes++;
+            portalDocs.remove(id);
+        }
+
+        @Override
+        public void delete(OcServerApiPortalDoc entity) {
+            deleteById(entity.getId());
+        }
+
+        @Override
+        public void deleteAllById(Iterable<? extends Long> ids) {
+            for (var id : ids)
+                deleteById(id);
+        }
+
+        @Override
+        public void deleteAll(Iterable<? extends OcServerApiPortalDoc> entities) {
+            for (var e : entities)
+                delete(e);
+        }
+
+        @Override
+        public void deleteAll() {
+            portalDocs.clear();
+        }
+
+        @Override
+        public List<OcServerApiPortalDoc> findAllByOrderByIdAsc() {
+            return portalDocs.values().stream().sorted(Comparator.comparingLong(OcServerApiPortalDoc::getId)).toList();
         }
     }
 

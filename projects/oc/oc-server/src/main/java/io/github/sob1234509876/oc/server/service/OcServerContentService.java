@@ -4,6 +4,7 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiTypeAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
@@ -172,6 +173,7 @@ public class OcServerContentService {
                 entry.setAccelerationSpeed(entity.getAccelerationSpeed());
                 entry.setDecelerationSpeed(entity.getDecelerationSpeed());
                 entry.setRotationSpeed(entity.getRotationSpeed());
+                entry.setTurretRange(turretRange(entity.getTurrets()));
                 if (entity.getTexture() != null) {
                     entry.setTextureUrl(texturePath(ENTITY_KIND, entity.getNameKey()));
                 }
@@ -181,6 +183,7 @@ public class OcServerContentService {
             for (OcEngineApiBuilding building : engine.registryOf(OcEngineApiBuilding.class)
                     .values()) {
                 var entry = entryOf(building, languageBundle);
+                entry.setTurretRange(turretRange(building.getTurrets()));
                 if (building.getTexture() != null) {
                     entry.setTextureUrl(texturePath(BUILDING_KIND, building.getNameKey()));
                 }
@@ -286,6 +289,21 @@ public class OcServerContentService {
         }
         String guessed = file.isEmpty() ? null : URLConnection.guessContentTypeFromName(file);
         return MediaType.parseMediaType(guessed != null ? guessed : "application/octet-stream");
+    }
+
+    // The weapon range of a turret-carrying type, in tiles: the largest bullet lifespan x speed
+    // over its turrets — the very range OcEngineCombatSystem derives for target acquisition
+    // (nearestInRange). Null without a turret or when the turrets reach nothing (a zero lifespan
+    // or speed), so the client draws no circle.
+    @Nullable
+    private static Double turretRange(@NonNull Iterable<? extends @NonNull OcEngineApiTurret> turrets) {
+        Double range = null;
+        for (var turret : turrets) {
+            double reach = turret.getBullet().getLifespan() * turret.getBullet().getSpeed();
+            if (reach > 0d && (range == null || reach > range))
+                range = reach;
+        }
+        return range;
     }
 
     @NonNull

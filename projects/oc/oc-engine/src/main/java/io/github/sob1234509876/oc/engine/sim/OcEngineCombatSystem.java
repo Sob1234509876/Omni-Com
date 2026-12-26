@@ -437,6 +437,27 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         int height = building.getType().getHeight();
         int[] best = null;
         double bestDistance = Double.MAX_VALUE;
+        for (int[] tile : ringTiles(passability, anchorX, anchorY, width, height)) {
+            double dx = tile[0] + 0.5d - fromX;
+            double dy = tile[1] + 0.5d - fromY;
+            double distance = dx * dx + dy * dy;
+            if (distance < bestDistance) {
+                best = tile;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    // The passable tiles of the one tile ring around a footprint anchored at (anchorX, anchorY):
+    // where a walker can stand next to the body. Row major from the top left corner, so the
+    // order is deterministic. Empty when the footprint is sealed in. Shared by the building
+    // assault (the nearest tile) and the portal approach (the issuer spreads a group over it).
+    @NonNull
+    public static List<int @NonNull []> ringTiles(
+            @NonNull OcEnginePathFinder.OcEnginePassability passability,
+            long anchorX, long anchorY, int width, int height) {
+        List<int[]> tiles = new ArrayList<>();
         for (long y = anchorY - 1L; y <= anchorY + height; y++) {
             for (long x = anchorX - 1L; x <= anchorX + width; x++) {
                 boolean edge = x == anchorX - 1L || x == anchorX + width
@@ -444,16 +465,10 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 if (!edge || !passability.passable((int) x, (int) y)) {
                     continue;
                 }
-                double dx = x + 0.5d - fromX;
-                double dy = y + 0.5d - fromY;
-                double distance = dx * dx + dy * dy;
-                if (distance < bestDistance) {
-                    best = new int[]{(int) x, (int) y};
-                    bestDistance = distance;
-                }
+                tiles.add(new int[]{(int) x, (int) y});
             }
         }
-        return best;
+        return tiles;
     }
 
     private static double distance(double fromX, double fromY, double toX, double toY) {

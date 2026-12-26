@@ -12,6 +12,7 @@ import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDoc;
 import lombok.Data;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -53,7 +54,11 @@ import java.util.concurrent.ConcurrentHashMap;
 // scan sees as a remove; a swap that touches no building changes nothing in the diff and
 // therefore pushes no frame.
 //
-// Removals are collected into removals as "entity:<id>" / "building:<id>" keys: the persistence
+// Placed portals are diffed per dimension the same way (diffPortals) and ride the same dirty map
+// under "portal:<api id>" keys: an add or a changed payload (or the periodic resync) files the
+// document, a vanished id files its deletion.
+//
+// Removals are collected into removals as "entity:<id>" / "building:<id>" / "portal:<id>" keys: the persistence
 // pass deletes those documents instead of saving them.
 //
 // Only the required-args constructor exists on purpose: with a no-arg constructor alongside it,
@@ -170,6 +175,12 @@ public class OcServerDirtyTrackerService {
         public OcServerApiPortal portal(@NonNull OcEnginePortalInstance portal) {
             throw new IllegalStateException("converter not wired");
         }
+
+        @Override
+        @NonNull
+        public OcServerApiPortalDoc portalDoc(@NonNull OcEnginePortalInstance portal) {
+            throw new IllegalStateException("converter not wired");
+        }
     };
 
     // Runs at the end of every afterTick scan, still on the thread that ran the scan (the
@@ -284,9 +295,13 @@ public class OcServerDirtyTrackerService {
         var current = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiPortal>();
         boolean resync = portalResync;
 
+        // The wire payload keys the diff; the persistence document (the exact flow budget)
+        // rides alongside for whatever the diff files below.
+        var docs = new LinkedHashMap<@NonNull Long, @NonNull OcServerApiPortalDoc>();
         for (var portal : dimension.getPortals()) {
             var payload = converter.portal(portal);
             current.put(payload.getId(), payload);
+            docs.put(payload.getId(), converter.portalDoc(portal));
         }
 
         Map<@NonNull Long, @NonNull OcServerApiPortal> previous =
@@ -295,23 +310,40 @@ public class OcServerDirtyTrackerService {
         for (var entry : current.entrySet()) {
             var before = previous.get(entry.getKey());
 
-            if (before == null)
+            // Every framed line files the document too (the periodic re-send doubles as the
+            // persistence re-save: the wire payload quantizes the flow, so the exact budget
+            // reaches the document on every step crossing and once per resync period between).
+            if (before == null) {
                 trackPortal(KIND_ADD, entry.getValue());
-            else if (!before.equals(entry.getValue()))
+                filePortal(entry.getKey(), docs.get(entry.getKey()));
+            } else if (!before.equals(entry.getValue())) {
                 trackPortal(KIND_SET, entry.getValue());
-            else if (resync)
+                filePortal(entry.getKey(), docs.get(entry.getKey()));
+            } else if (resync) {
                 trackPortal(KIND_SET, entry.getValue());
+                filePortal(entry.getKey(), docs.get(entry.getKey()));
+            }
         }
         for (var entry : previous.entrySet()) {
-            if (!current.containsKey(entry.getKey()))
+            if (!current.containsKey(entry.getKey())) {
                 trackPortal(KIND_REMOVE, entry.getValue());
+                // A gate that left the dimension's placed list (demolition) takes its document.
+                dirty.remove("portal:" + entry.getKey());
+                removals.add("portal:" + entry.getKey());
+            }
         }
 
         portalSnapshots.put(dimension, current);
     }
 
-    // Files one portal payload into the push line queue (portals are not persisted — they live
-    // on the dimension's placed list and survive eviction, so there is no dirty document).
+    // Files one placed gate's document into the dirty map under "portal:<api id>" — the
+    // persistence pass saves it (a lifted gate files the matching removal key in diffPortals).
+    private void filePortal(long apiId, @NonNull OcServerApiPortalDoc doc) {
+        removals.remove("portal:" + apiId);
+        dirty.put("portal:" + apiId, doc);
+    }
+
+    // Files one portal payload into the push line queue.
     private void trackPortal(@NonNull String kind, @NonNull OcServerApiPortal payload) {
         tickCollector.portalChange(payload.getDimensionId(), payload.getId(), payload.getTypeName(),
                 kind, payload.getX(), payload.getY(), payload.getDestinationDimensionId(),
@@ -648,6 +680,9 @@ public class OcServerDirtyTrackerService {
 
         @NonNull
         OcServerApiPortal portal(@NonNull OcEnginePortalInstance portal);
+
+        @NonNull
+        OcServerApiPortalDoc portalDoc(@NonNull OcEnginePortalInstance portal);
 
         default @NonNull OcServerApiEntity entityDoc(@NonNull OcEngineEntityInstance instance) {
             return entity(instance);

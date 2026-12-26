@@ -12,6 +12,7 @@ import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
+import io.github.sob1234509876.oc.engine.order.OcEnginePortalOrder;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -127,10 +128,13 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
         // out, cancelled) lose their speed ramp state.
         for (Walk walk : List.copyOf(walks.values())) {
             // A chase route (the combat system's implicit move target) is not the queue's current
-            // order, so the sweep leaves its ramp and stall bookkeeping alone while it runs.
+            // order, so the sweep leaves its ramp and stall bookkeeping alone while it runs. The
+            // portal order's approach route (stepped through the same primitive) is kept alike.
             if (!(walk.entity.getOrderQueue().getCurrent().get().orElse(null)
                     instanceof OcEngineApiMoveOrder)
-                    && !engine.getCombatSystem().isChasing(walk.entity)) {
+                    && !engine.getCombatSystem().isChasing(walk.entity)
+                    && !(walk.entity.getOrderQueue().getCurrent().get().orElse(null)
+                            instanceof OcEnginePortalOrder)) {
                 walks.remove(walk.entity.getId());
             }
         }

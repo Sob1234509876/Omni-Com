@@ -137,8 +137,16 @@ public class OcServerReadService {
     // and the pending summaries — the client order UI's data source. Ownership follows the shared
     // command checks; errors carry the shared contract.
     public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@NonNull OcServerApiPlayer me, long entityId) {
+        return getOrders(me, entityId, null);
+    }
+
+    // The same read for a component queue: entityId names the host (an entity, or the building
+    // a factory/builder arm hangs off) and componentId the arm; a null componentId reads the
+    // entity host's own queue.
+    public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@NonNull OcServerApiPlayer me, long entityId,
+            @Nullable Long componentId) {
         try {
-            return ResponseEntity.ok(ocServerEngineService.orderSnapshot(me.getId(), entityId));
+            return ResponseEntity.ok(ocServerEngineService.orderSnapshot(me.getId(), entityId, componentId));
         } catch (@NonNull OcServerCommandRejected e) {
             return error(e);
         }

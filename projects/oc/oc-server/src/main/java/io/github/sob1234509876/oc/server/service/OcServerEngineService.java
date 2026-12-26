@@ -19,6 +19,7 @@ import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstanc
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortalInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
@@ -41,6 +42,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
+import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
@@ -57,11 +59,14 @@ import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineBoardOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineDebarkOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
+import io.github.sob1234509876.oc.engine.order.OcEnginePortalOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineUnloadOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.engine.sim.OcEngineDeterministicRandom;
 import io.github.sob1234509876.oc.engine.sim.OcEnginePathFinder;
+import io.github.sob1234509876.oc.engine.sim.OcEngineCombatSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineOrderProgressSystem;
 import io.github.sob1234509876.oc.engine.task.OcEnginePortalTask;
 import io.github.sob1234509876.oc.engine.task.OcEngineTransferTask;
@@ -76,6 +81,8 @@ import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDoc;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDocDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
@@ -150,7 +157,7 @@ import java.util.concurrent.TimeUnit;
 //   answer to a subscribe frame (sent by the event bus through the snapshot supplier); the
 //   entity list covers the dimension's loaded chunks only.
 // - {"event":"order-update","hostKind":..,"hostId":n,"current":{..}|null,"progress":"..",
-//   "fraction":..,"state":..} — one frame per order queue whose executing order changed, or
+//   "fraction":..,"state":..,"pending":n} — one frame per order queue whose executing order changed, or
 //   whose progress moved on the throttle stride; the frame shape is documented on
 //   OcServerOrderFrameService.
 //
@@ -227,6 +234,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     @NonNull
     private OcServerApiBuildingDao buildingDao;
+
+    @NonNull
+    private OcServerApiPortalDocDao portalDao;
 
     @NonNull
     private OcServerApiInstructionDao instructionDao;
@@ -476,6 +486,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         restoreInstructions();
 
+        // The placed gates are dimension level objects: no chunk restore ever brings them back,
+        // so the boot is the one place they stand up (before the first tick, so the dirty
+        // tracker's first scan files them as adds and the pairing queue knows them).
+        restorePortals();
+
         scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             var thread = new Thread(runnable, "oc-server-engine");
             thread.setDaemon(true);
@@ -611,6 +626,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 } else if (key.startsWith("building:")) {
                     long id = Long.parseLong(key.substring("building:".length()));
                     buildingDao.deleteById(id);
+                } else if (key.startsWith("portal:")) {
+                    long id = Long.parseLong(key.substring("portal:".length()));
+                    portalDao.deleteById(id);
                 }
             }
 
@@ -628,6 +646,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             // restore a garrison that lost every unit that stood still).
             deleteReplacedDocs(staleEntityDocsReady, restoredEntityDocOf, entityDao);
             deleteReplacedDocs(staleBuildingDocsReady, restoredBuildingDocOf, buildingDao);
+            deleteReplacedDocs(stalePortalDocsReady, restoredPortalDocOf, portalDao);
+            stalePortalDocsReady.addAll(stalePortalDocs);
+            stalePortalDocs.clear();
             staleEntityDocsReady.addAll(staleEntityDocs);
             staleBuildingDocsReady.addAll(staleBuildingDocs);
             staleEntityDocs.clear();
@@ -646,6 +667,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 entityDao.save((OcServerApiEntity) entry.getValue());
             else if (entry.getKey().startsWith("building:"))
                 buildingDao.save((OcServerApiBuilding) entry.getValue());
+            else if (entry.getKey().startsWith("portal:"))
+                portalDao.save((OcServerApiPortalDoc) entry.getValue());
         }
     }
 
@@ -761,6 +784,169 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         }
 
         return instruction;
+    }
+
+    // ---------- placed portal persistence ----------
+
+    // Live gate api id to the portal document it was restored from (the portal twin of
+    // restoredEntityDocOf): instance ids re-mint on every restart, so the restored gate saves
+    // under its fresh id and the consumed document is deleted one save pass later — the same
+    // two-generation chain the entities use (stalePortalDocs waits one pass behind
+    // stalePortalDocsReady).
+    @NonNull
+    private final Map<@NonNull Long, @NonNull Long> restoredPortalDocOf = new ConcurrentHashMap<>();
+
+    @NonNull
+    private final java.util.Set<@NonNull Long> stalePortalDocs = ConcurrentHashMap.newKeySet();
+
+    @NonNull
+    private final java.util.Set<@NonNull Long> stalePortalDocsReady = ConcurrentHashMap.newKeySet();
+
+    // Boot time (the boot thread, before the scheduler starts): stands every persisted gate
+    // back up, then repairs the gate sites that completed into nothing. One malformed document
+    // never blocks the rest.
+    private void restorePortals() {
+        for (var doc : portalDao.findAllByOrderByIdAsc()) {
+            try {
+                restorePortal(doc);
+            } catch (@NonNull RuntimeException e) {
+                log.warn("Skipped the persisted portal {} ({}): {}", doc.getId(), doc.getTypeName(),
+                        e.getMessage());
+            }
+        }
+
+        var repaired = repairGateSites();
+        if (repaired > 0)
+            log.info("Re-minted {} gate(s) whose completed gate site had lost its portal", repaired);
+    }
+
+    // Stands one portal document back up as a placed gate: type by registry name, anchor tile,
+    // destination link and the exact flow budget. Idempotent — a gate already standing on the
+    // document's anchor tile IS that document's body (a twice run restore, or a document saved
+    // under a re-minted id), and nothing is stood twice. The site rule is deliberately not
+    // applied (OcEngineInstances#restorePortal): the standing gate is the record. An unpaired
+    // document (no destination) goes back into the engine's pairing queue, so the next built
+    // gate pairs with it like it would have before the restart. Returns the gate, or null when
+    // a gate already stood there.
+    @Nullable
+    public OcEnginePortalInstance restorePortal(@NonNull OcServerApiPortalDoc doc) {
+        var registered = engine.registryOf(OcEngineApiPortal.class).get(doc.getTypeName());
+
+        if (!(registered instanceof OcEnginePortal type))
+            throw new IllegalStateException("the portal type is not registered");
+
+        var dimension = requireDimension(doc.getDimensionId());
+        for (var placed : dimension.getPortals()) {
+            var location = placed.getLocation();
+            if (location != null && location.getX() == doc.getX() && location.getY() == doc.getY())
+                return null;
+        }
+
+        var instance = OcEngineInstances.restorePortal(engine, dimension, type, doc.getX(), doc.getY());
+        instance.setFlow(naturalQuantity(doc.getFlow()));
+        var dimensionId = doc.getDestinationDimensionId();
+        if (dimensionId != null && doc.getDestinationX() != null && doc.getDestinationY() != null) {
+            instance.setDestination(new OcEngineLocation(requireDimension(dimensionId),
+                    doc.getDestinationX(), doc.getDestinationY()));
+        }
+
+        long apiId = apiId(instance.getId());
+        // The id counter restarts with the process, so the re-minted id can equal the document's
+        // own: then the document already IS the replacement and there is nothing to consume.
+        if (apiId != doc.getId()) {
+            restoredPortalDocOf.put(apiId, doc.getId());
+            stalePortalDocs.add(doc.getId());
+        }
+        if (instance.getDestination() == null)
+            engine.getOrderProgressSystem().awaitPeer(instance);
+        // The replacement document is filed at once: the tracker's scan files the gate as an
+        // add anyway, this keeps the chain closed even if the first scan runs late.
+        dirtyTracker.getDirty().put("portal:" + apiId, portalDoc(instance));
+        log.info("Restored the persisted portal {} ({}) at ({}, {}) in dimension {}",
+                apiId, doc.getTypeName(), doc.getX(), doc.getY(), doc.getDimensionId());
+        return instance;
+    }
+
+    // The gate sites that completed into nothing. A gate build order ends by lifting its site
+    // body and spawning the gate — an in-memory object no document used to carry — so a server
+    // restart lost the gate while a body of the gate-site TYPE could stay behind as a plain
+    // building (a site that was under construction at the stop restores complete, and the
+    // refusal branch promotes the body on purpose). Every standing building whose type is a
+    // portal-site recipe's output and whose footprint no gate covers is such a leftover: the
+    // body is lifted, the gate is re-minted on its anchor through the regular placement rule,
+    // the building document goes and the gate waits for a peer. Runs once at boot (the boot
+    // thread); returns how many gates were re-minted.
+    public int repairGateSites() {
+        var siteTypes = new LinkedHashMap<@NonNull String, @NonNull OcEnginePortal>();
+        for (var candidate : engine.registryOf(OcEngineApiBuildRecipe.class).values()) {
+            if (candidate instanceof OcEngineBuildRecipe recipe && recipe.isPortalSite()
+                    && recipe.getPortalType() != null) {
+                siteTypes.put(recipe.getOutput().getNameKey(), recipe.getPortalType());
+            }
+        }
+        if (siteTypes.isEmpty())
+            return 0;
+
+        int repaired = 0;
+        for (var doc : buildingDao.findAll()) {
+            var portalType = siteTypes.get(doc.getTypeName());
+            if (portalType == null)
+                continue;
+            try {
+                if (repairGateSite(doc, portalType))
+                    repaired++;
+            } catch (@NonNull RuntimeException e) {
+                log.warn("Left the gate site {} at ({}, {}) as a building: {}", doc.getId(),
+                        doc.getX(), doc.getY(), e.getMessage());
+            }
+        }
+        return repaired;
+    }
+
+    // One leftover gate site: false when a gate already covers the footprint (nothing to do) or
+    // the placement rule still refuses the ground (the body is put back and stays a building).
+    private boolean repairGateSite(@NonNull OcServerApiBuilding doc,
+            @NonNull OcEnginePortal portalType) {
+        var dimension = requireDimension(doc.getDimensionId());
+        for (var placed : dimension.getPortals()) {
+            var location = placed.getLocation();
+            if (location != null && location.getDimension() == dimension
+                    && Math.abs(location.getX() - doc.getX()) < OcEngineInstances.PORTAL_FOOTPRINT
+                    && Math.abs(location.getY() - doc.getY()) < OcEngineInstances.PORTAL_FOOTPRINT)
+                return false;
+        }
+
+        // Lift the site body first: its tiles are impassable while it stands and the gate's
+        // placement rule would refuse its own ground.
+        var chunk = dimension.loadChunk(Math.floorDiv(doc.getX(), OcEngineChunk.DEFAULT_WIDTH),
+                Math.floorDiv(doc.getY(), OcEngineChunk.DEFAULT_HEIGHT));
+        OcEngineBuildingInstance body = null;
+        for (var building : List.copyOf(OcEngineChunkAccess.buildingsIn(chunk))) {
+            if (building != body && building.getType().getNameKey().equals(doc.getTypeName())
+                    && building.getLocation().getX() == doc.getX()
+                    && building.getLocation().getY() == doc.getY()) {
+                body = building;
+                chunk.removeBuilding(building);
+            }
+        }
+
+        OcEnginePortalInstance gate;
+        try {
+            gate = OcEngineInstances.spawnPortal(engine, dimension, portalType, doc.getX(), doc.getY());
+        } catch (@NonNull IllegalStateException refused) {
+            if (body != null)
+                chunk.placeBuilding(body);
+            return false;
+        }
+
+        if (body != null)
+            releaseClaims(apiId(body.getId()));
+        buildingDao.deleteById(doc.getId());
+        engine.getOrderProgressSystem().awaitPeer(gate);
+        dirtyTracker.getDirty().put("portal:" + apiId(gate.getId()), portalDoc(gate));
+        log.info("Re-minted the gate at ({}, {}) in dimension {} from the completed gate site {}",
+                doc.getX(), doc.getY(), doc.getDimensionId(), doc.getId());
+        return true;
     }
 
     // ---------- chunk instance restore ----------
@@ -1030,8 +1216,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 // double payload floors into the OcEngineLocation tile. The player's move has no
                 // timeout — the engine's stall budget terminates a walk that cannot close
                 // distance, and an impassable goal tile is refused here at command time.
-                yield (Object) offer(entity.getOrderQueue(),
-                        new OcEngineMoveOrder(issuer, destination));
+                yield (Object) place(entity, new OcEngineMoveOrder(issuer, destination),
+                        append(command));
             }
             case ATTACK_MOVE -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
@@ -1041,8 +1227,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
                 // Fight-on-the-way walk; the 600 tick budget is the engine's default so a stalled
                 // engagement cannot wedge the queue forever.
-                yield (Object) offer(entity.getOrderQueue(),
-                        new OcEngineAttackMoveOrder(issuer, destination));
+                yield (Object) place(entity, new OcEngineAttackMoveOrder(issuer, destination),
+                        append(command));
             }
             case ATTACK -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
@@ -1058,7 +1244,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 // The chase order carries the target instance (entity or building); the combat
                 // system completes it when the target dies (or the default 600 tick budget runs
                 // out).
-                yield (Object) offer(entity.getOrderQueue(), new OcEngineAttackOrder(issuer, target));
+                yield (Object) place(entity, new OcEngineAttackOrder(issuer, target),
+                        append(command));
             }
             case BOARD -> {
                 // The boarding entity marches; the carrier component names the vehicle to ride in.
@@ -1129,7 +1316,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 // inputs must be payable at command time: the engine's build advance stops before
                 // paying while the pack cannot cover the recipe, which used to leave the order
                 // sitting in the queue with zero feedback — the shared 400 contract replaces it.
-                requireCoveredInputs(input, recipe.getInput(), OcEngineAmounts.ONE, recipe.getNameKey());
+                requireCoveredInputs(input, recipe.getInput(), OcEngineAmounts.ONE, recipe.getNameKey(),
+                        " the build materials must sit in the builder's own input pack - transfer"
+                                + " them there first");
 
                 // The site gate, the same verdict the order progress system applies on the
                 // order's first tick: ground the output cannot stand on, or a footprint that
@@ -1200,25 +1389,29 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
                 yield (Object) new OcEnginePortalTask(issuer, engine.getTick(), portal, entity);
             }
+            case ENTER_PORTAL -> submitPortalEntry(command);
             case INSTRUCTION_SET -> submitInstruction(command);
             case INSTRUCTION_CANCEL -> {
                 cancelInstruction(command);
                 yield null;
             }
             case PAUSE_ORDERS -> {
-                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
-                entity.getOrderQueue().pause();
-                yield entity;
+                var queue = resolveQueue(command.getEntityId(), command.getComponentId(),
+                        command.getPlayerId());
+                queue.pause();
+                yield queue;
             }
             case RESUME_ORDERS -> {
-                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
-                entity.getOrderQueue().resume();
-                yield entity;
+                var queue = resolveQueue(command.getEntityId(), command.getComponentId(),
+                        command.getPlayerId());
+                queue.resume();
+                yield queue;
             }
             case CANCEL_ORDERS -> {
-                var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
-                cancelEntityOrders(entity);
-                yield entity;
+                var queue = resolveQueue(command.getEntityId(), command.getComponentId(),
+                        command.getPlayerId());
+                cancelQueue(queue);
+                yield queue;
             }
         };
 
@@ -1230,9 +1423,132 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return staged;
     }
 
+    // Queues a movement-class order with the discipline the command asked for: appended like
+    // every other order, or — the default, a plain right click — preemptive (the executor's
+    // current and pending movement-class orders make way, everything else stays, see
+    // OcEngineOrderQueue#interrupt).
+    private <O extends OcEngineApiOrder> O place(@NonNull OcEngineEntityInstance entity,
+            @NonNull O order, boolean append) {
+        var queue = OcEngineOrderQueue.engine(entity.getOrderQueue());
+
+        if (append)
+            queue.offer(order);
+        else
+            queue.interrupt(order);
+        return order;
+    }
+
+    // The command's append slot: true only when the payload says so.
+    private static boolean append(@NonNull OcServerApiCommand command) {
+        return Boolean.TRUE.equals(command.getAppend());
+    }
+
+    // The ENTER_PORTAL translation: every listed entity of the player gets one portal order —
+    // walk up to the gate, then go through it. Each entity targets a free tile of the ring
+    // around the gate's footprint: the nearest one fewest entities of this batch hold so far,
+    // so a group spreads over the ring instead of piling onto one tile. A sealed gate (no free
+    // ring tile) still produces the orders; they fail on their first tick with the "failed"
+    // state, which the client reads off the order frame. Returns the offered orders.
+    @NonNull
+    private List<@NonNull OcEnginePortalOrder> submitPortalEntry(@NonNull OcServerApiCommand command) {
+        var issuer = String.valueOf(command.getPlayerId());
+        var portal = requireComponent(command.getComponentId(), OcEnginePortalInstance.class, "portal");
+        var footprint = portalFootprint(portal);
+        var dimension = requireDimension(footprint[4]);
+        var ring = OcEngineCombatSystem.ringTiles(engine.passability(dimension),
+                footprint[0], footprint[1], (int) footprint[2], (int) footprint[3]);
+        var use = new int[ring.size()];
+
+        var ids = command.getEntityIds();
+        if (ids == null || ids.isEmpty())
+            throw OcServerCommandRejected.badRequest("entityIds is required");
+
+        var entities = new ArrayList<@NonNull OcEngineEntityInstance>();
+        for (Long id : new java.util.LinkedHashSet<>(ids))
+            entities.add(requireOwnedEntity(id, command.getPlayerId()));
+
+        var orders = new ArrayList<@NonNull OcEnginePortalOrder>();
+        for (var entity : entities) {
+            OcEngineLocation target = null;
+            int best = -1;
+            // The pick order: fewest holders first, then the tile centre distance, then the
+            // ring order — all deterministic.
+            for (int i = 0; i < ring.size(); i++) {
+                if (best < 0 || use[i] < use[best]
+                        || (use[i] == use[best]
+                                && tileDistance(ring, entity, i) < tileDistance(ring, entity, best))) {
+                    best = i;
+                }
+            }
+            if (best >= 0) {
+                use[best]++;
+                target = new OcEngineLocation(dimension, ring.get(best)[0], ring.get(best)[1]);
+            }
+            orders.add(place(entity, new OcEnginePortalOrder(issuer, portal, target),
+                    append(command)));
+        }
+        return orders;
+    }
+
+    // The squared distance from the entity to a ring tile's centre.
+    private static double tileDistance(@NonNull List<int @NonNull []> ring,
+            @NonNull OcEngineEntityInstance entity, int index) {
+        double dx = ring.get(index)[0] + 0.5d - entity.getLocation().getX();
+        double dy = ring.get(index)[1] + 0.5d - entity.getLocation().getY();
+        return dx * dx + dy * dy;
+    }
+
+    // The footprint a walker approaches for a portal, as {anchorX, anchorY, width, height,
+    // dimensionId}: a placed gate's own 2x2 patch at its anchor; a mounted component's host
+    // footprint (the entity's tile, or the building's rectangle).
+    private long @NonNull [] portalFootprint(@NonNull OcEnginePortalInstance portal) {
+        var location = portal.getLocation();
+        if (location != null)
+            return new long[]{location.getX(), location.getY(), OcEngineInstances.PORTAL_FOOTPRINT,
+                    OcEngineInstances.PORTAL_FOOTPRINT,
+                    dimensionIdOf((OcEngineDimension) location.getDimension())};
+
+        var host = portalHost(portal);
+        if (host instanceof OcEngineEntityInstance entity) {
+            var at = entity.getLocation();
+            return new long[]{(long) Math.floor(at.getX()), (long) Math.floor(at.getY()), 1, 1,
+                    dimensionIdOf((OcEngineDimension) at.getDimension())};
+        }
+        if (host instanceof OcEngineBuildingInstance building)
+            return new long[]{building.getLocation().getX(), building.getLocation().getY(),
+                    building.getType().getWidth(), building.getType().getHeight(),
+                    dimensionIdOf((OcEngineDimension) building.getLocation().getDimension())};
+
+        throw OcServerCommandRejected.badRequest("the portal has no host in the loaded world");
+    }
+
+    // The entity or building a mounted portal component hangs off; null for a component no
+    // loaded host carries (a placed gate never gets here — it answers through its location).
+    @Nullable
+    private Object portalHost(@NonNull OcEnginePortalInstance portal) {
+        for (OcEngineDimension dimension : engine.dimensions()) {
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                    if (entity.getPortals().contains(portal))
+                        return entity;
+                }
+
+                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                    if (building.getPortals().contains(portal))
+                        return building;
+                }
+            }
+        }
+        return null;
+    }
+
     // Offers one order onto a queue and returns it (the fluent form keeps the translation arms
     // one-liners). Offering is the whole handoff — the order progress system picks the queue up on
     // the next tick.
+
     private <O extends OcEngineApiOrder> O offer(@NonNull OcEngineApiOrderQueue<OcEngineApiOrder> queue,
             @NonNull O order) {
         queue.offer(order);
@@ -1373,6 +1689,15 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     private void requireCoveredInputs(@NonNull OcEngineInventoryInstance input,
             @NonNull Iterable<OcEngineApiItemStack> inputs,
             @NonNull OcGggIntegerNumber batches, @NonNull String recipeKey) {
+        requireCoveredInputs(input, inputs, batches, recipeKey, "");
+    }
+
+    // The same gate with a trailing hint on the refusal (BUILD names the pack the materials
+    // must sit in; the player's goods usually wait in a warehouse, not on the builder).
+    private void requireCoveredInputs(@NonNull OcEngineInventoryInstance input,
+            @NonNull Iterable<OcEngineApiItemStack> inputs,
+            @NonNull OcGggIntegerNumber batches, @NonNull String recipeKey,
+            @NonNull String hint) {
         var missing = new ArrayList<String>();
 
         for (OcEngineApiItemStack stack : inputs) {
@@ -1391,7 +1716,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         if (!missing.isEmpty())
             throw OcServerCommandRejected.badRequest("insufficient inputs for " + recipeKey
-                    + ": " + String.join(", ", missing));
+                    + ": " + String.join(", ", missing) + hint);
     }
 
     // The carrier's anchor pack (first inventory); the goods side of LOAD/UNLOAD.
@@ -1427,8 +1752,97 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // progress and pending summaries of one owned entity's mixed queue.
     @NonNull
     public Map<@NonNull String, @NonNull Object> orderSnapshot(long playerId, long entityId) {
-        var entity = requireOwnedEntity(entityId, playerId);
-        return orderFrameService.snapshot(entity.getOrderQueue());
+        return orderSnapshot(playerId, entityId, null);
+    }
+
+    // The same snapshot for a component queue: with componentId the queue is that factory or
+    // builder arm's (the host id, entity or building, must name the arm's owner); without it the
+    // entity host's own mixed queue. A building host has no queue of its own, so a building id
+    // without an arm is refused under the shared 400 contract. Same shape as the entity host's.
+    @NonNull
+    public Map<@NonNull String, @NonNull Object> orderSnapshot(long playerId, long entityId,
+            @Nullable Long componentId) {
+        return orderFrameService.snapshot(resolveQueue(entityId, componentId, playerId));
+    }
+
+    // The queue the queue commands (PAUSE/RESUME/CANCEL_ORDERS) and the orders snapshot act on:
+    // with componentId the factory or builder arm's queue, without it the entity host's own
+    // mixed queue. The host id names the arm's owner when both travel — a mismatch is refused
+    // rather than guessed.
+    @NonNull
+    private OcEngineOrderQueue<OcEngineApiOrder> resolveQueue(@Nullable Long hostId,
+            @Nullable Long componentId, long playerId) {
+        if (componentId == null) {
+            if (resolveBuilding(hostId) != null)
+                throw OcServerCommandRejected.badRequest("a building host has no queue of its own:"
+                        + " name its factory or builder arm's componentId");
+
+            var entity = requireOwnedEntity(hostId, playerId);
+            return OcEngineOrderQueue.engine(entity.getOrderQueue());
+        }
+
+        var component = resolveComponent(componentId);
+        Object owner;
+        OcEngineApiOrderQueue<OcEngineApiOrder> queue;
+
+        if (component instanceof OcEngineFactoryInstance factory) {
+            owner = factory.getOwner();
+            queue = factory.getOrderQueue();
+        } else if (component instanceof OcEngineBuilderInstance builder) {
+            owner = builder.getOwner();
+            queue = builder.getOrderQueue();
+        } else {
+            throw OcServerCommandRejected.badRequest("component i" + componentId
+                    + " is not a factory or a builder arm");
+        }
+
+        long ownerApiId;
+        if (owner instanceof OcEngineEntityInstance entity) {
+            ownerApiId = apiId(entity.getId());
+            requireOwnedInstance(entity, playerId);
+        } else if (owner instanceof OcEngineBuildingInstance building) {
+            // Buildings carry no owner table: every player may act on a building's components.
+            ownerApiId = apiId(building.getId());
+        } else {
+            throw OcServerCommandRejected.notFound("the component i" + componentId
+                    + " has no loaded owner");
+        }
+
+        if (hostId != null && hostId != ownerApiId)
+            throw OcServerCommandRejected.badRequest("component i" + componentId
+                    + " does not hang off the host i" + hostId);
+
+        return OcEngineOrderQueue.engine(queue);
+    }
+
+    // cancel-orders on one queue: the whole queue goes (current dropped, pending cleared). A
+    // started build order refunds its consumed inputs and demolishes its site body (cancel =
+    // demolish + refund); a production order needs no refund — its payment is atomic per batch.
+    private void cancelQueue(@NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        demolishStartedBuild(queue.getCurrent().get().orElse(null));
+
+        // The API face carries no cancel contract (see OcEngineApiOrderQueue): cancel with the
+        // plain primitives — drop the executing order and reset its progress.
+        queue.getCurrent().set(null);
+        queue.getProgress().set(OcEngineAmounts.ZERO);
+        queue.clear();
+    }
+
+    // The started build order's cancellation: the paid materials go back to the builder's input
+    // pack and the site body leaves the world. No-op for every other current order.
+    private void demolishStartedBuild(@Nullable OcEngineApiOrder current) {
+        if (!(current instanceof OcEngineBuildOrder build) || !build.isStarted()
+                || build.getBuilding() == null)
+            return;
+
+        for (var stack : build.getRecipe().getInput()) {
+            OcEngineInventoryAccess.put(build.getInput(), resolveItem(stack.getType().getNameKey()),
+                    OcEngineAmounts.natural(stack.getAmount()));
+        }
+        var ghost = build.getBuilding();
+        if (ghost.getChunk() != null) {
+            ghost.getChunk().removeBuilding(ghost);
+        }
     }
 
     // The player entity snapshot for the GET /private/oc/player/entity endpoint: id, dimension
@@ -1512,26 +1926,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // the same tick the batch's outputs land), so an in-flight order carries no separated
     // materials; pending orders never started and simply clear.
     private void cancelEntityOrders(@NonNull OcEngineEntityInstance entity) {
-        var queue = entity.getOrderQueue();
-        var current = entity.getOrderQueue().getCurrent().get().orElse(null);
-
-        if (current instanceof OcEngineBuildOrder build && build.isStarted()
-                && build.getBuilding() != null) {
-            for (var stack : build.getRecipe().getInput()) {
-                OcEngineInventoryAccess.put(build.getInput(), resolveItem(stack.getType().getNameKey()),
-                        OcEngineAmounts.natural(stack.getAmount()));
-            }
-            var ghost = build.getBuilding();
-            if (ghost.getChunk() != null) {
-                ghost.getChunk().removeBuilding(ghost);
-            }
-        }
-
-        // The API face carries no cancel contract (see OcEngineApiOrderQueue): cancel with the
-        // plain primitives — drop the executing order and reset its progress.
-        queue.getCurrent().set(null);
-        queue.getProgress().set(OcEngineAmounts.ZERO);
-        queue.clear();
+        cancelQueue(OcEngineOrderQueue.engine(entity.getOrderQueue()));
     }
 
     private void cancelInstruction(@NonNull OcServerApiCommand command) {
@@ -3264,6 +3659,34 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             dto.setDestinationY(destination.getY());
         }
         return dto;
+    }
+
+    // The persistence variant of portal(): the same identity (type, dimension, anchor and
+    // destination link) with the EXACT flow budget — the wire payload quantizes it, a restored
+    // gate must not start on a rounded budget.
+    @Override
+    public @NonNull OcServerApiPortalDoc portalDoc(@NonNull OcEnginePortalInstance portal) {
+        var doc = new OcServerApiPortalDoc();
+        doc.setId(apiId(portal.getId()));
+        doc.setTypeName(portal.getType().getNameKey());
+        doc.setFlow(decimal(portal.getFlow()));
+
+        var location = portal.getLocation();
+        if (location == null)
+            return doc;
+
+        doc.setDimensionId(dimensionIdOf((OcEngineDimension) location.getDimension()));
+        doc.setX(location.getX());
+        doc.setY(location.getY());
+
+        var destination = portal.getDestination();
+        if (destination != null) {
+            doc.setDestinationDimensionId(
+                    dimensionIdOf((OcEngineDimension) destination.getDimension()));
+            doc.setDestinationX(destination.getX());
+            doc.setDestinationY(destination.getY());
+        }
+        return doc;
     }
 
     // The exact decimal spelling of an engine quantity — the wire contract for every String-typed

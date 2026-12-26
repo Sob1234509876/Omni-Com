@@ -57,6 +57,7 @@ public final class OcServerTestSupport {
         public final OcServerTestDaos.MapEntityDao entityDao = new OcServerTestDaos.MapEntityDao();
 
         public final OcServerTestDaos.MapBuildingDao buildingDao = new OcServerTestDaos.MapBuildingDao();
+        public final OcServerTestDaos.MapPortalDocDao portalDao = new OcServerTestDaos.MapPortalDocDao();
 
         public final OcServerTestDaos.MapInstructionDao instructionDao = new OcServerTestDaos.MapInstructionDao();
 
@@ -99,6 +100,7 @@ public final class OcServerTestSupport {
             var eventBus = new OcServerEventBusService(new ObjectMapper(), this::snapshotOfDimension);
 
             engineService = new OcServerEngineService(engine, worldDao, entityDao, buildingDao,
+                    portalDao,
                     instructionDao, chunkDao, tilePalette, dirtyTracker,
                     tickCollector, orderFrameService, eventBus, properties);
             engineService.afterPropertiesSet();

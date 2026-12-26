@@ -25,6 +25,7 @@ public enum OcServerApiCommandType {
     LOAD,
     UNLOAD,
     PORTAL,
+    ENTER_PORTAL,
     BOARD,
     DEBARK,
     INSTRUCTION_SET,

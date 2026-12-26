@@ -37,6 +37,7 @@ public class OcRegistryEntry {
     public static final String DECELERATION_SPEED_FIELD = "decelerationSpeed";
     public static final String ROTATION_SPEED_FIELD = "rotationSpeed";
     public static final String CATEGORY_FIELD = "category";
+    public static final String TURRET_RANGE_FIELD = "turretRange";
 
     @NonNull
     private String name;
@@ -82,5 +83,12 @@ public class OcRegistryEntry {
     // stock from it.
     @Nullable
     private java.util.List<@NonNull OcRegistryInput> inputs;
+
+    // The weapon range of a turret-carrying entity or building type, in tiles: the largest
+    // bullet lifespan x speed over its turrets (the range OcEngineCombatSystem derives for
+    // target acquisition). The client draws the selection range circle from it. Absent on
+    // types without a turret and on every other kind.
+    @Nullable
+    private Double turretRange;
 
 }

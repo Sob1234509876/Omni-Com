@@ -221,6 +221,42 @@ public class OcEngineInstances {
         return instance;
     }
 
+    // Stands a gate back up where a persisted document says it stood. The one placement path
+    // that skips the site rule on purpose: a standing gate is the record (like a restored
+    // building, which also lands without a ground check), and the tiles it stands on were
+    // buildable when the player raised it — a regenerated or re-archived chunk disagreeing must
+    // not silently eat the player's gate. Every other placement goes through spawnPortal.
+    @NonNull
+    public OcEnginePortalInstance restorePortal(@NonNull OcEngine engine,
+            @NonNull OcEngineDimension dimension, @NonNull OcEnginePortal type,
+            long tileX, long tileY) {
+        var instance = instantiate(engine, type);
+        instance.setLocation(new OcEngineLocation(dimension, tileX, tileY));
+        dimension.getPortals().add(instance);
+        return instance;
+    }
+
+    // Lifts a placed gate off the world (the demolition path). A mounted portal component is
+    // not a placed gate and is ignored. Returns whether a gate left its dimension.
+    public boolean removePortal(@NonNull OcEngine engine, @NonNull OcEnginePortalInstance portal) {
+        for (var dimension : engine.dimensions()) {
+            if (dimension.getPortals().remove(portal)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether the instance stands on some dimension's placed portal list.
+    public boolean isPlaced(@NonNull OcEngine engine, @NonNull OcEnginePortalInstance portal) {
+        for (var dimension : engine.dimensions()) {
+            if (dimension.getPortals().contains(portal)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @NonNull
     public OcEngineTurretInstance instantiate(@NonNull OcEngine engine,
             @NonNull OcEngineTurret type) {

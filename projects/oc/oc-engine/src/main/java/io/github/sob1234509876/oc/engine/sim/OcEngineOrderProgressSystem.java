@@ -34,7 +34,9 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineBoardOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
+import io.github.sob1234509876.oc.engine.order.OcEnginePortalOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineTrainOrder;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import lombok.NonNull;
@@ -153,8 +155,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             return;
         }
         promote(engine, queue, owner);
-        if (timedOut(engine, queue)) {
-            queue.clearCurrent();
+        if (expire(engine, queue)) {
             promote(engine, queue, owner);
         }
         OcEngineApiOrder current = currentOf(queue);
@@ -172,6 +173,15 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
     private final java.util.ArrayDeque<OcEnginePortalInstance> unpairedGates =
             new java.util.ArrayDeque<>();
 
+    // Puts a gate back into the pairing queue — the restore path of a persisted gate whose
+    // document carries no destination: it stood unpaired when the server stopped, so the next
+    // completion pairs with it like it would have before. Idempotent.
+    public void awaitPeer(@NonNull OcEnginePortalInstance gate) {
+        if (!unpairedGates.contains(gate)) {
+            unpairedGates.add(gate);
+        }
+    }
+
     // Build orders advance by the builder speed; completion places the building. A freshly
     // promoted order whose footprint forbids the recipe output is dropped before anything is
     // paid and the next pending order takes over.
@@ -183,8 +193,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             return;
         }
         promote(engine, queue, owner);
-        if (timedOut(engine, queue)) {
-            queue.clearCurrent();
+        if (expire(engine, queue)) {
             promote(engine, queue, owner);
         }
         if (dropBlockedBuild(engine, queue)) {
@@ -284,8 +293,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             return;
         }
         promote(engine, queue, entity);
-        if (timedOut(engine, queue)) {
-            queue.clearCurrent();
+        if (expire(engine, queue)) {
             promote(engine, queue, entity);
         }
         OcEngineApiOrder current = currentOf(queue);
@@ -297,6 +305,8 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             advanceUnitWork(engine, queue, order.getAction());
         } else if (current instanceof OcEngineBoardOrder order) {
             advanceBoard(engine, order, entity);
+        } else if (current instanceof OcEnginePortalOrder order) {
+            advancePortalOrder(engine, order, entity, queue);
         } else if (current instanceof OcEngineApiDebarkOrder order) {
             advanceUnitWork(engine, queue, () -> executeDebark(engine, order, entity));
         }
@@ -326,7 +336,8 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         if (currentOf(queue) != null || queue.isEmpty()) {
             return;
         }
-        OcEngineApiOrder next = queue.poll();
+        // The urgent order (an interrupting movement order) runs ahead of the pending head.
+        OcEngineApiOrder next = queue.pollNext();
         if (next == null) {
             return;
         }
@@ -339,6 +350,119 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
                 queue.clearCurrent();
             }
         }
+    }
+
+    // The timeout drop with its outcome stamped: the order leaves as "timeout" so the order
+    // frames can tell it from a completion.
+    private boolean expire(@NonNull OcEngine engine,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        if (!timedOut(engine, queue)) {
+            return false;
+        }
+        if (currentOf(queue) instanceof OcEngineOrder order) {
+            order.setOutcome("timeout");
+        }
+        queue.clearCurrent();
+        return true;
+    }
+
+    // One tick of the portal order (the ENTER_PORTAL command). The walk half plans its route on
+    // the first tick — A* from the executor's tile to the target ring tile, written onto an
+    // order-owned move order like a chase route — and follows it through the movement system's
+    // step primitive (terrain slide, collision resolution and stall budget included), one work
+    // unit per tick the body moved. Inside the arrival radius the send half takes over and
+    // retries every tick until the portal takes the entity. An executor standing in another
+    // dimension than the gate skips the walk (there is no route across dimensions) and goes
+    // straight to the send — the PORTAL command's own semantics.
+    private void advancePortalOrder(@NonNull OcEngine engine,
+            @NonNull OcEnginePortalOrder order, @NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineOrderQueue<OcEngineApiOrder> queue) {
+        var portal = order.getPortal();
+        var gateLocation = portal.getLocation();
+        OcEngineChunk chunk = entity.getChunk();
+        // A placed gate that left the world (demolition) strands the order; a mounted component
+        // (no location of its own) is sent straight through, like the PORTAL command does.
+        boolean gateGone = gateLocation != null && !OcEngineInstances.isPlaced(engine, portal);
+        if (gateGone || chunk == null) {
+            fail(queue, order);
+            return;
+        }
+        OcEngineDimension dimension = OcEngineChunkAccess.dimensionOf(engine, chunk);
+        OcEngineDimension gateDimension = gateLocation == null ? null
+                : (OcEngineDimension) gateLocation.getDimension();
+        if (gateDimension == dimension && !order.isArrived()) {
+            var target = order.getTarget();
+            if (target == null) {
+                fail(queue, order);
+                return;
+            }
+            int startX = (int) Math.floor(entity.getLocation().getX());
+            int startY = (int) Math.floor(entity.getLocation().getY());
+            int goalX = (int) target.getX();
+            int goalY = (int) target.getY();
+            var route = order.getRoute();
+            if (route == null) {
+                List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
+                if (startX != goalX || startY != goalY) {
+                    Optional<List<long[]>> path = finder(engine, gateDimension)
+                            .findPath(startX, startY, goalX, goalY);
+                    if (path.isEmpty()) {
+                        fail(queue, order);
+                        return;
+                    }
+                    for (long[] tile : path.get()) {
+                        waypoints.add(new OcEnginePreciseLocation(gateDimension,
+                                tile[0] + 0.5d, tile[1] + 0.5d));
+                    }
+                }
+                waypoints.add(new OcEnginePreciseLocation(gateDimension, goalX + 0.5d, goalY + 0.5d));
+                route = new OcEngineMoveOrder(order.getIssuer(),
+                        new OcEngineLocation(gateDimension, goalX, goalY));
+                route.getWaypoints().addAll(waypoints);
+                order.setRoute(route);
+                order.setTotalWork(OcEngineAmounts.natural(waypoints.size()));
+            }
+            if (!OcEngineMovementSystem.routeExhausted(route, entity)) {
+                var step = engine.getMovementSystem().stepChase(engine, gateDimension, entity, route);
+                if (step == OcEngineMovementSystem.ChaseStep.WEDGED) {
+                    // The walk outlived its stall budget: the gate cannot be reached.
+                    fail(queue, order);
+                    return;
+                }
+                if (step == OcEngineMovementSystem.ChaseStep.MOVED) {
+                    queue.addProgress(OcEngineAmounts.ONE);
+                }
+                double dx = entity.getLocation().getX() - (goalX + 0.5d);
+                double dy = entity.getLocation().getY() - (goalY + 0.5d);
+                if (dx * dx + dy * dy > OcEnginePortalOrder.ARRIVAL_RADIUS
+                        * OcEnginePortalOrder.ARRIVAL_RADIUS) {
+                    return;
+                }
+            }
+            order.setRoute(null);
+            order.setArrived(true);
+        }
+        switch (engine.getPortalSystem().send(portal, entity)) {
+            case SENT -> queue.clearCurrent();
+            case NO_FLOW -> {
+                // The budget recharges: wait for it, bounded.
+                if (order.getWaitingSince() < 0L) {
+                    order.setWaitingSince(engine.getTick());
+                } else if (engine.getTick() - order.getWaitingSince()
+                        >= OcEnginePortalOrder.FLOW_WAIT_TICKS) {
+                    order.setOutcome("timeout");
+                    queue.clearCurrent();
+                }
+            }
+            default -> fail(queue, order);
+        }
+    }
+
+    // Ends the order as "failed": the engine refused it or could not finish it.
+    private static void fail(@NonNull OcEngineOrderQueue<OcEngineApiOrder> queue,
+            @NonNull OcEngineOrder order) {
+        order.setOutcome("failed");
+        queue.clearCurrent();
     }
 
     // Whether the executing order outlived its timeout budget (0 disables the limit).
@@ -636,7 +760,11 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
                 // FIFO pairing: pair with the oldest unpaired player-built gate; the first
                 // completion stands unpaired awaiting its peer. Each destination carries the
                 // gate it points at in that gate's own dimension.
-                var peer = unpairedGates.poll();
+                // A queued gate that left the world in the meantime is no peer: skip it.
+                OcEnginePortalInstance peer = unpairedGates.poll();
+                while (peer != null && !OcEngineInstances.isPlaced(engine, peer)) {
+                    peer = unpairedGates.poll();
+                }
                 if (peer != null) {
                     peer.setDestination(gate.getLocation());
                     gate.setDestination(peer.getLocation());

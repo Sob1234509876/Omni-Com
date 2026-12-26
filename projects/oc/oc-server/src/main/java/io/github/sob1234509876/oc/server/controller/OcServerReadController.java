@@ -108,12 +108,15 @@ public class OcServerReadController {
 
     // One owned entity's order queue snapshot (current order summary, progress, fraction, state,
     // pending summaries); a client reads it after an entity add and then follows the
-    // order-update websocket frames.
+    // order-update websocket frames. entityId is the host: an entity (its own mixed queue), or
+    // the building a component hangs off — then componentId names the factory/builder arm whose
+    // queue is read (an entity host may name an arm the same way).
     @GetMapping("/private/oc/orders")
     public ResponseEntity<@Nullable Map<@NonNull String, @NonNull Object>> getOrders(@AuthenticationPrincipal @NonNull OsaApiUser me,
-                                                                           @RequestParam("entityId") long entityId) {
+                                                                           @RequestParam("entityId") long entityId,
+                                                                           @RequestParam(value = "componentId", required = false) @Nullable Long componentId) {
         var player = ocServerPlayerService.currentPlayer(me);
-        return ocServerReadService.getOrders(player, entityId);
+        return ocServerReadService.getOrders(player, entityId, componentId);
     }
 
 }

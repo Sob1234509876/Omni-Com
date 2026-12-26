@@ -12,8 +12,10 @@ import lombok.Getter;
 import lombok.NonNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -68,6 +70,80 @@ public class OcEngineOrderQueue<O extends OcEngineApiOrder> implements OcEngineA
 
     public void resume() {
         this.paused = false;
+    }
+
+    // The preemptive slot: a movement order issued with interrupt semantics waits here (inside
+    // the pending side, so it stays visible) and the next promotion takes it ahead of every other
+    // pending order. Cleared by pollNext. Engine internal, not API. Engine side only.
+    @Nullable
+    private O urgent;
+
+    // Orders that left this queue since the frame layer's last scan (completed, dropped, timed
+    // out, interrupted or cancelled). The order frame diff only sees the current value between
+    // two scans, so an order that became current and left inside one tick — or was pulled out of
+    // the pending side — is invisible to it; this record is how its outcome still reaches a
+    // frame. Drained by the server's order frame scan. Engine internal, not API. Engine side only.
+    @NonNull
+    private final java.util.concurrent.ConcurrentLinkedQueue<@NonNull O> ended =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    // The engine face of the interrupt semantics: clears the executing order when it is a
+    // movement-class one, pulls every pending movement-class order, then queues order as the
+    // next one to run. Every other executing or pending order stays untouched, and the pause
+    // state is not touched either (a paused queue keeps the new order pending until resumed).
+    // The implicit chase route of an interrupted attack order goes with it: the combat system
+    // drops the route state of any chase whose order is no longer current.
+    public void interrupt(@NonNull O order) {
+        var current = getCurrent().get().orElse(null);
+
+        if (current != null && OcEngineOrderFamilies.isMovement(current)) {
+            abandon(current, "interrupted");
+            clearCurrent();
+        }
+        for (O pending : List.copyOf(this)) {
+            if (OcEngineOrderFamilies.isMovement(pending)) {
+                abandon(pending, "interrupted");
+                ended.add(pending);
+                remove(pending);
+            }
+        }
+        offer(order);
+        this.urgent = order;
+    }
+
+    // Stamps why an order leaves without completing.
+    private static void abandon(@NonNull OcEngineApiOrder order, @NonNull String outcome) {
+        if (order instanceof OcEngineOrder engineOrder)
+            engineOrder.setOutcome(outcome);
+    }
+
+    // Marks the urgent order as the one the next promotion takes.
+    public void setUrgent(@NonNull O order) {
+        this.urgent = order;
+    }
+
+    // Polls the order the next promotion runs: the urgent one first (pulled out of the pending
+    // side here), otherwise the pending head.
+    @Nullable
+    public O pollNext() {
+        O next = urgent;
+
+        if (next != null) {
+            urgent = null;
+            remove(next);
+            return next;
+        }
+        return pending.poll();
+    }
+
+    // Takes the orders that left the queue since the last call.
+    @NonNull
+    public List<@NonNull O> drainEnded() {
+        var out = new ArrayList<@NonNull O>();
+
+        ended.forEach(out::add);
+        ended.clear();
+        return out;
     }
 
     // ---------------------------------------------------------------------
@@ -277,6 +353,7 @@ public class OcEngineOrderQueue<O extends OcEngineApiOrder> implements OcEngineA
 
     // Completes or drops the current order: idle again, progress reset, start stamp cleared.
     public void clearCurrent() {
+        getCurrent().get().ifPresent(ended::add);
         this.startedTick = -1L;
         this.progress.set(OcEngineAmounts.ZERO);
         this.current.set(null);

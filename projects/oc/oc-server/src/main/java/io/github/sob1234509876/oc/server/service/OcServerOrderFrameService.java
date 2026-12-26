@@ -22,7 +22,9 @@ import io.github.sob1234509876.oc.engine.api.order.OcEngineApiUnloadOrder;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
+import io.github.sob1234509876.oc.engine.order.OcEngineOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
+import io.github.sob1234509876.oc.engine.order.OcEnginePortalOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
@@ -30,6 +32,7 @@ import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
+import org.jetbrains.annotations.Nullable;
 import lombok.RequiredArgsConstructor;
 
 import java.util.ArrayList;
@@ -65,7 +68,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 //
 // Frame shape (JSON, one map per frame, pushed to the host's dimension subscribers):
 // {"event":"order-update","hostKind":"entity|factory|builder","hostId":n,
-// "current":{...}|null,"progress":"12","fraction":0.42,"state":"queued|running|done|timeout|dropped"}.
+// "current":{...}|null,"progress":"12","fraction":0.42,"state":"queued|running|done|timeout|dropped",
+// "pending":n}.
 // The current payload is a hand-built map of JSON-safe fields (summarizeOrder) — the engine order
 // objects are never handed to Jackson directly, they would drag the whole engine graph into the
 // serializer.
@@ -203,8 +207,14 @@ public class OcServerOrderFrameService {
         var current = queue.getCurrent().get().orElse(null);
         var progress = progressOf(queue);
         var snapshot = snapshots.computeIfAbsent(queue, key -> new QueueSnapshot());
+        // The order the previous scan saw executing, and the orders the engine reports as ended
+        // since (OcEngineOrderQueue#drainEnded): a same-tick promote-and-drop, a pulled pending
+        // order or an interrupted one never shows as a current change, so their outcome rides
+        // its own frame below.
+        var previousCurrent = snapshot.current;
+        var ended = OcEngineOrderQueue.engine(queue).drainEnded();
 
-        boolean currentChanged = snapshot.current != current;
+        boolean currentChanged = previousCurrent != current;
         boolean strideFired = tick > 0L
                 && tick % Math.max(1L, ocServerPropertyComponent.getOrderProgressStrideTicks()) == 0L;
         // compareTo is the value compare; the wire renders progress as decimal strings either way.
@@ -215,18 +225,20 @@ public class OcServerOrderFrameService {
         var observedProgress = snapshot.observedProgress;
         snapshot.observedProgress = progress;
 
-        if (!currentChanged && !(progressChanged && strideFired))
-            return;
-
-        String state;
-        if (currentChanged && current == null) {
-            // The queue just cleared: timeout when the budget of the order we last saw had already
-            // run out (best-effort — see the class comment), dropped when that order cannot have
-            // finished even in its final tick, done otherwise.
-            if (snapshot.timeoutTicks > 0L && snapshot.startedTick >= 0L
-                    && snapshot.startedTick + snapshot.timeoutTicks < tick) {
-                state = "timeout";
-            } else if (movementOwned(snapshot.current)) {
+        if (currentChanged || (progressChanged && strideFired)) {
+            String state;
+            if (currentChanged && current == null) {
+                // The queue just cleared: the engine's own word first ("interrupted", "failed",
+                // "timeout" — stamped on the order where it ended), then the best-effort reads:
+                // timeout when the budget of the order we last saw had already run out, dropped
+                // when that order cannot have finished even in its final tick, done otherwise.
+                var outcome = outcomeOf(previousCurrent);
+                if (outcome != null) {
+                    state = outcome;
+                } else if (snapshot.timeoutTicks > 0L && snapshot.startedTick >= 0L
+                        && snapshot.startedTick + snapshot.timeoutTicks < tick) {
+                    state = "timeout";
+                } else if (movementOwned(previousCurrent)) {
                 // The movement and combat systems own these orders' progress: a march consumes
                 // waypoints at the walker's speed and its arrival tick both finishes the last
                 // stretch and clears the queue, so the remaining-work bound (one progress unit)
@@ -234,35 +246,40 @@ public class OcServerOrderFrameService {
                 // reported on every move. Their genuine failures are same-tick promotion drops
                 // the scan never sees; the stall-budget kill stays silent, as it always was.
                 state = "done";
+                } else {
+                    // The queue progress resets the moment the order leaves, so the previous scan's
+                    // record is the freshest observation of it. Since then the executor gained at
+                    // most one tick's worth of work; remaining work beyond that marks an order the
+                    // engine dropped — the promote+drop pair inside one tick never shows as a current
+                    // change between two scans, so this read is the only feedback the client gets.
+                    var remaining = OcEngineAmounts.subtractClamped(
+                            previousCurrent.getTotalWork(), observedProgress);
+                    state = remaining.compareTo(gainPerTick) > 0 ? "dropped" : "done";
+                }
+            } else if (current != null) {
+                state = isComplete(current, progress) ? "done" : "running";
             } else {
-                // The queue progress resets the moment the order leaves, so the previous scan's
-                // record is the freshest observation of it. Since then the executor gained at
-                // most one tick's worth of work; remaining work beyond that marks an order the
-                // engine dropped — the promote+drop pair inside one tick never shows as a current
-                // change between two scans, so this read is the only feedback the client gets.
-                var remaining = OcEngineAmounts.subtractClamped(
-                        snapshot.current.getTotalWork(), observedProgress);
-                state = remaining.compareTo(gainPerTick) > 0 ? "dropped" : "done";
+                // Idle with pending work the next tick promotes; idle with nothing is plain done.
+                state = queue.isEmpty() ? "done" : "queued";
             }
-        } else if (current != null) {
-            state = isComplete(current, progress) ? "done" : "running";
-        } else {
-            // Idle with pending work the next tick promotes; idle with nothing is plain done.
-            state = queue.isEmpty() ? "done" : "queued";
+
+            frames.add(new OrderFrame(dimensionId,
+                    frameOf(kind, hostId, state, current, progress, queue)));
+            snapshot.progress = progress;
         }
 
-        var frame = new LinkedHashMap<String, Object>();
-        frame.put("event", "order-update");
-        frame.put("hostKind", kind.wire);
-        frame.put("hostId", hostId);
-        frame.put("current", (current == null ? null : summarizeOrder(current, queue.isPaused())));
-        frame.put("progress", OcServerEngineService.decimal(progress));
-        frame.put("fraction", queue.getProgressFraction());
-        frame.put("state", state);
-        frames.add(new OrderFrame(dimensionId, frame));
+        // The orders that ended without the scan seeing them leave: one frame each, carrying the
+        // ended order as the current payload and its outcome as the state. The order whose
+        // current-to-idle transition the frame above just reported is not repeated.
+        for (var order : ended) {
+            var outcome = outcomeOf(order);
+            if (outcome == null || (order == previousCurrent && currentChanged && current == null))
+                continue;
+            frames.add(new OrderFrame(dimensionId,
+                    frameOf(kind, hostId, outcome, order, progress, queue)));
+        }
 
         snapshot.current = current;
-        snapshot.progress = progress;
         if (current != null) {
             // The started tick is engine private; read it through the engine face for the timeout
             // bookkeeping only. Every engine queue is an OcEngineOrderQueue, so this never trips.
@@ -274,13 +291,39 @@ public class OcServerOrderFrameService {
         }
     }
 
+    // One order-update frame: host, the order the state is about (null = the queue is idle),
+    // the queue's progress of the moment and the pending count ("+N queued" on the client).
+    @NonNull
+    private Map<@NonNull String, @NonNull Object> frameOf(@NonNull HostKind kind, long hostId,
+            @NonNull String state, @Nullable OcEngineApiOrder about,
+            @NonNull OcGggIntegerNumber progress,
+            @NonNull OcEngineApiOrderQueue<OcEngineApiOrder> queue) {
+        var frame = new LinkedHashMap<String, Object>();
+        frame.put("event", "order-update");
+        frame.put("hostKind", kind.wire);
+        frame.put("hostId", hostId);
+        frame.put("current", (about == null ? null : summarizeOrder(about, queue.isPaused())));
+        frame.put("progress", OcServerEngineService.decimal(progress));
+        frame.put("fraction", queue.getProgressFraction());
+        frame.put("state", state);
+        frame.put("pending", queue.size());
+        return frame;
+    }
+
+    // The engine's own record of how an order ended, or null for a completion / a foreign order.
+    @Nullable
+    private static String outcomeOf(@Nullable OcEngineApiOrder order) {
+        return order instanceof OcEngineOrder engineOrder ? engineOrder.getOutcome() : null;
+    }
+
     // Whether the cleared order belongs to the movement/combat family whose progress the
     // movement and combat systems own at the walker's pace: the remaining-work bound cannot
     // read them (see the clear branch in observe).
     private static boolean movementOwned(@NonNull OcEngineApiOrder order) {
         return order instanceof OcEngineApiMoveOrder
                 || order instanceof OcEngineApiAttackMoveOrder
-                || order instanceof OcEngineApiAttackOrder;
+                || order instanceof OcEngineApiAttackOrder
+                || order instanceof OcEnginePortalOrder;
     }
 
     // The per-tick work bound of a factory queue's executor: batch size times speed multiplier,
@@ -360,6 +403,13 @@ public class OcServerOrderFrameService {
             out.put("destinationX", move.getDestination().getX());
             out.put("destinationY", move.getDestination().getY());
         }
+        if (order instanceof OcEnginePortalOrder enter) {
+            // The gate (component api id) and the ring tile the executor walks to first; the
+            // tile slots are null when the gate is sealed in (the order fails on its first tick).
+            out.put("portalId", apiId(enter.getPortal().getId()));
+            out.put("targetX", enter.getTarget() == null ? null : enter.getTarget().getX());
+            out.put("targetY", enter.getTarget() == null ? null : enter.getTarget().getY());
+        }
         if (order instanceof OcEngineApiAttackOrder attack) {
             out.put("targetId", apiId(attack.getTarget().getId()));
         }
@@ -404,6 +454,7 @@ public class OcServerOrderFrameService {
     // The lowercase wire name of an order type.
     public static String typeName(@NonNull OcEngineApiOrder order) {
         if (order instanceof OcEngineApiAttackMoveOrder) return "attack-move";
+        if (order instanceof OcEnginePortalOrder) return "enter-portal";
         if (order instanceof OcEngineApiMoveOrder) return "move";
         if (order instanceof OcEngineApiAttackOrder) return "attack";
         if (order instanceof OcEngineApiTrainOrder) return "train";

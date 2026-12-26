@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.server.api.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -48,8 +49,18 @@ public class OcServerApiBuilding implements OcInstanceView {
     private long id;
     // Under-construction site body (translucent on the client, inoperable, no regeneration):
     // a Mongo document predating the field binds false (a complete building), which is exactly
-    // the old-document compatibility the restore completion relies on.
+    // the old-document compatibility the restore completion relies on. The wire key is pinned
+    // to "isBuilding": Lombok's isBuilding() getter would otherwise serialize as "building",
+    // which is not what the client reads (a site body never showed as one).
     private boolean isBuilding;
+
+    // The getter carries the wire key (not the field): Jackson derives the property from the
+    // accessor, so only an accessor-level annotation renames it.
+    @JsonProperty(IS_BUILDING_FIELD)
+    @Override
+    public boolean isBuilding() {
+        return isBuilding;
+    }
     @NonNull
     private String typeName;
     private long dimensionId;

@@ -3,6 +3,7 @@ package io.github.sob1234509876.oc.server.configuration;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.OcEnginePlugins;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDocDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
 import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiWorld;
@@ -95,6 +96,7 @@ public class OcServerEngineConfiguration {
                                                        @NonNull OcServerApiWorldDao worldDao,
                                                        @NonNull OcServerApiEntityDao entityDao,
                                                        @NonNull OcServerApiBuildingDao buildingDao,
+                                                       @NonNull OcServerApiPortalDocDao portalDao,
                                                        @NonNull OcServerApiInstructionDao instructionDao,
                                                        @NonNull OcServerFtpChunkDao chunkDao,
                                                        @NonNull OcServerTilePaletteService tilePaletteService,
@@ -103,7 +105,7 @@ public class OcServerEngineConfiguration {
                                                        @NonNull OcServerOrderFrameService orderFrameService,
                                                        @NonNull OcServerEventBusService eventBusService,
                                                        @NonNull OcServerPropertyComponent ocServerPropertyComponent) {
-        return new OcServerEngineService(engine, worldDao, entityDao, buildingDao, instructionDao,
+        return new OcServerEngineService(engine, worldDao, entityDao, buildingDao, portalDao, instructionDao,
                 chunkDao, tilePaletteService, dirtyTracker, tickCollector, orderFrameService,
                 eventBusService, ocServerPropertyComponent);
     }
