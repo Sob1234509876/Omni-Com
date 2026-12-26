@@ -16,7 +16,10 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   overrides it. One entry point, `OcEngineCombatSystem.rangeOf`, feeds
   the target acquisition, the engagement range and the `turretRange`
   the registry serves, so the circle the client draws for a selected
-  unit is the range its turret really fires at.
+  unit is the range its turret really fires at. The circle is drawn
+  for every selected unit the registry gives a `turretRange`, whether or
+  not the type has a turret texture of its own (it used to be tied to
+  the turret texture list, so a soldier or a demon showed none).
 - Selecting a unit on an `attack` order draws a line from the unit to
   its target (the target's interpolated position, or the footprint
   centre for a building). The target comes from the order snapshot's

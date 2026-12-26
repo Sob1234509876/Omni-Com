@@ -446,8 +446,8 @@ export class GameRenderer {
   }
 
   /**
-   * 炮塔射程圈：每个选中的带炮塔单位（实体的 turretRotation 非 null 且类型可见炮塔；
-   * 炮台建筑同理）以显示位置为圆心画一圈空心圆，半径 = 注册表下发的 turretRange（瓦 ×
+   * 炮塔射程圈：每个选中的、注册表下发了 turretRange 的单位（实体与建筑同理；
+   * 与是否画炮塔材质无关）以显示位置为圆心画一圈空心圆，半径 = 注册表下发的 turretRange（瓦 ×
    * tileSize），阵营色 × 低透明度细线。注册表没下发射程的类型不画（客户端不猜公式）。
    */
   private drawTurretRanges(ctx: CanvasRenderingContext2D): void {
@@ -462,7 +462,8 @@ export class GameRenderer {
       const range = turretRangeOf(unit?.typeName ?? "");
       if (unit === undefined || range === null) continue;
       if (unit.dimensionId !== dimension) continue;
-      if (unit.turretRotation === null || !turretVisible(unit.typeName)) continue;
+      // 射程圈只看注册表有没有下发射程：与「画不画炮塔材质」无关（士兵、恶魔这类没有专属
+      // 炮塔材质的单位同样有武器，选中时也要看到射程圈）
       const center =
         entity !== undefined
           ? (interp.displayOf(id) ?? { x: entity.x, y: entity.y })
