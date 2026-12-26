@@ -7,6 +7,7 @@ import {
   mouseScreen,
   pingMs,
   serverAddress,
+  serverTps,
   setDebugMode,
 } from "../game/debug";
 import { gameCamera } from "../game/camera";
@@ -15,7 +16,7 @@ import { bootstrap, currentDimension } from "../game/state";
 /**
  * F3 调试浮层（左上角）：F3 切换显示/隐藏（preventDefault）。行数据源：
  * Server（默认打码，悬浮显示 oc.base-url 或同源代理说明）/ Ping（5s 采样 RTT）/
- * Engine / Map（bootstrap）/ Dimension（当前维度名）/ Position（鼠标世界坐标，
+ * TPS（服务端最近一秒实测 tick 数，随 ping 采样）/ Engine / Map（bootstrap）/ Dimension（当前维度名）/ Position（鼠标世界坐标，
  * 由输入模块的画布屏幕坐标经相机换算）。末行为 Debug 模式开关：开 = 弹诊断类
  * toast（任务发送/受理/丢弃流转），关 = normal 模式安静；localStorage 持久化。
  */
@@ -59,6 +60,11 @@ const rows = computed(() => [
   {
     label: t("oc.game.debug.ping"),
     value: pingMs.value >= 0 ? `${pingMs.value}ms` : "-",
+    reveal: false,
+  },
+  {
+    label: t("oc.game.debug.tps"),
+    value: serverTps.value >= 0 ? serverTps.value.toFixed(0) : "-",
     reveal: false,
   },
   { label: t("oc.game.debug.engine"), value: engineName.value, reveal: false },

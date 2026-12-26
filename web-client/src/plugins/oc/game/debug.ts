@@ -19,6 +19,12 @@ export const pingMs = ref(-1);
 /** 粗时钟偏移（服务端 - 本地，毫秒），对齐参考用 */
 export const clockOffsetMs = ref(0);
 
+/**
+ * 最近一次采样到的服务端 TPS（最近一秒实测完成的 tick 数），-1 = 尚未测到 / 旧服务端不带。
+ * 随 ping 采样更新（5s 一次）：它是采样时刻的瞬时值，两次采样之间的短暂卡顿看不到
+ */
+export const serverTps = ref(-1);
+
 /** 鼠标悬停的画布屏幕坐标（画布内标志）——输入模块写入 */
 export const mouseScreen = ref({ x: 0, y: 0, inside: false });
 
@@ -40,11 +46,13 @@ let timer: number | null = null;
 async function samplePing(): Promise<void> {
   const started = performance.now();
   try {
-    const { serverTime } = await getPing();
+    const { serverTime, tps } = await getPing();
     pingMs.value = Math.round(performance.now() - started);
+    serverTps.value = typeof tps === "number" ? tps : -1;
     clockOffsetMs.value = serverTime - (started + (performance.now() - started)) / 2;
   } catch {
     pingMs.value = -1;
+    serverTps.value = -1;
   }
 }
 

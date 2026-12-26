@@ -7,6 +7,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
       debug: {
         server: "Server",
         ping: "Ping",
+        tps: "TPS",
         engine: "Engine",
         map: "Map",
         dimension: "Dimension",
@@ -14,7 +15,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         mode: "Debug 模式",
         modeOn: "开（弹任务流转）",
         modeOff: "关",
-        hint: "F3 开关 · Server 行悬浮显示真实地址",
+        hint: "F3 开关 · Server 行悬浮显示真实地址 · TPS 为最近一秒实测值（满速 10）",
       },
       tools: {
         dimension: "维度切换",
@@ -140,6 +141,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
       debug: {
         server: "Server",
         ping: "Ping",
+        tps: "TPS",
         engine: "Engine",
         map: "Map",
         dimension: "Dimension",
@@ -147,7 +149,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         mode: "Debug mode",
         modeOn: "On (task flow toasts)",
         modeOff: "Off",
-        hint: "F3 to toggle · hover the Server row for the real address",
+        hint: "F3 to toggle · hover the Server row for the real address · TPS is the measured tick count of the last second (10 at full speed)",
       },
       tools: {
         dimension: "Dimensions",

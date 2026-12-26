@@ -544,8 +544,40 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // the tick used to freeze the whole simulation with zero log output (the staged opening-base
     // spawn died exactly this way and took the ticks, the dirty pushes and the saves with it).
     // Log and keep scheduling instead.
+    // The ticks completed over the last second (ticks per second), measured — not the configured
+    // rate: a tick that overruns (a restore, a wide A* search) shows here as the number dropping
+    // under 10. The timestamps of the recent ticks are kept in a small ring; the count is taken
+    // over the window on demand. Written on the tick thread, read by REST threads: a long ring
+    // slot written whole is race-free enough for a display figure.
+    @NonNull
+    private final long[] recentTickNanos = new long[TPS_WINDOW_MAX_TICKS];
+
+    // The window the TPS is counted over, and a ceiling on the ticks it can hold (a tick rate
+    // faster than 1 ms is not a thing, so the window never overflows the ring).
+    private static final long TPS_WINDOW_NANOS = 1_000_000_000L;
+    private static final int TPS_WINDOW_MAX_TICKS = 1024;
+    private int recentTickCursor;
+
+    // The measured ticks per second over the last second (0 before the first tick).
+    public double getTps() {
+        long now = System.nanoTime();
+        int counted = 0;
+
+        for (long stamped : recentTickNanos) {
+            if (stamped != 0L && now - stamped <= TPS_WINDOW_NANOS)
+                counted++;
+        }
+        return counted;
+    }
+
+    private void stampTick() {
+        recentTickNanos[recentTickCursor] = System.nanoTime();
+        recentTickCursor = (recentTickCursor + 1) % recentTickNanos.length;
+    }
+
     public void tickOnce() {
         try {
+            stampTick();
             restorePortalsWhenTyped();
             engine.tick();
             claimBuiltBuildings();
@@ -3071,43 +3103,88 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // ---------- instance resolution (loaded chunk traversal) ----------
 
+    // ---------- instance resolution (loaded chunk traversal) ----------
+    //
+    // Every REST-thread lookup of a live instance goes through walkLoadedChunks: the chunk list
+    // is the tick thread's published snapshot (immutable, replaced whole each tick — the same one
+    // the save pass reads), never the live dimension collection, and a chunk's own lists are
+    // still mutated by the tick, so a ConcurrentModificationException under the walk restarts it.
+    // The lookups are read-only and idempotent, so restarting is always safe. Before this the
+    // entity lookup alone retried; the building and component lookups walked the live tables and
+    // answered 500 whenever a request landed while a chunk loaded or a body crossed a border
+    // (forty of them in one play session, every one from resolveBuilding).
+
+    private static final int RESOLVE_ATTEMPTS = 8;
+
+    // Runs the visitor over every loaded chunk; restarts the whole walk when the tick thread
+    // changes a list under it. Returns the visitor's non-null result, or null when nothing matched.
+    //
+    // The published snapshot is one tick old at most, and a chunk it lists may have been evicted
+    // and re-loaded since (a portal crossing, a restore): its chunk OBJECT is then stale. So the
+    // snapshot only supplies the coordinates, and every chunk is re-read from its dimension — a
+    // listed chunk that is no longer loaded is skipped (never loaded back), a chunk loaded since
+    // the snapshot is picked up by the live-collection fallback only when the snapshot is empty;
+    // the next tick publishes it.
+    @Nullable
+    private <T> T walkLoadedChunks(@NonNull java.util.function.Function<@NonNull OcEngineChunk, @Nullable T> visitor) {
+        for (int attempt = 0; attempt < RESOLVE_ATTEMPTS; attempt++) {
+            try {
+                return walkLoadedChunksOnce(visitor);
+            } catch (java.util.ConcurrentModificationException raced) {
+                Thread.onSpinWait();
+            }
+        }
+        return walkLoadedChunksOnce(visitor);
+    }
+
+    @Nullable
+    private <T> T walkLoadedChunksOnce(
+            @NonNull java.util.function.Function<@NonNull OcEngineChunk, @Nullable T> visitor) {
+        var snapshot = loadedChunkSnapshot;
+
+        // Before the first tick (a fresh service, or a fixture that never ticks) no snapshot is
+        // published yet: the live chunk collection is the only source, so it is walked directly —
+        // the restart above covers a concurrent change just the same.
+        if (snapshot.isEmpty()) {
+            for (var dimension : engine.dimensions()) {
+                for (var raw : dimension.getLoadedChunks()) {
+                    if (!(raw instanceof OcEngineChunk chunk))
+                        continue;
+
+                    var found = visitor.apply(chunk);
+                    if (found != null)
+                        return found;
+                }
+            }
+            return null;
+        }
+
+        for (var loaded : snapshot) {
+            var listed = loaded.chunk();
+
+            if (!loaded.dimension().isLoadedChunk(listed.getX(), listed.getY()))
+                continue;
+
+            var found = visitor.apply(loaded.dimension().loadChunk(listed.getX(), listed.getY()));
+            if (found != null)
+                return found;
+        }
+        return null;
+    }
+
     // The live entity instance with the api id, or null. Instances live in loaded chunk lists.
-    // The walk races the tick thread (chunk restore loads chunks, movement moves bodies between
-    // chunk lists): a map changed under the iterator throws ConcurrentModificationException, which
-    // used to surface as a 500 on every command issued during the restore phase. The lookup is
-    // read-only and idempotent, so it simply restarts on that.
     private OcEngineEntityInstance resolveEntity(Long entityId) {
         if (entityId == null)
             return null;
 
         var engineId = engineId(entityId);
-
-        for (int attempt = 0; attempt < RESOLVE_ATTEMPTS; attempt++) {
-            try {
-                return resolveEntityOnce(engineId);
-            } catch (java.util.ConcurrentModificationException raced) {
-                Thread.onSpinWait();
+        return walkLoadedChunks(chunk -> {
+            for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                if (entity.getId().equals(engineId))
+                    return entity;
             }
-        }
-        return resolveEntityOnce(engineId);
-    }
-
-    private static final int RESOLVE_ATTEMPTS = 8;
-
-    private OcEngineEntityInstance resolveEntityOnce(@NonNull String engineId) {
-        for (OcEngineDimension dimension : engine.dimensions()) {
-            for (var raw : dimension.getLoadedChunks()) {
-                if (!(raw instanceof OcEngineChunk chunk))
-                    continue;
-
-                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                    if (entity.getId().equals(engineId))
-                        return entity;
-                }
-            }
-        }
-
-        return null;
+            return null;
+        });
     }
 
     // The live building instance with the api id, or null — the forced-save flush resolves the
@@ -3117,20 +3194,13 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             return null;
 
         var engineId = engineId(buildingId);
-
-        for (OcEngineDimension dimension : engine.dimensions()) {
-            for (var raw : dimension.getLoadedChunks()) {
-                if (!(raw instanceof OcEngineChunk chunk))
-                    continue;
-
-                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
-                    if (building.getId().equals(engineId))
-                        return building;
-                }
+        return walkLoadedChunks(chunk -> {
+            for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                if (building.getId().equals(engineId))
+                    return building;
             }
-        }
-
-        return null;
+            return null;
+        });
     }
 
     // Any component instance (factory, carrier, portal, builder, turret, inventory) by api id.
@@ -3142,37 +3212,32 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var engineId = engineId(componentId);
 
-        for (OcEngineDimension dimension : engine.dimensions()) {
-            for (var portal : dimension.getPortals()) {
+        // Placed gates sit on the dimension, a list the tick thread appends to (a gate site
+        // completing) — copied before the walk for the same reason as the chunk lists.
+        for (var dimension : engine.dimensions()) {
+            for (var portal : List.copyOf(dimension.getPortals())) {
                 if (portal.getId().equals(engineId))
                     return portal;
             }
-
-            for (var raw : dimension.getLoadedChunks()) {
-                if (!(raw instanceof OcEngineChunk chunk))
-                    continue;
-
-                for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
-                    var found = componentIn(engineId, entity.getFactories(), entity.getCarriers(),
-                            entity.getPortals(), entity.getBuilders(), entity.getTurrets(),
-                            entity.getInventories());
-
-                    if (found != null)
-                        return found;
-                }
-
-                for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
-                    var found = componentIn(engineId, building.getFactories(), building.getCarriers(),
-                            building.getPortals(), building.getBuilders(), building.getTurrets(),
-                            building.getInventories());
-
-                    if (found != null)
-                        return found;
-                }
-            }
         }
 
-        return null;
+        return walkLoadedChunks(chunk -> {
+            for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                var found = componentIn(engineId, entity.getFactories(), entity.getCarriers(),
+                        entity.getPortals(), entity.getBuilders(), entity.getTurrets(),
+                        entity.getInventories());
+                if (found != null)
+                    return found;
+            }
+            for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                var found = componentIn(engineId, building.getFactories(), building.getCarriers(),
+                        building.getPortals(), building.getBuilders(), building.getTurrets(),
+                        building.getInventories());
+                if (found != null)
+                    return found;
+            }
+            return null;
+        });
     }
 
     @SafeVarargs

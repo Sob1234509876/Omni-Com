@@ -26,9 +26,14 @@ export interface OcBootstrap {
   mapName?: string;
 }
 
-/** GET /public/oc/ping 响应（测 RTT + 客户端时钟对齐基准） */
+/**
+ * GET /public/oc/ping 响应（测 RTT + 客户端时钟对齐基准）。
+ * tps = 服务端最近一秒内实测完成的 tick 数（不是配置频率：tick 超时会让它掉到 10 以下）；
+ * 旧服务端不带该字段
+ */
 export interface OcServerTime {
   serverTime: number;
+  tps?: number;
 }
 
 /** GET /public/oc/registry 的 kind 查询值（引擎按内容接口分注册表） */

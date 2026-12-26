@@ -33,6 +33,27 @@ class OcServerReadEndpointsTest {
     }
 
     @Test
+    @DisplayName("ping：tps 是最近一秒内实测完成的 tick 数（没 tick 过为 0）")
+    void pingCarriesTheMeasuredTps() {
+        var fixture = OcServerTestSupport.fixture();
+        var readService = new OcServerReadService(fixture.engineService);
+
+        assertEquals(0d, fixture.engineService.getTps(), 0d, "no tick has run yet");
+
+        int ran = 7;
+        for (int i = 0; i < ran; i++) {
+            fixture.engineService.tickOnce();
+        }
+
+        Object tps = readService.ping().getBody().get("tps");
+        assertTrue(tps instanceof Double, "the figure travels as a double, got " + tps);
+        // The ticks above all ran inside the window: the count is exactly how many ran, unless the
+        // machine was slow enough to push the first ones past the window edge.
+        assertTrue((Double) tps >= 1d && (Double) tps <= ran,
+                "measured " + tps + " ticks over the last second after " + ran + " ticks");
+    }
+
+    @Test
     @DisplayName("ping：serverTime 是当前墙钟附近的 epoch 毫秒")
     void pingCarriesTheServerWallClock() {
         var fixture = OcServerTestSupport.fixture();

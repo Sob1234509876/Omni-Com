@@ -105,8 +105,11 @@ export async function sendCommand(
   });
 }
 
-/** 单实体订单队列快照（current + progress + pending 摘要，客户端排订单 UI 用） */
-export function getOrders(entityId: number): Promise<OcOrderSnapshot> {
-  const query: Query = { entityId };
+/**
+ * 订单队列快照（current + progress + pending 摘要，客户端排订单 UI 用）：不带 componentId 是
+ * 宿主实体自身的混合队列；带上是该工厂/建造臂组件的队列（宿主可为实体或建筑）
+ */
+export function getOrders(entityId: number, componentId?: number): Promise<OcOrderSnapshot> {
+  const query: Query = componentId === undefined ? { entityId } : { entityId, componentId };
   return requestJson<OcOrderSnapshot>(endpoints.orders, { query });
 }

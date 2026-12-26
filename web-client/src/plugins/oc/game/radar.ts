@@ -13,6 +13,25 @@ import { COMBAT_TYPES, ENGINEER_TYPES, HOSTILE_TYPES, RADAR_RADIUS_TILES } from 
  * （canvas 里读不到 CSS 变量）。
  */
 
+/** 雷达上每瓦片对应的像素数（雷达尺寸固定，覆盖半径固定 → 比例只随尺寸变） */
+export function radarPxPerTile(size: number): number {
+  return size / (RADAR_RADIUS_TILES * 2);
+}
+
+/**
+ * 雷达画布内某点 → 世界瓦片坐标（点击跳转视角用）：drawRadar 的 toX/toY 的反解，
+ * 比例与绘制共用 radarPxPerTile，点哪儿中心就落哪儿。px/py 是画布 CSS 像素（相对雷达左上角）。
+ */
+export function radarToWorld(
+  px: number,
+  py: number,
+  size: number,
+  camera: Camera,
+): { x: number; y: number } {
+  const scale = radarPxPerTile(size);
+  return { x: camera.cx + (px - size / 2) / scale, y: camera.cy + (py - size / 2) / scale };
+}
+
 export function drawRadar(
   ctx: CanvasRenderingContext2D,
   size: number,
@@ -28,7 +47,7 @@ export function drawRadar(
   // 视野像素 → 瓦片（此前直接把像素当瓦片用，白框/区块格比例错 12~72 倍且不随缩放变化）
   const viewTilesW = viewWidth / camera.tileSize;
   const viewTilesH = viewHeight / camera.tileSize;
-  const pxPerTile = size / (RADAR_RADIUS_TILES * 2);
+  const pxPerTile = radarPxPerTile(size);
   const centerX = size / 2;
   const centerY = size / 2;
   const toX = (worldX: number): number => centerX + (worldX - camera.cx) * pxPerTile;

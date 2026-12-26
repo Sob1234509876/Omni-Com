@@ -9,6 +9,39 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ## [Unreleased]
 
+### Added
+- `GET /public/oc/ping` answers `tps` too: the ticks the server actually
+  completed over the last second (a ring of tick timestamps, counted on
+  demand), not the configured rate, so an overrunning tick shows as the
+  figure dropping under 10. The F3 overlay shows it as a `TPS` row,
+  sampled with the ping.
+- Clicking the radar moves the camera centre to that point. The canvas
+  point is mapped back with `radarToWorld`, the exact inverse of the
+  radar's own `toX`/`toY` and sharing its scale, so the clicked point
+  becomes the new centre.
+
+### Fixed
+- REST lookups no longer answer 500 with a
+  `ConcurrentModificationException`. `resolveBuilding` and
+  `resolveComponent` walked the engine's live chunk tables from request
+  threads (only `resolveEntity` retried); a request landing while a
+  chunk loaded or a body crossed a border threw — forty such errors in
+  one play session, from the panel's order lookups. Every lookup now
+  goes through one walk that takes the chunk list from the tick
+  thread's published snapshot, re-reads each chunk from its dimension
+  by coordinates (the snapshot is a tick old; an evicted and reloaded
+  chunk's object is stale), skips chunks no longer loaded, falls back
+  to the live collection before the first tick, and restarts on a
+  concurrent change. Reproduced under load: 1634 order lookups and 549
+  chunk views against a changing chunk table, no error.
+- The build beam goes out when the build ends. The builder-arm queue
+  was fed by `order-update` frames only, and a build order lasts one or
+  two ticks (builder speed 5): with the closing frame missed the
+  snapshot stayed on `running` for good. Component queues (builder arms,
+  factories) now get the same periodic set verification as the entity
+  queue — `GET /private/oc/orders?entityId=&componentId=`, stored under
+  the frame's key — so a stale `running` lasts at most one poll.
+
 ### Changed
 - Spring Context 6.2.11 -> 7.0.11 in oc-engine, Gradle 8.14.8 -> 8.14.9, and the casts
   the newer generics made redundant removed across oc-engine, oc-server,

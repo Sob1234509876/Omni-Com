@@ -36,6 +36,8 @@ public class OcServerReadService {
     public ResponseEntity<@NonNull Map<@NonNull String, @NonNull Object>> ping() {
         var out = new LinkedHashMap<String, Object>();
         out.put("serverTime", System.currentTimeMillis());
+        // The measured ticks per second over the last second (see OcServerEngineService#getTps).
+        out.put("tps", ocServerEngineService.getTps());
         return ResponseEntity.ok(out);
     }
 

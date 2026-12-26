@@ -279,6 +279,17 @@ async function pollEntities(): Promise<void> {
   // 由 hostKind=factory/builder 的帧喂 componentOrderSnapshots
   const selectedHostIds = selectedIds.value.filter((id) => entities.has(id) || buildings.has(id));
   ordersCache.refreshFor([...selectedHostIds, ...builderIds]);
+  // 组件队列同样每轮 set 校验（与帧同键）：实体宿主的建造臂按宿主实体 id 落表，工厂按
+  // 工厂组件 id。建造臂速度 5 时一栋建筑 1~2 tick 完工，结束帧一丢快照就永远停在
+  // running——光束不消失；工厂队列同理会让面板停在旧进度
+  for (const id of builderIds) {
+    const builder = entities.get(id)?.builder;
+    if (builder !== null && builder !== undefined) ordersCache.refreshComponent(id, builder.id, id);
+  }
+  for (const id of selectedHostIds) {
+    const factory = entities.get(id)?.factory ?? buildings.get(id)?.factory;
+    if (factory !== null && factory !== undefined) ordersCache.refreshComponent(id, factory.id, factory.id);
+  }
 }
 
 /* ---------- entity-changed ID 通道的拉取调度 ----------

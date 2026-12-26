@@ -496,6 +496,16 @@ export function setOrderSnapshot(entityId: number, snapshot: OcOrderSnapshot): v
   uiVersion.value++;
 }
 
+/**
+ * 组件队列（工厂 / 建造臂）快照的周期校验入口（orders.refreshComponent）：key 与帧一致——
+ * 建造臂按宿主实体 id、工厂按工厂组件 id。REST 快照带 pending 列表而帧不带，这里整份替换
+ * （set 语义：队列清空后排队数也随之归零，不依赖别的 remove）
+ */
+export function setComponentOrderSnapshot(key: number, snapshot: OcOrderSnapshot): void {
+  componentOrderSnapshots.set(key, snapshot);
+  uiVersion.value++;
+}
+
 /* ---------- 选择 ---------- */
 
 export function isSelected(id: number): boolean {
