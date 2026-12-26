@@ -93,6 +93,17 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   obstacle until the ground is clear, then stops and fires. The
   distance-only hold parked a chaser behind a wall and it never
   path-found at all.
+- A chase at a target beyond the planning radius (48 tiles) rounds the
+  obstacle it wedges on. Such a goal got a straight one waypoint route
+  ("march at it until it comes into range"); wedging did trigger a
+  replan, but the replan saw the same far goal and handed back the same
+  straight line — so a soldier ran into a lake and stood there for
+  good. A wedged straight march now searches with A* towards a middle
+  point on the line to the goal (at 3/4, 1/2 or 1/4 of the radius, the
+  farthest walkable one the search reaches) and walks that detour to
+  its end before planning again, so the straight shortcut cannot pull
+  it back into the obstacle. No detour found keeps the straight march
+  and its stall budget, as before.
 - Chase routes replan sooner. The replan throttle for A* routes went
   from 20 to 5 ticks and a straight march counts as wedged after 3
   still ticks instead of 8; on top of that a progress check compares

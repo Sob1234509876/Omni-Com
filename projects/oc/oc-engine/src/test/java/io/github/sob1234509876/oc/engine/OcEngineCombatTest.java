@@ -615,6 +615,51 @@ class OcEngineCombatTest {
     }
 
     @Test
+    @DisplayName("攻击远处的目标（超出规划半径）：直线行军卡在湖边后绕过湖继续追，不原地打转")
+    void attackOrderDetoursAroundALakeOnTheWayToAFarTarget() {
+        OcEngine engine = OcEngineTestSupport.engine(35L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 64L, 15L);
+        // A lake squarely on the line to a target 58 tiles out (beyond the 48 tile planning
+        // radius, so the march starts as a straight one).
+        OcEngineTile water = new OcEngineTile("water", "test water", 0L, "#3b6ea5");
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        for (int tileX = 8; tileX <= 14; tileX++) {
+            for (int tileY = 4; tileY <= 10; tileY++) {
+                chunk.setTile(tileX, tileY, water);
+            }
+        }
+        OcEngineEntity hunterType = OcEngineTestSupport.entity("hunter");
+        hunterType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineTurret hunterTurret = OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5);
+        hunterTurret.setRange(8d);
+        hunterType.getTurrets().add(hunterTurret);
+        OcEngineEntityInstance hunter = OcEngineInstances.spawn(engine, hunterType, dimension,
+                2L, 7L);
+        OcEngineEntityInstance prey = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("prey"), dimension, 60L, 7L);
+        hunter.getOrderQueue().offer(new OcEngineAttackOrder("test", prey));
+
+        double widestDetour = 0d;
+        int ticks = 0;
+        while (prey.getChunk() != null && ticks < 1500) {
+            engine.tick();
+            ticks++;
+            widestDetour = Math.max(widestDetour,
+                    Math.abs(hunter.getLocation().getY() - 7.5d));
+        }
+        engine.tick();
+        assertNull(prey.getChunk(), "the hunter rounded the lake and killed the far prey, took "
+                + ticks + " ticks, hunter at " + hunter.getLocation().getX() + ","
+                + hunter.getLocation().getY());
+        assertTrue(widestDetour > 3d, "the hunter left the straight line to round the lake, "
+                + "widest detour " + widestDetour);
+        assertTrue(hunter.getOrderQueue().getCurrent().get().isEmpty(),
+                "target death completed the attack order");
+    }
+
+    @Test
     @DisplayName("攻击订单走不通：目标被岩石围死、订单无超时，追击在停滞预算耗尽后自行结束")
     void attackOrderEndsWhenTheTargetIsSealedIn() {
         OcEngine engine = OcEngineTestSupport.engine(33L);

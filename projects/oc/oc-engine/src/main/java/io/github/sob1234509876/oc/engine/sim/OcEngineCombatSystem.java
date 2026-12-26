@@ -125,6 +125,17 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         // Whether the current route is a straight one (no search behind it).
         private boolean straight;
 
+        // Whether the current route is a detour: an A* route towards a middle point short of a
+        // goal beyond the planning radius, laid when the straight march wedged. It is walked to
+        // its end (or dropped when it stalls) before the next plan, so the straight shortcut
+        // cannot pull the chaser back into the obstacle it just rounded.
+        private boolean detour;
+
+        // The target tile the current route was laid for (the route's own goal tile is a
+        // middle point while it is a detour).
+        private int targetTileX;
+        private int targetTileY;
+
         // The tile the current route ends on.
         private int goalTileX;
         private int goalTileY;
@@ -340,15 +351,17 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         int goalTileY = (int) Math.floor(goalY);
         // Triggers: no route yet; the route is used up short of the goal; the goal moved to
         // another tile; a straight march wedged on something.
-        boolean goalMoved = goalTileX != chase.goalTileX || goalTileY != chase.goalTileY;
-        boolean needsPlan = chase.route == null
-                || OcEngineMovementSystem.routeExhausted(chase.route, entity)
-                || goalMoved
-                || chase.stalled
-                || (chase.stuckTicks >= STUCK_TICKS_BEFORE_PLAN && chase.straight);
+        boolean goalMoved = goalTileX != chase.targetTileX || goalTileY != chase.targetTileY;
+        boolean exhausted = chase.route != null
+                && OcEngineMovementSystem.routeExhausted(chase.route, entity);
+        boolean wedged = chase.stalled || chase.stuckTicks >= STUCK_TICKS_BEFORE_PLAN;
+        boolean needsPlan = chase.route == null || exhausted || goalMoved || wedged;
         long sincePlan = engine.getTick() - chase.plannedTick;
-        if (needsPlan && (chase.route == null || chase.stalled || sincePlan >= REPLAN_INTERVAL_TICKS
-                || (goalMoved && chase.straight))) {
+        // A detour is not re-laid on the plain interval: only when it ran out, when it is
+        // wedged, or when the target moved on and the interval has passed.
+        boolean due = chase.route == null || chase.stalled || exhausted && chase.detour
+                || sincePlan >= REPLAN_INTERVAL_TICKS || (goalMoved && chase.straight);
+        if (needsPlan && due) {
             planChase(engine, dimension, chase, goalX, goalY, goalTileX, goalTileY);
             chase.stalled = false;
             // The next progress check measures against where the fresh route starts.
@@ -383,8 +396,11 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     // Lays (or re-lays) the chase route towards the goal. A goal in line of sight — or one
     // beyond the planning radius, or an executor standing on impassable ground the search cannot
     // start from — gets a straight one waypoint route; otherwise A* plans around the obstacles.
-    // A route keeps its goal tile while the plan fails, so the chaser walks the stale route out
-    // and the stall budget decides; a search that failed for a goal tile is not repeated for it.
+    // A straight march at a goal beyond the planning radius that wedged (stalled or standing
+    // still) does not get the straight route again — that would march it right back into the
+    // obstacle: planDetour searches towards a middle point on the way instead. A route keeps
+    // its goal tile while the plan fails, so the chaser walks the stale route out and the stall
+    // budget decides; a search that failed for a goal tile is not repeated for it.
     private void planChase(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
             @NonNull Chase chase, double goalX, double goalY, int goalTileX, int goalTileY) {
         OcEngineEntityInstance entity = chase.entity;
@@ -394,15 +410,30 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         int startX = (int) Math.floor(fromX);
         int startY = (int) Math.floor(fromY);
         var passability = engine.passability(dimension);
+        double dist = distance(fromX, fromY, goalX, goalY);
+        boolean wedged = chase.stalled || chase.stuckTicks >= STUCK_TICKS_BEFORE_PLAN;
         boolean straight = !passability.passable(startX, startY)
-                || distance(fromX, fromY, goalX, goalY) > PLAN_RADIUS
+                || (dist > PLAN_RADIUS && !wedged)
                 || progress.hasLineOfSight(engine, dimension, startX, startY, goalTileX, goalTileY);
         chase.plannedTick = engine.getTick();
+        chase.targetTileX = goalTileX;
+        chase.targetTileY = goalTileY;
+        chase.detour = false;
         if (straight) {
             OcEngineApiPreciseLocation goal = new OcEnginePreciseLocation(dimension, goalX, goalY);
             List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
             waypoints.add(goal);
             adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, true);
+            return;
+        }
+        if (dist > PLAN_RADIUS) {
+            // A wedged straight march at a far goal: a detour towards a middle point. None
+            // found (the ground ahead is sealed within every reach): the straight march stays.
+            if (!planDetour(engine, dimension, chase, passability, startX, startY, goalX, goalY, dist)) {
+                List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
+                waypoints.add(new OcEnginePreciseLocation(dimension, goalX, goalY));
+                adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, true);
+            }
             return;
         }
         if (chase.failedTick >= 0L && chase.failedTileX == goalTileX
@@ -433,6 +464,37 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         // standing at the tile's rim); the approach is clear from the last corner.
         waypoints.add(new OcEnginePreciseLocation(dimension, goalX, goalY));
         adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, false);
+    }
+
+    // The detour of a wedged straight march at a far goal: A* towards the tile on the line to
+    // the goal at a fraction of the planning radius, the farthest fraction first, skipping a
+    // middle point that is not walkable ground. Whether a detour was laid (and installed).
+    private boolean planDetour(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
+            @NonNull Chase chase, @NonNull OcEnginePathFinder.OcEnginePassability passability,
+            int startX, int startY, double goalX, double goalY, double dist) {
+        double dirX = (goalX - (startX + 0.5d)) / dist;
+        double dirY = (goalY - (startY + 0.5d)) / dist;
+        for (double fraction : new double[]{0.75d, 0.5d, 0.25d}) {
+            double reach = PLAN_RADIUS * fraction;
+            int midX = (int) Math.floor(startX + 0.5d + dirX * reach);
+            int midY = (int) Math.floor(startY + 0.5d + dirY * reach);
+            if (midX == startX && midY == startY || !passability.passable(midX, midY)) {
+                continue;
+            }
+            Optional<List<long[]>> path = engine.getOrderProgressSystem().findRoute(engine,
+                    dimension, startX, startY, midX, midY, CHASE_EXPANSION_BUDGET);
+            if (path.isEmpty()) {
+                continue;
+            }
+            List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
+            for (long[] tile : path.get()) {
+                waypoints.add(new OcEnginePreciseLocation(dimension, tile[0] + 0.5d, tile[1] + 0.5d));
+            }
+            adoptRoute(chase, dimension, waypoints, midX, midY, false);
+            chase.detour = true;
+            return true;
+        }
+        return false;
     }
 
     // Installs a route. The goal tile staying put (a target strolling inside its tile, a route
