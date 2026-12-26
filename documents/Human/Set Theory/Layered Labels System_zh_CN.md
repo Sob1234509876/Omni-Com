@@ -83,7 +83,7 @@
 
   $\operatorname{Ord}_{\alpha}\in\mathsf{Set}_{\alpha+1}.$
 
-4. Pseudo Absolute Infinite（伪绝对无穷）
+1. Pseudo Absolute Infinite（伪绝对无穷）
 
   在保证公理一致的情况下，$\operatorname{Ord}_{0}$ 所能取到的最大值称为第一个伪绝对无穷（Pseudo Absolute Infinite）；第二个伪绝对无穷为 $\operatorname{Ord}_{1}$。一般地，伪绝对无穷按序数编号，对每个序数 $\alpha$，编号为 $\alpha$ 的伪绝对无穷为
 

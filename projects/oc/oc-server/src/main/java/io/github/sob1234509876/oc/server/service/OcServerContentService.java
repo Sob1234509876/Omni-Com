@@ -253,21 +253,23 @@ public class OcServerContentService {
     // registered or the type carries no texture/icon of its own.
     @Nullable
     private URL contentUrl(@NonNull String kind, @NonNull String name) {
-        if (ENTITY_KIND.equals(kind)) {
-            var type = engine.registryOf(OcEngineApiEntity.class).get(name);
-            return type == null ? null : type.getTexture();
-        }
-        if (BUILDING_KIND.equals(kind)) {
-            var type = engine.registryOf(OcEngineApiBuilding.class).get(name);
-            return type == null ? null : type.getTexture();
-        }
-        if (ITEM_KIND.equals(kind)) {
-            var type = engine.registryOf(OcEngineApiItem.class).get(name);
-            return type == null ? null : type.getIcon();
-        }
-        if (PORTAL_KIND.equals(kind)) {
-            var type = engine.registryOf(OcEngineApiPortal.class).get(name);
-            return type == null ? null : type.getTexture();
+        switch (kind) {
+            case ENTITY_KIND -> {
+                var type = engine.registryOf(OcEngineApiEntity.class).get(name);
+                return type == null ? null : type.getTexture();
+            }
+            case BUILDING_KIND -> {
+                var type = engine.registryOf(OcEngineApiBuilding.class).get(name);
+                return type == null ? null : type.getTexture();
+            }
+            case ITEM_KIND -> {
+                var type = engine.registryOf(OcEngineApiItem.class).get(name);
+                return type == null ? null : type.getIcon();
+            }
+            case PORTAL_KIND -> {
+                var type = engine.registryOf(OcEngineApiPortal.class).get(name);
+                return type == null ? null : type.getTexture();
+            }
         }
         throw OcServerCommandRejected.badRequest("Unknown texture kind");
     }

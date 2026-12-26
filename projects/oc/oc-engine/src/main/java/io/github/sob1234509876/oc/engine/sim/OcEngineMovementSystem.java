@@ -223,7 +223,7 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
             // Loaded into a carrier or otherwise out of the world: nothing to steer.
             return ChaseStep.HOLD;
         }
-        OcEngineChunk chunk = (OcEngineChunk) entity.getChunk();
+        OcEngineChunk chunk = entity.getChunk();
         Walk walk = walks.computeIfAbsent(entity.getId(), key -> new Walk(entity));
         if (!accountProgress(entity, route, walk)) {
             walks.remove(entity.getId());
@@ -510,11 +510,11 @@ public final class OcEngineMovementSystem implements OcEngineSimulationSystem {
                 double bottom = by + height - y;
                 double minFace = Math.min(Math.min(left, right), Math.min(top, bottom));
                 if (minFace == left) {
-                    pushX += -(left + selfRadius);
+                    pushX -= (left + selfRadius);
                 } else if (minFace == right) {
                     pushX += right + selfRadius;
                 } else if (minFace == top) {
-                    pushY += -(top + selfRadius);
+                    pushY -= (top + selfRadius);
                 } else {
                     pushY += bottom + selfRadius;
                 }

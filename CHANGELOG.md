@@ -10,6 +10,11 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- Spring Context 6.2.11 -> 7.0.11 in oc-engine, Gradle 8.14.8 -> 8.14.9, and the casts
+  the newer generics made redundant removed across oc-engine, oc-server,
+  oc-plugin-test and the FTP chunk dao.
+
+### Changed
 - The oc-server-api daos no longer raise "Spring Data repository method"
   inspection errors in the IDE. The daos are not Spring Data repositories —
   each is implemented by hand on `MongoTemplate` and wired as a plain bean

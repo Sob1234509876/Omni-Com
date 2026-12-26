@@ -4,7 +4,6 @@ import io.github.sob1234509876.oc.collection.Occ;
 import io.github.sob1234509876.oc.collection.OccObservableList;
 import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
-import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;

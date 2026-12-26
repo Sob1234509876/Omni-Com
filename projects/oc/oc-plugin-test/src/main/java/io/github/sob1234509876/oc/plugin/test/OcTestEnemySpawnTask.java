@@ -161,7 +161,7 @@ public class OcTestEnemySpawnTask implements OcEngineApiTask {
 
     // How many undead bodies are alive over all loaded chunks; the cap counter.
     public static int hostileCount(@NonNull OcEngine engine) {
-        var undead = (OcEngineApiTeam) engine.registryOf(OcEngineApiTeam.class)
+        var undead = engine.registryOf(OcEngineApiTeam.class)
                 .get(OcTestContentFactory.UNDEAD_TEAM_KEY);
         if (undead == null) {
             return 0;

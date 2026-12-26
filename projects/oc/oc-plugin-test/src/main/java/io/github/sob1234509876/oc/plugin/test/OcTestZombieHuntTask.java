@@ -81,7 +81,7 @@ public class OcTestZombieHuntTask implements OcEngineApiTask {
     // One sweep: every live zombie of every loaded chunk acquires its nearest hostile body
     // inside the aggro range, unless it is already executing a chase.
     static void sweep(@NonNull OcEngine engine) {
-        OcEngineApiTeam undead = (OcEngineApiTeam) engine.registryOf(OcEngineApiTeam.class)
+        OcEngineApiTeam undead = engine.registryOf(OcEngineApiTeam.class)
                 .get(OcTestContentFactory.UNDEAD_TEAM_KEY);
         if (undead == null) {
             return;
@@ -147,7 +147,7 @@ public class OcTestZombieHuntTask implements OcEngineApiTask {
             if (!(raw instanceof OcEngineChunk chunk)) {
                 continue;
             }
-            for (OcEngineApiEntityInstance candidate : OcEngineChunkAccess.entitiesIn(chunk)) {
+            for (OcEngineEntityInstance candidate : OcEngineChunkAccess.entitiesIn(chunk)) {
                 if (!undead.isEnemy(candidate.getType().getTeam())) {
                     continue;
                 }
@@ -160,7 +160,7 @@ public class OcTestZombieHuntTask implements OcEngineApiTask {
                 if (distance < bestDistance
                         || (distance == bestDistance && best != null
                                 && candidate.getId().compareTo(best.getId()) < 0)) {
-                    best = (OcEngineEntityInstance) candidate;
+                    best = candidate;
                     bestDistance = distance;
                 }
             }
