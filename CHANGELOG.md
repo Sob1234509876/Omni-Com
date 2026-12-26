@@ -25,16 +25,43 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   first, then portals, then buildings; a selected portal shows its name,
   destination and flow in the panel and takes no orders. Double-click
   selection now covers buildings too.
-- Right-clicking a portal or a portal-carrying unit sends the selected
-  entities to it (`enter-portal`, walks to the gate and teleports — needs
-  the server half, still in `wip/portal-batch`).
-- Selected turreted units draw their turret range as a thin ring, from the
-  registry's `turretRange` (not drawn until the server sends it).
+- Placed portals (the built gate) persist: type, dimension, anchor,
+  destination link and flow are saved to `ocServerApiPortal` with the
+  same snapshot pipeline as entities and buildings, and stood back up at
+  boot (idempotent; an unpaired gate returns to the pairing queue). A
+  gate site that completed into nothing — the state every restart used to
+  leave behind — is repaired at boot: the leftover site body is lifted,
+  the gate re-minted on its anchor, the building document removed; a site
+  whose ground the placement rule refuses is left as a building.
+- `enter-portal`: right-clicking a portal (or a portal-carrying unit)
+  sends the selected entities to it. Each walks to a free tile round the
+  gate (spread over different tiles), then goes through its first portal;
+  a gate short of flow waits for the recharge instead of failing, a gate
+  without a destination ends the order as `failed`, and one that never
+  recharges ends as `timeout`. The order shows its state on
+  `order-update`, nothing fails silently.
+- Selected turreted units draw their turret range as a thin ring, from
+  the registry's `turretRange` (bullet lifespan x speed, the widest turret
+  of the type; absent on types without a turret).
 - Move, attack-move and attack orders carry `append`: plain right-click
-  interrupts, Shift+right-click queues (server half still in
-  `wip/portal-batch`; an older server ignores the flag).
+  interrupts, Shift+right-click queues. `append` false clears the mover's
+  current and pending move / attack-move / attack orders (the chase's
+  implicit route included) and leaves every other order and the pause
+  flag alone; `append` true offers to the tail as before.
 
 ### Fixed
+- A recipe picked on a factory or a builder runs. A produce or train
+  command answered 200 and then nothing: the order reached a queue no
+  system advanced. It now becomes the factory's current order and the
+  output lands in the owner's inventory (covered end to end for produce
+  and train). The ground, material and footprint checks for a build stay
+  at the command and answer 400 with the reason.
+- Queue commands reach component queues: `pause-orders`, `resume-orders`
+  and `cancel-orders` take an optional `componentId` (a factory's or a
+  builder arm's queue; cancelling a started build refunds and lifts the
+  site), the host may be a building, and `GET /private/oc/orders` answers
+  for a building host with the entity-host shape.
+- `order-update` carries the queue's pending count.
 - Factory orders reach the panel: `order-update` frames with
   `hostKind:"factory"` were dropped whole, build orders were overwritten
   by the 250 ms poll of the entity's own queue (component snapshots are
