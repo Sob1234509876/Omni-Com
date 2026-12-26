@@ -15,6 +15,13 @@ public interface OcEngineApiTurret extends OcEngineApiTypeAncestor,
     // extension so the combat system integrates the barrel's turn through the API face.
     double getRotationSpeed();
 
+    // The turret's attack range in tiles: the furthest target it engages and the radius the
+    // client draws. 0 means "not set" and the range is the bullet's reach (lifespan x speed), so
+    // a type that names no range behaves exactly as before this field existed. A positive value
+    // overrides the bullet's reach (the bullet still dies at its own lifespan: a range beyond it
+    // would let the turret engage targets the shell never reaches).
+    double getRange();
+
     @NonNull
     OcEngineApiBullet getBullet();
 

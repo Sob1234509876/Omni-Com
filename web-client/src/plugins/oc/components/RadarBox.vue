@@ -29,7 +29,7 @@ function draw(): void {
     getComputedStyle(canvas).getPropertyValue("--oc-accent").trim() || "#6060ff";
   // 视野尺寸传画布 CSS 像素（.oc-game 区域 ≈ window 减 TopNav 48px + 左轨 56px），
   // radar 内部按 camera.tileSize 换算瓦片
-  drawRadar(ctx, SIZE, gameCamera, window.innerWidth - 56, window.innerHeight - 48, accent);
+  drawRadar(ctx, SIZE, SIZE, gameCamera, window.innerWidth - 56, window.innerHeight - 48, accent);
 }
 
 // 点击雷达某处：把相机中心移到该点（雷达以相机为中心，点哪儿哪儿就成为新中心）。
@@ -41,6 +41,7 @@ function onClick(event: MouseEvent): void {
   const target = radarToWorld(
     event.clientX - rect.left,
     event.clientY - rect.top,
+    SIZE,
     SIZE,
     gameCamera,
   );

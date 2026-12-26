@@ -6,11 +6,13 @@ import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
+import io.github.sob1234509876.oc.engine.sim.OcEngineCombatSystem;
 import io.github.sob1234509876.oc.server.api.registry.OcRegistryEntry;
 import io.github.sob1234509876.oc.server.api.registry.OcRegistryInput;
 import lombok.Data;
@@ -51,6 +53,10 @@ public class OcServerContentService {
     public static final String ITEM_KIND = "item";
     public static final String RECIPE_KIND = "recipe";
     public static final String PORTAL_KIND = "portal";
+    // Tiles ride their own listing so the client can find a tile type's texture: the chunk view
+    // carries one fixed colour per palette entry, and a map that wants "the colour of the tile's
+    // texture" needs the texture address the view does not carry.
+    public static final String TILE_KIND = "tile";
 
     // The language answered when a request names none: the client's default locale, so an
     // unparameterized call sees the same text a zh-CN browser would.
@@ -206,6 +212,16 @@ public class OcServerContentService {
                 }
                 out.add(entry);
             }
+        } else if (TILE_KIND.equals(kind)) {
+            // Tiles: one entry per registered tile type, with the type's texture when it has one
+            // (the client averages that texture down to the tile's map colour).
+            for (OcEngineApiTile tile : engine.registryOf(OcEngineApiTile.class).values()) {
+                var entry = entryOf(tile, languageBundle);
+                if (tile.getTexture() != null) {
+                    entry.setTextureUrl(texturePath(TILE_KIND, tile.getNameKey()));
+                }
+                out.add(entry);
+            }
         } else if (RECIPE_KIND.equals(kind)) {
             // The three recipe families ride one listing, each stamped with its family tag —
             // the client's picker filter exact-matches on it (the old "client sniffs the
@@ -273,6 +289,10 @@ public class OcServerContentService {
                 var type = engine.registryOf(OcEngineApiPortal.class).get(name);
                 return type == null ? null : type.getTexture();
             }
+            case TILE_KIND -> {
+                var type = engine.registryOf(OcEngineApiTile.class).get(name);
+                return type == null ? null : type.getTexture();
+            }
         }
         throw OcServerCommandRejected.badRequest("Unknown texture kind");
     }
@@ -301,7 +321,7 @@ public class OcServerContentService {
     private static Double turretRange(@NonNull Iterable<? extends @NonNull OcEngineApiTurret> turrets) {
         Double range = null;
         for (var turret : turrets) {
-            double reach = turret.getBullet().getLifespan() * turret.getBullet().getSpeed();
+            double reach = OcEngineCombatSystem.rangeOf(turret);
             if (reach > 0d && (range == null || reach > range))
                 range = reach;
         }

@@ -10,6 +10,31 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Turrets have a `range` field (`OcEngineApiTurret.getRange()`, a
+  `double`). `0` keeps the derived value — bullet lifespan x speed, the
+  figure every range used to be computed from — and a positive value
+  overrides it. One entry point, `OcEngineCombatSystem.rangeOf`, feeds
+  the target acquisition, the engagement range and the `turretRange`
+  the registry serves, so the circle the client draws for a selected
+  unit is the range its turret really fires at.
+- Selecting a unit on an `attack` order draws a line from the unit to
+  its target (the target's interpolated position, or the footprint
+  centre for a building). The target comes from the order snapshot's
+  current order; the line goes out with the order, no state to clear.
+- Client-side waypoints and a travel map (the JourneyMap pattern): `J`
+  toggles the full map (wheel zoom, drag pan, right-click menu with
+  "move the view here" and "create a waypoint"), `B` creates a waypoint
+  under the cursor, the left column lists every waypoint of the current
+  dimension with name, location and colour, and the radar draws the
+  waypoints as coloured dots. Waypoints live in `localStorage`
+  (`oc.waypoints.v1.<user>`, `oc.waypoints.v1` signed out) — nothing is
+  sent to the server. All texts in zh and en.
+- The registry serves `kind=tile` (`OcEngineApiTile` entries with their
+  texture URL), so the client reads the tile types and their textures
+  from one place like the other kinds.
+- The radar colours the ground around the camera: a tile with a texture
+  uses the texture's average colour (computed once per image, cached),
+  a tile without one falls back to its palette colour.
 - `GET /public/oc/ping` answers `tps` too: the ticks the server actually
   completed over the last second (a ring of tick timestamps, counted on
   demand), not the configured rate, so an overrunning tick shows as the
@@ -43,6 +68,21 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   the frame's key — so a stale `running` lasts at most one poll.
 
 ### Changed
+- Chase routes replan sooner. The replan throttle for A* routes went
+  from 20 to 5 ticks and a straight march counts as wedged after 3
+  still ticks instead of 8; on top of that a progress check compares
+  the distance to the goal every 6 moved ticks with the distance at the
+  last check, and a stretch that closed less than one tile is replanned
+  at once — the case the still-tick rule missed, a march sliding along
+  an obstacle that moves every tick yet never rounds it.
+- The portal flow bar slides instead of stepping. The server already
+  pushed a `portal-update` on every flow change; the bar drew each
+  sample as is, so it jumped a step per tick. The new `game/flow.ts`
+  keeps a display value per gate and moves it from the previous sample
+  to the new one over one tick, the way `interp.ts` does for positions;
+  a repeated sample (the periodic re-send, the same row from the chunk
+  view) does not restart the slide, and a bar sliding to full is drawn
+  until it arrives.
 - Spring Context 6.2.11 -> 7.0.11 in oc-engine, Gradle 8.14.8 -> 8.14.9, and the casts
   the newer generics made redundant removed across oc-engine, oc-server,
   oc-plugin-test and the FTP chunk dao.

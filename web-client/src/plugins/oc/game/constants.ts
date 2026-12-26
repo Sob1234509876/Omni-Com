@@ -95,6 +95,9 @@ export const ENTITY_CHANGED_BATCH_CAP = 256;
  * 传送门流量（能量）条：黄色，与血条（红）、盾条（蓝）、建造光束（绿）区分开。
  * 每个传送门组件一根，有 N 个画 N 根（纵向堆叠）；流量满时不画，空的也画（0%）。
  */
+/** 进攻线段（选中攻击单位 → 目标） */
+export const ATTACK_LINE_COLOR = "rgba(224, 64, 64, 0.7)";
+export const ATTACK_LINE_WIDTH_PX = 1.5;
 export const PORTAL_FLOW_COLOR = "#e8c840";
 
 /** 已放置传送门的占地边长（瓦片；锚点 = 2×2 占地的左上角，= 服务端 PORTAL_FOOTPRINT） */
@@ -123,6 +126,33 @@ export const CHUNK_KEEP_RANGE = 8;
 
 /** 雷达覆盖半径（瓦片，以相机为中心 ±N）：固定世界尺度，视野白框大小随缩放联动 */
 export const RADAR_RADIUS_TILES = 320;
+
+/** 旅行地图（J 大地图）滚轮缩放的半径下限/上限（瓦片），初始半径 = RADAR_RADIUS_TILES */
+export const MAP_RADIUS_MIN_TILES = 64;
+export const MAP_RADIUS_MAX_TILES = 2560;
+
+/** 旅行地图滚轮每格的半径乘子（deltaY<0 = 缩小半径 = 放大地图） */
+export const MAP_WHEEL_FACTOR = 1.15;
+
+/** 路标数量上限（纯客户端沿用旧服务端契约的 64 条） */
+export const WAYPOINT_LIMIT = 64;
+
+/** 路标名称最大字符数（输入框 maxlength 与客户端校验同值） */
+export const WAYPOINT_NAME_MAX_CHARS = 32;
+
+/** 路标预设色板（创建对话框色块；#RRGGBB） */
+export const WAYPOINT_PRESET_COLORS: readonly string[] = [
+  "#e05050",
+  "#e08840",
+  "#d8c840",
+  "#58c858",
+  "#40c8c8",
+  "#5078e0",
+  "#a060e0",
+  "#e060a8",
+  "#e8e8e8",
+  "#8a5a3a",
+];
 
 /** entity-changed ID 通道的并发拉取上限：尖峰（区块恢复批量详情变更）超出部分跳过 */
 

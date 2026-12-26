@@ -3,6 +3,7 @@ import type { GameInput } from "./input";
 import type { OcPortalDetail } from "../api/types";
 import { tileOf, DEFAULT_FOOTPRINT } from "./input";
 import * as interp from "./interp";
+import * as flow from "./flow";
 import * as chunks from "./chunks";
 import { drawEntity, drawBuilding, drawSelectionRing, drawTurret } from "./sprites";
 import {
@@ -21,6 +22,8 @@ import {
   CHUNK_KEEP_RANGE,
   CHUNK_TILES,
   PAN_BOOST_FACTOR,
+  ATTACK_LINE_COLOR,
+  ATTACK_LINE_WIDTH_PX,
   PORTAL_FLOW_COLOR,
   PORTAL_FOOTPRINT,
   teamColorOf,
@@ -41,21 +44,21 @@ import { loadTexture, resolveTextureUrl } from "./textures";
 const PRUNE_INTERVAL_MS = 2000;
 
 /**
- * 传送门流量（能量）条：底黑 + 黄色填充，几何风格同血条/盾条。流量满（flow >= maxFlow）
- * 或上限缺席/为 0 时**不画**并原位返回 top；未满时都画——空流量也画（只剩黑底 = 0%）。
- * 返回下一根条的 top（画了 = 本条高度 + 间隙，多根纵向堆叠）。
+ * 传送门流量（能量）条：底黑 + 黄色填充，几何风格同血条/盾条。流量满（current >= maxFlow）
+ * 或上限缺席/为 0、无显示值时**不画**并原位返回 top；未满时都画——空流量也画（只剩黑底 = 0%）。
+ * current 是 flow.displayFlow 的滑动显示值（不是权威样本）。返回下一根条的 top（画了 =
+ * 本条高度 + 间隙，多根纵向堆叠）。
  */
 function drawFlowBar(
   ctx: CanvasRenderingContext2D,
-  flow: string | null | undefined,
+  current: number | null,
   maxFlow: string | null | undefined,
   x: number,
   top: number,
   widthPx: number,
 ): number {
   const max = Number(maxFlow ?? NaN);
-  const current = Number(flow ?? NaN);
-  if (!Number.isFinite(max) || max <= 0 || !Number.isFinite(current) || current >= max) return top;
+  if (current === null || !Number.isFinite(max) || max <= 0 || current >= max) return top;
   const h = Math.max(3, widthPx * 0.12);
   ctx.fillStyle = "#101010";
   ctx.fillRect(x, top, widthPx, h);
@@ -170,9 +173,10 @@ export class GameRenderer {
     ctx.fillStyle = "#141414";
     ctx.fillRect(0, 0, this.width, this.height);
     this.drawTerrain(ctx);
-    this.drawPortals(ctx);
-    this.drawBuildings(ctx);
+    this.drawPortals(ctx, now);
+    this.drawBuildings(ctx, now);
     this.drawOrderPaths(ctx);
+    this.drawAttackLines(ctx);
     this.drawBuildBeams(ctx, now);
     this.drawEntities(ctx, now);
     this.drawTurretRanges(ctx);
@@ -206,7 +210,7 @@ export class GameRenderer {
   }
 
   // 传送门地面标记：双层圆环（accent 外圈 + 白色内圈），进入交互在选中面板
-  private drawPortals(ctx: CanvasRenderingContext2D): void {
+  private drawPortals(ctx: CanvasRenderingContext2D, now: number): void {
     const dimension = currentDimensionId.value;
     const ts = this.camera.tileSize;
     for (const portal of portals.values()) {
@@ -235,7 +239,7 @@ export class GameRenderer {
         ctx.stroke();
       }
       // 流量能量条贴在门占地底边下方（已放置的门是独立世界对象，没有宿主行：条画在门自己脚下）
-      drawFlowBar(ctx, portal.flow, portal.maxFlow, sx - half, sy + half + 2, half * 2);
+      drawFlowBar(ctx, flow.displayFlow(portal.id, now), portal.maxFlow, sx - half, sy + half + 2, half * 2);
       // 选中描边：沿 2×2 足迹画一圈（门没有阵营行，用 accent）
       if (selectedIds.value.includes(portal.id) && !entities.has(portal.id) && !buildings.has(portal.id)) {
         ctx.strokeStyle = this.accent();
@@ -245,7 +249,7 @@ export class GameRenderer {
     }
   }
 
-  private drawBuildings(ctx: CanvasRenderingContext2D): void {
+  private drawBuildings(ctx: CanvasRenderingContext2D, now: number): void {
     const dimension = currentDimensionId.value;
     const ts = this.camera.tileSize;
     const accent = this.accent();
@@ -294,6 +298,7 @@ export class GameRenderer {
           building.maxHealth,
           building.maxShield,
           building.portals,
+          now,
         );
       }
     }
@@ -319,6 +324,43 @@ export class GameRenderer {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+  }
+
+  /**
+   * 进攻线段：选中、正在执行 attack 订单的实体 → 攻击目标（实体取插值显示位置，建筑取
+   * 占地中心）一条实线，红色 × 中透明度；目标不在本地表（已死亡/尚未加载）不画。数据源是
+   * 订单快照 current 的 targetId——订单结束（目标死亡/被取消）帧停更、快照清空，线自然消失。
+   */
+  private drawAttackLines(ctx: CanvasRenderingContext2D): void {
+    const dimension = currentDimensionId.value;
+    for (const id of selectedIds.value) {
+      const entity = entities.get(id);
+      if (entity === undefined || entity.dimensionId !== dimension) continue;
+      const current = orderSnapshots.get(id)?.current;
+      if (current === null || current === undefined || current.type !== "attack") continue;
+      const targetId = current.targetId;
+      if (targetId === undefined) continue;
+      const target = entities.get(targetId);
+      const targetBuilding = target === undefined ? buildings.get(targetId) : undefined;
+      if (target === undefined && targetBuilding === undefined) continue;
+      if (targetBuilding === undefined && target === undefined) continue;
+      const to = { x: 0, y: 0 };
+      if (target !== undefined) {
+        const display = interp.displayOf(targetId) ?? { x: target.x, y: target.y };
+        to.x = display.x;
+        to.y = display.y;
+      } else if (targetBuilding !== undefined) {
+        to.x = targetBuilding.x + targetBuilding.width / 2;
+        to.y = targetBuilding.y + targetBuilding.height / 2;
+      }
+      const from = interp.displayOf(id) ?? { x: entity.x, y: entity.y };
+      ctx.beginPath();
+      ctx.moveTo(this.camera.worldToScreenX(from.x, this.width), this.camera.worldToScreenY(from.y, this.height));
+      ctx.lineTo(this.camera.worldToScreenX(to.x, this.width), this.camera.worldToScreenY(to.y, this.height));
+      ctx.strokeStyle = ATTACK_LINE_COLOR;
+      ctx.lineWidth = ATTACK_LINE_WIDTH_PX;
+      ctx.stroke();
+    }
   }
 
   /**
@@ -398,6 +440,7 @@ export class GameRenderer {
         entity.maxHealth,
         entity.maxShield,
         entity.portals,
+        now,
       );
     }
   }
@@ -441,7 +484,8 @@ export class GameRenderer {
   /**
    * #11 血条/盾条：底黑 + 红（生命）+ 蓝（护盾），血条在盾条上方；非满血才画血条、
    * 非满盾才画盾条（满血满盾 = 不画），上限缺席不画对应条。
-   * 传送门能量条接在血/盾条下方（见 drawFlowBar）：宿主挂几个传送门就画几根。
+   * 传送门能量条接在血/盾条下方（见 drawFlowBar）：宿主挂几个传送门就画几根；显示值取
+ * flow.displayFlow（样本间匀速滑动，见 flow.ts）。
    */
   private drawBars(
     ctx: CanvasRenderingContext2D,
@@ -453,6 +497,7 @@ export class GameRenderer {
     maxHealth: string | null | undefined,
     maxShield: string | null | undefined,
     portals: readonly OcPortalDetail[] | null | undefined,
+    nowMs: number,
   ): void {
     const maxHp = Number(maxHealth ?? NaN);
     const maxSp = Number(maxShield ?? NaN);
@@ -476,7 +521,7 @@ export class GameRenderer {
       top += h + gap;
     }
     for (const portal of portals ?? []) {
-      top = drawFlowBar(ctx, portal.flow, portal.maxFlow, x, top, widthPx);
+      top = drawFlowBar(ctx, flow.displayFlow(portal.id, nowMs), portal.maxFlow, x, top, widthPx);
     }
   }
 

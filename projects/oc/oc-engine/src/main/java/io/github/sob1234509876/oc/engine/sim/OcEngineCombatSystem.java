@@ -10,6 +10,7 @@ import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncesto
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackOrder;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiPreciseLocation;
@@ -82,11 +83,20 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     private static final double PLAN_RADIUS = 48d;
 
     // Replanning throttle for A* routes: at most one search per chaser per this many ticks.
-    private static final long REPLAN_INTERVAL_TICKS = 20L;
+    private static final long REPLAN_INTERVAL_TICKS = 5L;
 
     // A straight march that stood still this many ticks in a row is wedged on something: it is
     // planned with A* regardless of the planning radius (still under the replan interval).
-    private static final long STUCK_TICKS_BEFORE_PLAN = 8L;
+    private static final long STUCK_TICKS_BEFORE_PLAN = 3L;
+
+    // Progress check: every this many moved ticks the distance to the goal is compared with the
+    // distance at the last check (or at the plan, whichever is later).
+    private static final long PROGRESS_CHECK_TICKS = 6L;
+
+    // ...and a stretch that closed less than this many tiles counts as making no progress — a
+    // march sliding along an obstacle moves every tick yet never rounds it. Such a stretch is
+    // replanned at once, straight or A* alike, outside the replan interval.
+    private static final double PROGRESS_MIN_TILES = 1d;
 
     // A failed search is not repeated for the same goal tile for this many ticks: a target walled
     // in would otherwise cost a full budget sweep every replan interval.
@@ -121,6 +131,13 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
         // Consecutive ticks the walk did not move.
         private long stuckTicks;
+
+        // Moved ticks since the last progress check, and the goal distance measured then.
+        private long progressTicks;
+        private double progressDist = Double.POSITIVE_INFINITY;
+
+        // Set by the last progress check: the stretch made no progress, replan at once.
+        private boolean stalled;
 
         // The goal tile of the last failed search and when it failed.
         private int failedTileX;
@@ -319,11 +336,16 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         boolean needsPlan = chase.route == null
                 || OcEngineMovementSystem.routeExhausted(chase.route, entity)
                 || goalMoved
+                || chase.stalled
                 || (chase.stuckTicks >= STUCK_TICKS_BEFORE_PLAN && chase.straight);
         long sincePlan = engine.getTick() - chase.plannedTick;
-        if (needsPlan && (chase.route == null || sincePlan >= REPLAN_INTERVAL_TICKS
+        if (needsPlan && (chase.route == null || chase.stalled || sincePlan >= REPLAN_INTERVAL_TICKS
                 || (goalMoved && chase.straight))) {
             planChase(engine, dimension, chase, goalX, goalY, goalTileX, goalTileY);
+            chase.stalled = false;
+            // The next progress check measures against where the fresh route starts.
+            chase.progressDist = Double.POSITIVE_INFINITY;
+            chase.progressTicks = 0L;
         }
         OcEngineApiMoveOrder route = chase.route;
         OcEngineMovementSystem.ChaseStep step = route == null
@@ -341,6 +363,12 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             return;
         }
         chase.stuckTicks = 0L;
+        if (++chase.progressTicks >= PROGRESS_CHECK_TICKS) {
+            double dist = distance(entity.getLocation().getX(), entity.getLocation().getY(), goalX, goalY);
+            chase.stalled = chase.progressDist - dist < PROGRESS_MIN_TILES;
+            chase.progressDist = dist;
+            chase.progressTicks = 0L;
+        }
         queue.addProgress(OcEngineAmounts.ONE);
     }
 
@@ -479,13 +507,20 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
     // The attack move cooperation query: the nearest enemy of the walker's own camp within the
     // weapon range of any of the entity's turrets, or null when nothing threatens. The movement
+    // The range a turret engages and acquires at: the type's own range when it names one, the
+    // bullet's reach (lifespan x speed) otherwise. The one place the figure is derived, so the
+    // engagement test, the acquisition scan and the server's registry projection cannot drift.
+    public static double rangeOf(@NonNull OcEngineApiTurret turret) {
+        double declared = turret.getRange();
+        return declared > 0d ? declared : turret.getBullet().getLifespan() * turret.getBullet().getSpeed();
+    }
+
     // system pauses an attack move walk while this answers non-null.
     public OcEngineEntityInstance engagementTarget(@NonNull OcEngineEntityInstance entity,
             @NonNull OcEngineChunk chunk) {
         double range = 0d;
         for (OcEngineApiTurretInstance turret : entity.getTurrets()) {
-            range = Math.max(range, turret.getType().getBullet().getLifespan()
-                    * turret.getType().getBullet().getSpeed());
+            range = Math.max(range, rangeOf(turret.getType()));
         }
         if (range <= 0d) {
             return null;
@@ -836,9 +871,8 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     private OcEngineEntityInstance nearestAcquisition(@NonNull OcEngineApiTurretInstance turret,
             double centerX, double centerY, @NonNull String ownerId,
             @NonNull OcEngineApiTeam shooterTeam, @NonNull OcEngineChunk chunk) {
-        double range = turret.getType().getBullet().getLifespan()
-                * turret.getType().getBullet().getSpeed();
-        return nearestInRange(chunk, centerX, centerY, range, ownerId, shooterTeam);
+        return nearestInRange(chunk, centerX, centerY, rangeOf(turret.getType()), ownerId,
+                shooterTeam);
     }
 
     // The nearest entity of the chunk within range of the centre that the shooter camp judges

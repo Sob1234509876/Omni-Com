@@ -47,6 +47,12 @@ export function loadTexture(url: string): HTMLImageElement | null {
   return null;
 }
 
+/** 该 URL 的贴图是否已永久失败（404/解码错误等，onerror 已触发，不会再变就绪） */
+export function textureFailed(url: string): boolean {
+  const cached = TEXTURES.get(url);
+  return cached !== undefined && cached.phase === "failed";
+}
+
 /** 登出清理（随 registry.reset 一起调用；下次进入世界重新加载） */
 export function reset(): void {
   TEXTURES.clear();

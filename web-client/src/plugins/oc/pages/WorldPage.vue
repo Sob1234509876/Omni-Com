@@ -5,6 +5,7 @@ import GameCanvas from "../components/GameCanvas.vue";
 import DebugOverlay from "../components/DebugOverlay.vue";
 import PlayerLocator from "../components/PlayerLocator.vue";
 import RadarBox from "../components/RadarBox.vue";
+import TravelMap from "../components/TravelMap.vue";
 import WorldTools from "../components/WorldTools.vue";
 import SelectionPanel from "../components/SelectionPanel.vue";
 import SelectionList from "../components/SelectionList.vue";
@@ -33,6 +34,7 @@ import * as ordersCache from "../game/orders";
 import * as registry from "../game/registry";
 import { loadContentTexts, resetContentTexts } from "../game/i18n";
 import * as textures from "../game/textures";
+import { ensureWaypointsLoaded, resetWaypoints } from "../game/waypoints";
 import {
   applyOrderUpdate,
   applyRemovals,
@@ -436,6 +438,7 @@ async function enterWorld(): Promise<void> {
     /* 语言包拉取失败静默：显示路径回退注册名键本身 */
   });
   registry.ensureAll();
+  ensureWaypointsLoaded(); // 路标（纯客户端 localStorage）按当前账号载入内存
   startPingLoop();
 }
 
@@ -506,6 +509,7 @@ watch(
     resetContentTexts();
     registry.reset();
     textures.reset();
+    resetWaypoints(); // 路标只清内存态：盘上各账号的数据保留，重新登录按账号重读
     worldBootstrap.value = null;
   },
 );
@@ -541,6 +545,7 @@ const placingLabel = computed(() => {
     <DebugOverlay />
     <PlayerLocator />
     <RadarBox />
+    <TravelMap />
     <SelectionList />
     <WorldTools />
     <SelectionPanel />

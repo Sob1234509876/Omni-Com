@@ -158,6 +158,7 @@ function formatTime(time: number): string {
         <p class="tools-help-line">{{ t("oc.game.help.command") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.camera") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.panel") }}</p>
+        <p class="tools-help-line">{{ t("oc.game.help.map") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.debug") }}</p>
       </template>
     </div>

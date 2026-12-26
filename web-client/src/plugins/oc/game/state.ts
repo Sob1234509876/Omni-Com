@@ -17,6 +17,7 @@ import type {
 } from "../api/types";
 import { DEFAULT_ENTITY_RADIUS, PORTAL_FOOTPRINT } from "./constants";
 import * as interp from "./interp";
+import * as flow from "./flow";
 
 /**
  * 世界状态中心（非响应式 Map + 少量响应式 ref 的混合）：
@@ -430,6 +431,8 @@ export function ingestPortals(list: OcPortal[]): void {
   if (list.length === 0) return;
   for (const portal of list) {
     portals.set(portal.id, portal);
+    // 视图顺带的流量也当样本入 flow（已有记录且值相同则不打断滑动；帧通道才是权威）
+    flow.applyFlow(portal.id, portal.flow, performance.now());
   }
   uiVersion.value++;
 }
@@ -438,6 +441,7 @@ export function ingestPortals(list: OcPortal[]): void {
 export function applyPortalUpdate(frame: OcPortalUpdateFrame, nowMs: number): void {
   if (frame.kind === "remove") {
     portals.delete(frame.id);
+    flow.dropFlow(frame.id);
     // 拆门联动清选中（同 id 的实体/建筑优先，不误清）
     if (!entities.has(frame.id) && !buildings.has(frame.id)) removeSelected(frame.id);
     bumpUi(nowMs);
@@ -451,10 +455,12 @@ export function applyPortalUpdate(frame: OcPortalUpdateFrame, nowMs: number): vo
       destinationDimensionId: frame.destinationDimensionId,
       destinationX: frame.destinationX,
       destinationY: frame.destinationY,
-      // 流量随帧替换（档内不变 → 不发帧；每 20 tick 服务端整体重发一次 set 自愈）
+      // 流量随帧替换（变了才发帧；每 20 tick 服务端整体重发一次 set 自愈）；
+      // 显示值不直接用它：见 flow.ts（样本间匀速滑动）
       flow: frame.flow ?? null,
       maxFlow: frame.maxFlow ?? null,
     });
+    flow.applyFlow(frame.id, frame.flow, nowMs);
   }
   bumpUi(nowMs);
 }
@@ -569,6 +575,7 @@ export function switchDimension(dimensionId: number): void {
   entityDetails.clear();
   portals.clear();
   interp.reset();
+  flow.resetFlow();
   clearSelection();
 }
 
@@ -582,6 +589,7 @@ export function resetWorld(): void {
   entityDetails.clear();
   portals.clear();
   interp.reset();
+  flow.resetFlow();
   clearSelection();
   buildPlacing.value = null;
   pendingTransfer.value = null;

@@ -9,9 +9,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.net.URL;
 
-// Implementation of OcEngineApiTurret: the type half of the turret pair. The attack range is
-// derived from the bullet it fires (lifespan * speed), so a turret needs no range field of its
-// own.
+// Implementation of OcEngineApiTurret: the type half of the turret pair. The attack range
+// defaults to the bullet's reach (lifespan * speed); a positive range field overrides it.
 @Data
 public class OcEngineTurret
         implements OcEngineApiTurret {
@@ -36,6 +35,8 @@ public class OcEngineTurret
     // tick): the default snaps onto any target inside the tick (the historical behaviour), a
     // smaller value tracks targets over time via OcEngineMovementSystem.rotateToward.
     private double rotationSpeed = 1d;
+    // Attack range in tiles; 0 = derive it from the bullet (see OcEngineApiTurret#getRange).
+    private double range;
 
     @NonNull
     private OcEngineBullet bullet;
