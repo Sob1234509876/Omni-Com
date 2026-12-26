@@ -78,7 +78,6 @@ import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
 import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
-import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDoc;
@@ -1065,7 +1064,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var liveRegistration = false;
         var deadRegistrations = new ArrayList<Long>();
         for (var registration : restoredEntityDocOf.entrySet()) {
-            if (registration.getValue().longValue() != doc.getId())
+            if (registration.getValue() != doc.getId())
                 continue;
             if (resolveEntity(registration.getKey()) != null) {
                 liveRegistration = true;
@@ -1075,7 +1074,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         }
         if (liveRegistration)
             return;
-        restoredEntityDocOf.values().removeIf(value -> value.longValue() == doc.getId());
+        restoredEntityDocOf.values().removeIf(value -> value == doc.getId());
 
         var instance = OcEngineInstances.spawn(engine, type, dimension, tileX, tileY);
         instance.setRotation(doc.getRotation());
@@ -1732,7 +1731,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             // A beyond-scale requirement (a googology amount against a real stock) has no exact
             // twin to render; the bare item name still names the offender.
             missing.add(stack.getType().getNameKey() + shortfall.asBigIntegerNumber()
-                    .map(exact -> " x" + exact.getBigInteger().toString())
+                    .map(exact -> " x" + exact.getBigInteger())
                     .orElse(""));
         }
 
@@ -2260,7 +2259,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
             for (var entry : restoredDocOf.entrySet()) {
                 // The box compare is the id compare: both sides are Longs of the same value.
-                if (entry.getValue().longValue() != docId)
+                if (entry.getValue() != docId)
                     continue;
 
                 if (dao.findById(entry.getKey()).isPresent()) {
@@ -2271,12 +2270,12 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
             if (viable != null) {
                 dao.deleteById(docId);
-                restoredDocOf.values().removeIf(value -> value.longValue() == docId);
+                restoredDocOf.values().removeIf(value -> value == docId);
                 gone.add(docId);
             }
         }
 
-        stale.removeAll(gone);
+        gone.forEach(stale::remove);
     }
 
     // Wraps one foreign runnable (player spawn, FTP tile application) into the engine task form:
@@ -2371,7 +2370,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 }));
                 staged = true;
             } catch (@NonNull RuntimeException e) {
-                var failures = chunkRestoreFailures.merge(chunkKey, 1, Integer::sum);
+                int failures = chunkRestoreFailures.merge(chunkKey, 1, Integer::sum);
                 chunkRestoreRetryAfterTick.put(chunkKey, engine.getTick() + restoreBackoffTicks(failures));
                 // putIfAbsent: a fresher site request staged meanwhile wins over the re-park.
                 groundingRequests.putIfAbsent(playerId, request.getValue());
@@ -2392,7 +2391,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // before the cap clamps.
     private static long restoreBackoffTicks(int failures) {
         return Math.min(RESTORE_BACKOFF_START_TICKS * (1L << Math.min(failures - 1, 6)),
-                (long) RESTORE_BACKOFF_MAX_TICKS);
+                RESTORE_BACKOFF_MAX_TICKS);
     }
 
     @NonNull
@@ -2707,7 +2706,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     chunkRestoreFailures.remove(key);
                     chunkRestoreRetryAfterTick.remove(key);
                 } catch (@NonNull RuntimeException e) {
-                    var failures = chunkRestoreFailures.merge(key, 1, Integer::sum);
+                    int failures = chunkRestoreFailures.merge(key, 1, Integer::sum);
                     chunkRestoreRetryAfterTick.put(key, engine.getTick() + restoreBackoffTicks(failures));
                     log.error("Chunk restore staging failed for {} ({}, {}); it retries in {} ticks",
                             dimensionId, chunk.getX(), chunk.getY(), restoreBackoffTicks(failures), e);

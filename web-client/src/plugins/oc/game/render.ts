@@ -20,7 +20,6 @@ import { waypointsOf } from "./orders";
 import {
   CHUNK_KEEP_RANGE,
   CHUNK_TILES,
-  HOSTILE_COLOR,
   PAN_BOOST_FACTOR,
   PORTAL_FLOW_COLOR,
   PORTAL_FOOTPRINT,

@@ -1,5 +1,4 @@
 import { readonly, ref } from "vue";
-import { resolveWsUrl } from "../api/client";
 import type { OscEvent } from "../api/types";
 
 /**

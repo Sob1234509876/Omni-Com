@@ -50,7 +50,7 @@ public class OcEngineI18nRegistry extends OcEngineRegistry<OcEngineApiLanguagePa
             if (pack.getName().equals(language)) {
                 var bundle = pack.getBundle();
                 for (var keys = bundle.getKeys(); keys.hasMoreElements(); ) {
-                    var key = (String) keys.nextElement();
+                    var key = keys.nextElement();
                     merged.setProperty(key, bundle.getString(key));
                 }
             }

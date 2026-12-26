@@ -1,7 +1,6 @@
 package io.github.sob1234509876.oc.engine.api.instruction;
 
 import lombok.NonNull;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Lifecycle strategy of a standing instruction, driving how the engine evaluates it

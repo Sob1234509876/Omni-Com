@@ -8,7 +8,6 @@ import lombok.NoArgsConstructor;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.ToString;
-import org.apache.commons.net.ftp.FTPFile;
 import org.springframework.beans.factory.InitializingBean;
 
 import java.nio.charset.StandardCharsets;

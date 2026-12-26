@@ -343,13 +343,11 @@ public final class OcGggHyperOperationNumbers {
         if (numberTower.isPresent()) {
             var numerator = log10Magnitude(b);
             var numeratorExact = exactValue(numerator);
-            if (numeratorExact.isEmpty())
-                // A tower-shaped log10 outruns any exact-scale denominator (log10(a) <= 1000)
-                // and absorbs it on the grid.
-                return numerator;
+            // A tower-shaped log10 outruns any exact-scale denominator (log10(a) <= 1000)
+            // and absorbs it on the grid.
+            return numeratorExact.map(bigInteger -> exact(bigInteger.multiply(LOG_SCALE).divide(scaledLog10(baseExact.get())))).orElse(numerator);
             // The numerator is the value log10(b) itself; scaled it cancels against the scaled
             // denominator like any other base change.
-            return exact(numeratorExact.get().multiply(LOG_SCALE).divide(scaledLog10(baseExact.get())));
         }
         return exact(scaledLog10(exactValue(b).orElseThrow()).divide(scaledLog10(baseExact.get())));
     }
@@ -574,7 +572,7 @@ public final class OcGggHyperOperationNumbers {
             return fitOrGrid(exactValue(a).orElseThrow().add(exactValue(b).orElseThrow()));
         if (towerA.isPresent() && towerB.isPresent())
             return compareMagnitude(towerA.get(), towerB.get()) >= 0 ? a : b;
-        var tower = towerA.orElseGet(() -> towerB.orElseThrow());
+        var tower = towerA.orElseGet(towerB::orElseThrow);
         var exact = exactValue(towerA.isEmpty() ? a : b).orElseThrow();
         return absorbExactIntoTower(tower, exact);
     }
@@ -684,9 +682,7 @@ public final class OcGggHyperOperationNumbers {
         if (tower.getLevel().getPredecessor() != null
                 && tower.getLevel().getPredecessor().isZero()) {
             // 10^(10^^H) = 10^^(H + 1), exact; a tower height absorbs its own +1.
-            return exactHeight.isEmpty()
-                    ? tower
-                    : standardize(of(tower.getLevel(), OcGggBigIntegerNumber.of(exactHeight.get().add(BigInteger.ONE))));
+            return exactHeight.map(bigInteger -> standardize(of(tower.getLevel(), OcGggBigIntegerNumber.of(bigInteger.add(BigInteger.ONE))))).orElse(tower);
         }
         // Two or more levels up the +1 lands below the tower's own scale and the exponent
         // absorbs: 10^(10{L}b) = 10{L}b.

@@ -10,7 +10,6 @@ import {
   getRoomUser,
   rejectRequest,
 } from "../api/osc";
-import type { OscRequest } from "../api/types";
 import RequestsPanel, { type RequestRow } from "../components/RequestsPanel.vue";
 import { showError, showInfo } from "../errors";
 import { displayName, resolveUserName } from "../composables/names";

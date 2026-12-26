@@ -29,7 +29,7 @@ dependencies {
     // The plugin facade names ConfigurableApplicationContext in its public signature, so per the
     // library rule the dependency travels as api: consumers compile against install(...) without
     // declaring Spring themselves.
-    api 'org.springframework:spring-context:6.2.11'
+    api 'org.springframework:spring-context:7.0.11'
 
     compileOnly 'org.projectlombok:lombok:1.18.40'
     annotationProcessor 'org.projectlombok:lombok:1.18.40'

@@ -10,6 +10,11 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Changed
+- Spring Context 6.2.11 -> 7.0.11 in oc-engine, Gradle 8.14.8 -> 8.14.9, and the casts
+  the newer generics made redundant removed across oc-engine, oc-server,
+  oc-plugin-test and the FTP chunk dao.
+
+
 - Every registered test-content type is its own class in the new
   `..oc.plugin.test.type` package (56 type classes plus `OcTestTypeContext`
   and `OcTestTypeResources`): one final class per type with a `create`
@@ -20,12 +25,6 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   488 lines; its `*_KEY` constants stay as aliases of the type classes'
   `KEY`, so no other file changes. Values, textures and language keys
   are moved verbatim.
-
-### Fixed
-- The gate flow test asserts the gate's configured rate. It still
-  expected `20 - 5` after the rate went to 10, and could not run at the
-  time because the engine did not compile.
-### Changed
 - The oc-server-api daos no longer raise "Spring Data repository method"
   inspection errors in the IDE. The daos are not Spring Data repositories —
   each is implemented by hand on `MongoTemplate` and wired as a plain bean
@@ -36,6 +35,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   Spring Data type is in sight of, and the dao extends both; callers, the
   implementations and the generic `CrudRepository` use keep their types.
   Nothing changes at run time — the runtime log never carried the warnings.
+
+### Fixed
+- The gate flow test asserts the gate's configured rate. It still
+  expected `20 - 5` after the rate went to 10, and could not run at the
+  time because the engine did not compile.
+
 ### Added
 - Placed portals (the built gate) are selectable: the click hits entities
   first, then portals, then buildings; a selected portal shows its name,

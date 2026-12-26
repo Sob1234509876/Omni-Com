@@ -268,7 +268,7 @@ public class FtpTemplate implements FtpOperations {
     // Waits for the lock like every other method: an operation in flight keeps the connection until it
     // returns, so cancel and QUIT never land in the middle of its command/reply exchange
     @Override
-    public void destroy() throws Exception {
+    public void destroy() {
         lock.lock();
         try {
             heartbeatTask.cancel();

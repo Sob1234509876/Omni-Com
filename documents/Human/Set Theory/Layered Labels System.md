@@ -81,7 +81,7 @@
 
   $\operatorname{Ord}_{\alpha}\in\mathsf{Set}_{\alpha+1}.$
 
-4. Pseudo Absolute Infinite
+1. Pseudo Absolute Infinite
 
   The maximum value $\operatorname{Ord}_{0}$ can take while the axioms stay consistent is called the first Pseudo Absolute Infinite; the second Pseudo Absolute Infinite is $\operatorname{Ord}_{1}$. In general the Pseudo Absolute Infinites are indexed by ordinals: for every ordinal $\alpha$, the Pseudo Absolute Infinite with index $\alpha$ is
 

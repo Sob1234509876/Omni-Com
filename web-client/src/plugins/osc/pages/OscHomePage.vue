@@ -31,7 +31,6 @@ import {
 } from "../api/osc";
 import type { OscMessage, OscRoom, OscRoomUser } from "../api/types";
 import type { SendMessageTarget } from "../api/osc";
-import { osaAvatarUrl } from "../api/osc";
 import {
   connectEventBus,
   disconnectEventBus,
