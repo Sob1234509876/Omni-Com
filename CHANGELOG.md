@@ -10,6 +10,28 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Placed portals (the built gate) are selectable: the click hits entities
+  first, then portals, then buildings; a selected portal shows its name,
+  destination and flow in the panel and takes no orders. Double-click
+  selection now covers buildings too.
+- Right-clicking a portal or a portal-carrying unit sends the selected
+  entities to it (`enter-portal`, walks to the gate and teleports — needs
+  the server half, still in `wip/portal-batch`).
+- Selected turreted units draw their turret range as a thin ring, from the
+  registry's `turretRange` (not drawn until the server sends it).
+- Move, attack-move and attack orders carry `append`: plain right-click
+  interrupts, Shift+right-click queues (server half still in
+  `wip/portal-batch`; an older server ignores the flag).
+
+### Fixed
+- Factory orders reach the panel: `order-update` frames with
+  `hostKind:"factory"` were dropped whole, build orders were overwritten
+  by the 250 ms poll of the entity's own queue (component snapshots are
+  now stored apart), a building's factory component id could not be
+  resolved so its produce/train buttons did nothing, a site under
+  construction read as idle, and the construction flag is read from
+  `isBuilding` or `building`.
+### Added
 - The dev launcher writes a log file: every line the merged process logs
   is mirrored into `logs/<yyyy-MM-dd_HH-mm-ss>.log` next to the launcher
   (one file per launch, a same-second relaunch gets a suffix; `-Doc.log.dir`
