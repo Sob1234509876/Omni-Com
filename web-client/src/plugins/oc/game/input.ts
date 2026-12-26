@@ -15,6 +15,7 @@ import {
   toggleSelected,
 } from "./state";
 import type { GameBuilding, GameEntity } from "./state";
+import { creativeEnabled, creativePlacing, creativeKillAt, placeCreativeAt } from "./creative";
 import { commandAttack, commandAttackMove, commandBuild, commandEnterPortal, commandMove, ensureCommandableSelection, firstInventoryId, commandTransfer } from "./commands";
 import { mouseScreen } from "./debug";
 import { i18n } from "../../../i18n";
@@ -24,7 +25,8 @@ import { showInfo } from "../errors";
  * 画布输入：左键点击命中选择（shift 加选；实体 > 传送门 > 建筑）、左键拖拽框选、
  * 右键 MOVE/ATTACK/ENTER_PORTAL（Shift = 追加不打断）、
  * 左键双击空地 ATTACK_MOVE、滚轮以鼠标为中心缩放、边缘滚动状态采集、
- * 建造放置模式（下一左键发 BUILD）、库存条目 HTML5 拖放到画布单位/建筑 → TRANSFER。
+ * 建造放置模式（下一左键发 BUILD）、创造放置模式（左键即时落成/生成，右键 Esc 取消；
+ * 创造模式下右键目标 = 即时移除）、库存条目 HTML5 拖放到画布单位/建筑 → TRANSFER。
  * 相机键盘滚动由 window 级 keydown/keyup 采集（pressKeys），渲染循环消费：
  * 方向键与 WASD 两套并存，按住 Control 的加速在消费处判断（keys 集合里跟踪 "Control"）。
  */
@@ -192,6 +194,12 @@ export function attachGameInput(
       buildPlacing.value = null;
       return;
     }
+    // 创造放置模式：左键 = 即时落成建筑 / 落点生成单位（成功后保持模式，可连续放置；
+    // Esc / 右键取消）
+    if (creativePlacing.value !== null) {
+      placeCreativeAt(Math.floor(world.x), Math.floor(world.y));
+      return;
+    }
     pressing = true;
     pressMoved = false;
     pressX = event.offsetX;
@@ -280,6 +288,22 @@ export function attachGameInput(
 
   function onContextMenu(event: MouseEvent): void {
     event.preventDefault();
+    // 创造放置模式：右键 = 取消放置（同 Esc），不触发任何移动/攻击命令
+    if (creativePlacing.value !== null) {
+      creativePlacing.value = null;
+      return;
+    }
+    // 创造模式秒杀：右键点到的实体/建筑体直接移除（替代攻击命令；kill 按世界坐标寻址，
+    // 与选中集无关——单选/多选/无选都杀右键点中的那一个）。自己的化身跳过（走正常移动语义），
+    // 其他玩家化身由服务端拒绝。非创造模式行为不变。
+    if (creativeEnabled.value) {
+      const world = worldOf(event.offsetX, event.offsetY);
+      const killTarget = hitEntity(world.x, world.y) ?? hitBuilding(world.x, world.y);
+      if (killTarget !== null && killTarget !== playerId.value) {
+        creativeKillAt(world.x, world.y);
+        return;
+      }
+    }
     // Shift+右键 = 追加（append，不打断当前队列）；左键的「Shift 加选」是另一颗键，互不相干
     const append = event.shiftKey;
     // 总闸内先做死选中清理（全部失效会提示并清空），再决定是否放行命令
@@ -412,6 +436,10 @@ export function attachGameInput(
       cancelPendingClear();
       if (buildPlacing.value !== null) {
         buildPlacing.value = null;
+        return;
+      }
+      if (creativePlacing.value !== null) {
+        creativePlacing.value = null;
         return;
       }
       clearSelection();

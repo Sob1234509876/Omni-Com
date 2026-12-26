@@ -799,8 +799,16 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 && Math.abs(y - centerY) <= building.getType().getHeight() / 2d;
     }
 
-    private void applyDamage(@NonNull OcEngineEntityInstance victim,
-            @NonNull OcGggIntegerNumber damage) {
+    // The one damage gate every combat source funnels through (bullets, splash, the building
+    // assault all land here): an invulnerable victim type takes nothing from the normal path,
+    // the shield absorbs first, the remainder hits health with saturating subtraction, and a
+    // target at zero health is removed from its chunk. The force form rides past the
+    // invulnerability flag — the public kill path's privilege below.
+    private static void applyDamage(@NonNull OcEngineEntityInstance victim,
+            @NonNull OcGggIntegerNumber damage, boolean force) {
+        if (!force && victim.getType().isInvulnerable()) {
+            return;
+        }
         OcGggIntegerNumber shield = OcEngineAmounts.natural(victim.getShield());
         OcGggIntegerNumber absorbed = OcEngineAmounts.min(shield, damage);
         OcGggIntegerNumber remainder = OcEngineAmounts.subtractClamped(damage, absorbed);
@@ -812,8 +820,17 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         }
     }
 
-    private void applyDamage(@NonNull OcEngineBuildingInstance victim,
+    private void applyDamage(@NonNull OcEngineEntityInstance victim,
             @NonNull OcGggIntegerNumber damage) {
+        applyDamage(victim, damage, false);
+    }
+
+    // The building twin of the entity gate, same arithmetic, same invulnerability rule.
+    private static void applyDamage(@NonNull OcEngineBuildingInstance victim,
+            @NonNull OcGggIntegerNumber damage, boolean force) {
+        if (!force && victim.getType().isInvulnerable()) {
+            return;
+        }
         OcGggIntegerNumber shield = OcEngineAmounts.natural(victim.getShield());
         OcGggIntegerNumber absorbed = OcEngineAmounts.min(shield, damage);
         OcGggIntegerNumber remainder = OcEngineAmounts.subtractClamped(damage, absorbed);
@@ -828,7 +845,25 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         }
     }
 
-    private void removeFromWorld(@NonNull OcEngineEntityInstance victim) {
+    private void applyDamage(@NonNull OcEngineBuildingInstance victim,
+            @NonNull OcGggIntegerNumber damage) {
+        applyDamage(victim, damage, false);
+    }
+
+    // The public instant kill: drives shield and health to zero through the same saturating
+    // arithmetic and the same removal path as a combat death (the entity leaves its chunk, the
+    // building is lifted off every footprint tile), and it ignores the invulnerability flag —
+    // the creative kill's privilege. Engine/tick thread only, like every world write.
+    public static void kill(@NonNull OcEngineEntityInstance victim) {
+        applyDamage(victim, OcEngineAmounts.BEYOND, true);
+    }
+
+    // The building twin of the entity kill; engine/tick thread only.
+    public static void kill(@NonNull OcEngineBuildingInstance victim) {
+        applyDamage(victim, OcEngineAmounts.BEYOND, true);
+    }
+
+    private static void removeFromWorld(@NonNull OcEngineEntityInstance victim) {
         OcEngineChunk chunk = victim.getChunk();
         if (chunk != null) {
             chunk.getEntities().remove(victim);

@@ -3,6 +3,9 @@ package io.github.sob1234509876.oc.engine;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuilder;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBullet;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRender;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
@@ -81,6 +84,36 @@ class OcEngineBuiltInContentTest {
         assertNotSame(first.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_KEY),
                 second.registryOf(OcEngineApiEntity.class).get(OcEngine.PLAYER_ENTITY_KEY),
                 "each engine registered its own mutable built-in graph");
+    }
+
+    @Test
+    @DisplayName("内置创造模式玩家：init 后在册且无敌，背包无上界、建造臂与一击必杀炮塔齐备")
+    void creativePlayerEntityIsBuiltIn() {
+        OcEngine engine = OcEngineTestSupport.engine(6L);
+        assertEquals(OcEngineApiEntity.CREATIVE_PLAYER_ENTITY_KEY,
+                OcEngine.CREATIVE_PLAYER_ENTITY_KEY, "the engine exposes the API constant");
+        OcEngineApiEntity type = engine.registryOf(OcEngineApiEntity.class)
+                .get(OcEngine.CREATIVE_PLAYER_ENTITY_KEY);
+        assertEquals(OcEngine.CREATIVE_PLAYER_ENTITY_KEY, type.getNameKey());
+        assertTrue(type.isInvulnerable(), "the creative avatar takes no combat damage");
+        assertEquals(0L, type.getCreationTime(), "built-in content stays deterministic");
+        assertEquals(1, type.getInventories().size());
+        var bag = type.getInventories().get(0);
+        assertTrue(bag.isInputBus() && bag.isOutputBus());
+        assertEquals(0, OcEngineAmounts.BEYOND.compareTo(bag.getSize()),
+                "the creative bag is bounded only by the BEYOND sentinel");
+        assertEquals(1, type.getBuilders().size(), "the body is a builder host");
+        assertInstanceOf(OcEngineApiBuilder.class, type.getBuilders().get(0));
+        assertEquals(1, type.getTurrets().size());
+        OcEngineApiTurret strike = type.getTurrets().get(0);
+        assertEquals(8d, strike.getRange(), "the strike reaches eight tiles");
+        assertEquals(1, strike.getTicksPerAttack(), "one shell per tick");
+        assertEquals(1d, strike.getRotationSpeed(), "a full turn per tick: never lagging");
+        OcEngineApiBullet shell = strike.getBullet();
+        assertEquals(0, OcEngineAmounts.BEYOND.compareTo(shell.getDamage()),
+                "the shell damage is the BEYOND sentinel: any body dies in one hit");
+        assertEquals(4d, shell.getSpeed());
+        assertEquals(4L, shell.getLifespan(), "the derived reach covers the declared range");
     }
 
 }

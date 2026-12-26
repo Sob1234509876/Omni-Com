@@ -421,6 +421,40 @@ export interface OcOrderSnapshot {
   paused?: boolean;
 }
 
+/* ---------- 创造模式（/private/oc/creative*；enabled = 化身是创造玩家体，只读——
+ * 开关不在客户端：由管理员改数据把玩家设为创造模式玩家，重新进世界生效） ---------- */
+
+/** GET /private/oc/creative 响应；entityId = 创造体实体 id（未开启时 null；客户端据此重锚化身） */
+export interface OcCreativeStatus {
+  enabled: boolean;
+  entityId: number | null;
+}
+
+/** POST /private/oc/creative/give 响应（amount = 入包后该物品在化身第一个库存的最终总量） */
+export interface OcCreativeGiveResult {
+  entityId: number;
+  inventoryId: number;
+  itemName: string;
+  amount: string;
+}
+
+/** POST /private/oc/creative/build 响应（即时落成的建筑锚点；x/y = footprint 左上角瓦片坐标） */
+export interface OcCreativeBuildResult {
+  id: number;
+  x: number;
+  y: number;
+}
+
+/** POST /private/oc/creative/spawn 响应（落点生成的实体 id 列表，顺序同生成数量） */
+export interface OcCreativeSpawnResult {
+  entityIds: number[];
+}
+
+/** POST /private/oc/creative/kill 响应（被移除的实体/建筑 id；404 = 该点没有可移除对象） */
+export interface OcCreativeKillResult {
+  id: number;
+}
+
 /**
  * 全量实体变更行（REST 快照/按 ID 拉取）。实体行带 rotation 无 width/height；四个组件详情槽位
  * **不随行**（低频状态走 entity-changed ID 通道拉取）：槽位缺席 = 未变，保留客户端已

@@ -6,6 +6,11 @@ import type {
   OcChunkView,
   OcCommand,
   OcCommandPayload,
+  OcCreativeBuildResult,
+  OcCreativeGiveResult,
+  OcCreativeKillResult,
+  OcCreativeSpawnResult,
+  OcCreativeStatus,
   OcEntity,
   OcInstruction,
   OcOrderSnapshot,
@@ -112,4 +117,58 @@ export async function sendCommand(
 export function getOrders(entityId: number, componentId?: number): Promise<OcOrderSnapshot> {
   const query: Query = componentId === undefined ? { entityId } : { entityId, componentId };
   return requestJson<OcOrderSnapshot>(endpoints.orders, { query });
+}
+
+/* ---------- 创造模式（化身是创造玩家体时开放；开关在服务端数据侧，客户端只读状态） ---------- */
+
+/** 创造模式状态查询（enabled = 化身是创造玩家体；进世界/切维度 + 慢节流刷新，廉价只读） */
+export function getCreativeStatus(): Promise<OcCreativeStatus> {
+  return requestJson<OcCreativeStatus>(endpoints.creative);
+}
+
+/** 免材料获得物品到化身第一个库存（amount = natural 字符串；响应 amount = 最终总量） */
+export function postCreativeGive(itemName: string, amount: string): Promise<OcCreativeGiveResult> {
+  return requestJson<OcCreativeGiveResult>(endpoints.creativeGive, {
+    method: "POST",
+    json: { itemName, amount },
+  });
+}
+
+/** 即时建造：无材料、无建造时间，x/y = footprint 左上角瓦片整数坐标；点位被挡/未加载 400 */
+export function postCreativeBuild(
+  buildingName: string,
+  dimensionId: number,
+  x: number,
+  y: number,
+): Promise<OcCreativeBuildResult> {
+  return requestJson<OcCreativeBuildResult>(endpoints.creativeBuild, {
+    method: "POST",
+    json: { buildingName, dimensionId, x, y },
+  });
+}
+
+/** 落点生成单位（count 缺省 1；响应 entityIds 与生成数量等长） */
+export function postCreativeSpawn(
+  entityName: string,
+  dimensionId: number,
+  x: number,
+  y: number,
+  count?: number,
+): Promise<OcCreativeSpawnResult> {
+  return requestJson<OcCreativeSpawnResult>(endpoints.creativeSpawn, {
+    method: "POST",
+    json: count === undefined ? { entityName, dimensionId, x, y } : { entityName, dimensionId, x, y, count },
+  });
+}
+
+/** 即时移除该世界点的实体/建筑体（玩家化身被拒绝；404 = 那里什么都没有） */
+export function postCreativeKill(
+  dimensionId: number,
+  x: number,
+  y: number,
+): Promise<OcCreativeKillResult> {
+  return requestJson<OcCreativeKillResult>(endpoints.creativeKill, {
+    method: "POST",
+    json: { dimensionId, x, y },
+  });
 }

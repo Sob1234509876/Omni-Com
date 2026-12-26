@@ -51,6 +51,11 @@ public class OcEngineBuilding implements OcEngineApiBuilding {
     @NonNull
     private OcGggIntegerNumber shieldRegenerationRate = OcEngineAmounts.ZERO;
 
+    // Combat immunity flag behind the API's isInvulnerable(): the combat system's damage gate
+    // refuses every normal damage source (bullets, splash, the building assault) against an
+    // invulnerable type. Hand-written accessor below so the @Override stays visible.
+    private boolean invulnerable;
+
     @Nullable
     private URL texture = null;
 
@@ -85,5 +90,12 @@ public class OcEngineBuilding implements OcEngineApiBuilding {
     // The tile tags the type may stand on; empty means "any tile" at the system level.
     @NonNull
     private OccObservableList<@NonNull OcEngineApiTileTag> tilesCanBeOn = Occ.list();
+
+    // Hand-written so the flag carries @Override: Lombok skips the getter when a same-named
+    // method exists.
+    @Override
+    public boolean isInvulnerable() {
+        return invulnerable;
+    }
 
 }

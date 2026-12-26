@@ -60,8 +60,9 @@ class OcEngineCoreTest {
         assertTrue(entities.isPresent());
         entities.get().put("soldier", new OcEngineEntity("soldier", "s", 0L));
         assertSame(entities.get(), engine.registryOf(OcEngineApiEntity.class));
-        // The built-in player rides the registry from init(), so the test's own entry makes two.
-        assertEquals(2, engine.registryOf(OcEngineApiEntity.class).size());
+        // The built-in player and creative player ride the registry from init(), so the test's
+        // own entry makes three.
+        assertEquals(3, engine.registryOf(OcEngineApiEntity.class).size());
 
         OcEngineApiRegistry<OcEngineApiInstruction> instructions = engine.getInstructions();
         assertSame(engine.registryOf(OcEngineApiInstruction.class), instructions);

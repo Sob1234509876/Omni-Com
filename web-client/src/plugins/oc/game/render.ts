@@ -17,10 +17,12 @@ import {
   portals,
   selectedIds,
 } from "./state";
+import { creativePlacing } from "./creative";
 import { waypointsOf } from "./orders";
 import {
   CHUNK_KEEP_RANGE,
   CHUNK_TILES,
+  HOSTILE_COLOR,
   PAN_BOOST_FACTOR,
   ATTACK_LINE_COLOR,
   ATTACK_LINE_WIDTH_PX,
@@ -37,7 +39,7 @@ import { loadTexture, resolveTextureUrl } from "./textures";
 /**
  * 渲染循环（rAF 单循环）：每帧依次做相机平移（边缘滚动 + 方向键/WASD，Ctrl 加速）→
  * 插值推进（位置 + 朝向）→ 视野区块保障 + LRU → 绘制（地形离屏贴图 → 建筑层 →
- * 订单路径 → 实体层 + 选中圈 → 炮塔射程圈 → 建造 ghost → 框选矩形）。UI 色（accent）从 canvas
+ * 订单路径 → 实体层 + 选中圈 → 炮塔射程圈 → 建造/创造 ghost → 框选矩形）。UI 色（accent）从 canvas
  * 计算样式读。
  */
 
@@ -526,23 +528,75 @@ export class GameRenderer {
     }
   }
 
-  /** 建造放置模式 ghost（footprint 提示缺席按 1×1） */
+  /**
+   * 建造放置模式 ghost（footprint 提示缺席按 1×1）；创造放置模式另有两套 ghost：
+   * 建筑 = 脚印矩形（锚点瓦片所在区块未加载 → 红色警示；可通行性客户端不可知，不判），
+   * 单位 = 光标处虚线圆 + 数量标签（生成点是连续坐标，不吸附瓦片）。
+   */
   private drawGhost(ctx: CanvasRenderingContext2D): void {
+    if (!this.input.inside) return;
     const recipe = buildPlacing.value;
-    if (recipe === null || !this.input.inside) return;
+    if (recipe !== null) {
+      const world = {
+        x: this.camera.screenToWorldX(this.input.mouseX, this.width),
+        y: this.camera.screenToWorldY(this.input.mouseY, this.height),
+      };
+      const tile = tileOf(world.x, world.y);
+      const footprint = capsOfType(recipe).footprint ?? DEFAULT_FOOTPRINT;
+      const sx = this.camera.worldToScreenX(tile.x, this.width);
+      const sy = this.camera.worldToScreenY(tile.y, this.height);
+      ctx.strokeStyle = this.accent();
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx, sy, footprint.width * this.camera.tileSize, footprint.height * this.camera.tileSize);
+      ctx.setLineDash([]);
+      return;
+    }
+    const placing = creativePlacing.value;
+    if (placing === null) return;
+    const accent = this.accent();
     const world = {
       x: this.camera.screenToWorldX(this.input.mouseX, this.width),
       y: this.camera.screenToWorldY(this.input.mouseY, this.height),
     };
-    const tile = tileOf(world.x, world.y);
-    const footprint = capsOfType(recipe).footprint ?? DEFAULT_FOOTPRINT;
-    const sx = this.camera.worldToScreenX(tile.x, this.width);
-    const sy = this.camera.worldToScreenY(tile.y, this.height);
-    ctx.strokeStyle = this.accent();
+    if (placing.kind === "building") {
+      const tile = tileOf(world.x, world.y);
+      const footprint = capsOfType(placing.name).footprint ?? DEFAULT_FOOTPRINT;
+      const sx = this.camera.worldToScreenX(tile.x, this.width);
+      const sy = this.camera.worldToScreenY(tile.y, this.height);
+      const widthPx = footprint.width * this.camera.tileSize;
+      const heightPx = footprint.height * this.camera.tileSize;
+      // 锚点瓦片所在区块未就绪 = 该点未加载（服务端会拒），红色警示；就绪走主题色
+      const loaded =
+        chunks.readyChunk(
+          currentDimensionId.value,
+          Math.floor(tile.x / CHUNK_TILES),
+          Math.floor(tile.y / CHUNK_TILES),
+        ) !== null;
+      const color = loaded ? accent : HOSTILE_COLOR;
+      ctx.fillStyle = withAlpha(color, loaded ? 0.15 : 0.28);
+      ctx.fillRect(sx, sy, widthPx, heightPx);
+      ctx.strokeStyle = color;
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx, sy, widthPx, heightPx);
+      ctx.setLineDash([]);
+      return;
+    }
+    // 单位 ghost：光标处半径 0.5 瓦的虚线圆 + 右上角数量标签
+    const sx = this.camera.worldToScreenX(world.x, this.width);
+    const sy = this.camera.worldToScreenY(world.y, this.height);
+    ctx.beginPath();
+    ctx.arc(sx, sy, this.camera.tileSize * 0.5, 0, Math.PI * 2);
+    ctx.strokeStyle = accent;
     ctx.setLineDash([4, 3]);
     ctx.lineWidth = 2;
-    ctx.strokeRect(sx, sy, footprint.width * this.camera.tileSize, footprint.height * this.camera.tileSize);
+    ctx.stroke();
     ctx.setLineDash([]);
+    ctx.fillStyle = accent;
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`×${placing.count}`, sx + this.camera.tileSize * 0.6, sy - this.camera.tileSize * 0.4);
   }
 
   /** 左键拖拽框选矩形 */

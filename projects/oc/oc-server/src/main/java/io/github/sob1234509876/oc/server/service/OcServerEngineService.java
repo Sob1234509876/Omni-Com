@@ -183,6 +183,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // enrich the built-in, but the identity is the engine's.
     public static final String PLAYER_ENTITY_KEY = OcEngine.PLAYER_ENTITY_KEY;
 
+    // The creative mode avatar's type name, the engine's second player body (invulnerable,
+    // bottomless bag, builder arm, one-hit strike turret). A body standing under this key IS a
+    // player's avatar: every avatar recognition in this service accepts both player keys.
+    public static final String CREATIVE_PLAYER_ENTITY_KEY = OcEngine.CREATIVE_PLAYER_ENTITY_KEY;
+
     // The opening base goods stocked into the built-in warehouse's floor on first spawn.
     public static final long OPENING_ORE_AMOUNT = 50L;
     public static final long OPENING_INGOT_AMOUNT = 20L;
@@ -423,10 +428,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private final java.util.Set<@NonNull Long> groundingLoaded = ConcurrentHashMap.newKeySet();
 
-    // One parked grounding request: the base site plus the stale avatar document id the fresh
-    // body consumes (null when the record never persisted one).
+    // One parked grounding request: the base site, the stale avatar document id the fresh body
+    // consumes (null when the record never persisted one) and the record's creative flag — the
+    // fresh body mints as the type the player document names.
     private record OcServerGroundingRequest(@NonNull long @NonNull [] site,
-            @Nullable Long avatarDocIdToConsume) {
+            @Nullable Long avatarDocIdToConsume, boolean creative) {
     }
 
     // Host api id (entity or building) to the inventory api ids claimed alongside it; the cleanup
@@ -1054,13 +1060,16 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // Re-spawns one entity document. The player avatar is skipped: its body is the player supply
     // path's responsibility (stageOpeningBase re-grounds the player), so restoring the document
-    // would twin the body. An already present instance with the same id, or the same type on the
+    // would twin the body. The creative avatar document is skipped the same way — a creative body
+    // is also a player avatar, and the re-grounding mints whatever type the player document's
+    // creative flag names, consuming the stale doc (deleting it) once the fresh body's own
+    // document exists. An already present instance with the same id, or the same type on the
     // same tile (a twice staged load, or a previous reload's instance under a re-minted id) is
     // skipped too — component ids re-mint on every instantiation, so the tile is the stable
     // correspondence.
     private void restoreEntity(@NonNull OcEngineDimension dimension, @NonNull OcEngineChunk chunk,
             @NonNull OcServerApiEntity doc) {
-        if (PLAYER_ENTITY_KEY.equals(doc.getTypeName()))
+        if (isAvatarTypeName(doc.getTypeName()))
             return;
 
         var registered = engine.registryOf(OcEngineApiEntity.class).get(doc.getTypeName());
@@ -2039,12 +2048,27 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // The live check reads the type too: instance ids are one engine wide sequence shared
         // with every component and bullet, so they re-mint differently after a restart and a
         // persisted avatar id can land on somebody else's restored tank. Only a live player body
-        // counts as "the base is still there".
-        if (player.isBaseSpawned() && claimedId != null) {
-            var claimed = resolveEntity(claimedId);
+        // counts as "the base is still there". The body TYPE reconciles to the record's creative
+        // flag here (this hook runs on every private call, so a hand-edit of the flag reaches the
+        // world within a tick): a live avatar of the wanted type answers as is, a live avatar of
+        // the other type stages the swap — the base itself needs nothing. The LIVE ownership
+        // claim outranks the record's id: an avatar swap lifts the old body while the record
+        // still names it, and the reconciliation must see the new body through the claim, not
+        // miss it behind the stale id.
+        var liveClaimId = ownedAvatarIdOf(player.getId());
 
-            if (claimed != null && PLAYER_ENTITY_KEY.equals(claimed.getType().getNameKey()))
+        if (liveClaimId == null)
+            liveClaimId = claimedId;
+
+        if (player.isBaseSpawned() && liveClaimId != null) {
+            var claimed = resolveEntity(liveClaimId);
+
+            if (claimed != null && isAvatarTypeName(claimed.getType().getNameKey())) {
+                if (avatarTypeMatches(claimed.getType().getNameKey(), player.isCreative()))
+                    return;
+                stageAvatarReconciliation(player.getId(), player.isCreative());
                 return;
+            }
         }
 
         if (!openingBaseStaging.add(player.getId()))
@@ -2056,7 +2080,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                     // A finished attempt (minted, absorbed or rebound) drops the mint lock; a
                     // parked one keeps holding it, so login entries arriving while the grounding
                     // handshake is still walking cannot stage a second spawn.
-                    if (spawnOpeningBase(player.getId(), player.getEntityId()))
+                    if (spawnOpeningBase(player.getId(), player.getEntityId(), player.isCreative()))
                         openingBaseStaging.remove(player.getId());
                     else
                         openingBaseStaging.add(player.getId());
@@ -2078,8 +2102,11 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // the one init() creates) — content-added dimensions such as hell never receive bases.
     // avatarDocIdToConsume is the player record's persisted avatar document: the fresh body
     // replaces it (the avatar is never instance-restored), so the stale doc is registered as
-    // consumed here — the save pass deletes it once the fresh body's own document exists.
-    private boolean spawnOpeningBase(long playerId, @Nullable Long avatarDocIdToConsume) {
+    // consumed here — the save pass deletes it once the fresh body's own document exists. The
+    // creative flag is the player document's hand-edited switch: the body mints as the creative
+    // type when it is set, so a player who logs in already stands in the mode the record names.
+    private boolean spawnOpeningBase(long playerId, @Nullable Long avatarDocIdToConsume,
+            boolean creative) {
         if (hasAvatar(playerId))
             return true;
 
@@ -2087,12 +2114,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // deleted and re-created while the world kept running, a handoff interrupted between the
         // claim write and the record save) — rebind it instead of minting a twin beside it. Only
         // an unclaimed body or one already claimed by this very player is adopted; a foreign
-        // claim stays foreign and the spawn proceeds on its own site.
+        // claim stays foreign and the spawn proceeds on its own site. The adopted body's TYPE is
+        // deliberately not checked against the flag here: this gate is about identity, and the
+        // next staging's gate (a) reconciles a type mismatch.
         if (avatarDocIdToConsume != null) {
             var recorded = resolveEntity(avatarDocIdToConsume);
             var recordedOwner = recorded == null ? null : entityOwners.get(avatarDocIdToConsume);
 
-            if (recorded != null && PLAYER_ENTITY_KEY.equals(recorded.getType().getNameKey())
+            if (recorded != null && isAvatarTypeName(recorded.getType().getNameKey())
                     && (recordedOwner == null || recordedOwner == playerId)) {
                 if (recordedOwner == null)
                     claim(avatarDocIdToConsume, playerId);
@@ -2109,12 +2138,13 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // False keeps the caller's mint lock held — a login entry that arrives while the
         // handshake is still walking must not stage a second spawn.
         if (!dimension.isLoadedChunk(siteChunkX, siteChunkY) && !groundingLoaded.remove(playerId)) {
-            groundingRequests.put(playerId, new OcServerGroundingRequest(site, avatarDocIdToConsume));
+            groundingRequests.put(playerId, new OcServerGroundingRequest(site,
+                    avatarDocIdToConsume, creative));
             return false;
         }
 
         var entityType = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class)
-                .get(PLAYER_ENTITY_KEY);
+                .get(avatarTypeKey(creative));
         long[] playerTile = playerTileNear(dimension, site);
         var instance = OcEngineInstances.spawn(engine, entityType, dimension,
                 playerTile[0], playerTile[1]);
@@ -2329,7 +2359,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         };
     }
 
-    // Whether the player's own body is in the world. Only a claimed entity of the player type
+    // Whether the player's own body is in the world. Only a claimed entity of a player type
     // counts: a restored garrison (every trained unit is claimed for its player too) must not
     // pass for the avatar, or a re-grounded player would never get a body back.
     private boolean hasAvatar(long playerId) {
@@ -2350,7 +2380,16 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     private boolean isPlayerBody(long entityId) {
         var instance = resolveEntity(entityId);
 
-        return instance != null && PLAYER_ENTITY_KEY.equals(instance.getType().getNameKey());
+        return instance != null && isAvatarTypeName(instance.getType().getNameKey());
+    }
+
+    // Whether the type name is one of the two player body types (the normal avatar and the
+    // creative mode body). Every avatar recognition runs through here: a creative body is as
+    // much the player's avatar as the normal one, so ownership tracking, the grounding gates and
+    // the record's entity id follow it the same way.
+    private static boolean isAvatarTypeName(@Nullable String typeName) {
+        return PLAYER_ENTITY_KEY.equals(typeName)
+                || CREATIVE_PLAYER_ENTITY_KEY.equals(typeName);
     }
 
     // Loads and restores requested grounding site chunks (IO, tick thread), then stages the
@@ -2391,7 +2430,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 openingBaseStaging.add(playerId);
                 engine.submit(stagedTask(() -> {
                     try {
-                        if (spawnOpeningBase(playerId, request.getValue().avatarDocIdToConsume()))
+                        if (spawnOpeningBase(playerId, request.getValue().avatarDocIdToConsume(),
+                                request.getValue().creative()))
                             openingBaseStaging.remove(playerId);
                         else
                             openingBaseStaging.add(playerId);
@@ -2471,7 +2511,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     // Rebinds a live player body the record names but whose ownership claim was lost: the body
     // stays the account's and its commands work again, instead of the next login minting a
-    // second body beside it. A body that is not live or is not the player type is ignored — the
+    // second body beside it. A body that is not live or is not a player type is ignored — the
     // caller's staging decides whether a fresh spawn is due.
     public void reclaimRecordedBody(long playerId, long recordedEntityId) {
         if (entityOwners.containsKey(recordedEntityId))
@@ -2479,7 +2519,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var instance = resolveEntity(recordedEntityId);
 
-        if (instance != null && PLAYER_ENTITY_KEY.equals(instance.getType().getNameKey()))
+        if (instance != null && isAvatarTypeName(instance.getType().getNameKey()))
             claim(recordedEntityId, playerId);
     }
 
@@ -2521,6 +2561,267 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             inventoryOwners.remove(inventoryId);
         }
     }
+
+    // ---------- creative mode ----------
+    //
+    // The creative mode surface the OcServerCreativeService drives. There is no endpoint that
+    // switches creative mode: the switch is the player document's hand-edited creative boolean
+    // (OcServerApiPlayer#creative), and the server's job is to bring the world in line with it.
+    // Every mutating creative body below therefore first reconciles the caller's live avatar
+    // type to the flag the record carried (reconcileAvatarType), then re-checks the gate on the
+    // engine thread — the REST side's checks are only fast paths. The mutations run on the
+    // engine thread inside the next tick's task drain, the same hand-off every command uses.
+    // Kill keeps the whole service side: the target resolves on the request thread exactly like
+    // ATTACK, the service stages reconcile + combat kill itself.
+
+    // Stages a foreign runnable on the engine thread through the same staged-task hand-off the
+    // player spawn uses (engine.submit; the task system runs it after chunk loading in the next
+    // tick). The creative endpoints hand a result-bearing body across and wait bounded on the
+    // REST thread — no second scheduler, the wait rides the existing tick.
+    public void submitStaged(@NonNull Runnable body) {
+        engine.submit(stagedTask(body));
+    }
+
+    // REST-thread read: whether the caller's live avatar body carries the creative type. The
+    // body's type IS the effective state; the record's flag is the switch this read does not
+    // apply (the staged bodies do).
+    public boolean isCreativeAvatar(long playerId) {
+        var instance = liveAvatarOf(playerId);
+
+        return instance != null
+                && CREATIVE_PLAYER_ENTITY_KEY.equals(instance.getType().getNameKey());
+    }
+
+    // The attack-style target resolution for the creative kill: the same nearest-entity /
+    // footprint sweep a case ATTACK runs at command time, over the requested dimension.
+    @Nullable
+    public OcEngineApiInstanceAncestor<?> targetAt(long dimensionId, double x, double y) {
+        return resolveTarget(requireDimension(dimensionId), x, y);
+    }
+
+    // The avatar type reconciliation — the internal mechanism behind the database switch.
+    // Answers the live avatar's api id after bringing it in line with wantCreative: a live
+    // avatar of the other type is swapped (creativeSwapAvatar), no live avatar is a no-op (the
+    // grounding mints the wanted type on its own), a matching avatar answers unchanged. Engine
+    // thread only.
+    public long reconcileAvatarType(long playerId, boolean wantCreative) {
+        var instance = liveAvatarOf(playerId);
+
+        if (instance == null)
+            return -1L;
+
+        if (avatarTypeMatches(instance.getType().getNameKey(), wantCreative))
+            return apiId(instance.getId());
+
+        return creativeSwapAvatar(playerId, wantCreative);
+    }
+
+    // Stages the avatar type reconciliation for the grounding path: the gate (a) caller already
+    // established a live avatar of the wrong type. Idempotent — a repeat staging after the swap
+    // ran finds matching types and touches nothing — so the per-call staging while the swap
+    // waits for its tick stages at most a handful of no-op tasks.
+    private void stageAvatarReconciliation(long playerId, boolean wantCreative) {
+        engine.submit(stagedTask(() -> {
+            try {
+                reconcileAvatarType(playerId, wantCreative);
+            } catch (@NonNull Throwable t) {
+                log.error("Avatar reconciliation failed for player {}", playerId, t);
+            }
+        }));
+    }
+
+    // The avatar swap behind the reconciliation: lifts the current body out of the world (the
+    // chunk drop a combat death does — the dirty tracker's removal key then deletes its
+    // document) and spawns the other player type at the same tile, claiming it so the NEW body
+    // is the avatar from then on. Refuses without a live body (a claimed body whose chunk was
+    // evicted does not resolve). Returns the new body's api id. The player record follows
+    // through ownedEntityIdOf (currentPlayer saves it), the replacement body's document files
+    // with the next tick scan like any first-seen entity.
+    public long creativeSwapAvatar(long playerId, boolean toCreative) {
+        var instance = liveAvatarOf(playerId);
+
+        if (instance == null)
+            throw OcServerCommandRejected.notFound(
+                    "the player has no live avatar body (the chunk may be unloaded)");
+
+        var currentKey = instance.getType().getNameKey();
+        var targetKey = avatarTypeKey(toCreative);
+
+        // Already in the requested state: nothing to swap, the body answers as is.
+        if (currentKey.equals(targetKey))
+            return apiId(instance.getId());
+
+        var location = instance.getLocation();
+        var dimension = (OcEngineDimension) location.getDimension();
+        long tileX = (long) Math.floor(location.getX());
+        long tileY = (long) Math.floor(location.getY());
+        long liftedId = apiId(instance.getId());
+
+        // Lift first, spawn second: the replacement takes the tile while the old body's claims
+        // go with it (the chunk drop books the removal key through the next scan).
+        var chunk = instance.getChunk();
+
+        if (chunk != null) {
+            chunk.getEntities().remove(instance);
+            instance.setChunk(null);
+        }
+        releaseClaims(liftedId);
+
+        var type = (OcEngineEntity) engine.registryOf(OcEngineApiEntity.class).get(targetKey);
+        var replacement = OcEngineInstances.spawn(engine, type, dimension, tileX, tileY);
+        // The precise position rides over (the spawn helper snaps to the tile centre; the old
+        // body may have stood mid-tile after a walk — restoreEntity proves this pattern).
+        replacement.setLocation(new OcEnginePreciseLocation(dimension, location.getX(),
+                location.getY()));
+        claim(apiId(replacement.getId()), playerId);
+
+        log.info("Swapped the avatar of player {} from {} {} to {} {} on the tick thread",
+                playerId, currentKey, liftedId, targetKey, apiId(replacement.getId()));
+        return apiId(replacement.getId());
+    }
+
+    // The creative give: merges up to amount of the item into the avatar's first inventory (the
+    // access helper saturates at the type's capacity and reports what actually fit) and answers
+    // the resulting total of that item.
+    @NonNull
+    public Map<@NonNull String, @NonNull Object> creativeGive(long playerId, boolean wantCreative,
+            @NonNull OcEngineItem item, @NonNull OcGggIntegerNumber amount) {
+        reconcileAvatarType(playerId, wantCreative);
+        requireCreativeAvatar(playerId);
+
+        var instance = liveAvatarOf(playerId);
+
+        if (instance == null || instance.getInventories().isEmpty())
+            throw OcServerCommandRejected.badRequest("the avatar carries no inventory");
+
+        var inventory = (OcEngineInventoryInstance) instance.getInventories().get(0);
+        OcEngineInventoryAccess.put(inventory, item, amount);
+        var total = OcEngineInventoryAccess.amountOf(inventory, item.getNameKey());
+
+        var out = new LinkedHashMap<String, Object>();
+        out.put("entityId", apiId(instance.getId()));
+        out.put("inventoryId", apiId(inventory.getId()));
+        out.put("itemName", item.getNameKey());
+        out.put("amount", decimal(total));
+        return out;
+    }
+
+    // The creative build: instant placement of a finished building without materials or a
+    // builder order, gated by the same site verdict a BUILD command gets at command time. The
+    // ownership rides the same site-claim bookkeeping a finished build receives: the key is
+    // filed here and the next scan's claimBuiltBuildings claims the standing building (its
+    // inventories included) for the caller. The chunk must be loaded — the unloaded ground is
+    // unrestricted inside the site verdict, so without this gate a "free" verdict would prove
+    // nothing.
+    @NonNull
+    public Map<@NonNull String, @NonNull Object> creativeBuild(long playerId,
+            boolean wantCreative, @NonNull OcEngineBuilding type, long dimensionId,
+            long x, long y) {
+        reconcileAvatarType(playerId, wantCreative);
+        requireCreativeAvatar(playerId);
+
+        var dimension = requireDimension(dimensionId);
+        long chunkX = Math.floorDiv(x, OcEngineApiChunk.DEFAULT_WIDTH);
+        long chunkY = Math.floorDiv(y, OcEngineApiChunk.DEFAULT_HEIGHT);
+
+        if (!dimension.isLoadedChunk(chunkX, chunkY))
+            throw OcServerCommandRejected.badRequest("the chunk at (" + chunkX + ", " + chunkY
+                    + ") is not loaded");
+
+        var site = new OcEngineLocation(dimension, x, y);
+        var blocked = siteBlockReason(type, site);
+
+        if (blocked != null)
+            throw OcServerCommandRejected.badRequest("cannot build " + type.getNameKey()
+                    + " at (" + x + ", " + y + "): " + blocked);
+
+        var building = OcEngineInstances.placeBuilding(engine, type, dimension, x, y);
+        pendingBuildClaims.put(buildClaimKey(dimensionId, x, y), playerId);
+
+        var out = new LinkedHashMap<String, Object>();
+        out.put("id", apiId(building.getId()));
+        out.put("x", x);
+        out.put("y", y);
+        return out;
+    }
+
+    // The creative spawn: count bodies of the type near the tile, each owned by the caller with
+    // its inventories claimed. The exact tile first, then Chebyshev rings outward up to
+    // CREATIVE_SPAWN_RADIUS; impassable tiles are skipped (the bodies stand where units can
+    // stand, each tile used once) and the answer lists what actually placed — passable ground
+    // short of count answers short, like give answering what fit.
+    @NonNull
+    public List<@NonNull Long> creativeSpawn(long playerId, boolean wantCreative,
+            @NonNull OcEngineEntity type, long dimensionId, long x, long y, int count) {
+        reconcileAvatarType(playerId, wantCreative);
+        requireCreativeAvatar(playerId);
+
+        var dimension = requireDimension(dimensionId);
+        var passability = engine.passability(dimension);
+        var ids = new ArrayList<Long>(count);
+
+        for (int radius = 0; radius <= CREATIVE_SPAWN_RADIUS && ids.size() < count; radius++) {
+            for (long dy = -radius; dy <= radius && ids.size() < count; dy++) {
+                for (long dx = -radius; dx <= radius && ids.size() < count; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) != radius)
+                        continue;
+                    if (!passability.passable((int) (x + dx), (int) (y + dy)))
+                        continue;
+
+                    var instance = OcEngineInstances.spawn(engine, type, dimension,
+                            x + dx, y + dy);
+                    claim(apiId(instance.getId()), playerId);
+                    ids.add(apiId(instance.getId()));
+                }
+            }
+        }
+
+        return ids;
+    }
+
+    // The live avatar instance of the player, or null — the owner map's claim only counts while
+    // the body actually stands in a loaded chunk (isPlayerBody resolves live).
+    @Nullable
+    private OcEngineEntityInstance liveAvatarOf(long playerId) {
+        var avatarId = ownedAvatarIdOf(playerId);
+        return avatarId == null ? null : resolveEntity(avatarId);
+    }
+
+    // The creative gate the mutating bodies re-check on the engine thread (after the
+    // reconciliation): the caller's live avatar must carry the creative type.
+    private void requireCreativeAvatar(long playerId) {
+        var instance = liveAvatarOf(playerId);
+
+        if (instance == null
+                || !CREATIVE_PLAYER_ENTITY_KEY.equals(instance.getType().getNameKey()))
+            throw OcServerCommandRejected.badRequest("creative mode is off");
+    }
+
+    // Whether a type name is the avatar type the wanted flag names.
+    private static boolean avatarTypeMatches(@Nullable String typeName, boolean creative) {
+        return avatarTypeKey(creative).equals(typeName);
+    }
+
+    // The avatar type key the wanted flag names: the creative body in creative mode, the normal
+    // player body otherwise.
+    @NonNull
+    private static String avatarTypeKey(boolean creative) {
+        return creative ? CREATIVE_PLAYER_ENTITY_KEY : PLAYER_ENTITY_KEY;
+    }
+
+    // The creative build's site verdict, identical to BUILD's: the engine gate reads a build
+    // recipe's output building, so the probe wraps the type in a throwaway recipe — nothing is
+    // registered, the recipe lives for the one call.
+    @Nullable
+    private String siteBlockReason(@NonNull OcEngineBuilding type,
+            @NonNull OcEngineLocation site) {
+        var probe = new OcEngineBuildRecipe("oc.server.creative.site-probe",
+                "oc.server.creative.site-probe.description", 0L, type);
+        return OcEngineOrderProgressSystem.siteBlockReason(engine, probe, site);
+    }
+
+    // How far the creative spawn search spreads from the requested tile, in tiles (ring radius).
+    private static final int CREATIVE_SPAWN_RADIUS = 8;
 
     // ---------- world / chunk reads ----------
 

@@ -26,6 +26,12 @@ import {
 } from "../composables/event-bus";
 import { debugToast, showError } from "../errors";
 import { useOcSessionStore } from "../stores/session";
+import {
+  creativeEnabled,
+  creativePlacing,
+  refreshCreativeStatus,
+  resetLocal as resetCreative,
+} from "../game/creative";
 import * as chunks from "../game/chunks";
 import { CHUNK_TILES, ENTITY_CHANGED_BATCH_CAP } from "../game/constants";
 import { gameCamera } from "../game/camera";
@@ -369,6 +375,8 @@ function resolveDimensionId(name: string): number | null {
 
 async function pollAvatar(): Promise<void> {
   if (!session.isLoggedIn) return;
+  // 创造模式状态顺带校准（廉价只读；模块内 5s 节流 + 在途去重，失败静默下一轮再试）
+  void refreshCreativeStatus();
   try {
     const target = resolveDimensionId((await getPlayerEntity()).dimension);
     if (target === null) return;
@@ -439,6 +447,7 @@ async function enterWorld(): Promise<void> {
   });
   registry.ensureAll();
   ensureWaypointsLoaded(); // 路标（纯客户端 localStorage）按当前账号载入内存
+  void refreshCreativeStatus(true); // 创造模式状态（进世界强制一次；此后跟随轮询慢节流刷新）
   startPingLoop();
 }
 
@@ -485,10 +494,11 @@ onUnmounted(() => {
   disconnectEventBus();
 });
 
-/* 维度切换（含 WorldTools 面板）→ 丢弃旧维度地形缓存 + 重发订阅帧 */
+/* 维度切换（含 WorldTools 面板）→ 丢弃旧维度地形缓存 + 重发订阅帧 + 创造状态强制校准 */
 watch(currentDimensionId, (dimensionId) => {
   chunks.reset();
   subscribe(dimensionId);
+  void refreshCreativeStatus(true);
 });
 
 /* 登录态翻转：登录 = 进入世界；登出 = 断开 + 清空世界 */
@@ -503,6 +513,7 @@ watch(
     resetWorld();
     chunks.reset();
     ordersCache.reset();
+    resetCreative(); // 创造模式态（enabled/entityId/放置模式）一并清空
     avatarDimensionId = null; // 重新进世界时重新建立维度基线
     avatarReselect = false;
     droppedToasted.clear(); // 登出清空失败警告去重表，重新登录后同一实体重新武装
@@ -533,6 +544,14 @@ const placingLabel = computed(() => {
   const entry = registry.entryOf(recipe);
   return entry === null ? recipe : registry.displayNameOf(entry);
 });
+
+/** 创造放置提示里的条目显示名（同上，entity/building 两张注册表都查得到） */
+const creativePlacingLabel = computed(() => {
+  const placing = creativePlacing.value;
+  if (placing === null) return "";
+  const entry = registry.entryOf(placing.name);
+  return entry === null ? placing.name : registry.displayNameOf(entry);
+});
 </script>
 
 <template>
@@ -541,6 +560,22 @@ const placingLabel = computed(() => {
     <!-- 建造模式提示：从面板迁出，固定右上角（雷达上方，雷达在提示期间下移让位） -->
     <p v-if="buildPlacing !== null" class="oc-game-place-hint">
       {{ t("oc.game.panel.placeHint", { recipe: placingLabel }) }}
+    </p>
+    <!-- 创造放置提示（与建造模式互斥，两者不会同时出现，共用同一样式） -->
+    <p v-if="creativePlacing !== null" class="oc-game-place-hint">
+      {{
+        creativePlacing.kind === "building"
+          ? t("oc.game.creative.buildingHint", { name: creativePlacingLabel })
+          : t("oc.game.creative.unitHint", {
+              name: creativePlacingLabel,
+              count: creativePlacing.count,
+            })
+      }}
+    </p>
+    <!-- 创造模式角标：化身是创造体时左上角常驻提示（低调但不遮挡视野） -->
+    <p v-if="creativeEnabled" class="oc-game-creative-badge">
+      <i class="fa-solid fa-wand-magic-sparkles"></i>
+      {{ t("oc.game.creative.badge") }}
     </p>
     <DebugOverlay />
     <PlayerLocator />
@@ -583,6 +618,27 @@ const placingLabel = computed(() => {
   color: var(--oc-warn-text);
   font-size: 12px;
   max-width: 320px;
+}
+
+/* 创造模式角标（顶栏居中：左上角是调试浮层、右上角是雷达/放置提示，居中不碰撞） */
+.oc-game-creative-badge {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  margin: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--oc-accent);
+  border-radius: 999px;
+  background-color: rgb(16 16 16 / 70%);
+  color: var(--oc-accent);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.oc-game-creative-badge i {
+  margin-right: 4px;
 }
 
 .oc-game-ws {

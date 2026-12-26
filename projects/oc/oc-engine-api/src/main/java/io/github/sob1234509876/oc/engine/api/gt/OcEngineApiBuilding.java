@@ -25,6 +25,13 @@ public interface OcEngineApiBuilding extends OcEngineApiTypeAncestor,
         OcEngineApiActionContainer,
         OcEngineApiHasTerrainBound {
 
+    // Mirror of the entity flag (see OcEngineApiEntity#isInvulnerable): an invulnerable building
+    // type takes no damage from the combat system, whatever deals it. The creative kill path
+    // ignores the flag by design.
+    default boolean isInvulnerable() {
+        return false;
+    }
+
     @NonNull
     OccObservableList<@NonNull OcEngineApiFactory> getFactories();
 

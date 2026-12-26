@@ -30,6 +30,17 @@ public interface OcEngineApiEntity extends OcEngineApiTypeAncestor,
         OcEngineApiHasTerrainBound,
         OcEngineApiTagContainer<OcEngineApiEntityTag> {
 
+    // The built-in creative-mode avatar: the body a player switches to in creative mode. Engine
+    // init() registers the type under this key; the display text lives in the built-in language
+    // packs like every built-in key.
+    String CREATIVE_PLAYER_ENTITY_KEY = "oc.engine.entity.creative-player";
+
+    // An invulnerable type takes no damage from the combat system, whatever deals it (bullets,
+    // splash, the building assault). The creative kill path ignores the flag by design.
+    default boolean isInvulnerable() {
+        return false;
+    }
+
     @NonNull
     OccObservableList<@NonNull OcEngineApiFactory> getFactories();
 

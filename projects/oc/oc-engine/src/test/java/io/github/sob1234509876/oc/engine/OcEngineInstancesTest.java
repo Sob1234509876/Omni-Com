@@ -1,5 +1,7 @@
 package io.github.sob1234509876.oc.engine;
 
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
+import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
@@ -14,7 +16,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -148,5 +152,28 @@ class OcEngineInstancesTest {
                 .compareTo(OcEngineAmounts.BEYOND), "sums saturate at BEYOND");
         assertTrue(OcEngineAmounts.atLeast(OcEngineAmounts.BEYOND,
                 OcEngineAmounts.natural(Long.MAX_VALUE)));
+    }
+
+    @Test
+    @DisplayName("placeBuilding 即时放置：成品建筑落在锚定瓦上，足迹占位、血满、非工地体")
+    void placeBuildingStandsAFinishedBodyOnItsAnchorTile() {
+        OcEngine engine = OcEngineTestSupport.engine(9L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineBuilding tower = OcEngineTestSupport.building("tower", 2, 2);
+        tower.setMaxHealth(OcEngineAmounts.natural(40L));
+
+        OcEngineBuildingInstance placed = OcEngineInstances.placeBuilding(engine, tower,
+                dimension, 5L, 7L);
+
+        assertSame(tower, placed.getType());
+        assertNotNull(placed.getChunk(), "the placed body answers to its anchor chunk");
+        assertTrue(placed.getChunk().getX() == 0L && placed.getChunk().getY() == 0L,
+                "the anchor tile (5,7) sits in chunk (0,0)");
+        assertFalse(placed.isBuilding(), "instant placement lands a finished body, not a site");
+        OcEngineTestSupport.assertAmount(40L, placed.getHealth(), "the body starts at full health");
+        assertTrue(dimension.loadChunk(0L, 0L).getTileInstance(5, 7).getBuilding().isPresent(),
+                "the anchor tile instance carries the building");
+        assertTrue(OcEngineChunkAccess.buildingOn(dimension, 6, 8),
+                "the whole footprint blocks movement like a finished build");
     }
 }

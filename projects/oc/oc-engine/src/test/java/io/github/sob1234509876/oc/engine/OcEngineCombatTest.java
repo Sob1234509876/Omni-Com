@@ -12,6 +12,7 @@ import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
 import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.engine.sim.OcEngineCombatSystem;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -693,5 +694,108 @@ class OcEngineCombatTest {
         }
         assertTrue(hunter.getOrderQueue().getCurrent().get().isEmpty(),
                 "the wedged chase ended itself after the stall budget");
+    }
+
+    @Test
+    @DisplayName("无敌实体：致命子弹落在伤害闸门上，掉血为零、本体留在世界中")
+    void invulnerableEntityTakesNoBulletDamage() {
+        OcEngine engine = OcEngineTestSupport.engine(40L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        // The gunner rig that kills a normal ten health body in one hit (bullet damage 3,
+        // shot on tick 5, hit on tick 8); the victim's type is invulnerable.
+        gunner(engine, 10L, 10L);
+        OcEngineEntity victimType = OcEngineTestSupport.entity("victim");
+        victimType.setInvulnerable(true);
+        OcEngineEntityInstance victim = OcEngineInstances.spawn(engine, victimType, dimension,
+                13L, 10L);
+
+        for (int i = 0; i < 8; i++) {
+            engine.tick();
+        }
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the shell was consumed: the no-damage came from the gate, not a missed shot");
+        OcEngineTestSupport.assertAmount(10L, victim.getHealth(),
+                "an invulnerable body loses no health to a lethal bullet");
+        assertNotNull(victim.getChunk(), "the invulnerable body stays in the world");
+    }
+
+    @Test
+    @DisplayName("无敌建筑：直击炮弹落在伤害闸门上，血量不变、仍站在锚定瓦上")
+    void invulnerableBuildingTakesNoBulletDamage() {
+        OcEngine engine = OcEngineTestSupport.engine(41L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        // The ally rig's shell flight: the shot is armed on an explicit target so the shell
+        // flies east and consumes itself on the 1x1 tower blocking the path (tick 9), like the
+        // absolute ally test — except the tower is invulnerable.
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("raider");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
+        OcEngineEntityInstance shooter = OcEngineInstances.spawn(engine, shooterType, dimension,
+                10L, 10L);
+        OcEngineEntity spotterType = OcEngineTestSupport.entity("spotter");
+        spotterType.setTeam(OcEngineTeams.ALLY);
+        OcEngineEntityInstance spotter = OcEngineInstances.spawn(engine, spotterType, dimension,
+                16L, 10L);
+        OcEngineBuilding towerType = OcEngineTestSupport.building("tower", 1, 1);
+        towerType.setInvulnerable(true);
+        OcEngineBuildingInstance tower = OcEngineInstances.instantiate(engine, towerType);
+        tower.setLocation(new OcEngineLocation(dimension, 14L, 10L));
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        chunk.placeBuilding(tower);
+        shooter.getTurrets().get(0).setTarget(spotter);
+
+        for (int i = 0; i < SPLASH_FLIGHT_TICKS; i++) {
+            engine.tick();
+        }
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine), "the shell hit the building");
+        OcEngineTestSupport.assertAmount(50L, tower.getHealth(),
+                "an invulnerable building loses no health to a direct hit");
+        assertNotNull(tower.getChunk(), "the invulnerable building stays in the world");
+        assertTrue(chunk.getTileInstance(14, 10).getBuilding().isPresent(),
+                "the building still stands on its anchor tile");
+    }
+
+    @Test
+    @DisplayName("instant kill：实体/建筑按战斗死亡路径移出世界；无敌单位照样被杀、护盾同时归零")
+    void killRemovesBodiesFromTheWorldAndIgnoresInvulnerability() {
+        OcEngine engine = OcEngineTestSupport.engine(42L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance doomed = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("doomed"), dimension, 5L, 5L);
+        OcEngineBuildingInstance tower = OcEngineInstances.instantiate(engine,
+                OcEngineTestSupport.building("tower", 1, 1));
+        tower.setLocation(new OcEngineLocation(dimension, 13L, 10L));
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        chunk.placeBuilding(tower);
+
+        OcEngineCombatSystem.kill(doomed);
+        assertNull(doomed.getChunk(), "the killed entity left its chunk");
+        OcEngineCombatSystem.kill(tower);
+        assertNull(tower.getChunk(), "the killed building is off its chunk");
+        assertTrue(chunk.getTileInstance(13, 10).getBuilding().isEmpty(),
+                "the killed building was lifted off its anchor TileInstance");
+
+        // The creative kill rides past the invulnerability flag: the invulnerable ghost (with a
+        // shield) and the invulnerable keep die through the same removal path.
+        OcEngineEntity ghostType = OcEngineTestSupport.entity("ghost");
+        ghostType.setInvulnerable(true);
+        ghostType.setMaxShield(OcEngineAmounts.natural(3L));
+        OcEngineEntityInstance ghost = OcEngineInstances.spawn(engine, ghostType, dimension,
+                6L, 6L);
+        OcEngineBuilding keep = OcEngineTestSupport.building("keep", 2, 2);
+        keep.setInvulnerable(true);
+        OcEngineBuildingInstance keepBody = OcEngineInstances.instantiate(engine, keep);
+        keepBody.setLocation(new OcEngineLocation(dimension, 10L, 8L));
+        chunk.placeBuilding(keepBody);
+
+        OcEngineCombatSystem.kill(ghost);
+        assertNull(ghost.getChunk(), "the kill ignores invulnerability");
+        OcEngineTestSupport.assertAmount(0L, ghost.getShield(),
+                "the kill drove the shield to zero through the same arithmetic");
+        OcEngineCombatSystem.kill(keepBody);
+        assertNull(keepBody.getChunk(), "the invulnerable keep died too");
+        assertTrue(chunk.getTileInstance(10, 8).getBuilding().isEmpty(),
+                "the invulnerable keep was lifted off its anchor tile");
     }
 }

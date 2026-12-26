@@ -18,6 +18,7 @@ public class OcServerApiPlayer {
     public static final String CURRENT_DIMENSION_ID_FIELD = "currentDimensionId";
     public static final String BASE_SPAWNED_FIELD = "baseSpawned";
     public static final String ENTITY_ID_FIELD = "entityId";
+    public static final String CREATIVE_FIELD = "creative";
 
     // The OSA user id of the player.
     @Id
@@ -32,5 +33,11 @@ public class OcServerApiPlayer {
     // The engine api id of this player's player entity; null until the opening base spawn ran.
     @Nullable
     private Long entityId;
+    // The creative mode switch, and the ONLY one: there is no endpoint that flips it. The
+    // server only reads this hand-edited boolean — grounding mints the avatar type it names and
+    // every staged avatar check reconciles a live body to it, so flipping this field on the
+    // stored document IS how creative mode is turned on and off. A primitive, so documents
+    // written before the field existed read false (normal mode).
+    private boolean creative;
 
 }

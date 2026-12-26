@@ -10,6 +10,56 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Creative mode. The engine registers a second built-in body,
+  `oc.engine.entity.creative-player` (`OcEngineApiEntity.CREATIVE_PLAYER_ENTITY_KEY`,
+  `OcEngine.CREATIVE_PLAYER_ENTITY_KEY`): invulnerable, a pack of `BEYOND` slots, a
+  builder arm, and an invisible one-hit "creative strike" turret (range 8). The API
+  gains `isInvulnerable()` on entities and buildings (default false; the combat
+  system's `applyDamage` is the single gate, so bullets, splash and the building
+  assault all pass through it), plus two tick-thread-only entry points:
+  `OcEngineCombatSystem.kill(entity | building)` drives a body to zero through the
+  combat death path ignoring invulnerability, and
+  `OcEngineInstances.placeBuilding(engine, type, dimension, x, y)` stands a finished
+  building on its anchor tile without materials or build time. The engine now ships
+  a built-in zh-CN language pack beside en-US.
+- **Creative mode has no endpoint that turns it on or off.** Whether a player is in
+  it is one database fact: the `creative` flag on the player document
+  (`ocServerApiPlayer`, `_id` = OSA user id; absent = false). The server only reads
+  it and reconciles the avatar to it — on login/grounding and before every creative
+  action, a body of the wrong type is replaced on the tick thread by the right one
+  at the same position, with ownership, inventory claims, the player record and the
+  persisted entity document following; after a restart the body is cast from the
+  flag. To turn it on by hand:
+  `db.ocServerApiPlayer.updateOne({_id: NumberLong(<user id>)}, {$set: {creative: true}})`
+  and the player's next login/private request swaps the body.
+- `/private/oc/creative` endpoints (every one but the read answers 400
+  `creative mode is off` unless the caller's avatar is the creative player; no
+  `toggle` route exists — 404):
+  - `GET /private/oc/creative` → `{enabled, entityId}`.
+  - `POST /private/oc/creative/give` `{itemName, amount}` → `{entityId,
+    inventoryId, itemName, amount}` with the resulting total in the avatar's first
+    pack; unknown item 404, non-natural or zero amount 400.
+  - `POST /private/oc/creative/build` `{buildingName, dimensionId, x, y}` → `{id,
+    x, y}`: the finished building stands on the next tick, the site verdict and the
+    ownership bookkeeping identical to `BUILD`.
+  - `POST /private/oc/creative/spawn` `{entityName, dimensionId, x, y, count?}` →
+    `{entityIds}`: 1..64 bodies owned by the caller, spread from the tile outwards
+    over passable ground (fewer ids when the ground runs out).
+  - `POST /private/oc/creative/kill` `{dimensionId, x, y}` → `{id}`: the body at
+    the coordinates picked as `ATTACK` picks it, killed through the combat death
+    path; a player avatar is refused.
+  Mutations reach the engine through the existing hand-off only; the request thread
+  waits on the tick thread (10 s, then 503).
+- Client creative panel (`V` or the 「创造模式」 toolbar button): a read-only state
+  header (on / off, with a note that an administrator turns it on in the database)
+  and three sections, each a search box over the registry and a list whose rows
+  carry a button — give item (shared amount, the pack total echoed on the row),
+  place building and spawn unit (a shared count; both enter a placing mode with a
+  ghost, left click places, the mode stays for the next one, Esc / right click
+  leaves). While creative, a right click on a unit or building kills it instead of
+  attacking. The state is read from `GET /private/oc/creative` on entering the
+  world, on a dimension switch and at a slow throttle; a 「创造模式」 badge sits in
+  the top bar. All texts zh and en.
 - Turrets have a `range` field (`OcEngineApiTurret.getRange()`, a
   `double`). `0` keeps the derived value — bullet lifespan x speed, the
   figure every range used to be computed from — and a positive value

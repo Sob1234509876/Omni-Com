@@ -79,6 +79,11 @@ public class OcEngineEntity implements OcEngineApiEntity {
     @NonNull
     private OcGggIntegerNumber shieldRegenerationRate = OcEngineAmounts.ZERO;
 
+    // Combat immunity flag behind the API's isInvulnerable(): the combat system's damage gate
+    // refuses every normal damage source (bullets, splash, the building assault) against an
+    // invulnerable type. Hand-written accessor below so the @Override stays visible.
+    private boolean invulnerable;
+
     // The entity type's team; defaults to OcEngineTeams#NEUTRAL so an unconfigured world is
     // peaceful, content overrides it (and instances inherit the value through their type).
     @NonNull
@@ -115,5 +120,12 @@ public class OcEngineEntity implements OcEngineApiEntity {
 
     @NonNull
     private OccObservableList<@NonNull OcEngineApiEntityTag> tags = Occ.list();
+
+    // Hand-written so the flag carries @Override: Lombok skips the getter when a same-named
+    // method exists.
+    @Override
+    public boolean isInvulnerable() {
+        return invulnerable;
+    }
 
 }

@@ -43,6 +43,21 @@ class OcEngineI18nRegistryTest {
     }
 
     @Test
+    @DisplayName("init 注册内置 zh-CN 包：按语言可查，携带 oc.engine.* 中文文本（含创造模式玩家）")
+    void initRegistersBuiltInZhCnPack() {
+        OcEngine engine = OcEngineTestSupport.engine(25L);
+
+        assertTrue(engine.i18nRegistry().byLanguage(OcEngine.CHINESE_LANGUAGE_NAME).isPresent(),
+                "the built-in Chinese pack is registered after init()");
+        var merged = engine.i18nRegistry().mergedBundle(OcEngine.CHINESE_LANGUAGE_NAME);
+        assertEquals("玩家", merged.getProperty(OcEngine.PLAYER_ENTITY_KEY));
+        assertEquals("创造模式玩家", merged.getProperty(OcEngine.CREATIVE_PLAYER_ENTITY_KEY),
+                "the creative avatar ships its Chinese display text");
+        assertEquals("仓库", merged.getProperty(OcEngine.WAREHOUSE_BUILDING_KEY));
+        assertEquals("铁矿石", merged.getProperty(OcEngine.IRON_ORE_ITEM_KEY));
+    }
+
+    @Test
     @DisplayName("register/byLanguage/languages：注册后可按语言代码查询并枚举")
     void registerQueryAndEnumerate() {
         OcEngine engine = OcEngineTestSupport.engine(21L);

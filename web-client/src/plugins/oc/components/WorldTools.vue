@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import CreativePanel from "./CreativePanel.vue";
 import { displayNameOf, entriesOf, ensureAll, hasFailed } from "../game/registry";
 import {
   bootstrap,
@@ -13,21 +14,34 @@ import { subscribe } from "../composables/event-bus";
 
 /**
  * 左下角工具按钮组（竖排）：维度切换（fa-layer-group）/ 图鉴（fa-book）/
- * 帮助（fa-circle-question）。各自弹出带搜索栏的面板；维度切换 = 换观看维度 +
- * WS 重新 subscribe + 相机等 spawn 重新居中；图鉴 = item/entity/building 三个
- * 注册表条目（名字/描述/发现时间），搜索过滤名字与描述。
+ * 创造模式（fa-wand-magic-sparkles，V 键开关）/ 帮助（fa-circle-question）。
+ * 各自弹出带搜索栏的面板；维度切换 = 换观看维度 + WS 重新 subscribe + 相机等
+ * spawn 重新居中；图鉴 = item/entity/building 三个注册表条目（名字/描述/发现时间），
+ * 搜索过滤名字与描述；创造面板（CreativePanel）含获得物品/建造建筑/训练单位三分区。
  */
 const { t } = useI18n();
 
-type PanelId = "dimension" | "codex" | "help" | null;
+type PanelId = "dimension" | "codex" | "creative" | "help" | null;
 const openPanel = ref<PanelId>(null);
 const dimensionSearch = ref("");
 const codexSearch = ref("");
 
 function toggle(panel: Exclude<PanelId, null>): void {
   openPanel.value = openPanel.value === panel ? null : panel;
-  if (openPanel.value === "codex") ensureAll();
+  if (openPanel.value === "codex" || openPanel.value === "creative") ensureAll();
 }
+
+/* ---------- V 键开关创造面板（输入框聚焦时不生效，同 TravelMap 的 J/B 约定） ---------- */
+function onKey(event: KeyboardEvent): void {
+  const target = event.target;
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+  if (event.key.toLowerCase() !== "v") return;
+  event.preventDefault();
+  toggle("creative");
+}
+
+onMounted(() => window.addEventListener("keydown", onKey));
+onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 /* ---------- 维度 ---------- */
 const dimensions = computed(() => {
@@ -101,8 +115,8 @@ function formatTime(time: number): string {
 
 <template>
   <div class="world-tools">
-    <!-- 弹出面板（搜索栏 + 内容） -->
-    <div v-if="openPanel !== null" class="tools-panel">
+    <!-- 弹出面板（搜索栏 + 内容；创造面板是独立组件，不进这个通用壳） -->
+    <div v-if="openPanel === 'dimension' || openPanel === 'codex' || openPanel === 'help'" class="tools-panel">
       <input
         v-if="openPanel === 'dimension'"
         v-model="dimensionSearch"
@@ -152,22 +166,27 @@ function formatTime(time: number): string {
           {{ t("oc.game.tools.noResults") }}
         </p>
       </template>
-      <template v-else>
+      <template v-else-if="openPanel === 'help'">
         <p class="tools-help-title">{{ t("oc.game.help.title") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.select") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.command") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.camera") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.panel") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.map") }}</p>
+        <p class="tools-help-line">{{ t("oc.game.help.creative") }}</p>
         <p class="tools-help-line">{{ t("oc.game.help.debug") }}</p>
       </template>
     </div>
+
+    <!-- 创造模式面板（V 键 / 按钮开关；关闭由面板 emit） -->
+    <CreativePanel v-if="openPanel === 'creative'" @close="openPanel = null" />
 
     <!-- 图标按钮竖排 -->
     <button
       v-for="tool in [
         { id: 'dimension', icon: 'fa-solid fa-layer-group', label: t('oc.game.tools.dimension') },
         { id: 'codex', icon: 'fa-solid fa-book', label: t('oc.game.tools.codex') },
+        { id: 'creative', icon: 'fa-solid fa-wand-magic-sparkles', label: t('oc.game.creative.title') },
         { id: 'help', icon: 'fa-solid fa-circle-question', label: t('oc.game.tools.help') },
       ] as const"
       :key="tool.id"
@@ -218,7 +237,7 @@ function formatTime(time: number): string {
 .tools-panel {
   position: absolute;
   left: 0;
-  bottom: 148px;
+  bottom: 216px; /* 四颗按钮列高 4×40 + 3×8 间距 + 24 基准 = 顶到 208px，面板从其上方浮起 */
   width: 300px;
   max-height: 46vh;
   display: flex;

@@ -89,11 +89,12 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("entities：八个键都在；player 兼职工程师且挂 player 阵营")
+    @DisplayName("entities：八个内容键都在；player 兼职工程师且挂 player 阵营")
     void entitiesAreRegistered() {
         OcEngine engine = OcTestSupport.engine(4L);
         var registry = engine.registryOf(OcEngineApiEntity.class);
-        assertEquals(8, registry.size());
+        // Eight content keys plus the built-in creative player (the player key is one of the eight).
+        assertEquals(9, registry.size());
         assertTrue(registry.containsKey(OcTestContentFactory.PLAYER_ENTITY_KEY));
         assertTrue(registry.containsKey(OcTestContentFactory.BASE_TRUCK_ENTITY_KEY));
         assertTrue(registry.containsKey(OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY));

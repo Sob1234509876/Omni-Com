@@ -13,4 +13,9 @@ export const endpoints = {
   command: "/private/oc/command",
   orders: "/private/oc/orders",
   eventBus: "/private/oc/event-bus",
+  creative: "/private/oc/creative",
+  creativeGive: "/private/oc/creative/give",
+  creativeBuild: "/private/oc/creative/build",
+  creativeSpawn: "/private/oc/creative/spawn",
+  creativeKill: "/private/oc/creative/kill",
 } as const;

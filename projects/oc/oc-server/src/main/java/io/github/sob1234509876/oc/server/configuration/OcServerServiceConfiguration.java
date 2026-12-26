@@ -6,6 +6,7 @@ import io.github.sob1234509876.oc.server.api.command.OcServerApiCommandDao;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerDao;
 import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
 import io.github.sob1234509876.oc.server.service.OcServerCommandService;
+import io.github.sob1234509876.oc.server.service.OcServerCreativeService;
 import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import io.github.sob1234509876.oc.server.service.OcServerEventBusService;
@@ -79,6 +80,12 @@ public class OcServerServiceConfiguration {
     public OcServerCommandService ocServerCommandService(@NonNull OcServerEngineService ocServerEngineService,
                                                          @NonNull OcServerApiCommandDao commandDao) {
         return new OcServerCommandService(ocServerEngineService, commandDao);
+    }
+
+    @Bean
+    @NonNull
+    public OcServerCreativeService ocServerCreativeService(@NonNull OcServerEngineService ocServerEngineService) {
+        return new OcServerCreativeService(ocServerEngineService);
     }
 
 }

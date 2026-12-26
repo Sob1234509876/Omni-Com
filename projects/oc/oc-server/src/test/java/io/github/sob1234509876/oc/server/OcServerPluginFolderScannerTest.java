@@ -93,8 +93,9 @@ class OcServerPluginFolderScannerTest {
             var installed = OcServerPluginFolderScanner.installAll(tempDir, engine, context);
 
             assertTrue(installed.isEmpty(), "a dependency library must not install as a plugin");
-            assertEquals(1, engine.registryOf(OcEngineApiEntity.class).size(),
-                    "nothing installed: only the engine built-in player remains");
+            // Two built-ins since creative mode landed: player plus creative-player.
+            assertEquals(2, engine.registryOf(OcEngineApiEntity.class).size(),
+                    "nothing installed: only the engine built-in player and creative player remain");
             assertTrue(OcEnginePlugins.loaders().stream()
                             .noneMatch(candidate -> candidate.getURLs().length > 0
                                     && candidate.getURLs()[0].getPath().endsWith("content-support.jar")),
@@ -115,8 +116,9 @@ class OcServerPluginFolderScannerTest {
                     tempDir.resolve("does-not-exist"), engine, context);
 
             assertTrue(installed.isEmpty());
-            assertEquals(1, engine.registryOf(OcEngineApiEntity.class).size(),
-                    "nothing installed: only the engine built-in player remains");
+            // Two built-ins since creative mode landed: player plus creative-player.
+            assertEquals(2, engine.registryOf(OcEngineApiEntity.class).size(),
+                    "nothing installed: only the engine built-in player and creative player remain");
         }
     }
 

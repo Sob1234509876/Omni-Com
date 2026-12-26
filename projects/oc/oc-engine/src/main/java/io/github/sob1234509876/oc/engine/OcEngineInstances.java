@@ -122,6 +122,22 @@ public class OcEngineInstances {
         return instance;
     }
 
+    // Instant placement: stands a finished building of the type at the anchor tile (tileX, tileY)
+    // exactly the way a completed build does — a promoted (non-site) body, anchor location
+    // stamped, footprint occupied through the chunk's placeBuilding — minus the build order that
+    // pays materials and ticks work. No site phase, no occupancy gate, no ground check: the
+    // caller owns the site rule. Engine/tick thread only, like every world write.
+    @NonNull
+    public OcEngineBuildingInstance placeBuilding(@NonNull OcEngine engine,
+            @NonNull OcEngineBuilding type, @NonNull OcEngineDimension dimension,
+            long tileX, long tileY) {
+        OcEngineBuildingInstance instance = instantiate(engine, type);
+        instance.setBuilding(false);
+        instance.setLocation(new OcEngineLocation(dimension, tileX, tileY));
+        dimension.loadChunk(chunkX(tileX), chunkY(tileY)).placeBuilding(instance);
+        return instance;
+    }
+
     @NonNull
     public OcEngineFactoryInstance instantiate(@NonNull OcEngine engine,
             @NonNull OcEngineFactory type) {

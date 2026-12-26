@@ -39,7 +39,10 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventory;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
+import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
 import io.github.sob1234509876.oc.engine.instruction.OcEngineInstructionSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkLoadingSystem;
@@ -172,13 +175,16 @@ public class OcEngine implements OcEngineApiEngine {
     public static final String IRON_ORE_ITEM_NAME = "iron-ore";
     public static final String IRON_INGOT_ITEM_NAME = "iron-ingot";
     public static final String PLAYER_ENTITY_KEY = "oc.engine.entity.player";
+    public static final String CREATIVE_PLAYER_ENTITY_KEY =
+            OcEngineApiEntity.CREATIVE_PLAYER_ENTITY_KEY;
     public static final String WAREHOUSE_BUILDING_KEY = "oc.engine.building.warehouse";
     public static final String IRON_ORE_ITEM_KEY = "oc.engine.item.iron-ore";
     public static final String IRON_INGOT_ITEM_KEY = "oc.engine.item.iron-ingot";
 
-    // The language code of the built-in default pack init() registers; plugins override or
-    // complement it with their own packs through the i18n registry.
+    // The language codes of the built-in packs init() registers; plugins override or
+    // complement them with their own packs through the i18n registry.
     public static final String DEFAULT_LANGUAGE_NAME = "en-US";
+    public static final String CHINESE_LANGUAGE_NAME = "zh-CN";
     private static final String BUILT_IN_BUNDLE_BASE_NAME = "lang.engine";
 
     // The built-in player's flat look: bright gold reads on every one of the six noise terrain
@@ -275,19 +281,67 @@ public class OcEngine implements OcEngineApiEngine {
         OcEngineItem ingot = new OcEngineItem(IRON_INGOT_ITEM_KEY,
                 "oc.engine.item.iron-ingot.description", 0L, OcEngineTextures.DEFAULT_TEXTURE);
         registryOf(OcEngineApiItem.class).put(ingot.getNameKey(), ingot);
+
+        // The creative-mode avatar: the invulnerable builder body a player switches to in
+        // creative mode. Modelled on the built-in player's flat look; the components make it
+        // creative — a bottomless bag, a construction arm (no meaningful speed, the body is a
+        // builder host for the existing build paths) and the invisible "creative strike" turret
+        // (no texture): one shell per tick out to eight tiles whose damage is the BEYOND
+        // sentinel, so subtractClamped drives any configured body to zero in one hit. The
+        // neutral default team keeps the strike quiet until a camp or an explicit target is set.
+        OcEngineEntity creative = new OcEngineEntity(CREATIVE_PLAYER_ENTITY_KEY,
+                "oc.engine.entity.creative-player.description", 0L);
+        creative.setInvulnerable(true);
+        creative.setMaxSpeed(1d);
+        creative.setRadius(0.3d);
+        creative.setMaxHealth(OcEngineAmounts.natural(100L));
+        creative.setMaxShield(OcEngineAmounts.ZERO);
+        creative.setRender(OcEngineSingleColorRender.of(PLAYER_RENDER_COLOR));
+        OcEngineInventory bag = new OcEngineInventory("oc.engine.inventory.creative-bag",
+                "oc.engine.inventory.creative-bag.description", 0L);
+        bag.setInputBus(true);
+        bag.setOutputBus(true);
+        // Creative capacity is the BEYOND sentinel itself: the largest amount the exact engine
+        // domain supports (the old unbounded inventory default), never an overflow risk.
+        bag.setSize(OcEngineAmounts.BEYOND);
+        creative.getInventories().add(bag);
+        OcEngineBuilder arm = new OcEngineBuilder("oc.engine.builder.creative-arm",
+                "oc.engine.builder.creative-arm.description", 0L);
+        creative.getBuilders().add(arm);
+        OcEngineBullet strikeShell = new OcEngineBullet("oc.engine.bullet.creative-strike",
+                "oc.engine.bullet.creative-strike.description", 0L);
+        strikeShell.setDamage(OcEngineAmounts.BEYOND);
+        // Four tiles of flight per tick over a four tick lifespan: the derived 16 tile reach
+        // comfortably covers the declared eight tile acquisition range.
+        strikeShell.setLifespan(4L);
+        strikeShell.setSpeed(4d);
+        OcEngineTurret strike = new OcEngineTurret("oc.engine.turret.creative-strike",
+                "oc.engine.turret.creative-strike.description", 0L, strikeShell);
+        strike.setRange(8d);
+        strike.setTicksPerAttack(1);
+        // A full turn per tick: the barrel never lags behind its target.
+        strike.setRotationSpeed(1d);
+        creative.getTurrets().add(strike);
+        registryOf(OcEngineApiEntity.class).put(creative.getNameKey(), creative);
     }
 
-    // Registers the built-in default language pack: the en-US ResourceBundle the engine jar
-    // carries under lang/engine, holding the oc.engine.* keys with their English display text.
-    // Loaded through the engine's own classloader/module, so the pack is data of this jar and
-    // travels with it. Plugins register their own packs (zh-CN and more, oc.engine.* keys
-    // included where they mean to override the built-ins) through the i18n registry afterwards.
+    // Registers the built-in default language packs: the en-US and zh-CN ResourceBundles the
+    // engine jar carries under lang/engine, holding the oc.engine.* keys with their English and
+    // Chinese display text. Loaded through the engine's own classloader/module, so the packs are
+    // data of this jar and travel with it. Plugins register their own packs (any language,
+    // oc.engine.* keys included where they mean to override the built-ins) through the i18n
+    // registry afterwards.
     private void registerBuiltInLanguagePack() {
-        // The caller-module form of getBundle: as a named module the engine reads its own
-        // resources without opens, and on a plain classpath the caller classloader answers.
+        registerBuiltInLanguagePack(DEFAULT_LANGUAGE_NAME);
+        registerBuiltInLanguagePack(CHINESE_LANGUAGE_NAME);
+    }
+
+    // The caller-module form of getBundle: as a named module the engine reads its own resources
+    // without opens, and on a plain classpath the caller classloader answers.
+    private void registerBuiltInLanguagePack(@NonNull String languageName) {
         var bundle = ResourceBundle.getBundle(BUILT_IN_BUNDLE_BASE_NAME,
-                Locale.forLanguageTag(DEFAULT_LANGUAGE_NAME));
-        i18nRegistry().register(new OcEngineLanguagePack(DEFAULT_LANGUAGE_NAME, 0L, bundle));
+                Locale.forLanguageTag(languageName));
+        i18nRegistry().register(new OcEngineLanguagePack(languageName, 0L, bundle));
     }
 
     // Registers one empty registry per content kind; callers (and plugins, through
