@@ -28,7 +28,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
       help: {
         title: "使用帮助",
         select: "左键点击选择单位（Shift 加选），拖拽框选，点空地取消选择。",
-        command: "右键空地移动 / 右键敌方攻击；双击空地 = 攻击移动（Attack-Move）。",
+        command: "右键空地移动 / 右键敌方攻击；按住 Shift 右键 = 追加任务（不打断当前移动）；右键传送门或带传送门的单位 = 进入传送门；双击空地 = 攻击移动（Attack-Move），双击单位 = 选中屏幕内同类型的己方单位。",
         camera: "滚轮缩放（0.5~3×，以鼠标为中心）；屏幕贴边、方向键或 WASD 平移视角（按住 Ctrl 加速）。",
         panel: "左下角：维度切换 / 图鉴 / 帮助；底部为选中单位详情（+/- 收缩，按类型记忆）。",
         debug: "F3 打开调试浮层（服务器 / 延迟 / 引擎 / 地图 / 维度 / 坐标）。",
@@ -51,6 +51,10 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         carrier: "载货",
         unload: "卸下",
       enterPortal: "进入传送门",
+        portalDestination: "目的地",
+        portalFlow: "流量",
+        portalUnpaired: "未配对",
+        portalNotCommandable: "传送门不可直接指挥：选中单位后右键点击它即可进入",
         inventory: "库存",
         inventoryEmpty: "（空）",
         transferHint: "拖到画布上的友好单位或建筑（仓库等）= 转移",
@@ -70,6 +74,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
       command: {
         selectionInvalid: "选中的单位已失效，请重新选择",
         selectionStale: "已跳过 {count} 个失效的选中单位",
+        portalNotCommandable: "传送门不能接受命令：请先选中要指挥的单位",
         accepted: "{typeLabel} → 已受理",
         batch: "{typeLabel}：发送 {sent} 条，受理 {accepted} 条",
       },
@@ -110,6 +115,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         unload: "卸下",
         transfer: "转移",
         portal: "进入传送门",
+        "enter-portal": "进入传送门",
       },
     },
     log: {
@@ -155,7 +161,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
       help: {
         title: "Help",
         select: "Left-click to select a unit (Shift adds), drag to box-select, click empty ground to clear.",
-        command: "Right-click ground to move / right-click an enemy to attack; double-click ground = attack-move.",
+        command: "Right-click ground to move / right-click an enemy to attack; hold Shift while right-clicking to append the order (keep the current move); right-click a portal or a unit carrying one = enter the portal; double-click ground = attack-move, double-click a unit = select all own units of that type on screen.",
         camera: "Wheel zooms (0.5–3×, centered on cursor); screen edges, arrow keys or WASD pan the camera (hold Ctrl to boost).",
         panel: "Bottom-left: dimensions / codex / help; bottom bar shows selected units (+/- to collapse, remembered per type).",
         debug: "F3 opens the debug overlay (server / ping / engine / map / dimension / position).",
@@ -178,6 +184,10 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         carrier: "Cargo",
         unload: "Unload",
       enterPortal: "Enter portal",
+        portalDestination: "Destination",
+        portalFlow: "Flow",
+        portalUnpaired: "Unpaired",
+        portalNotCommandable: "Portals take no orders: select a unit and right-click the portal to enter",
         inventory: "Inventory",
         inventoryEmpty: "(empty)",
         transferHint: "Drag onto a friendly unit or building (e.g. storage) on the canvas = transfer",
@@ -197,6 +207,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
       command: {
         selectionInvalid: "The selected units are no longer valid — please select again",
         selectionStale: "Skipped {count} invalid selected units",
+        portalNotCommandable: "Portals take no orders — select the units to command first",
         accepted: "{typeLabel} accepted",
         batch: "{typeLabel}: {sent} sent, {accepted} accepted",
       },
@@ -237,6 +248,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         unload: "unload",
         transfer: "transfer",
         portal: "enter portal",
+        "enter-portal": "enter portal",
       },
     },
     log: {

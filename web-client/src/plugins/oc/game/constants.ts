@@ -143,3 +143,8 @@ export const TURRET_VISIBLE_TYPES: ReadonlySet<string> = new Set([
 export function turretVisible(typeName: string): boolean {
   return TURRET_VISIBLE_TYPES.has(typeName);
 }
+
+/** 炮塔射程圈：选中的带炮塔单位脚下的一圈空心圆（线框，不填充）的线宽（屏幕 px） */
+export const TURRET_RANGE_LINE_WIDTH_PX = 1;
+/** 射程圈线的不透明度（阵营色 × 该值；低对比细线，不抢单位本体） */
+export const TURRET_RANGE_LINE_ALPHA = 0.3;

@@ -10,6 +10,7 @@ import {
   buildPlacing,
   currentDimensionId,
   entities,
+  componentOrderSnapshots,
   orderSnapshots,
   playerId,
   portals,
@@ -25,14 +26,16 @@ import {
   PORTAL_FOOTPRINT,
   teamColorOf,
   turretVisible,
+  TURRET_RANGE_LINE_ALPHA,
+  TURRET_RANGE_LINE_WIDTH_PX,
 } from "./constants";
-import { capsOf, capsOfType, entryOf } from "./registry";
+import { capsOf, capsOfType, entryOf, turretRangeOf } from "./registry";
 import { loadTexture, resolveTextureUrl } from "./textures";
 
 /**
  * 渲染循环（rAF 单循环）：每帧依次做相机平移（边缘滚动 + 方向键/WASD，Ctrl 加速）→
  * 插值推进（位置 + 朝向）→ 视野区块保障 + LRU → 绘制（地形离屏贴图 → 建筑层 →
- * 订单路径 → 实体层 + 选中圈 → 建造 ghost → 框选矩形）。UI 色（accent）从 canvas
+ * 订单路径 → 实体层 + 选中圈 → 炮塔射程圈 → 建造 ghost → 框选矩形）。UI 色（accent）从 canvas
  * 计算样式读。
  */
 
@@ -60,6 +63,14 @@ function drawFlowBar(
   ctx.fillStyle = PORTAL_FLOW_COLOR;
   ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, current / max)), h);
   return top + h + 2;
+}
+
+/** "#rrggbb" → "rgba(r, g, b, a)"（阵营色加透明度用；解析不了回退 accent 的等价灰） */
+function withAlpha(hex: string, alpha: number): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (match === null) return `rgba(96, 96, 255, ${alpha})`;
+  const value = Number.parseInt(match[1] ?? "", 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
 }
 
 export class GameRenderer {
@@ -165,6 +176,7 @@ export class GameRenderer {
     this.drawOrderPaths(ctx);
     this.drawBuildBeams(ctx, now);
     this.drawEntities(ctx, now);
+    this.drawTurretRanges(ctx);
     this.drawGhost(ctx);
     this.drawDragBox(ctx);
   }
@@ -225,6 +237,12 @@ export class GameRenderer {
       }
       // 流量能量条贴在门占地底边下方（已放置的门是独立世界对象，没有宿主行：条画在门自己脚下）
       drawFlowBar(ctx, portal.flow, portal.maxFlow, sx - half, sy + half + 2, half * 2);
+      // 选中描边：沿 2×2 足迹画一圈（门没有阵营行，用 accent）
+      if (selectedIds.value.includes(portal.id) && !entities.has(portal.id) && !buildings.has(portal.id)) {
+        ctx.strokeStyle = this.accent();
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx - half, sy - half, half * 2, half * 2);
+      }
     }
   }
 
@@ -312,7 +330,7 @@ export class GameRenderer {
    */
   private drawBuildBeams(ctx: CanvasRenderingContext2D, now: number): void {
     const pulse = 0.75 + 0.25 * Math.sin(now / 240);
-    for (const [hostId, snapshot] of orderSnapshots) {
+    for (const [hostId, snapshot] of componentOrderSnapshots) {
       const current = snapshot.current;
       if (current === null || current.type !== "build" || snapshot.state !== "running") continue;
       if (current.destinationX === undefined || current.destinationY === undefined) continue;
@@ -382,6 +400,42 @@ export class GameRenderer {
         entity.maxShield,
         entity.portals,
       );
+    }
+  }
+
+  /**
+   * 炮塔射程圈：每个选中的带炮塔单位（实体的 turretRotation 非 null 且类型可见炮塔；
+   * 炮台建筑同理）以显示位置为圆心画一圈空心圆，半径 = 注册表下发的 turretRange（瓦 ×
+   * tileSize），阵营色 × 低透明度细线。注册表没下发射程的类型不画（客户端不猜公式）。
+   */
+  private drawTurretRanges(ctx: CanvasRenderingContext2D): void {
+    const dimension = currentDimensionId.value;
+    const ts = this.camera.tileSize;
+    const accent = this.accent();
+    for (const id of selectedIds.value) {
+      const entity = entities.get(id);
+      const building = entity === undefined ? buildings.get(id) : undefined;
+      const unit = entity ?? building;
+      // 圆心：实体取插值显示位置，建筑取占地中心
+      const range = turretRangeOf(unit?.typeName ?? "");
+      if (unit === undefined || range === null) continue;
+      if (unit.dimensionId !== dimension) continue;
+      if (unit.turretRotation === null || !turretVisible(unit.typeName)) continue;
+      const center =
+        entity !== undefined
+          ? (interp.displayOf(id) ?? { x: entity.x, y: entity.y })
+          : { x: (building?.x ?? 0) + (building?.width ?? 0) / 2, y: (building?.y ?? 0) + (building?.height ?? 0) / 2 };
+      ctx.beginPath();
+      ctx.arc(
+        this.camera.worldToScreenX(center.x, this.width),
+        this.camera.worldToScreenY(center.y, this.height),
+        range * ts,
+        0,
+        Math.PI * 2,
+      );
+      ctx.strokeStyle = withAlpha(teamColorOf(unit, playerId.value) ?? accent, TURRET_RANGE_LINE_ALPHA);
+      ctx.lineWidth = TURRET_RANGE_LINE_WIDTH_PX;
+      ctx.stroke();
     }
   }
 

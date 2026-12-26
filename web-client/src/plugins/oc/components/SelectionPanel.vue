@@ -7,9 +7,11 @@ import {
   commandResumeOrders,
   commandCancelOrders,
 } from "../game/commands";
-import type { OcFactoryDetail, OcInventoryDetail } from "../api/types";
+import type { OcFactoryDetail, OcInventoryDetail, OcOrderSnapshot } from "../api/types";
 import {
+  bootstrap,
   buildPlacing,
+  componentOrderSnapshots,
   entityDetails,
   orderSnapshots,
   pendingTransfer,
@@ -44,13 +46,16 @@ interface SelectionEntry {
   representativeId: number;
   count: number;
   isBuilding: boolean;
+  /** 已放置的传送门（独立世界对象：不在实体/建筑表，不可命令） */
+  isPortal: boolean;
 }
 
 const selection = computed<SelectionEntry[]>(() => {
   void uiVersion.value;
   const seen = new Map<string, SelectionEntry>();
   for (const id of selectedIds.value) {
-    const live = entities.get(id) ?? buildings.get(id);
+    // 三类选中对象：实体 → 建筑 → 已放置的传送门（都带 typeName，按类型聚合成条目）
+    const live = entities.get(id) ?? buildings.get(id) ?? portals.get(id);
     if (live === undefined) continue;
     const existing = seen.get(live.typeName);
     if (existing === undefined) {
@@ -59,6 +64,7 @@ const selection = computed<SelectionEntry[]>(() => {
         representativeId: id,
         count: 1,
         isBuilding: buildings.has(id),
+        isPortal: portals.has(id),
       });
     } else {
       existing.count++;
@@ -117,16 +123,30 @@ function setAmount(entry: SelectionEntry, value: string): void {
   amountDraft[entry.typeName] = value;
 }
 
+/**
+ * 条目工厂组件的实例 id（PRODUCE/TRAIN 的 componentId 槽位）：建筑条目读建筑行工厂详情，
+ * 实体条目读实体行/详情镜像。此前两路都只走实体详情——建筑条目在注册表没带 factory.id
+ * 时拿不到 id，点「生产/训练」静默无反应。
+ */
+function factoryComponentIdOf(entry: SelectionEntry): number | undefined {
+  if (entry.isBuilding) return buildings.get(entry.representativeId)?.factory?.id;
+  return (
+    entities.get(entry.representativeId)?.factory?.id ??
+    entityDetails.get(entry.representativeId)?.factory?.id ??
+    factoryInfo(entry.typeName, entry.representativeId)?.id
+  );
+}
+
 function onProduce(entry: SelectionEntry, recipeName: string | null): void {
   if (recipeName === null) return;
-  const factoryId = factoryInfo(entry.typeName, entry.representativeId)?.id;
+  const factoryId = factoryComponentIdOf(entry);
   if (factoryId === undefined) return;
   commandProduce(entry.representativeId, factoryId, recipeName, amountOf(entry) || "1");
 }
 
 function onTrain(entry: SelectionEntry, recipeName: string | null): void {
   if (recipeName === null) return;
-  const factoryId = factoryInfo(entry.typeName, entry.representativeId)?.id;
+  const factoryId = factoryComponentIdOf(entry);
   if (factoryId === undefined) return;
   commandTrain(entry.representativeId, factoryId, recipeName);
 }
@@ -198,9 +218,7 @@ const ORDER_TYPE_KEYS: Record<string, string> = {
   action: "oc.game.orderType.action",
 };
 
-function orderLabel(representativeId: number): string {
-  void uiVersion.value; // 快照 Map 非响应式：依赖 uiVersion bump 触发重算
-  const snapshot = orderSnapshots.get(representativeId);
+function orderLabel(snapshot: OcOrderSnapshot | null): string {
   const parts: string[] = [];
   const type = snapshot?.current?.type;
   if (type !== undefined) {
@@ -208,7 +226,7 @@ function orderLabel(representativeId: number): string {
     parts.push(key === undefined ? type : t(key));
   }
   parts.push(t(`oc.game.orderState.${snapshot?.state ?? "none"}`));
-  if (snapshot !== undefined && snapshot.current !== null && snapshot.state === "running") {
+  if (snapshot != null && snapshot.current !== null && snapshot.state === "running") {
     parts.push(`${Math.round(snapshot.fraction * 100)}%`);
   }
   const pendingCount = snapshot?.pending.length ?? 0;
@@ -220,18 +238,106 @@ function orderLabel(representativeId: number): string {
 /** 建造/生产/训练三类订单的运行或暂停态才显示控制组 */
 const PRODUCTION_ORDER_TYPES = new Set(["build", "produce", "train"]);
 
-function orderSnapshotOf(id: number) {
-  return orderSnapshots.get(id) ?? null;
+/** 条目的订单视图：snapshot = 面板显示的队列；controlTargetId = 暂停/恢复/取消命令的 entityId
+ *  （null = 无法寻址宿主，只显示进度不出按钮） */
+interface OrderView {
+  snapshot: OcOrderSnapshot | null;
+  controlTargetId: number | null;
 }
 
-function orderControlsVisible(id: number): boolean {
-  const snapshot = orderSnapshotOf(id);
-  if (snapshot === null || snapshot.current === null) return false;
-  return PRODUCTION_ORDER_TYPES.has(snapshot.current.type);
+/**
+ * 条目 → 订单视图。一个单位身上可能挂着三条互不相干的队列，各有各的帧 hostId：
+ * - 实体自身队列（move 等）：orderSnapshots[实体 id]（REST 快照 + hostKind=entity 帧）；
+ * - 建造臂队列（实体宿主，hostKind=builder，hostId = 宿主实体 id）：componentOrderSnapshots[实体 id]；
+ * - 工厂队列（hostKind=factory，hostId = 工厂组件 id）：componentOrderSnapshots[factory.id]。
+ * 施工中的建筑自己没有队列：建造订单挂在建造者上，按施工点（footprint 中心）对上那条
+ * builder 快照来显示进度；控制命令发给建造者实体（建筑宿主的建造臂帧 hostId 是组件 id，
+ * 寻址不到宿主，只显示进度不出按钮）。传送门没有队列。
+ */
+function orderView(entry: SelectionEntry): OrderView {
+  void uiVersion.value; // 快照 Map 非响应式：依赖 uiVersion bump 触发重算
+  if (entry.isPortal) return { snapshot: null, controlTargetId: null };
+  const rep = entry.representativeId;
+  const building = entry.isBuilding ? buildings.get(rep) : undefined;
+  if (building !== undefined && building.isBuilding) {
+    const cx = building.x + building.width / 2;
+    const cy = building.y + building.height / 2;
+    for (const [hostId, snapshot] of componentOrderSnapshots) {
+      const current = snapshot.current;
+      if (
+        current === null ||
+        current.type !== "build" ||
+        current.destinationX === undefined ||
+        current.destinationY === undefined
+      ) {
+        continue;
+      }
+      if (Math.hypot(current.destinationX - cx, current.destinationY - cy) > 0.5) continue;
+      return { snapshot, controlTargetId: entities.has(hostId) ? hostId : null };
+    }
+    return { snapshot: null, controlTargetId: null };
+  }
+  // 有活儿的那条队列优先：建造臂 → 工厂 → 实体自身
+  if (!entry.isBuilding) {
+    const built = componentOrderSnapshots.get(rep);
+    if (built !== undefined && built.current !== null) {
+      return { snapshot: built, controlTargetId: rep };
+    }
+  }
+  const factoryId = factoryComponentIdOf(entry);
+  const produced = factoryId === undefined ? undefined : componentOrderSnapshots.get(factoryId);
+  if (produced !== undefined && produced.current !== null) {
+    return { snapshot: produced, controlTargetId: rep };
+  }
+  return { snapshot: orderSnapshots.get(rep) ?? null, controlTargetId: rep };
 }
 
-function orderPaused(id: number): boolean {
-  return orderSnapshotOf(id)?.paused === true;
+function orderControlsVisible(view: OrderView): boolean {
+  if (view.controlTargetId === null || view.snapshot === null || view.snapshot.current === null) {
+    return false;
+  }
+  return PRODUCTION_ORDER_TYPES.has(view.snapshot.current.type);
+}
+
+function orderPaused(view: OrderView): boolean {
+  return view.snapshot?.paused === true;
+}
+
+/** 暂停/恢复只对可寻址的宿主发（controlTargetId = null 时按钮不渲染，这里再兜一层） */
+function toggleOrderPause(view: OrderView): void {
+  if (view.controlTargetId === null) return;
+  if (orderPaused(view)) commandResumeOrders(view.controlTargetId);
+  else commandPauseOrders(view.controlTargetId);
+}
+
+function cancelOrders(view: OrderView): void {
+  if (view.controlTargetId === null) return;
+  commandCancelOrders(view.controlTargetId);
+}
+
+/* ---------- 已放置传送门（面板只读） ---------- */
+/** 目的地「维度名 (x, y)」；未配对 = 未配对文案 */
+function portalDestination(representativeId: number): string {
+  const portal = portals.get(representativeId);
+  if (
+    portal === undefined ||
+    portal.destinationDimensionId === null ||
+    portal.destinationX === null ||
+    portal.destinationY === null
+  ) {
+    return t("oc.game.panel.portalUnpaired");
+  }
+  const dimensionName =
+    bootstrap.value?.dimensions.find((dimension) => dimension.id === portal.destinationDimensionId)
+      ?.name ?? String(portal.destinationDimensionId);
+  return `${displayNameOfKey(dimensionName)} (${portal.destinationX}, ${portal.destinationY})`;
+}
+
+/** 当前流量 / 上限（十进制字符串原样；缺席 = -） */
+function portalFlow(representativeId: number): string {
+  const portal = portals.get(representativeId);
+  if (portal === undefined) return "-";
+  return `${portal.flow ?? "-"} / ${portal.maxFlow ?? "-"}`;
 }
 
 /* ---------- 进入传送门 ---------- */
@@ -281,45 +387,50 @@ function onEnterPortal(entry: SelectionEntry): void {
       <p class="entry-header">
         <span class="entry-type">{{ displayNameOfType(entry.typeName) }}</span>
         <span v-if="entry.count > 1" class="entry-count">×{{ entry.count }}</span>
-        <span class="entry-hp">
+        <span v-if="!entry.isPortal" class="entry-hp">
           <i class="fa-solid fa-heart entry-icon"></i>
           {{ (entities.get(entry.representativeId) ?? buildings.get(entry.representativeId))?.health ?? "-" }}
         </span>
-        <span class="entry-hp">
+        <span v-if="!entry.isPortal" class="entry-hp">
           <i class="fa-solid fa-shield-halved entry-icon"></i>
           {{ (entities.get(entry.representativeId) ?? buildings.get(entry.representativeId))?.shield ?? "-" }}
         </span>
-        <span class="entry-order">
-          {{ t("oc.game.panel.order") }}: {{ orderLabel(entry.representativeId) }}
+        <span v-if="!entry.isPortal" class="entry-order">
+          {{ t("oc.game.panel.order") }}: {{ orderLabel(orderView(entry).snapshot) }}
         </span>
       </p>
 
       <!-- 订单队列控制：建造/生产/训练运行或暂停时出现（暂停/恢复/取消全部） -->
       <div
-        v-if="orderControlsVisible(entry.representativeId)"
+        v-if="orderControlsVisible(orderView(entry))"
         class="entry-order-controls"
       >
         <button
           type="button"
           class="entry-button"
-          @click="orderPaused(entry.representativeId)
-            ? commandResumeOrders(entry.representativeId)
-            : commandPauseOrders(entry.representativeId)"
+          @click="toggleOrderPause(orderView(entry))"
         >
-          {{ orderPaused(entry.representativeId)
+          {{ orderPaused(orderView(entry))
             ? t("oc.game.panel.resumeOrders")
             : t("oc.game.panel.pauseOrders") }}
         </button>
         <button
           type="button"
           class="entry-button entry-button-danger"
-          @click="commandCancelOrders(entry.representativeId)"
+          @click="cancelOrders(orderView(entry))"
         >
           {{ t("oc.game.panel.cancelOrders") }}
         </button>
       </div>
 
       <template v-if="!isShrunk(entry.typeName)">
+        <!-- 已放置的传送门：目的地 + 流量（只读；门不可命令，进门用右键门或面板的进入按钮） -->
+        <div v-if="entry.isPortal" class="entry-section">
+          <p class="entry-kv">{{ t("oc.game.panel.portalDestination") }}: {{ portalDestination(entry.representativeId) }}</p>
+          <p class="entry-kv">{{ t("oc.game.panel.portalFlow") }}: {{ portalFlow(entry.representativeId) }}</p>
+          <p class="entry-kv entry-kv-dim">{{ t("oc.game.panel.portalNotCommandable") }}</p>
+        </div>
+
         <!-- Factory（实体）：详情 + 生产 / 训练 -->
         <div
           v-if="!entry.isBuilding && factoryInfo(entry.typeName, entry.representativeId) !== null"

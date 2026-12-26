@@ -57,6 +57,11 @@ export interface OcRegistryEntry {
   decelerationSpeed?: number;
   /** 转向速率（圈/tick，1.0 = 一 tick 转满一圈） */
   rotationSpeed?: number;
+  /**
+   * 炮塔射程（仅 entity/building kind 的带炮塔类型携带；单位 = 瓦，= 服务端
+   * 子弹寿命 × 子弹速度）。选中单位时客户端按它画射程圈；缺席/非正数 = 不画。
+   */
+  turretRange?: number;
   /** 配方家族标记（仅 recipe kind：produce/train/build），选择器按它精确过滤 */
   category?: string;
   /** 配方材料行（item 注册名 + 精确数量字符串；仅 recipe kind 携带） */
@@ -164,6 +169,8 @@ export interface OcEntity extends OcEntityComponentSlots {
   ownerId?: number | null;
   /** 施工中标记（仅建筑行携带：按 ID 拉到的施工态建筑） */
   isBuilding?: boolean;
+  /** 施工态旧键：部分服务端版本因 getter 命名输出 `building` 而非 `isBuilding`，客户端两键兼容读取 */
+  building?: boolean;
 }
 
 /**
@@ -190,6 +197,8 @@ export interface OcBuilding {
   maxShield?: string;
   /** 施工中标记：true = 建造订单未完成（半透明渲染、不可操作、不回血、可被攻击） */
   isBuilding: boolean;
+  /** 施工态旧键（同 OcEntity.building；服务端两个版本之间兼容） */
+  building?: boolean;
   /** 签署归属的玩家 id（行上无 team 时选中圈色由它推导） */
   ownerId?: number | null;
   factory?: OcFactoryDetail | null;
@@ -278,7 +287,11 @@ export type OcCommandType =
   | "board"
   | "debark"
   | "instruction-set"
-  | "instruction-cancel";
+  | "instruction-cancel"
+  | "enter-portal"
+  | "pause-orders"
+  | "resume-orders"
+  | "cancel-orders";
 
 /** POST /private/oc/command 成功回显（OcApiCommand，载荷槽位按 type 可空） */
 export interface OcCommand {
@@ -341,6 +354,15 @@ export interface OcCommandPayload {
   loops?: number;
   /** INSTRUCTION_SET 派发限速：最小 tick 间隔；0 = 不限速（缺省） */
   intervalTicks?: number;
+  /**
+   * 队列追加开关（move/attack-move/attack/enter-portal 的顶层布尔）：缺省/false = 打断
+   * 当前订单队列后执行；true = 追加到队尾（Shift+右键）。
+   */
+  append?: boolean;
+  /** ENTER_PORTAL：进门的实体 id 列表（一次命令多个实体；建筑不传送） */
+  entityIds?: number[];
+  /** ENTER_PORTAL：目标传送门组件实例 id（已放置的门 = OcPortal.id；带传送门组件的单位 = portals[0].id） */
+  portalId?: number;
 }
 
 /** order-update 帧 current/pending 条目（服务端手工 Map 摘要，按订单类型挑字段） */
@@ -364,7 +386,12 @@ export interface OcOrderSummary {
   actionName?: string;
 }
 
-/** order-update 帧（订单队列 current 变化或 progress 节流刷新，按 hostKind 区分队列） */
+/**
+ * order-update 帧（订单队列 current 变化或 progress 节流刷新，按 hostKind 区分队列）。帧不带
+ * pending 列表（只有 REST 快照带）。hostId 按 hostKind：entity = 宿主实体 id；
+ * factory = 工厂组件实例 id（不是宿主 id）；builder = 实体宿主时为宿主实体 id、建筑宿主时
+ * 为建造臂组件 id。
+ */
 export interface OcOrderUpdateFrame {
   event: "order-update";
   hostKind: "entity" | "factory" | "builder";
@@ -418,6 +445,14 @@ export interface OcEntityChangeLine extends OcEntityComponentSlots {
   ownerId?: number | null;
   /** 施工中标记（建筑行） */
   isBuilding?: boolean;
+  /** 施工态旧键（同 OcEntity.building） */
+  building?: boolean;
+}
+
+/** 行上的施工态：isBuilding 与旧键 building 任一为严格 true（building 也可能是别的形状，只认布尔） */
+export function rowIsBuilding(row: { isBuilding?: boolean; building?: boolean }): boolean | undefined {
+  if (row.isBuilding !== undefined) return row.isBuilding;
+  return row.building === true ? true : undefined;
 }
 
 /**

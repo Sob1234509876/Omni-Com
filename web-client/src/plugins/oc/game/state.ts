@@ -15,7 +15,7 @@ import type {
   OcPortalUpdateFrame,
   OcPortalDetail,
 } from "../api/types";
-import { DEFAULT_ENTITY_RADIUS } from "./constants";
+import { DEFAULT_ENTITY_RADIUS, PORTAL_FOOTPRINT } from "./constants";
 import * as interp from "./interp";
 
 /**
@@ -89,6 +89,12 @@ export interface GameBuilding {
   portals: OcPortalDetail[] | null;
 }
 
+/** 入表行的施工态：新键 isBuilding 优先，旧键 building（布尔 true）兜底；两键都没有 = undefined（未变，保留已有值） */
+function isBuildingOf(row: { isBuilding?: boolean; building?: boolean }): boolean | undefined {
+  if (row.isBuilding !== undefined) return row.isBuilding;
+  return row.building === true ? true : undefined;
+}
+
 /** 游戏内传送门（= OcServerApiPortal；锚点瓦片整数坐标，目的地未配对时三槽位 null） */
 export type GamePortal = OcPortal;
 
@@ -108,7 +114,8 @@ export const bootstrap = ref<OcBootstrap | null>(null);
 export const currentDimensionId = ref(0);
 export const playerId = ref<number | null>(null);
 
-/** 选择集（实体 id，含建筑）；数组保序（第一个 = 框选代表） */
+/** 选择集（实体 id，含建筑与已放置的传送门）；数组保序（第一个 = 框选代表）。
+ * id → 本地对象的解析顺序固定：实体表 → 建筑表 → 传送门表 */
 export const selectedIds = ref<number[]>([]);
 
 /** UI 版本号：WS 高频帧按 4Hz 节流自增，面板 computed 依赖它重算 */
@@ -137,8 +144,18 @@ export const entityDetails = new Map<number, OcEntityDetails>();
 /** 已放置的传送门（组件实例 id → 门；chunk view 与 portal-update 帧共同维护） */
 export const portals = new Map<number, GamePortal>();
 
-/** 选中实体的订单快照（GET /private/oc/orders 缓存 + order-update 帧热更新） */
+/** 实体自身订单队列的快照（GET /private/oc/orders 缓存 + hostKind=entity 的 order-update 帧热更新）；
+ * 键 = 宿主实体 id */
 export const orderSnapshots = new Map<number, OcOrderSnapshot>();
+
+/**
+ * 组件订单队列的快照（hostKind=factory/builder 的 order-update 帧；REST 快照只覆盖实体自身
+ * 队列，组件队列没有 REST 来源）。键 = 帧 hostId：factory = 工厂组件实例 id；实体宿主的
+ * builder = 宿主实体 id；建筑宿主的 builder = 建造臂组件 id。与 orderSnapshots 分表存放：
+ * 两张表的键会撞（实体建造臂帧的 hostId 就是实体 id），同表会让 250ms 的 REST 校验把建造/
+ * 生产订单冲成「空闲」。
+ */
+export const componentOrderSnapshots = new Map<number, OcOrderSnapshot>();
 
 /** 当前观看的维度名（bootstrap 里查，debug 面板显示） */
 export function currentDimension(): OcDimension | null {
@@ -185,7 +202,7 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       height: line.height ?? 1,
       health: line.health,
       shield: line.shield,
-      isBuilding: line.isBuilding ?? previous?.isBuilding ?? false,
+      isBuilding: isBuildingOf(line) ?? previous?.isBuilding ?? false,
       team: line.team ?? previous?.team ?? null,
       ownerId: line.ownerId === undefined ? (previous?.ownerId ?? null) : line.ownerId,
       turretRotation:
@@ -266,6 +283,7 @@ export function removeEntityEverywhere(id: number, nowMs: number): void {
   entities.delete(id);
   buildings.delete(id);
   orderSnapshots.delete(id);
+  componentOrderSnapshots.delete(id);
   entityDetails.delete(id);
   appliedIssuedAt.delete(id);
   interp.drop(id);
@@ -310,6 +328,7 @@ export function ingestEntities(list: OcEntity[], nowMs: number, issuedAt?: numbe
       continue;
     }
     appliedIssuedAt.set(item.id, issuedAt ?? -Infinity);
+    const underConstruction = isBuildingOf(item);
     applyChange(
       {
         id: item.id,
@@ -335,7 +354,7 @@ export function ingestEntities(list: OcEntity[], nowMs: number, issuedAt?: numbe
         ...(item.maxHealth !== undefined ? { maxHealth: item.maxHealth } : {}),
         ...(item.maxShield !== undefined ? { maxShield: item.maxShield } : {}),
         ...(item.ownerId !== undefined ? { ownerId: item.ownerId } : {}),
-        ...(item.isBuilding !== undefined ? { isBuilding: item.isBuilding } : {}),
+        ...(underConstruction !== undefined ? { isBuilding: underConstruction } : {}),
         // 传送门组件列表：全量行始终携带（null 或数组），透传给 applyChange 整体替换
         ...(item.portals !== undefined ? { portals: item.portals } : {}),
       },
@@ -368,7 +387,7 @@ export function ingestBuildings(list: OcBuilding[], nowMs: number = performance.
         ...(item.maxHealth !== undefined ? { maxHealth: item.maxHealth } : {}),
         ...(item.maxShield !== undefined ? { maxShield: item.maxShield } : {}),
         ...(item.ownerId !== undefined ? { ownerId: item.ownerId } : {}),
-        isBuilding: item.isBuilding === true,
+        isBuilding: isBuildingOf(item) === true,
         factory: item.factory ?? null,
         inventories: item.inventories ?? null,
         ...(item.portals !== undefined ? { portals: item.portals } : {}),
@@ -393,6 +412,7 @@ export function applySnapshot(dimensionId: number, list: OcEntity[], nowMs: numb
     entities.delete(id);
     buildings.delete(id);
     orderSnapshots.delete(id);
+    componentOrderSnapshots.delete(id);
     entityDetails.delete(id);
     interp.drop(id);
     removeSelected(id);
@@ -418,6 +438,9 @@ export function ingestPortals(list: OcPortal[]): void {
 export function applyPortalUpdate(frame: OcPortalUpdateFrame, nowMs: number): void {
   if (frame.kind === "remove") {
     portals.delete(frame.id);
+    // 拆门联动清选中（同 id 的实体/建筑优先，不误清）
+    if (!entities.has(frame.id) && !buildings.has(frame.id)) removeSelected(frame.id);
+    bumpUi(nowMs);
   } else {
     portals.set(frame.id, {
       id: frame.id,
@@ -439,20 +462,30 @@ export function applyPortalUpdate(frame: OcPortalUpdateFrame, nowMs: number): vo
 /* ---------- 订单帧 ---------- */
 
 export function applyOrderUpdate(frame: OcOrderUpdateFrame, nowMs: number): void {
-  if (frame.hostKind !== "entity" && frame.hostKind !== "builder") {
-    bumpUi(nowMs);
-    return;
-  }
-  // #8 建造订单挂在建造者的队列上（hostKind = builder，hostId = 建造者实体 id）：与
-  // entity 队列同表缓存，建造光束按 orderSnapshots 里的 build 订单取施工点
-  orderSnapshots.set(frame.hostId, {
+  // 帧不带 pending 列表：沿用该队列已知的排队（REST 快照只有实体自身队列带）
+  const snapshot: OcOrderSnapshot = {
     current: frame.current,
     progress: frame.progress,
     fraction: frame.fraction,
     state: frame.state,
     paused: frame.current?.paused === true,
-    pending: orderSnapshots.get(frame.hostId)?.pending ?? [],
-  });
+    pending: [],
+  };
+  if (frame.hostKind === "entity") {
+    orderSnapshots.set(frame.hostId, {
+      ...snapshot,
+      pending: orderSnapshots.get(frame.hostId)?.pending ?? [],
+    });
+  } else {
+    // factory（hostId = 工厂组件 id）与 builder（建造者队列：#8 建造光束/面板建造订单的
+    // 数据源）都是组件队列，进 componentOrderSnapshots——此前 factory 帧被整帧丢弃，
+    // builder 帧又与实体自身队列同表互相覆盖，面板上「生产/建造任务」看不见
+    const previous = componentOrderSnapshots.get(frame.hostId);
+    componentOrderSnapshots.set(frame.hostId, {
+      ...snapshot,
+      pending: previous?.pending ?? [],
+    });
+  }
   bumpUi(nowMs);
 }
 
@@ -495,6 +528,21 @@ export function selectedBuildingIds(): number[] {
   return selectedIds.value.filter((id) => buildings.has(id));
 }
 
+/** 选中 id 是否还对应一个本地对象（实体 / 建筑 / 已放置的传送门三表任一命中） */
+export function isLiveSelectedId(id: number): boolean {
+  return entities.has(id) || buildings.has(id) || portals.has(id);
+}
+
+/** 已放置传送门的 2×2 足迹是否覆盖世界点（锚点 x/y = 左上角） */
+export function portalCovers(portal: GamePortal, wx: number, wy: number): boolean {
+  return (
+    wx >= portal.x &&
+    wx < portal.x + PORTAL_FOOTPRINT &&
+    wy >= portal.y &&
+    wy < portal.y + PORTAL_FOOTPRINT
+  );
+}
+
 /* ---------- 维度切换 ---------- */
 
 export function switchDimension(dimensionId: number): void {
@@ -505,6 +553,7 @@ export function switchDimension(dimensionId: number): void {
   entities.clear();
   buildings.clear();
   orderSnapshots.clear();
+  componentOrderSnapshots.clear();
   entityDetails.clear();
   portals.clear();
   interp.reset();
@@ -517,6 +566,7 @@ export function resetWorld(): void {
   entities.clear();
   buildings.clear();
   orderSnapshots.clear();
+  componentOrderSnapshots.clear();
   entityDetails.clear();
   portals.clear();
   interp.reset();

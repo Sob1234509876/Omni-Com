@@ -8,17 +8,21 @@ import {
   buildings,
   pendingTransfer,
   playerId,
+  portalCovers,
+  portals,
   selectOnly,
   selectedIds,
   toggleSelected,
 } from "./state";
-import { commandAttack, commandAttackMove, commandBuild, commandMove, ensureCommandableSelection, firstInventoryId, commandTransfer } from "./commands";
+import type { GameBuilding, GameEntity } from "./state";
+import { commandAttack, commandAttackMove, commandBuild, commandEnterPortal, commandMove, ensureCommandableSelection, firstInventoryId, commandTransfer } from "./commands";
 import { mouseScreen } from "./debug";
 import { i18n } from "../../../i18n";
 import { showInfo } from "../errors";
 
 /**
- * 画布输入：左键点击命中选择（shift 加选）、左键拖拽框选、右键 MOVE/ATTACK、
+ * 画布输入：左键点击命中选择（shift 加选；实体 > 传送门 > 建筑）、左键拖拽框选、
+ * 右键 MOVE/ATTACK/ENTER_PORTAL（Shift = 追加不打断）、
  * 左键双击空地 ATTACK_MOVE、滚轮以鼠标为中心缩放、边缘滚动状态采集、
  * 建造放置模式（下一左键发 BUILD）、库存条目 HTML5 拖放到画布单位/建筑 → TRANSFER。
  * 相机键盘滚动由 window 级 keydown/keyup 采集（pressKeys），渲染循环消费：
@@ -124,7 +128,31 @@ export function attachGameInput(
     return null;
   }
 
-  /** 框选：矩形覆盖的实体 + 建筑（矩形按屏幕坐标反算世界包围盒） */
+  /** 已放置传送门命中：2×2 足迹覆盖点击瓦片（锚点 = 左上角；仅当前维度） */
+  function hitPortal(wx: number, wy: number): number | null {
+    const dimension = currentDimensionId.value;
+    for (const portal of portals.values()) {
+      if (portal.dimensionId !== dimension) continue;
+      if (portalCovers(portal, wx, wy)) return portal.id;
+    }
+    return null;
+  }
+
+  /**
+   * 右键点到的传送门组件 id：已放置的门用门自己的 id；带传送门组件的实体/建筑用
+   * portals[0].id；都不是 = null
+   */
+  function portalTargetAt(wx: number, wy: number): number | null {
+    const placedId = hitPortal(wx, wy);
+    if (placedId !== null) return placedId;
+    const entityId = hitEntity(wx, wy);
+    if (entityId !== null) return entities.get(entityId)?.portals?.[0]?.id ?? null;
+    const buildingId = hitBuilding(wx, wy);
+    if (buildingId !== null) return buildings.get(buildingId)?.portals?.[0]?.id ?? null;
+    return null;
+  }
+
+  /** 框选：矩形覆盖的实体 + 建筑（矩形按屏幕坐标反算世界包围盒；传送门不进框选） */
   function boxSelect(box: DragBox): void {
     const { width, height } = view();
     const minX = Math.min(box.x0, box.x1);
@@ -196,16 +224,11 @@ export function attachGameInput(
       return;
     }
     const world = worldOf(event.offsetX, event.offsetY);
-    const entityId = hitEntity(world.x, world.y);
-    if (entityId !== null) {
-      if (event.shiftKey) toggleSelected(entityId);
-      else selectOnly([entityId]);
-      return;
-    }
-    const buildingId = hitBuilding(world.x, world.y);
-    if (buildingId !== null) {
-      if (event.shiftKey) toggleSelected(buildingId);
-      else selectOnly([buildingId]);
+    // 单击命中优先级：实体 > 传送门 > 建筑（实体站在门前时选到实体）
+    const hitId = hitEntity(world.x, world.y) ?? hitPortal(world.x, world.y) ?? hitBuilding(world.x, world.y);
+    if (hitId !== null) {
+      if (event.shiftKey) toggleSelected(hitId);
+      else selectOnly([hitId]);
       return;
     }
     // 点空地（非 shift）：清空选择（延迟 350ms，若随后双击则保留并发 ATTACK_MOVE）；
@@ -222,32 +245,43 @@ export function attachGameInput(
   }
 
   /**
-   * 双击单位 = 选中视野内所有己方同类型单位（替换选择集）。「同类型」= typeName 相同；
-   * 「己方」= ownerId 等于本玩家 id（本玩家 id 取化身实体 playerId 的 ownerId，化身
-   * 未知时退化为被双击单位自身的 ownerId）；「视野内」= 屏幕坐标落在视口内（留出与渲染
-   * 剔除同量的边缘余量，贴边露出一半的单位也算），仅当前维度。
+   * 双击单位（实体或建筑共用同一函数）= 选中视野内所有己方同类型单位（替换选择集）。
+   * 「同类型」= typeName 相同；「己方」= ownerId 等于本玩家 id（本玩家 id 取化身实体
+   * playerId 的 ownerId，化身未知时退化为被双击单位自身的 ownerId；建筑行同样带
+   * ownerId）；「视野内」= 锚点屏幕坐标落在视口内（留出与渲染剔除同量的边缘余量，
+   * 贴边露出一半的也算），仅当前维度。
    */
-  function selectSameTypeOnScreen(entityId: number): void {
-    const target = entities.get(entityId);
-    if (target === null || target === undefined) return;
+  function selectSameTypeOnScreen(kind: "entity" | "building", targetId: number): void {
+    const target = kind === "entity" ? entities.get(targetId) : buildings.get(targetId);
+    if (target === undefined) return;
     const avatar = playerId.value === null ? undefined : entities.get(playerId.value);
     const selfOwner = avatar?.ownerId ?? target.ownerId;
     const { width, height } = view();
-    const margin = Math.max(target.radius * camera.tileSize, camera.tileSize) * 2;
+    const ts = camera.tileSize;
+    // 剔除余量：实体按半径外扩，建筑按占地对角线外扩
+    const marginOf = (item: GameEntity | GameBuilding): number =>
+      "radius" in item
+        ? Math.max(item.radius * ts, ts) * 2
+        : Math.hypot(item.width, item.height) * ts;
+    const sameKind: Array<GameEntity | GameBuilding> =
+      kind === "entity" ? [...entities.values()] : [...buildings.values()];
     const hits: number[] = [];
-    for (const entity of entities.values()) {
-      if (entity.dimensionId !== target.dimensionId) continue;
-      if (entity.typeName !== target.typeName || entity.ownerId !== selfOwner) continue;
-      const sx = camera.worldToScreenX(entity.x, width);
-      const sy = camera.worldToScreenY(entity.y, height);
+    for (const item of sameKind) {
+      if (item.dimensionId !== target.dimensionId) continue;
+      if (item.typeName !== target.typeName || item.ownerId !== selfOwner) continue;
+      const margin = marginOf(item);
+      const sx = camera.worldToScreenX(item.x, width);
+      const sy = camera.worldToScreenY(item.y, height);
       if (sx < -margin || sx > width + margin || sy < -margin || sy > height + margin) continue;
-      hits.push(entity.id);
+      hits.push(item.id);
     }
     selectOnly(hits);
   }
 
   function onContextMenu(event: MouseEvent): void {
     event.preventDefault();
+    // Shift+右键 = 追加（append，不打断当前队列）；左键的「Shift 加选」是另一颗键，互不相干
+    const append = event.shiftKey;
     // 总闸内先做死选中清理（全部失效会提示并清空），再决定是否放行命令
     if (!ensureCommandableSelection()) return;
     const world = worldOf(event.offsetX, event.offsetY);
@@ -256,11 +290,17 @@ export function attachGameInput(
       const target = entities.get(entityId);
       // 点敌方实体 → 全体对它 ATTACK；点己方/其他实体 → 视作移动到该点
       if (target !== undefined && HOSTILE_TYPES.has(target.typeName)) {
-        commandAttack(entityId);
+        commandAttack(entityId, append);
         return;
       }
     }
-    commandMove(world.x, world.y);
+    // 点到传送门（已放置的门 / 带传送门组件的单位）→ 选中实体走到门边并传送，不发移动
+    const portalId = portalTargetAt(world.x, world.y);
+    if (portalId !== null) {
+      commandEnterPortal(portalId, append);
+      return;
+    }
+    commandMove(world.x, world.y, append);
   }
 
   function onDblClick(event: MouseEvent): void {
@@ -268,15 +308,20 @@ export function attachGameInput(
     if (selectedIds.value.length === 0) return;
     cancelPendingClear(); // 双击成立：保留选择，不执行单击的清空
     const world = worldOf(event.offsetX, event.offsetY);
-    // 双击实体 = 命中实体 → 全选视野内己方同类型；双击建筑 = 保持单击的选中；
+    // 双击实体 / 建筑 = 命中 → 全选视野内己方同类型；双击传送门 = 保持单击的选中（不扩展）；
     // 双击空地 = ATTACK_MOVE
     const entityId = hitEntity(world.x, world.y);
     if (entityId !== null) {
-      selectSameTypeOnScreen(entityId);
+      selectSameTypeOnScreen("entity", entityId);
       return;
     }
-    if (hitBuilding(world.x, world.y) !== null) return;
-    commandAttackMove(world.x, world.y);
+    if (hitPortal(world.x, world.y) !== null) return;
+    const buildingId = hitBuilding(world.x, world.y);
+    if (buildingId !== null) {
+      selectSameTypeOnScreen("building", buildingId);
+      return;
+    }
+    commandAttackMove(world.x, world.y, event.shiftKey);
   }
 
   function onWheel(event: WheelEvent): void {

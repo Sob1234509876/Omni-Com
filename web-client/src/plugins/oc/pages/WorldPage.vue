@@ -101,7 +101,7 @@ function wireEvents(): void {
     onEvent("order-update", (frame) => {
       const now = performance.now();
       applyOrderUpdate(frame, now);
-      if (frame.hostKind !== "entity") return;
+      // 三种宿主（实体自身/建造臂/工厂队列）的 dropped 都提示：此前只看实体自身队列
       // 订单失败（dropped）：面板状态显示「失败」+ debug 模式警告 toast 一次（诊断
       // 信息归 debug 通道，normal 模式安静；同一实体连续 dropped 帧去重防刷屏）
       if (frame.state === "dropped") {
@@ -274,7 +274,11 @@ async function pollEntities(): Promise<void> {
   for (const [id, entity] of entities) {
     if (entity.dimensionId === dimension && entity.builder !== null) builderIds.push(id);
   }
-  ordersCache.refreshFor([...selectedIds.value, ...builderIds]);
+  // 选中集里的实体与建筑都校验（传送门没有订单队列，不发）：建筑 id 在只解析实体的旧服务端
+  // 上会 404，refresh 失败是静默的且不清已有快照；组件队列（工厂/建造臂）没有 REST 来源，
+  // 由 hostKind=factory/builder 的帧喂 componentOrderSnapshots
+  const selectedHostIds = selectedIds.value.filter((id) => entities.has(id) || buildings.has(id));
+  ordersCache.refreshFor([...selectedHostIds, ...builderIds]);
 }
 
 /* ---------- entity-changed ID 通道的拉取调度 ----------

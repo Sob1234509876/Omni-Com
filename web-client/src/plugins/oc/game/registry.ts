@@ -125,6 +125,15 @@ export function displayNameOf(entry: OcRegistryEntry): string {
   return entry.displayName ?? entry.name;
 }
 
+/**
+ * 类型名 → 炮塔射程（瓦；注册表 entity/building 条目的 turretRange 原值 = 服务端子弹寿命 ×
+ * 子弹速度）。无条目 / 未带字段 / 非正数 → null：调用方不画射程圈，客户端不自己猜公式。
+ */
+export function turretRangeOf(typeName: string): number | null {
+  const value = entryOf(typeName)?.turretRange;
+  return value !== undefined && Number.isFinite(value) && value > 0 ? value : null;
+}
+
 /** 类型名 → 显示名（经注册表缓存；无条目 = 键本身） */
 export function displayNameOfType(typeName: string): string {
   const entry = entryOf(typeName);

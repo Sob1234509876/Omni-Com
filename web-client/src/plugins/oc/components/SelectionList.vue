@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { buildings, clearSelection, entities, selectOnly, selectedIds, uiVersion } from "../game/state";
+import { buildings, clearSelection, entities, portals, selectOnly, selectedIds, uiVersion } from "../game/state";
 import { COMBAT_TYPES, ENGINEER_TYPES } from "../game/constants";
 import { displayNameOfType } from "../game/registry";
 
 /**
  * 右侧选择列表：按类型分组（图标 + 类型名 + 数量），优先级 = 可攻击实体 →
- * 工程师类 → 建筑 → 其他；大范围框选同样按此整理。点分组重新选中该组，
+ * 工程师类 → 建筑 → 传送门 → 其他；大范围框选同样按此整理。点分组重新选中该组，
  * 点列表外空白（画布空地）清空选择。
  */
 const { t } = useI18n();
 
-type GroupKind = "combat" | "engineer" | "building" | "other";
+type GroupKind = "combat" | "engineer" | "building" | "portal" | "other";
 
 interface SelectionGroup {
   kind: GroupKind;
@@ -20,13 +20,14 @@ interface SelectionGroup {
   ids: number[];
 }
 
-const KIND_ORDER: GroupKind[] = ["combat", "engineer", "building", "other"];
+const KIND_ORDER: GroupKind[] = ["combat", "engineer", "building", "portal", "other"];
 
 const groupIcon: Record<GroupKind, string> = {
   combat: "fa-solid fa-shield-halved",
   engineer: "fa-solid fa-helmet-safety",
   building: "fa-solid fa-warehouse",
   other: "fa-solid fa-circle-dot",
+  portal: "fa-solid fa-door-open",
 };
 
 const groups = computed<SelectionGroup[]>(() => {
@@ -46,6 +47,12 @@ const groups = computed<SelectionGroup[]>(() => {
     const building = buildings.get(id);
     if (building !== undefined) {
       upsert(map, building.typeName, "building", id);
+      continue;
+    }
+    // 已放置的传送门（第三类选中对象）归「传送门」组
+    const portal = portals.get(id);
+    if (portal !== undefined) {
+      upsert(map, portal.typeName, "portal", id);
     }
   }
   return Array.from(map.values()).sort(
