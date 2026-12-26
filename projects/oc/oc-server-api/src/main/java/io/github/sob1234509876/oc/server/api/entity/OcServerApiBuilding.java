@@ -57,7 +57,6 @@ public class OcServerApiBuilding implements OcInstanceView {
     // The getter carries the wire key (not the field): Jackson derives the property from the
     // accessor, so only an accessor-level annotation renames it.
     @JsonProperty(IS_BUILDING_FIELD)
-    @Override
     public boolean isBuilding() {
         return isBuilding;
     }

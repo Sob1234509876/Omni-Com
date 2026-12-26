@@ -198,7 +198,7 @@ class OcTestContentMechanicsTest {
         assertEquals(5.5d, traveller.getLocation().getX(), "the truck crossed over");
         assertEquals(5.5d, traveller.getLocation().getY());
         assertSame(moon.loadChunk(0L, 0L), traveller.getChunk());
-        OcTestSupport.assertAmount(15L, gate.getFlow(), "flow 20 - rate 5");
+        OcTestSupport.assertAmount(10L, gate.getFlow(), "flow 20 - rate 10");
 
         // The player faction counts as crew now: the player crosses too.
         OcEngineEntityInstance player = OcEngineInstances.spawn(engine,
@@ -214,7 +214,7 @@ class OcTestContentMechanicsTest {
         assertSame(moon.loadChunk(0L, 0L), player.getChunk(),
                 "the player's faction bodies are crew and cross");
         assertEquals(2.5d, player.getLocation().getX());
-        OcTestSupport.assertAmount(15L, playerGate.getFlow(), "the player's own gate instance starts fresh: 20 - rate 5");
+        OcTestSupport.assertAmount(10L, playerGate.getFlow(), "the player's own gate instance starts fresh: 20 - rate 10");
 
         // The zombie carries no crew tag: the gate refuses, nothing is spent — the undead
         // stay locked out on both sides of the pair.
