@@ -246,8 +246,13 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         // The entity body never turns towards the target here: facing belongs to the movement
         // system alone (it writes the heading of the actual step). The turret aiming below is
         // the only combat-side rotation.
-        if (distance <= chaseStopOf(entity.getType())) {
-            // In weapon range: hold position, the turrets do the rest.
+        if (distance <= chaseStopOf(entity.getType()) && engine.getOrderProgressSystem().hasLineOfSight(
+                engine, dimension, (int) Math.floor(entity.getLocation().getX()),
+                (int) Math.floor(entity.getLocation().getY()),
+                (int) Math.floor(targetX), (int) Math.floor(targetY))) {
+            // In weapon range with the ground clear up to the target: hold position, the
+            // turrets do the rest. A target merely within the distance but behind a wall does
+            // not hold the chase — it keeps rounding the wall until it sees the target.
             return;
         }
         if (entity.getType().getMaxSpeed() <= 0d) {

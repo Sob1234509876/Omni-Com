@@ -573,6 +573,48 @@ class OcEngineCombatTest {
     }
 
     @Test
+    @DisplayName("攻击订单隔墙不停车：目标在射程内但在石墙另一侧时绕过墙，看见目标才停下开火")
+    void attackOrderRoundsAWallWhenTheTargetIsInRangeButUnseen() {
+        OcEngine engine = OcEngineTestSupport.engine(34L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 15L);
+        // The wall closes x = 6 except for the gap at y = 12: a target 6 tiles east is inside
+        // an 8 tile range yet hidden behind the rock.
+        rockWall(dimension, 6, 12);
+        OcEngineEntity hunterType = OcEngineTestSupport.entity("hunter");
+        // The hunter fights for the enemy team: the neutral prey is hostile to it.
+        hunterType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineTurret hunterTurret = OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5);
+        hunterTurret.setRange(8d);
+        hunterType.getTurrets().add(hunterTurret);
+        OcEngineEntityInstance hunter = OcEngineInstances.spawn(engine, hunterType, dimension,
+                2L, 7L);
+        OcEngineEntityInstance prey = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("prey"), dimension, 8L, 7L);
+        hunter.getOrderQueue().offer(new OcEngineAttackOrder("test", prey));
+
+        double widestDetour = 0d;
+        int ticks = 0;
+        while (prey.getChunk() != null && ticks < 400) {
+            engine.tick();
+            ticks++;
+            widestDetour = Math.max(widestDetour,
+                    hunter.getLocation().getY() - hunter.getLocation().getX());
+        }
+        assertNull(prey.getChunk(), "the hunter rounded the wall and killed the prey, took "
+                + ticks + " ticks, hunter at " + hunter.getLocation().getX() + ","
+                + hunter.getLocation().getY());
+        // The order notices the dead target on the tick after the kill (combat runs first).
+        engine.tick();
+        assertTrue(widestDetour > 3d, "the hunter walked around the wall instead of holding at "
+                + "range distance behind it, widest detour " + widestDetour);
+        assertTrue(hunter.getLocation().getX() > 6d, "the hunter ended up on the prey's side");
+        assertTrue(hunter.getOrderQueue().getCurrent().get().isEmpty(),
+                "target death completed the attack order");
+    }
+
+    @Test
     @DisplayName("攻击订单走不通：目标被岩石围死、订单无超时，追击在停滞预算耗尽后自行结束")
     void attackOrderEndsWhenTheTargetIsSealedIn() {
         OcEngine engine = OcEngineTestSupport.engine(33L);

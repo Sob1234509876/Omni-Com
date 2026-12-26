@@ -87,6 +87,12 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   contact test. Two combat tests gave their attackers an explicit short
   `range`, since the fixture shell's derived reach of 20 tiles now halts
   a chaser on the spot.
+  The hold takes the ground into account too: a target inside the
+  stop distance but behind impassable ground (no line of sight between
+  the two tiles) does not hold the chase — it keeps rounding the
+  obstacle until the ground is clear, then stops and fires. The
+  distance-only hold parked a chaser behind a wall and it never
+  path-found at all.
 - Chase routes replan sooner. The replan throttle for A* routes went
   from 20 to 5 ticks and a straight march counts as wedged after 3
   still ticks instead of 8; on top of that a progress check compares
