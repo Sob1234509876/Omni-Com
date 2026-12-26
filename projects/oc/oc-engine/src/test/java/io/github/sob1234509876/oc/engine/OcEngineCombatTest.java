@@ -163,8 +163,13 @@ class OcEngineCombatTest {
         OcEngineEntity chaserType = OcEngineTestSupport.entity("chaser");
         chaserType.setTeam(OcEngineTeams.ENEMY);
         chaserType.setMaxSpeed(0.3d);
-        chaserType.getTurrets().add(OcEngineTestSupport.turret(
-                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
+        // A reach of 2.2 tiles: the chase stops once the target enters weapon range (the target
+        // starts 3.5 tiles out, so the march happens), and the stop lands the chaser due north of
+        // the bystander, on its bullet line.
+        OcEngineTurret chaserTurret = OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5);
+        chaserTurret.setRange(2.2d);
+        chaserType.getTurrets().add(chaserTurret);
         OcEngineEntityInstance attacker = OcEngineInstances.spawn(engine, chaserType, dimension,
                 10L, 10L);
         OcEngineEntityInstance bystander = OcEngineInstances.spawn(engine,
@@ -218,8 +223,12 @@ class OcEngineCombatTest {
         // One turret whose shell carries the battering damage; no entity around, so the turret
         // itself never fires — every point of damage below came from the contact assault.
         OcEngineEntity ramType = OcEngineTestSupport.entity("ram");
-        ramType.getTurrets().add(OcEngineTestSupport.turret(
-                OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
+        // The ram's reach is the close radius itself: the contact ticks below count the march
+        // up to the footprint (a weapon of any longer reach would stop the ram short of it).
+        OcEngineTurret ramTurret = OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5);
+        ramTurret.setRange(0.75d);
+        ramType.getTurrets().add(ramTurret);
         OcEngineEntityInstance ram = OcEngineInstances.spawn(engine, ramType, dimension,
                 10L, 10L);
         OcEngineBuilding towerType = OcEngineTestSupport.building("tower", 2, 2);

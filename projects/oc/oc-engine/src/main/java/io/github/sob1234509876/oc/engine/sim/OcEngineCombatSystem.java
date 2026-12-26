@@ -10,6 +10,7 @@ import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiInstanceAncesto
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
 import io.github.sob1234509876.oc.engine.api.gt.team.OcEngineApiTeam;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBulletInstance;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurretInstance;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiAttackOrder;
@@ -63,7 +64,8 @@ import java.util.Optional;
 // state always produces the same shot.
 public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
-    // A chaser this close to its target stops marching and holds position.
+    // A chaser this close to its target stops marching and holds position: the floor of the
+    // chase stop distance, kept for an unarmed attacker (and one whose weapons outrange nothing).
     private static final double CHASE_CLOSE_RADIUS = 0.75d;
 
     // The building footprint sweep stride of the hit path, in tiles.
@@ -244,8 +246,8 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         // The entity body never turns towards the target here: facing belongs to the movement
         // system alone (it writes the heading of the actual step). The turret aiming below is
         // the only combat-side rotation.
-        if (distance <= CHASE_CLOSE_RADIUS) {
-            // In striking distance: hold position, the turrets do the rest.
+        if (distance <= chaseStopOf(entity.getType())) {
+            // In weapon range: hold position, the turrets do the rest.
             return;
         }
         if (entity.getType().getMaxSpeed() <= 0d) {
@@ -284,10 +286,11 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         double fromY = entity.getLocation().getY();
         // Same facing rule as the entity chase: the body keeps its movement heading, only the
         // turrets rotate (they aim in their own step below).
+        double stop = chaseStopOf(entity.getType());
         boolean inContact = Math.abs(fromX - centerX)
-                <= building.getType().getWidth() / 2d + CHASE_CLOSE_RADIUS
+                <= building.getType().getWidth() / 2d + stop
                 && Math.abs(fromY - centerY)
-                <= building.getType().getHeight() / 2d + CHASE_CLOSE_RADIUS;
+                <= building.getType().getHeight() / 2d + stop;
         if (!inContact) {
             if (entity.getType().getMaxSpeed() <= 0d) {
                 return;
@@ -507,6 +510,17 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
     // The attack move cooperation query: the nearest enemy of the walker's own camp within the
     // weapon range of any of the entity's turrets, or null when nothing threatens. The movement
+    // The chase stop distance: as far as the attacker's longest-reaching turret fires, so a
+    // chaser halts the moment its target enters weapon range and holds there instead of walking
+    // up to the body; an unarmed attacker keeps the close radius.
+    public static double chaseStopOf(@NonNull OcEngineApiEntity type) {
+        double range = 0d;
+        for (OcEngineApiTurret turret : type.getTurrets()) {
+            range = Math.max(range, rangeOf(turret));
+        }
+        return range > CHASE_CLOSE_RADIUS ? range : CHASE_CLOSE_RADIUS;
+    }
+
     // The range a turret engages and acquires at: the type's own range when it names one, the
     // bullet's reach (lifespan x speed) otherwise. The one place the figure is derived, so the
     // engagement test, the acquisition scan and the server's registry projection cannot drift.

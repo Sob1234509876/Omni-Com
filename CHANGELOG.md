@@ -68,6 +68,14 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   the frame's key — so a stale `running` lasts at most one poll.
 
 ### Changed
+- A chase stops when its target enters weapon range. The stop distance
+  is the reach of the attacker's longest-ranging turret
+  (`OcEngineCombatSystem.chaseStopOf`, the `range` field or the derived
+  lifespan x speed); an unarmed attacker keeps the old 0.75 tile close
+  radius. The same figure expands a building's footprint for the
+  contact test. Two combat tests gave their attackers an explicit short
+  `range`, since the fixture shell's derived reach of 20 tiles now halts
+  a chaser on the spot.
 - Chase routes replan sooner. The replan throttle for A* routes went
   from 20 to 5 ticks and a straight march counts as wedged after 3
   still ticks instead of 8; on top of that a progress check compares
