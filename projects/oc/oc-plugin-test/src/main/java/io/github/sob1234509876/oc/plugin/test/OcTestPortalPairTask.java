@@ -102,6 +102,15 @@ public class OcTestPortalPairTask implements OcEngineApiTask {
         }
         var surface = dimensions.get(0);
         var hell = dimensions.get(1);
+        // Gates persist now, so the pair survives a restart and is stood back up at boot before
+        // this task ever runs. The `placed` flag is process memory only, so without this check
+        // every restart would mint a second pair on the same deterministic sites, stacked on the
+        // restored one. Any standing gate means the opening pair is already there.
+        for (var dimension : dimensions) {
+            if (!dimension.getPortals().isEmpty()) {
+                return true;
+            }
+        }
         var warehouse = firstWarehouse(engine, surface);
         if (warehouse == null) {
             // The opening base has not staged yet (or holds no warehouse): nothing to anchor on.

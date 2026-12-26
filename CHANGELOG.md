@@ -55,7 +55,8 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   a gate short of flow waits for the recharge instead of failing, a gate
   without a destination ends the order as `failed`, and one that never
   recharges ends as `timeout`. The order shows its state on
-  `order-update`, nothing fails silently.
+  `order-update`, nothing fails silently. The gate is addressed as
+  `portalId` (`componentId` names the same slot, as on `PORTAL`).
 - Selected turreted units draw their turret range as a thin ring, from
   the registry's `turretRange` (bullet lifespan x speed, the widest turret
   of the type; absent on types without a turret).
@@ -78,6 +79,20 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   site), the host may be a building, and `GET /private/oc/orders` answers
   for a building host with the entity-host shape.
 - `order-update` carries the queue's pending count.
+- The pause reaches the client. It was only stamped on a running current
+  order, so an empty or still-queued paused queue read as not paused and
+  every pending order said `false` while frozen; the flag is the queue's
+  and now rides the queue (`paused` on the snapshot and on the frame),
+  and a pause or resume pushes a frame instead of waiting for the queue
+  to move.
+- Placed gates stand up after the content is registered, on the first
+  tick that finds a portal type. The restore ran during boot, before a
+  launcher installs its plugin, and skipped every document ("the portal
+  type is not registered").
+- The opening gate pair is not minted twice. Gates persist now, so the
+  pair survives a restart, but the opening task's "placed" flag was
+  process memory and minted a second pair on the same deterministic
+  sites at every restart; any standing gate now counts as placed.
 - Factory orders reach the panel: `order-update` frames with
   `hostKind:"factory"` were dropped whole, build orders were overwritten
   by the 250 ms poll of the entity's own queue (component snapshots are

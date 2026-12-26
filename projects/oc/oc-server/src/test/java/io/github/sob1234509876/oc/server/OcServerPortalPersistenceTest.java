@@ -260,11 +260,19 @@ class OcServerPortalPersistenceTest {
                 new OcServerTilePaletteService(), dirtyTracker, tickCollector, orderFrames, eventBus,
                 properties);
         service.afterPropertiesSet();
+        // The persisted gates stand up on the first tick that finds a registered portal type,
+        // not during boot: a launcher may install its content plugin after the context is up,
+        // and this fixture drives the service the way that launcher does.
+        service.tickOnce();
         return new Run(engine, tickCollector, dirtyTracker, orderFrames, service);
     }
 
     private static OcEnginePortal gateType() {
-        return new OcEnginePortal(GATE, "the persisted test gate", 0L);
+        var gate = new OcEnginePortal(GATE, "the persisted test gate", 0L);
+        // The budget the tests stand a gate up with (7) must fit the type's capacity, as a real
+        // document's does: the boot tick's regeneration clamps a flow above maxFlow back down.
+        gate.setMaxFlow(OcEngineAmounts.natural(20L));
+        return gate;
     }
 
     private static OcEnginePortalInstance gateAt(Run run, long x, long y) {

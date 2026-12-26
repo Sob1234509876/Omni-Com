@@ -468,7 +468,9 @@ export function applyOrderUpdate(frame: OcOrderUpdateFrame, nowMs: number): void
     progress: frame.progress,
     fraction: frame.fraction,
     state: frame.state,
-    paused: frame.current?.paused === true,
+    // 暂停是队列的状态：优先读帧的队列级字段（current 为 null 的空队列/纯排队也带得到），
+    // 旧服务端没有该字段时退回 current 上的镜像
+    paused: frame.paused ?? frame.current?.paused === true,
     pending: [],
   };
   if (frame.hostKind === "entity") {

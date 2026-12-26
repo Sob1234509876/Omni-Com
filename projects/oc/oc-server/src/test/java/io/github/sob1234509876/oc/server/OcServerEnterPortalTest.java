@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -147,6 +148,33 @@ class OcServerEnterPortalTest {
         assertEquals(0L, dimId(fx, a));
         assertEquals(0L, gate.getFlow().compareTo(OcEngineAmounts.natural(20L)), "no flow was spent");
         assertEquals(here[0] + 0.5d, a.getLocation().getX(), 1e-6, "the unit went where the move sent it");
+    }
+
+    @Test
+    @DisplayName("字段名：客户端发的 portalId 与服务端惯例的 componentId 指同一个门槽位")
+    void portalIdNamesTheGateSlotToo() {
+        var fx = OcServerTestSupport.fixture();
+        var gate = gate(fx, true);
+        var byPortalId = unit(fx, 12, 12);
+        var byComponentId = unit(fx, 13, 13);
+
+        // The client addresses the gate directly as portalId; the older PORTAL command (and the
+        // first cut of this test) name the same slot componentId. Both must reach the gate.
+        var client = fx.command(OcServerApiCommandType.ENTER_PORTAL);
+        client.setPortalId(OcServerEngineService.apiId(gate.getId()));
+        client.setEntityIds(List.of(OcServerEngineService.apiId(byPortalId.getId())));
+        assertDoesNotThrow(() -> fx.engineService.submitCommand(client));
+
+        var classic = fx.command(OcServerApiCommandType.ENTER_PORTAL);
+        classic.setComponentId(OcServerEngineService.apiId(gate.getId()));
+        classic.setEntityIds(List.of(OcServerEngineService.apiId(byComponentId.getId())));
+        assertDoesNotThrow(() -> fx.engineService.submitCommand(classic));
+
+        // With neither name the gate slot is missing: the shared 400 contract.
+        var nameless = fx.command(OcServerApiCommandType.ENTER_PORTAL);
+        nameless.setEntityIds(List.of(OcServerEngineService.apiId(byPortalId.getId())));
+        assertEquals(400, assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(nameless)).getStatus());
     }
 
     @Test

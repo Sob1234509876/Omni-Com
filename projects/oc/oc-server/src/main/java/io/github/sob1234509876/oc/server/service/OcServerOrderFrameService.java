@@ -123,6 +123,11 @@ public class OcServerOrderFrameService {
         // The started tick and timeout budget of current when it was current.
         long startedTick = -1L;
         long timeoutTicks;
+
+        // The queue's pause flag at the previous scan: a pause or resume changes no order and no
+        // progress, so without this read the button press would push no frame at all and the
+        // client would learn the new state only when something else in the queue moved.
+        boolean paused;
     }
 
     @NonNull
@@ -215,6 +220,8 @@ public class OcServerOrderFrameService {
         var ended = OcEngineOrderQueue.engine(queue).drainEnded();
 
         boolean currentChanged = previousCurrent != current;
+        boolean pauseChanged = snapshot.paused != queue.isPaused();
+        snapshot.paused = queue.isPaused();
         boolean strideFired = tick > 0L
                 && tick % Math.max(1L, ocServerPropertyComponent.getOrderProgressStrideTicks()) == 0L;
         // compareTo is the value compare; the wire renders progress as decimal strings either way.
@@ -225,7 +232,7 @@ public class OcServerOrderFrameService {
         var observedProgress = snapshot.observedProgress;
         snapshot.observedProgress = progress;
 
-        if (currentChanged || (progressChanged && strideFired)) {
+        if (currentChanged || pauseChanged || (progressChanged && strideFired)) {
             String state;
             if (currentChanged && current == null) {
                 // The queue just cleared: the engine's own word first ("interrupted", "failed",
@@ -302,6 +309,9 @@ public class OcServerOrderFrameService {
         frame.put("event", "order-update");
         frame.put("hostKind", kind.wire);
         frame.put("hostId", hostId);
+        // Queue level pause flag, same reason as in snapshot(): the pause must reach the client
+        // while nothing is running too.
+        frame.put("paused", queue.isPaused());
         frame.put("current", (about == null ? null : summarizeOrder(about, queue.isPaused())));
         frame.put("progress", OcServerEngineService.decimal(progress));
         frame.put("fraction", queue.getProgressFraction());
@@ -367,6 +377,11 @@ public class OcServerOrderFrameService {
         var progress = progressOf(queue);
 
         var out = new LinkedHashMap<String, Object>();
+        // The pause is the queue's, so it rides the queue: a snapshot only marked it on a
+        // running current order, which left an empty or still-queued paused queue reading as
+        // not paused (the client's pause button never flipped) and every pending order
+        // hardcoded to false while it was in fact frozen.
+        out.put("paused", queue.isPaused());
         out.put("current", (current == null ? null : summarizeOrder(current, queue.isPaused())));
         out.put("progress", OcServerEngineService.decimal(progress));
         out.put("fraction", queue.getProgressFraction());
@@ -376,7 +391,7 @@ public class OcServerOrderFrameService {
 
         var pending = new ArrayList<Map<@NonNull String, @NonNull Object>>();
         for (OcEngineApiOrder order : queue) {
-            pending.add(summarizeOrder(order));
+            pending.add(summarizeOrder(order, queue.isPaused()));
         }
         out.put("pending", pending);
         return out;

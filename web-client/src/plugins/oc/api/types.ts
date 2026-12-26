@@ -396,11 +396,13 @@ export interface OcOrderUpdateFrame {
   event: "order-update";
   hostKind: "entity" | "factory" | "builder";
   hostId: number;
+  /** 队列暂停态（服务端在队列层级下发，current 为 null 时也有）；旧服务端缺席 */
+  paused?: boolean;
   current: OcOrderSummary | null;
   progress: string;
   fraction: number;
   /** dropped = 订单失败被丢弃（引擎侧拒绝：满仓/容器离场等）；旧服务端不下发该值 */
-  state: "queued" | "running" | "done" | "timeout" | "dropped";
+  state: "queued" | "running" | "done" | "timeout" | "dropped" | "failed" | "interrupted";
 }
 
 /** GET /private/oc/orders 响应（订单队列快照：current + progress + pending 摘要） */
@@ -410,7 +412,7 @@ export interface OcOrderSnapshot {
   fraction: number;
   state: OcOrderUpdateFrame["state"];
   pending: OcOrderSummary[];
-  /** 队列暂停态（current.paused 的镜像）：true = 面板显示恢复按钮 */
+  /** 队列暂停态（服务端在队列层级下发）：true = 面板显示恢复按钮 */
   paused?: boolean;
 }
 

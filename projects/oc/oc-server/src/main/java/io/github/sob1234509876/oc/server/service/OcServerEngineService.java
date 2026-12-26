@@ -487,9 +487,13 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         restoreInstructions();
 
         // The placed gates are dimension level objects: no chunk restore ever brings them back,
-        // so the boot is the one place they stand up (before the first tick, so the dirty
-        // tracker's first scan files them as adds and the pairing queue knows them).
-        restorePortals();
+        // so the service stands them up itself — but not here. The content types a gate
+        // document names are registered by the engine's init(), and a launcher may install its
+        // plugin after the context (hence after this method) finished booting; a restore run now
+        // finds no portal type and skips every document. The first tick that sees the portal
+        // registry fed runs it instead (restorePortalsWhenTyped), which is also before the
+        // tracker's first scan, so the gates are filed as adds either way.
+        portalsTyped = false;
 
         scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             var thread = new Thread(runnable, "oc-server-engine");
@@ -543,6 +547,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // Log and keep scheduling instead.
     public void tickOnce() {
         try {
+            restorePortalsWhenTyped();
             engine.tick();
             claimBuiltBuildings();
             serveGroundingRequests();
@@ -802,9 +807,23 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private final java.util.Set<@NonNull Long> stalePortalDocsReady = ConcurrentHashMap.newKeySet();
 
-    // Boot time (the boot thread, before the scheduler starts): stands every persisted gate
-    // back up, then repairs the gate sites that completed into nothing. One malformed document
-    // never blocks the rest.
+    // False from boot until the first tick finds a registered portal type: that tick stands the
+    // persisted gates up (once). Every gate type the documents can name is content, so an
+    // empty registry means the plugin is not in yet, not that there is nothing to restore.
+    private volatile boolean portalsTyped;
+
+    private void restorePortalsWhenTyped() {
+        if (portalsTyped || engine.registryOf(OcEngineApiPortal.class).isEmpty()) {
+            return;
+        }
+
+        portalsTyped = true;
+        restorePortals();
+    }
+
+    // Stands every persisted gate back up, then repairs the gate sites that completed into
+    // nothing. Runs once, on the tick thread, after the content types are registered. One
+    // malformed document never blocks the rest.
     private void restorePortals() {
         for (var doc : portalDao.findAllByOrderByIdAsc()) {
             try {
@@ -1452,7 +1471,10 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private List<@NonNull OcEnginePortalOrder> submitPortalEntry(@NonNull OcServerApiCommand command) {
         var issuer = String.valueOf(command.getPlayerId());
-        var portal = requireComponent(command.getComponentId(), OcEnginePortalInstance.class, "portal");
+        // portalId is the client's name for the gate slot, componentId the generic one; either
+        // names the gate (see OcServerApiCommand#portalId).
+        var gateSlot = command.getPortalId() != null ? command.getPortalId() : command.getComponentId();
+        var portal = requireComponent(gateSlot, OcEnginePortalInstance.class, "portal");
         var footprint = portalFootprint(portal);
         var dimension = requireDimension(footprint[4]);
         var ring = OcEngineCombatSystem.ringTiles(engine.passability(dimension),

@@ -73,6 +73,24 @@ class OcTestPortalPairTaskTest {
     }
 
     @Test
+    @DisplayName("重启不叠门：任一维度已有门（持久化恢复的开局对）时不再生成第二对")
+    void anExistingGateStopsThePairFromMintingAgain() {
+        OcEngine engine = OcTestSupport.engine(32L);
+        placeWarehouse(engine);
+        assertTrue(OcTestPortalPairTask.placePair(engine), "the pair placed in one sweep");
+        int surfaceGates = engine.dimensions().get(0).getPortals().size();
+        int hellGates = engine.dimensions().get(1).getPortals().size();
+
+        // The `placed` flag is process memory: a restart runs the sweep again against the
+        // pair the portal restore stood back up. It must report done and mint nothing.
+        assertTrue(OcTestPortalPairTask.placePair(engine), "a standing pair counts as placed");
+        assertEquals(surfaceGates, engine.dimensions().get(0).getPortals().size(),
+                "no second surface gate");
+        assertEquals(hellGates, engine.dimensions().get(1).getPortals().size(),
+                "no second hell gate");
+    }
+
+    @Test
     @DisplayName("确定性：同 seed 同仓库重放得到同两块门址")
     void replayPlacesTheSameSites() {
         OcEngine first = OcTestSupport.engine(32L);

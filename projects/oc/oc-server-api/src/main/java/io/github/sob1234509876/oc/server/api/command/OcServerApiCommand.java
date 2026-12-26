@@ -34,7 +34,8 @@ import java.util.List;
 // - UNLOAD: entityId (carrier) + targetInventoryId + recipeName + amount — unload items from the
 //   carrier into the inventory.
 // - PORTAL: entityId + componentId (portal) — teleport the entity through the portal.
-// - ENTER_PORTAL: entityIds + componentId (portal) — every listed entity of the player walks
+// - ENTER_PORTAL: entityIds + portalId (the gate; componentId is accepted as the same slot) —
+//   every listed entity of the player walks
 //   up to the gate's footprint and goes through it (an engine order, see the order frames).
 // - PAUSE_ORDERS / RESUME_ORDERS / CANCEL_ORDERS: entityId (an entity host or a building host)
 //   (+ optional componentId: the factory/builder arm whose queue is meant; without it the
@@ -91,6 +92,11 @@ public class OcServerApiCommand {
     private Long entityId;
     @Nullable
     private Long componentId;
+    // The ENTER_PORTAL gate slot. The client names it portalId (the gate is addressed directly,
+    // not as a builder/factory/carrier component); componentId answers for the same slot so the
+    // command reads like PORTAL too. portalId wins when both travel.
+    @Nullable
+    private Long portalId;
     @Nullable
     private Long sourceInventoryId;
     @Nullable
