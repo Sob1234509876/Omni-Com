@@ -129,6 +129,23 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   becomes the new centre.
 
 ### Fixed
+- The pause / resume / cancel buttons on a building's queue work. The panel sent only
+  the host id, and a building host has no queue of its own — the server refused with
+  `a building host has no queue of its own: name its factory or builder arm's
+  componentId`. The queue commands now carry the componentId of the factory or
+  builder arm alongside the host (an entity-hosted arm is addressed through the
+  host's builder slot, a building-hosted arm by its own component id).
+- A training order can no longer sit at 0% forever without feedback. The engine's
+  training advance simply waits while the factory owner's input pack cannot cover the
+  recipe, so an unfunded TRAIN was queued and stayed `running` at 0% consuming
+  nothing. TRAIN is now gated at command time like PRODUCE and BUILD: 400
+  `insufficient inputs for <recipe>: ... the training materials must sit in the
+  factory owner's input pack - transfer them there first`.
+- The smelter no longer trains units — it only smelts. Tank and soldier assembly moved
+  from the smelter assembler to the warehouse assembler, so the warehouse trains all
+  four units (player, engineer, soldier, tank) and the smelter's panel shows only its
+  smelt recipe (its training section is gone, as no train recipe lists it any more).
+
 - REST lookups no longer answer 500 with a
   `ConcurrentModificationException`. `resolveBuilding` and
   `resolveComponent` walked the engine's live chunk tables from request
