@@ -8,8 +8,8 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import lombok.NonNull;
 
-// The soldier's TRAIN recipe: three ingots arm one soldier, mounted on the smelter
-// assembler next to the tank so an army assembles where the metal is smelted.
+// The soldier's TRAIN recipe: three ingots arm one soldier, mounted on the arsenal
+// assembler next to the tank and the other units.
 public final class OcTestTrainSoldierRecipe {
 
     public static final String KEY = "oc.testplugin.entity-recipe.train-soldier";
@@ -25,7 +25,7 @@ public final class OcTestTrainSoldierRecipe {
         trainSoldier.getInput()
                 .add(OcEngineItemStack.of(context.get(OcTestIronIngotItem.class, OcEngineItem.class),
                         OcEngineAmounts.natural(3L)));
-        trainSoldier.getRecipeUsers().add(context.get(OcTestWarehouseAssembler.class, OcEngineFactory.class));
+        trainSoldier.getRecipeUsers().add(context.get(OcTestArsenalAssembler.class, OcEngineFactory.class));
         return context.put(OcTestTrainSoldierRecipe.class, trainSoldier);
     }
 }

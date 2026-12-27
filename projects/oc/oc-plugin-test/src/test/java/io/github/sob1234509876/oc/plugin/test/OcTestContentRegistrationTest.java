@@ -182,12 +182,12 @@ class OcTestContentRegistrationTest {
     }
 
     @Test
-    @DisplayName("buildings：warehouse/turret-post/iron-mine/smelter 四个键都在，footprint 与血量对齐")
+    @DisplayName("buildings：warehouse（纯仓储，无工厂）/turret-post/iron-mine/smelter/arsenal 五个键都在，footprint 与血量对齐")
     void buildingsAreRegistered() {
         OcEngine engine = OcTestSupport.engine(7L);
         var registry = engine.registryOf(OcEngineApiBuilding.class);
-        // warehouse/turret-post/iron-mine/smelter plus the hell gate's site placeholder (#7).
-        assertEquals(5, registry.size());
+        // warehouse/turret-post/iron-mine/smelter/arsenal plus the hell gate's site placeholder (#7).
+        assertEquals(6, registry.size());
 
         OcEngineBuilding warehouse = OcTestSupport.building(engine,
                 OcTestContentFactory.WAREHOUSE_BUILDING_KEY);
@@ -196,8 +196,8 @@ class OcTestContentRegistrationTest {
         OcTestSupport.assertAmount(500L, warehouse.getMaxHealth());
         assertEquals(1, warehouse.getInventories().size());
         OcTestSupport.assertAmount(10000L, warehouse.getInventories().get(0).getSize());
-        assertEquals(1, warehouse.getFactories().size());
-        OcTestSupport.assertAmount(1L, warehouse.getFactories().get(0).getBatchSize());
+        assertTrue(warehouse.getFactories().isEmpty(),
+                "the warehouse is pure storage: it carries no factory and trains nothing");
         assertEquals(1, warehouse.getTilesCanBeOn().size());
         assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_KEY,
                 warehouse.getTilesCanBeOn().get(0).getNameKey());
@@ -232,11 +232,31 @@ class OcTestContentRegistrationTest {
                 "the smelter sits on buildable ground like the warehouse");
         assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_KEY,
                 smelter.getTilesCanBeOn().get(0).getNameKey());
+
+        OcEngineBuilding arsenal = OcTestSupport.building(engine,
+                OcTestContentFactory.ARSENAL_BUILDING_KEY);
+        assertEquals(2, arsenal.getWidth());
+        assertEquals(2, arsenal.getHeight());
+        OcTestSupport.assertAmount(500L, arsenal.getMaxHealth());
+        assertEquals(1, arsenal.getFactories().size());
+        assertEquals(OcTestContentFactory.ARSENAL_ASSEMBLER_KEY,
+                arsenal.getFactories().get(0).getNameKey());
+        OcTestSupport.assertAmount(1L, arsenal.getFactories().get(0).getBatchSize());
+        assertEquals(1, arsenal.getInventories().size());
+        assertEquals("oc.testplugin.inventory.arsenal-stock",
+                arsenal.getInventories().get(0).getNameKey());
+        OcTestSupport.assertAmount(1000L, arsenal.getInventories().get(0).getSize());
+        assertTrue(arsenal.getInventories().get(0).isInputBus());
+        assertTrue(arsenal.getInventories().get(0).isOutputBus());
+        assertEquals(1, arsenal.getTilesCanBeOn().size(),
+                "the arsenal sits on buildable ground like the warehouse");
+        assertEquals(OcTestContentFactory.BUILDABLE_TILE_TAG_KEY,
+                arsenal.getTilesCanBeOn().get(0).getNameKey());
     }
 
     @Test
     @DisplayName("要塞配方：build-iron-mine 2 ingot → iron-mine、build-turret-post 10 ingot → turret-post"
-            + "（都挂两条 builder 臂）；train-soldier 3 ingot → soldier（挂 smelter assembler）")
+            + "（都挂两条 builder 臂）；train-soldier 3 ingot → soldier（挂 arsenal assembler）")
     void fortressRecipesAreRegistered() {
         OcEngine engine = OcTestSupport.engine(9L);
 
@@ -263,12 +283,14 @@ class OcTestContentRegistrationTest {
         assertSame(OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY),
                 trainSoldier.getUnit());
         assertEquals(1, trainSoldier.getRecipeUsers().size());
+        assertEquals(OcTestContentFactory.ARSENAL_ASSEMBLER_KEY,
+                trainSoldier.getRecipeUsers().get(0).getNameKey());
     }
 
     @Test
-    @DisplayName("build 与 train recipe：build-warehouse 2 ore → warehouse、build-smelter 10 ore → smelter；"
-            + "train-player 免费 → player、train-engineer 5 ore → builder-unit、train-tank 10 ingot → tank，"
-            + "train 挂 factory、build 挂 builder 臂")
+    @DisplayName("build 与 train recipe：build-warehouse 2 ore → warehouse、build-smelter 10 ore → smelter、"
+            + "build-arsenal 10 ingot + 10 ore → arsenal；train-player 免费 → player、train-engineer 5 ore → builder-unit、"
+            + "train-tank 10 ingot → tank、train-base-truck 10 ingot + 20 ore → base truck，train 挂 arsenal、build 挂 builder 臂")
     void buildAndTrainRecipesAreRegistered() {
         OcEngine engine = OcTestSupport.engine(8L);
         var buildRecipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
@@ -296,13 +318,28 @@ class OcTestContentRegistrationTest {
                 buildSmelter.getOutput());
         assertEquals(2, buildSmelter.getRecipeUsers().size());
 
+        var buildArsenal = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
+                OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_ARSENAL_RECIPE_KEY);
+        assertEquals(2, buildArsenal.getInput().size());
+        OcTestSupport.assertAmount(10L, buildArsenal.getInput().get(0).getAmount());
+        assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY,
+                ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
+                        buildArsenal.getInput().get(0)).getType().getNameKey());
+        OcTestSupport.assertAmount(10L, buildArsenal.getInput().get(1).getAmount());
+        assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY,
+                ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
+                        buildArsenal.getInput().get(1)).getType().getNameKey());
+        assertSame(OcTestSupport.building(engine, OcTestContentFactory.ARSENAL_BUILDING_KEY),
+                buildArsenal.getOutput());
+        assertEquals(2, buildArsenal.getRecipeUsers().size());
+
         var trainPlayer = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
                 OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_PLAYER_RECIPE_KEY);
         assertTrue(trainPlayer.getInput().isEmpty(), "the classic training recipe is free");
         assertSame(OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY),
                 trainPlayer.getUnit());
-        assertEquals(1, trainPlayer.getRecipeUsers().size(), "the warehouse trains players");
-        assertEquals("oc.testplugin.factory.warehouse-assembler",
+        assertEquals(1, trainPlayer.getRecipeUsers().size(), "the arsenal trains players");
+        assertEquals(OcTestContentFactory.ARSENAL_ASSEMBLER_KEY,
                 trainPlayer.getRecipeUsers().get(0).getNameKey());
 
         var trainEngineer = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
@@ -315,8 +352,8 @@ class OcTestContentRegistrationTest {
         assertSame(OcTestSupport.entity(engine, OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY),
                 trainEngineer.getUnit());
         assertEquals(1, trainEngineer.getRecipeUsers().size(),
-                "the warehouse trains engineers");
-        assertEquals("oc.testplugin.factory.warehouse-assembler",
+                "the arsenal trains engineers");
+        assertEquals(OcTestContentFactory.ARSENAL_ASSEMBLER_KEY,
                 trainEngineer.getRecipeUsers().get(0).getNameKey());
 
         var trainTank = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
@@ -328,13 +365,32 @@ class OcTestContentRegistrationTest {
                         trainTank.getInput().get(0)).getType().getNameKey());
         assertSame(OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY),
                 trainTank.getUnit());
-        assertEquals(1, trainTank.getRecipeUsers().size(), "the warehouse assembles tanks");
-        assertEquals("oc.testplugin.factory.warehouse-assembler",
+        assertEquals(1, trainTank.getRecipeUsers().size(), "the arsenal assembles tanks");
+        assertEquals(OcTestContentFactory.ARSENAL_ASSEMBLER_KEY,
                 trainTank.getRecipeUsers().get(0).getNameKey());
 
-        // build-warehouse/smelter/iron-mine/turret-post; train-player/engineer/tank/soldier
-        assertEquals(5, engine.registryOf(OcEngineApiBuildRecipe.class).size()); // + build-gate (#7)
-        assertEquals(4, engine.registryOf(OcEngineApiEntityRecipe.class).size());
+        var trainBaseTruck = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
+                OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_BASE_TRUCK_RECIPE_KEY);
+        assertEquals(2, trainBaseTruck.getInput().size());
+        OcTestSupport.assertAmount(10L, trainBaseTruck.getInput().get(0).getAmount());
+        assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY,
+                ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
+                        trainBaseTruck.getInput().get(0)).getType().getNameKey());
+        OcTestSupport.assertAmount(20L, trainBaseTruck.getInput().get(1).getAmount());
+        assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY,
+                ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
+                        trainBaseTruck.getInput().get(1)).getType().getNameKey());
+        assertSame(OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
+                trainBaseTruck.getUnit());
+        assertEquals(1, trainBaseTruck.getRecipeUsers().size(),
+                "the arsenal assembles base trucks");
+        assertEquals(OcTestContentFactory.ARSENAL_ASSEMBLER_KEY,
+                trainBaseTruck.getRecipeUsers().get(0).getNameKey());
+
+        // build-warehouse/smelter/arsenal/iron-mine/turret-post/gate;
+        // train-player/engineer/tank/soldier/base-truck
+        assertEquals(6, engine.registryOf(OcEngineApiBuildRecipe.class).size());
+        assertEquals(5, engine.registryOf(OcEngineApiEntityRecipe.class).size());
     }
 
     @Test
@@ -587,6 +643,12 @@ class OcTestContentRegistrationTest {
         assertTrue(OcTestSupport.portal(engine, OcTestContentFactory.GATE_PORTAL_KEY)
                         .getTexture().toString().endsWith("textures/projectiles/gate-portal.svg"),
                 "the gate portal carries the approved draft art");
+        assertTrue(OcTestSupport.building(engine, OcTestContentFactory.ARSENAL_BUILDING_KEY)
+                        .getTexture().toString().endsWith("textures/buildings/arsenal.svg"),
+                "the arsenal carries its own draft art");
+        assertTrue(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY)
+                        .getTexture().toString().endsWith("textures/buildings/warehouse.svg"),
+                "the pure-storage warehouse carries its redrawn draft art");
     }
 
     @Test

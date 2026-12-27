@@ -10,6 +10,21 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The Arsenal — a new 2x2 military factory and the one building that trains units now.
+  It assembles every player-faction body: the player, the engineer (`train-engineer`),
+  the soldier, the tank, and the base truck. The base truck's missing recipe is added
+  as `train-base-truck`: 10 iron ingots + 20 iron ore per truck. All five train
+  recipes name `oc.testplugin.factory.arsenal-assembler` as their recipe user, so the
+  client's train picker offers the full roster on the arsenal only. The arsenal has
+  its own 1000-slot input/output stock floor, 500 HP, and a BUILD recipe
+  `build-arsenal` costing 10 iron ingots + 10 iron ore (builders: both construction
+  arms). The warehouse is pure storage again: its factory component is gone (the old
+  `warehouse-assembler` type is removed), leaving only its 10000-slot stock floor.
+  New art comes from the Python texture generator (`textures-draft/_gen/gen.py`):
+  a new `arsenal.svg` (dark steel assembly floor with track, gear and hazard stripes)
+  and a redrawn storage-only `warehouse.svg` (crates, pallets and a loading door), both
+  copied into the plugin jar; the client's fallback building colours know the arsenal.
+
 - Multi-unit movement now marches and lands in a formation, the way a classic RTS
   does it. Right-clicking the ground (or attack-moving) with several units selected
   sends one `move-group` command (payload: `entityIds`, `dimensionId`, `x`, `y`,
@@ -32,8 +47,8 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   for build); factory details in entity/building rows carry `typeName`. The
   client's produce/train pickers filter by the selected factory's type and hide a
   section entirely when nothing is left (the smelter no longer offers training a
-  player — the warehouse assembler and the smelter assembler each train their own
-  bodies), and `TRAIN`/`PRODUCE` refuse a recipe naming another factory type with
+  player — unit training lives on the arsenal), and `TRAIN`/`PRODUCE` refuse a
+  recipe naming another factory type with
   400 `recipe <key> cannot run on factory <type>`. A recipe naming no users at
   all stays open (older content).
 

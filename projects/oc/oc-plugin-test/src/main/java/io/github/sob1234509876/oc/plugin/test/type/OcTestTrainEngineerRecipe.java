@@ -8,9 +8,8 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import lombok.NonNull;
 
-// The engineer's TRAIN recipe: five ore batches train one builder unit — the missing
-// production path the warehouse assembler mounts, so the storage hall trains engineers
-// the same way it trains players.
+// The engineer's TRAIN recipe: five ore batches train one builder unit — the arsenal
+// assembler mounts it next to the other units, while the warehouse stores goods only.
 public final class OcTestTrainEngineerRecipe {
 
     public static final String KEY = "oc.testplugin.entity-recipe.train-engineer";
@@ -26,7 +25,7 @@ public final class OcTestTrainEngineerRecipe {
         trainEngineer.getInput()
                 .add(OcEngineItemStack.of(context.get(OcTestIronOreItem.class, OcEngineItem.class),
                         OcEngineAmounts.natural(5L)));
-        trainEngineer.getRecipeUsers().add(context.get(OcTestWarehouseAssembler.class, OcEngineFactory.class));
+        trainEngineer.getRecipeUsers().add(context.get(OcTestArsenalAssembler.class, OcEngineFactory.class));
         return context.put(OcTestTrainEngineerRecipe.class, trainEngineer);
     }
 }

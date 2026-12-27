@@ -287,6 +287,7 @@ const BUILDING_COLORS: Record<string, { fill: string; edge: string; abbr: string
   "oc.testplugin.building.iron-mine": { fill: "#6a5a4a", edge: "#8a6a3c", abbr: "IM" },
   "oc.testplugin.building.smelter": { fill: "#5a4a44", edge: "#ff7a29", abbr: "SM" },
   "oc.engine.building.warehouse": { fill: "#8a6d4f", edge: "#a89878", abbr: "WH" },
+  "oc.testplugin.building.arsenal": { fill: "#3f4650", edge: "#e8c14a", abbr: "AR" },
   "oc.testplugin.building.turret-post": { fill: "#55606a", edge: "#8a8a80", abbr: "TP" },
 };
 

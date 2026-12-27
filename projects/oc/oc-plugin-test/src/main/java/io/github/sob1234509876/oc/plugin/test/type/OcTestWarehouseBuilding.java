@@ -3,13 +3,13 @@ package io.github.sob1234509876.oc.plugin.test.type;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
-import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import io.github.sob1234509876.oc.plugin.test.OcTestTileTag;
 import lombok.NonNull;
 
-// The warehouse: the engine's built-in storage hall enriched with the draft art, the
-// assembly line that trains entities and the buildable ground constraint. The stock
-// floor (footprint, health, inventory) is already the built-in's.
+// The warehouse: the engine's built-in storage hall enriched with the draft art and the
+// buildable ground constraint. It is pure storage — the stock floor (footprint, health,
+// inventory) is the built-in's, and it carries no factory: unit production lives in the
+// arsenal (OcTestArsenalBuilding).
 public final class OcTestWarehouseBuilding {
 
     // The engine's built-in key: the plugin enriches the registry entry in place.
@@ -27,7 +27,6 @@ public final class OcTestWarehouseBuilding {
         var warehouse = (OcEngineBuilding) context.getEngine()
                 .registryOf(OcEngineApiBuilding.class).get(KEY);
         warehouse.setTexture(OcTestTypeResources.texture("buildings", NAME));
-        warehouse.getFactories().add(context.get(OcTestWarehouseAssembler.class, OcEngineFactory.class));
         // Tile surface semantics as content data: the warehouse wants buildable ground — the
         // engine's order progress system drops any of its build orders whose anchor tile
         // carries none of these tags.

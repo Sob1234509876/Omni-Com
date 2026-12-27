@@ -306,14 +306,18 @@ class OcTestContentFeedbackTest {
                     raw.getNameKey() + " turns a tenth of a circle per tick");
         }
 
-        // Factories produce at a third of the rate: one advance every third tick.
-        for (var key : List.of(OcTestContentFactory.WAREHOUSE_BUILDING_KEY,
-                OcTestContentFactory.SMELTER_BUILDING_KEY)) {
+        // Factories produce at a third of the rate: one advance every third tick. Unit
+        // production sits on the arsenal now; the warehouse is pure storage and has none.
+        for (var key : List.of(OcTestContentFactory.SMELTER_BUILDING_KEY,
+                OcTestContentFactory.ARSENAL_BUILDING_KEY)) {
             var type = (OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class).get(key);
             for (var factory : type.getFactories()) {
                 assertEquals(3, ((OcEngineFactory) factory).getTickStride(), key);
             }
         }
+        assertTrue(((OcEngineBuilding) engine.registryOf(OcEngineApiBuilding.class)
+                        .get(OcTestContentFactory.WAREHOUSE_BUILDING_KEY)).getFactories().isEmpty(),
+                "the warehouse is pure storage and carries no factory");
     }
 
     @Test

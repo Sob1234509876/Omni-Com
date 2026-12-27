@@ -273,28 +273,28 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("warehouse 训练：train-player 免费配方一 tick 出 player，player 阵营与背包齐全")
-    void warehouseTrainsAPlayer() {
+    @DisplayName("arsenal 训练：train-player 免费配方一 tick 出 player，player 阵营与背包齐全")
+    void arsenalTrainsPlayer() {
         OcEngine engine = OcTestSupport.engine(7L);
         OcTestSupport.stampRoad(engine, 24L, 24L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
-        OcEngineBuildingInstance warehouse = OcEngineInstances.instantiate(engine,
-                OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY));
-        warehouse.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
+        OcEngineBuildingInstance arsenal = OcEngineInstances.instantiate(engine,
+                OcTestSupport.building(engine, OcTestContentFactory.ARSENAL_BUILDING_KEY));
+        arsenal.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 20L, 20L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
-        chunk.placeBuilding(warehouse);
+        chunk.placeBuilding(arsenal);
         var recipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
                 OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_PLAYER_RECIPE_KEY);
-        warehouse.getFactories().get(0).getOrderQueue()
+        arsenal.getFactories().get(0).getOrderQueue()
                 .offer(new OcEngineTrainOrder("test", recipe, null));
 
         engine.tick();
-        assertTrue(warehouse.getFactories().get(0).getOrderQueue().getCurrent().get().isEmpty(),
+        assertTrue(arsenal.getFactories().get(0).getOrderQueue().getCurrent().get().isEmpty(),
                 "the free recipe trains in one tick");
         assertEquals(1, OcTestSupport.countUnits(engine,
                         OcTestSupport.entity(engine, OcTestContentFactory.PLAYER_ENTITY_KEY)),
-                "the player spawned next to the warehouse");
+                "the player spawned next to the arsenal");
         OcEngineEntityInstance trained = null;
         for (OcEngineEntityInstance entity : OcEngineChunkAccess.entitiesIn(chunk)) {
             if (entity.getType().getNameKey().equals(OcTestContentFactory.PLAYER_ENTITY_KEY)) {

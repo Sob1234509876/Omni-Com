@@ -8,8 +8,9 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import lombok.NonNull;
 
-// The tank's TRAIN recipe: ten ingots assemble one tank — the warehouse assembler mounts it,
-// together with the soldier, player and engineer training; the smelter only smelts.
+// The tank's TRAIN recipe: ten ingots assemble one tank — the arsenal assembler mounts it,
+// together with the soldier, player, engineer and base truck training; the smelter only
+// smelts and the warehouse only stores.
 public final class OcTestTrainTankRecipe {
 
     public static final String KEY = "oc.testplugin.entity-recipe.train-tank";
@@ -25,7 +26,7 @@ public final class OcTestTrainTankRecipe {
         trainTank.getInput()
                 .add(OcEngineItemStack.of(context.get(OcTestIronIngotItem.class, OcEngineItem.class),
                         OcEngineAmounts.natural(10L)));
-        trainTank.getRecipeUsers().add(context.get(OcTestWarehouseAssembler.class, OcEngineFactory.class));
+        trainTank.getRecipeUsers().add(context.get(OcTestArsenalAssembler.class, OcEngineFactory.class));
         return context.put(OcTestTrainTankRecipe.class, trainTank);
     }
 }

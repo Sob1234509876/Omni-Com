@@ -27,7 +27,10 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBullet;
 import io.github.sob1234509876.oc.engine.sim.OcEngineDeterministicRandom;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
+import io.github.sob1234509876.oc.plugin.test.type.OcTestArsenalAssembler;
+import io.github.sob1234509876.oc.plugin.test.type.OcTestArsenalBuilding;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestBaseTruckEntity;
+import io.github.sob1234509876.oc.plugin.test.type.OcTestBuildArsenalRecipe;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestBuildGateRecipe;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestBuildIronMineRecipe;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestBuildSmelterRecipe;
@@ -72,6 +75,7 @@ import io.github.sob1234509876.oc.plugin.test.type.OcTestSunWeather;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestTankCannonTurret;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestTankEntity;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestTankShellBullet;
+import io.github.sob1234509876.oc.plugin.test.type.OcTestTrainBaseTruckRecipe;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestTrainEngineerRecipe;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestTrainPlayerRecipe;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestTrainSoldierRecipe;
@@ -79,7 +83,6 @@ import io.github.sob1234509876.oc.plugin.test.type.OcTestTrainTankRecipe;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestTurretPostBuilding;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestTypeContext;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestUndeadTeam;
-import io.github.sob1234509876.oc.plugin.test.type.OcTestWarehouseAssembler;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestWarehouseBuilding;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestWaterTile;
 import io.github.sob1234509876.oc.plugin.test.type.OcTestWaterTileTag;
@@ -141,6 +144,7 @@ public class OcTestContentFactory {
     public static final String WAREHOUSE_BUILDING_KEY = OcEngine.WAREHOUSE_BUILDING_KEY;
     public static final String BUILD_WAREHOUSE_RECIPE_KEY = OcTestBuildWarehouseRecipe.KEY;
     public static final String BUILD_SMELTER_RECIPE_KEY = OcTestBuildSmelterRecipe.KEY;
+    public static final String BUILD_ARSENAL_RECIPE_KEY = OcTestBuildArsenalRecipe.KEY;
     public static final String BUILD_IRON_MINE_RECIPE_KEY = OcTestBuildIronMineRecipe.KEY;
     public static final String BUILD_TURRET_POST_RECIPE_KEY = OcTestBuildTurretPostRecipe.KEY;
     public static final String GATE_SITE_BUILDING_KEY = OcTestGateSiteBuilding.KEY;
@@ -149,6 +153,7 @@ public class OcTestContentFactory {
     public static final String TRAIN_PLAYER_RECIPE_KEY = OcTestTrainPlayerRecipe.KEY;
     public static final String TRAIN_ENGINEER_RECIPE_KEY = OcTestTrainEngineerRecipe.KEY;
     public static final String TRAIN_TANK_RECIPE_KEY = OcTestTrainTankRecipe.KEY;
+    public static final String TRAIN_BASE_TRUCK_RECIPE_KEY = OcTestTrainBaseTruckRecipe.KEY;
     public static final String RECYCLE_ACTION_KEY = OcTestPlayerEntity.RECYCLE_ACTION_KEY;
     public static final String RAIN_WEATHER_KEY = OcTestRainWeather.KEY;
     public static final String SUN_WEATHER_KEY = OcTestSunWeather.KEY;
@@ -168,6 +173,8 @@ public class OcTestContentFactory {
     public static final String TURRET_POST_BUILDING_KEY = OcTestTurretPostBuilding.KEY;
     public static final String IRON_MINE_BUILDING_KEY = OcTestIronMineBuilding.KEY;
     public static final String SMELTER_BUILDING_KEY = OcTestSmelterBuilding.KEY;
+    public static final String ARSENAL_BUILDING_KEY = OcTestArsenalBuilding.KEY;
+    public static final String ARSENAL_ASSEMBLER_KEY = OcTestArsenalAssembler.KEY;
     public static final String CANNON_TURRET_KEY = OcTestCannonTurret.KEY;
     public static final String CANNON_SHELL_BULLET_KEY = OcTestCannonShellBullet.KEY;
     public static final String TANK_CANNON_TURRET_KEY = OcTestTankCannonTurret.KEY;
@@ -242,19 +249,25 @@ public class OcTestContentFactory {
         var playerArm = OcTestPlayerBuilderArm.create(context);
         var player = OcTestPlayerEntity.create(context);
 
-        // The warehouse assembly line and the tile surface tags the ground checks resolve.
-        var assembler = OcTestWarehouseAssembler.create(context);
+        // The arsenal assembly line (the only unit factory now) and the tile surface tags the
+        // ground checks resolve.
+        var arsenalAssembler = OcTestArsenalAssembler.create(context);
         var landTag = OcTestLandTileTag.create(context);
         var waterTag = OcTestWaterTileTag.create(context);
         var buildableTag = OcTestBuildableTileTag.create(context);
 
-        // The warehouse: the engine's built-in storage hall enriched with the draft art, the
-        // assembly line that trains entities and the buildable ground constraint.
+        // The warehouse: the engine's built-in storage hall enriched with the draft art and the
+        // buildable ground constraint — pure storage, it trains nothing.
         var warehouse = OcTestWarehouseBuilding.create(context);
 
         var buildWarehouse = OcTestBuildWarehouseRecipe.create(context);
 
-        // The TRAIN recipe slot: free training of one player unit, mounted on the warehouse
+        // The arsenal: the military factory that assembles every player-faction unit, plus its
+        // BUILD recipe.
+        var arsenal = OcTestArsenalBuilding.create(context);
+        var buildArsenal = OcTestBuildArsenalRecipe.create(context);
+
+        // The TRAIN recipe slot: free training of one player unit, mounted on the arsenal
         // assembler — the recipe user contract that makes the assembly line offer it.
         var trainPlayer = OcTestTrainPlayerRecipe.create(context);
 
@@ -287,6 +300,10 @@ public class OcTestContentFactory {
         // The base truck: the supply vehicle with one carrier component whose white list
         // only accepts crew tagged entities (the HasFilter path), plus its own bag.
         var baseTruck = OcTestBaseTruckEntity.create(context);
+
+        // The base truck's TRAIN recipe: ten ingots and twenty ore per truck — the one existing
+        // unit that had no recipe until now.
+        var trainBaseTruck = OcTestTrainBaseTruckRecipe.create(context);
 
         // The builder unit: the entity side of the BUILD path.
         var builderArm = OcTestBuilderUnitArm.create(context);
@@ -323,8 +340,8 @@ public class OcTestContentFactory {
         var smelter = OcTestSmelterBuilding.create(context);
         smeltIron.getRecipeUsers().add(smelterAssembler);
 
-        // The tank's and soldier's TRAIN recipes, mounted on the smelter assembler next to
-        // each other so an army assembles where the metal is smelted.
+        // The tank's and soldier's TRAIN recipes, mounted on the arsenal assembler next to the
+        // player, engineer and base truck recipes so the whole army assembles in one place.
         var trainTank = OcTestTrainTankRecipe.create(context);
         var trainSoldier = OcTestTrainSoldierRecipe.create(context);
 
@@ -332,14 +349,17 @@ public class OcTestContentFactory {
         var buildIronMine = OcTestBuildIronMineRecipe.create(context);
         var buildTurretPost = OcTestBuildTurretPostRecipe.create(context);
 
-        // The smelter's BUILD recipe: ten ore raise one smelter — the engineer's construction
-        // menu grows past the warehouse. The build recipes' users are the builder arms: both
-        // the player's construction arm and the builder unit's arm raise both buildings.
+        // The smelter's and the arsenal's BUILD recipes: ten ore raise one smelter, ten ingots
+        // plus ten ore raise the arsenal — the engineer's construction menu grows past the
+        // warehouse. The build recipes' users are the builder arms: both the player's
+        // construction arm and the builder unit's arm raise every building.
         var buildSmelter = OcTestBuildSmelterRecipe.create(context);
         buildWarehouse.getRecipeUsers().add(playerArm);
         buildWarehouse.getRecipeUsers().add(builderArm);
         buildSmelter.getRecipeUsers().add(playerArm);
         buildSmelter.getRecipeUsers().add(builderArm);
+        buildArsenal.getRecipeUsers().add(playerArm);
+        buildArsenal.getRecipeUsers().add(builderArm);
         for (var arm : new OcEngineBuilder[]{playerArm, builderArm}) {
             buildIronMine.getRecipeUsers().add(arm);
             buildTurretPost.getRecipeUsers().add(arm);
@@ -384,6 +404,8 @@ public class OcTestContentFactory {
         engine.registryOf(OcEngineApiBuildRecipe.class)
                 .put(buildSmelter.getNameKey(), buildSmelter);
         engine.registryOf(OcEngineApiBuildRecipe.class)
+                .put(buildArsenal.getNameKey(), buildArsenal);
+        engine.registryOf(OcEngineApiBuildRecipe.class)
                 .put(buildIronMine.getNameKey(), buildIronMine);
         engine.registryOf(OcEngineApiBuildRecipe.class)
                 .put(buildTurretPost.getNameKey(), buildTurretPost);
@@ -396,6 +418,8 @@ public class OcTestContentFactory {
                 .put(trainEngineer.getNameKey(), trainEngineer);
         engine.registryOf(OcEngineApiEntityRecipe.class).put(trainSoldier.getNameKey(), trainSoldier);
         engine.registryOf(OcEngineApiEntityRecipe.class).put(trainTank.getNameKey(), trainTank);
+        engine.registryOf(OcEngineApiEntityRecipe.class)
+                .put(trainBaseTruck.getNameKey(), trainBaseTruck);
         engine.registryOf(OcEngineApiWeather.class).put(rain.getNameKey(), rain);
         engine.registryOf(OcEngineApiWeather.class).put(storm.getNameKey(), storm);
         engine.registryOf(OcEngineApiWeather.class).put(sun.getNameKey(), sun);
@@ -414,6 +438,7 @@ public class OcTestContentFactory {
         engine.registryOf(OcEngineApiBuilding.class).put(ironMine.getNameKey(), ironMine);
         engine.registryOf(OcEngineApiBuilding.class).put(gateSite.getNameKey(), gateSite);
         engine.registryOf(OcEngineApiBuilding.class).put(smelter.getNameKey(), smelter);
+        engine.registryOf(OcEngineApiBuilding.class).put(arsenal.getNameKey(), arsenal);
         engine.registryOf(OcEngineApiTurret.class).put(cannonTurret.getNameKey(), cannonTurret);
         engine.registryOf(OcEngineApiTurret.class).put(postCannon.getNameKey(), postCannon);
         engine.registryOf(OcEngineApiTurret.class).put(tankCannon.getNameKey(), tankCannon);

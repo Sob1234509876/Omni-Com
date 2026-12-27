@@ -39,6 +39,9 @@ class OcTestContentI18nTest {
         assertEquals("训练工程单位", merged.getProperty(OcTestContentFactory.TRAIN_ENGINEER_RECIPE_KEY));
         assertEquals("训练坦克", merged.getProperty(OcTestContentFactory.TRAIN_TANK_RECIPE_KEY));
         assertEquals("建造熔炉", merged.getProperty(OcTestContentFactory.BUILD_SMELTER_RECIPE_KEY));
+        assertEquals("兵工厂", merged.getProperty(OcTestContentFactory.ARSENAL_BUILDING_KEY));
+        assertEquals("建造兵工厂", merged.getProperty(OcTestContentFactory.BUILD_ARSENAL_RECIPE_KEY));
+        assertEquals("训练基地卡车", merged.getProperty(OcTestContentFactory.TRAIN_BASE_TRUCK_RECIPE_KEY));
         // Engine built-in keys ride the plugin pack: the client default language reads Chinese.
         assertEquals("玩家", merged.getProperty(OcEngine.PLAYER_ENTITY_KEY));
         assertEquals("仓库", merged.getProperty(OcEngine.WAREHOUSE_BUILDING_KEY));
@@ -60,6 +63,8 @@ class OcTestContentI18nTest {
         // engine keys must come from the plugin file now.
         assertEquals("Player", merged.getProperty(OcEngine.PLAYER_ENTITY_KEY));
         assertEquals("Warehouse", merged.getProperty(OcEngine.WAREHOUSE_BUILDING_KEY));
+        assertEquals("Arsenal", merged.getProperty(OcTestContentFactory.ARSENAL_BUILDING_KEY));
+        assertEquals("Train Base Truck", merged.getProperty(OcTestContentFactory.TRAIN_BASE_TRUCK_RECIPE_KEY));
         assertEquals("Iron Ore", merged.getProperty(OcEngine.IRON_ORE_ITEM_KEY));
         assertEquals("Iron Ingot", merged.getProperty(OcEngine.IRON_INGOT_ITEM_KEY));
     }
