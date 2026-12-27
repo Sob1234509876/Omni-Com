@@ -200,6 +200,35 @@ class OcEngineCombatTest {
     }
 
     @Test
+    @DisplayName("射程边缘：lifespan * speed 恰好等于射程时，最远一格的目标也能被打中")
+    void aTargetOnTheOuterEdgeOfTheRangeIsHit() {
+        OcEngine engine = OcEngineTestSupport.engine(38L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 14L);
+        // A claw-like weapon: lifespan 3, speed 1 -> derived range 3 and a shell that flies
+        // exactly 3 tiles. The victim stands 3.0 tiles away, the very last tile the shell reaches.
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("clawer");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineTurret claw = OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 3L, 1d, 4L), 1);
+        shooterType.getTurrets().add(claw);
+        OcEngineEntityInstance shooter = OcEngineInstances.spawn(engine, shooterType, dimension,
+                10L, 10L);
+        OcEngineEntityInstance victim = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("victim"), dimension, 13L, 10L);
+
+        for (int i = 0; i < 20; i++) {
+            engine.tick();
+            if (OcEngineAmounts.natural(victim.getHealth()).isZero())
+                break;
+        }
+        assertTrue(victim.getChunk() == null
+                        || OcEngineAmounts.lessThan(victim.getHealth(), OcEngineAmounts.natural(10L)),
+                "the edge target took the claw hit: health " + victim.getHealth());
+        assertTrue(shooter.getLocation().getX() < 10.6d, "the shooter held at range");
+    }
+
+    @Test
     @DisplayName("超出派生射程（lifespan * speed）的目标不会被索敌开火")
     void outOfRangeTargetsAreIgnored() {
         OcEngine engine = OcEngineTestSupport.engine(5L);

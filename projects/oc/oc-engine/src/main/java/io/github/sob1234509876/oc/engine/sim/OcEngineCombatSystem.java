@@ -634,7 +634,12 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     // Steps every bullet: flight time, movement, chunk re-bucket, hit detection and damage.
     private void stepBullets(@NonNull OcEngineDimension dimension, @NonNull OcEngineChunk chunk) {
         for (OcEngineBulletInstance bullet : OcEngineChunkAccess.bulletsIn(chunk)) {
-            bullet.setRemainingLifespan(bullet.getRemainingLifespan() - 1);
+            // The lifespan counts flight ticks: a bullet with lifespan L flies L steps of speed
+            // (so its reach is L x speed, the figure the turret range is derived from). It used
+            // to spend one tick on the decrement before the first step, which left every bullet
+            // one step short — a target at the far edge of the range (the zombie's claw is the
+            // visible case: range 3, reach 2) could never be hit, while the chaser that held at
+            // that edge stood there firing at nothing.
             if (bullet.getRemainingLifespan() <= 0) {
                 OcEngineChunkAccess.removeBullet(chunk, bullet);
                 continue;
@@ -644,6 +649,14 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             bullet.setY(bullet.getY() + Math.sin(radians) * bullet.getType().getSpeed());
             rebucketBullet(dimension, chunk, bullet);
             hit(chunk, bullet);
+            bullet.setRemainingLifespan(bullet.getRemainingLifespan() - 1);
+            if (bullet.getRemainingLifespan() <= 0) {
+                // The hit may already have consumed the shell; removing an absent bullet is a
+                // no-op, and its current chunk is where it went (it may have crossed a border).
+                OcEngineChunkAccess.removeBullet(dimension.loadChunk(
+                        OcEngineChunkAccess.chunkOf(bullet.getX()),
+                        OcEngineChunkAccess.chunkOf(bullet.getY())), bullet);
+            }
         }
     }
 
