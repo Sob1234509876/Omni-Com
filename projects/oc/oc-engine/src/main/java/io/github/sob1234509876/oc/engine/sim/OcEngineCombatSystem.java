@@ -105,10 +105,18 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     // in would otherwise cost a full budget sweep every replan interval.
     private static final long FAILED_PLAN_RETRY_TICKS = 120L;
 
-    // Expansion budget of one chase search. A chase plans within the planning radius only, so it
-    // needs a fraction of the move orders' budget — and a walled in target sweeps that much
-    // cheaper before it answers "unreachable".
+    // Expansion budget of one chase search for a goal within the planning radius: the whole map
+    // may be loaded, but a chase plans within the radius only, so it needs a fraction of the move
+    // orders' budget — and a walled in target sweeps that much cheaper before it answers
+    // "unreachable".
     private static final int CHASE_EXPANSION_BUDGET = 1 << 14;
+
+    // Expansion budget for a goal beyond the planning radius. The passability probe loads chunks
+    // on demand, so a far goal can be searched directly; the larger budget lets a path round a
+    // long shore. A search that still fails falls back to the fan-shaped detour legs below, and
+    // only when no detour is found either does the straight march remain (and its stall budget
+    // ends the order).
+    private static final int CHASE_FAR_EXPANSION_BUDGET = 1 << 17;
 
     // Per chaser route state.
     private static final class Chase {
@@ -395,11 +403,11 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
     // Lays (or re-lays) the chase route towards the goal. A goal in line of sight — or an
     // executor standing on impassable ground the search cannot start from — gets a straight one
-    // waypoint route; any other goal within the planning radius is searched with A* around the
-    // obstacles; a goal beyond it is approached in detour legs towards a middle point
-    // (planDetour), since the ground that far out may not be loaded. A route keeps its goal tile
-    // while the plan fails, so the chaser walks the stale route out and the stall budget decides;
-    // a search that failed for a goal tile is not repeated for it.
+    // waypoint route. Any other goal is searched with A* around the obstacles; a goal beyond the
+    // planning radius gets the far budget, and when that search fails it falls back to detour
+    // legs towards a middle point (planDetour) before the straight march is the last resort. A
+    // route keeps its goal tile while the plan fails, so the chaser walks the stale route out and
+    // the stall budget decides; a search that failed for a goal tile is not repeated for it.
     private void planChase(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
             @NonNull Chase chase, double goalX, double goalY, int goalTileX, int goalTileY) {
         OcEngineEntityInstance entity = chase.entity;
@@ -423,36 +431,37 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, true);
             return;
         }
-        if (dist > PLAN_RADIUS) {
-            // Beyond the planning radius a goal is not searched directly: the ground that far out
-            // may not even be loaded, and the shortcut used to be a straight march at it. Instead
-            // the route is laid in detour legs — A* towards a middle point on the way to the goal,
-            // re-evaluated when that leg runs out. None found (the ground ahead is sealed within
-            // every reach): the straight march stays and the stall budget decides.
-            if (!planDetour(engine, dimension, chase, passability, startX, startY, goalX, goalY, dist)) {
-                List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
-                waypoints.add(new OcEnginePreciseLocation(dimension, goalX, goalY));
-                adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, true);
-            }
-            return;
-        }
+        boolean far = dist > PLAN_RADIUS;
         if (chase.failedTick >= 0L && chase.failedTileX == goalTileX
                 && chase.failedTileY == goalTileY
                 && engine.getTick() - chase.failedTick < FAILED_PLAN_RETRY_TICKS) {
             return;
         }
         Optional<List<long[]>> path = progress.findRoute(engine, dimension, startX, startY,
-                goalTileX, goalTileY, CHASE_EXPANSION_BUDGET);
+                goalTileX, goalTileY, far ? CHASE_FAR_EXPANSION_BUDGET : CHASE_EXPANSION_BUDGET);
         if (path.isEmpty()) {
+            // A far goal the direct search could not reach: try the fan-shaped detour legs (A*
+            // towards a middle point off the line to the goal), and only when no detour exists
+            // record the failure and fall back to the straight march that the stall budget ends.
+            if (far && planDetour(engine, dimension, chase, passability, startX, startY, goalX, goalY, dist)) {
+                return;
+            }
             chase.failedTileX = goalTileX;
             chase.failedTileY = goalTileY;
             chase.failedTick = engine.getTick();
             if (chase.route == null) {
-                // Never laid: an empty route, so the walk still runs its stall accounting and
-                // ends the order when nothing improves.
-                chase.route = new OcEngineMoveOrder(chase.order.getIssuer(),
-                        new OcEngineLocation(dimension, goalTileX, goalTileY));
-                finishRoute(chase, goalTileX, goalTileY, false);
+                if (far) {
+                    // Never laid and no route found: the straight march, ended by the stall budget.
+                    List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
+                    waypoints.add(new OcEnginePreciseLocation(dimension, goalX, goalY));
+                    adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, true);
+                } else {
+                    // Never laid: an empty route, so the walk still runs its stall accounting and
+                    // ends the order when nothing improves.
+                    chase.route = new OcEngineMoveOrder(chase.order.getIssuer(),
+                            new OcEngineLocation(dimension, goalTileX, goalTileY));
+                    finishRoute(chase, goalTileX, goalTileY, false);
+                }
             }
             return;
         }
