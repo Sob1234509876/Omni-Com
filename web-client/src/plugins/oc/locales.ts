@@ -157,6 +157,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         move: "移动",
         attack: "攻击",
         "attack-move": "攻击移动",
+        "move-group": "阵型移动",
         build: "建造",
         produce: "生产",
         train: "训练",
@@ -345,6 +346,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         transfer: "transfer",
         portal: "enter portal",
         "enter-portal": "enter portal",
+        "move-group": "formation move",
       },
     },
     log: {

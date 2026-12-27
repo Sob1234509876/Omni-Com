@@ -120,12 +120,16 @@ function typeLabel(type: string): string {
  * Shift+右键 = true，追加到队尾
  */
 export function commandMove(x: number, y: number, append: boolean = false): void {
-  void issueBatch("move", (entityId) => ({
-    entityId,
-    dimensionId: currentDimensionId.value,
-    x,
-    y,
-  }), append);
+  const ids = pruneSelection();
+  if (ids.length === 0) return;
+  const first = ids[0];
+  if (first !== undefined && ids.length === 1) {
+    void issue("move", { entityId: first, dimensionId: currentDimensionId.value, x, y, append }, false);
+    return;
+  }
+  // 多单位：一条 MOVE_GROUP，服务端按经典 RTS 方阵给每个单位分各自的落脚格（槽位落在可通行格上），
+  // 行军保持阵型、到达时按阵型站好，不会全部挤在点击的那一格。
+  void issue("move-group", { entityIds: ids, dimensionId: currentDimensionId.value, x, y, append }, false);
 }
 
 /**
@@ -164,12 +168,17 @@ export function commandEnterPortal(portalId: number, append: boolean = false): v
 
 /** 双击空地：全体 ATTACK_MOVE（append 语义同 commandMove） */
 export function commandAttackMove(x: number, y: number, append: boolean = false): void {
-  void issueBatch("attack-move", (entityId) => ({
-    entityId,
-    dimensionId: currentDimensionId.value,
-    x,
-    y,
-  }), append);
+  const ids = pruneSelection();
+  if (ids.length === 0) return;
+  const first = ids[0];
+  if (first !== undefined && ids.length === 1) {
+    void issue("attack-move", { entityId: first, dimensionId: currentDimensionId.value, x, y, append }, false);
+    return;
+  }
+  // 多单位攻击移动：同一套阵型槽位，orders 为 ATTACK_MOVE（路上遇敌照打），到达仍按阵型站好。
+  void issue("move-group", {
+    entityIds: ids, dimensionId: currentDimensionId.value, x, y, append, attackMove: true,
+  }, false);
 }
 
 /* ---------- 生产 / 训练（工厂组件） ---------- */

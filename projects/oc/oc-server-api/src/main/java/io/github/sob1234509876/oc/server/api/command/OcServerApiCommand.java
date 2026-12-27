@@ -142,9 +142,13 @@ public class OcServerApiCommand {
     // The ENTER_PORTAL entity list: every entity api id that should go through the gate.
     @Nullable
     private List<@NonNull Long> entityIds;
-    // The queue discipline of MOVE / ATTACK_MOVE / ATTACK / ENTER_PORTAL: false (or absent)
-    // interrupts the movement-class orders first, true appends like every other order.
+    // The queue discipline of MOVE / ATTACK_MOVE / ATTACK / ENTER_PORTAL / MOVE_GROUP: false
+    // (or absent) interrupts the movement-class orders first, true appends like every other
+    // order.
     @Nullable
     private Boolean append;
+    // MOVE_GROUP only: true = attack-move (fight on the way), false/absent = plain move.
+    @Nullable
+    private Boolean attackMove;
 
 }

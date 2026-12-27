@@ -10,6 +10,23 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Multi-unit movement now marches and lands in a formation, the way a classic RTS
+  does it. Right-clicking the ground (or attack-moving) with several units selected
+  sends one `move-group` command (payload: `entityIds`, `dimensionId`, `x`, `y`,
+  `append`, optional `attackMove`) instead of one independent move per unit. The
+  server (`OcServerFormationService`) lays out a box grid centred on the clicked
+  tile — `ceil(sqrt(n))` columns across the direction of travel, rows behind — and
+  gives every unit its own slot, assigning slots in the units' relative
+  lateral/front order so nobody has to cross a neighbour. A slot on water, rock or a
+  building footprint is nudged to the nearest free walkable tile (first ring
+  outward, deterministic, distinct slots), and every entity is validated before
+  anything is queued: the clicked tile must be walkable, each entity must be owned
+  and reachable to its slot (a sealed-off slot yields 400 naming the entity and
+  queues nothing). With `attackMove` true the per-entity orders are attack-moves
+  (fight on the way, default 600-tick timeout) and the formation is the same. Single
+  selection still sends a plain `move` / `attack-move`. Units keep their box on
+  open ground and stand on their own tile when they arrive.
+
 - A factory offers only the recipes it can actually run. Recipe registry entries
   carry `recipeUsers` (the factory type keys for produce/train, builder arm keys
   for build); factory details in entity/building rows carry `typeName`. The

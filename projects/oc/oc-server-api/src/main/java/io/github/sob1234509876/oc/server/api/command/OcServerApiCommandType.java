@@ -15,6 +15,10 @@ import java.util.Locale;
 // the kebab convention keep binding.
 public enum OcServerApiCommandType {
     MOVE,
+    // A move for a group: every listed entity gets its own formation slot around the target point
+    // (one MOVE per entity is how a formation was sent before; this is the server-side version,
+    // where the slots are placed on ground the engine knows is walkable).
+    MOVE_GROUP,
     BUILD,
     PRODUCE,
     ATTACK,

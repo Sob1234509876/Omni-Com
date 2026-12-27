@@ -375,6 +375,8 @@ export interface OcCommandPayload {
   entityIds?: number[];
   /** ENTER_PORTAL：目标传送门组件实例 id（已放置的门 = OcPortal.id；带传送门组件的单位 = portals[0].id） */
   portalId?: number;
+  /** MOVE_GROUP：true = 攻击移动（路上遇敌照打），false/缺省 = 普通移动 */
+  attackMove?: boolean;
 }
 
 /** order-update 帧 current/pending 条目（服务端手工 Map 摘要，按订单类型挑字段） */

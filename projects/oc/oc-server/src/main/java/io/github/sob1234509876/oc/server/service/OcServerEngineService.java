@@ -1267,6 +1267,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var issuer = String.valueOf(command.getPlayerId());
 
         var staged = switch (command.getType()) {
+            case MOVE_GROUP -> submitGroupMove(command);
             case MOVE -> {
                 var entity = requireOwnedEntity(command.getEntityId(), command.getPlayerId());
                 var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
@@ -1514,6 +1515,99 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // The command's append slot: true only when the payload says so.
     private static boolean append(@NonNull OcServerApiCommand command) {
         return Boolean.TRUE.equals(command.getAppend());
+    }
+
+    // The MOVE_GROUP translation: every listed entity of the player gets its own formation slot
+    // around the clicked point (OcServerFormationService — the classic RTS box formation, so a
+    // group walks across open ground in its shape and stands in a tidy grid on arrival instead
+    // of every unit piling onto the clicked tile). Validated up front like a single MOVE — the
+    // clicked tile is walkable and every entity can walk to its slot — and placed with the same
+    // append / interrupt discipline. attackMove true builds ATTACK_MOVE orders (fight on the
+    // way). Returns the offered orders; nothing is queued when any entity is refused.
+    @NonNull
+    private List<@NonNull OcEngineApiOrder> submitGroupMove(@NonNull OcServerApiCommand command) {
+        var ids = command.getEntityIds();
+        if (ids == null || ids.isEmpty())
+            throw OcServerCommandRejected.badRequest("entityIds is required");
+
+        var dimension = requireDimension(command.getDimensionId());
+        var destination = requireDestination(command.getDimensionId(), command.getX(), command.getY());
+        requirePassableDestination(destination);
+        boolean attackMove = Boolean.TRUE.equals(command.getAttackMove());
+
+        var entities = new ArrayList<@NonNull OcEngineEntityInstance>();
+        var positions = new ArrayList<double[]>();
+        for (Long id : new java.util.LinkedHashSet<>(ids)) {
+            var entity = requireOwnedEntity(id, command.getPlayerId());
+            if (entity.getLocation().getDimension() != dimension)
+                throw OcServerCommandRejected.badRequest("entity i" + id + " is not in dimension "
+                        + command.getDimensionId());
+            entities.add(entity);
+            positions.add(new double[]{entity.getLocation().getX(), entity.getLocation().getY(),
+                    entity.getType().getRadius()});
+        }
+
+        var passability = engine.passability(dimension);
+        var slots = OcServerFormationService.slots(positions, destination.getX(), destination.getY(),
+                passability);
+        var targets = new ArrayList<@NonNull OcEngineLocation>();
+        for (int index = 0; index < entities.size(); index++) {
+            var target = reachableSlot(entities.get(index), dimension, passability, slots.get(index),
+                    destination);
+            if (target == null)
+                throw OcServerCommandRejected.badRequest("no reachable formation slot for entity i"
+                        + apiId(entities.get(index).getId()));
+            targets.add(target);
+        }
+
+        var issuer = String.valueOf(command.getPlayerId());
+        var orders = new ArrayList<@NonNull OcEngineApiOrder>();
+        for (int index = 0; index < entities.size(); index++) {
+            OcEngineApiOrder order = attackMove
+                    ? new OcEngineAttackMoveOrder(issuer, targets.get(index))
+                    : new OcEngineMoveOrder(issuer, targets.get(index));
+            orders.add(place(entities.get(index), order, append(command)));
+        }
+        return orders;
+    }
+
+    // The formation slot tile an entity can actually walk to: the slot itself when the walk
+    // probe does not call the region sealed, else the clicked destination, else a free tile
+    // around the slot. Null when every candidate is sealed off (the command is then refused
+    // whole). The probe is the same one single MOVE uses, so a slot is judged by exactly the
+    // planner that will plan its route.
+    @Nullable
+    private OcEngineLocation reachableSlot(@NonNull OcEngineEntityInstance entity,
+            @NonNull OcEngineDimension dimension,
+            @NonNull OcEnginePathFinder.OcEnginePassability passability, @NonNull long[] slot,
+            @NonNull OcEngineLocation destination) {
+        var candidates = new ArrayList<long[]>();
+        candidates.add(slot);
+        candidates.add(new long[]{destination.getX(), destination.getY()});
+        for (int radius = 1; radius <= 2; radius++) {
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dx = -radius; dx <= radius; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) == radius) {
+                        candidates.add(new long[]{slot[0] + dx, slot[1] + dy});
+                    }
+                }
+            }
+        }
+        int startX = (int) Math.floor(entity.getLocation().getX());
+        int startY = (int) Math.floor(entity.getLocation().getY());
+        for (long[] tile : candidates) {
+            int tileX = (int) tile[0];
+            int tileY = (int) tile[1];
+            if (!passability.passable(tileX, tileY)) {
+                continue;
+            }
+            var verdict = new OcEnginePathFinder(passability).probeReachability(startX, startY,
+                    tileX, tileY, MOVE_PRECHECK_EXPANSIONS);
+            if (verdict != OcEnginePathFinder.OcEngineReachability.SEALED_WITHIN_BUDGET) {
+                return new OcEngineLocation(dimension, tile[0], tile[1]);
+            }
+        }
+        return null;
     }
 
     // The ENTER_PORTAL translation: every listed entity of the player gets one portal order —
