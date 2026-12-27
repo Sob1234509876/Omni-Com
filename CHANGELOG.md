@@ -10,6 +10,7 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- A chase at a goal beyond the planning radius (48 tiles) no longer starts as a straight march. The straight shortcut is gone: such a goal is approached in detour legs from the start — A* towards a middle point on the way, re-planned when the leg runs out — and A* directly once the goal is within the radius. A straight route is now given only when the ground in a straight line is clear (line of sight) or the walker stands on impassable ground.
 - Creative right-click kill only applies with an empty selection. A selected unit's right click on a body stays the normal attack order; the instant kill is the shortcut for nothing selected.
 - The OC world page no longer closes on an accidental Ctrl+W (Cmd+W on
   Mac). A capture-phase keydown handler swallows it and shows a hint;
