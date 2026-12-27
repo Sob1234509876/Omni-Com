@@ -10,6 +10,16 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Full art pass over the old textures: all 24 textures except the previous batch's
+  `warehouse.svg` and `arsenal.svg` were redrawn in the same flat top-down style — the
+  seven terrain tiles, the six units, the four old buildings (iron mine, smelter, turret
+  post base and its rotating turret layer), the iron ore/ingot icons, the shells, laser
+  defense, gate portal and the iron pipe. The seven terrain tiles keep averages within a
+  few RGB units of the old ones so the palette colours do not jump. The Python generator
+  (`textures-draft/_gen/gen.py`) now generates all 26 shipped textures: it writes
+  `turret-post-base.svg`/`turret-post-turret.svg` and `gate-portal.svg` (it used to emit
+  a stray `turret-post.svg` and skip those two), and the draft and plugin-resource copies
+  stay hash-identical.
 - Carriers show a capacity bar. The entity snapshot now reports every carrier component as
   a list (`carriers`: `id`, `cargo`, `maxSize`, `usedSpace`) instead of only the first one
   as `carrier`; old documents carrying the legacy single `carrier` slot still load, while
