@@ -27,6 +27,8 @@ public final class OcTestTankEntity {
         tank.setMaxSpeed(1d / 9d); // 用户要求全体降速 1/3（1/3 → 1/9）
         tank.setRotationSpeed(1d / 20d); // 用户要求车体全速 2 秒转一圈（1/20 圈/tick）
         tank.setRadius(0.5d);
+        // 载员占位：坦克 50（车斗 100 → 最多两辆）。
+        tank.setCrewSize(OcEngineAmounts.natural(50L));
         tank.setMaxHealth(OcEngineAmounts.natural(500L));
         tank.setMaxShield(OcEngineAmounts.ZERO);
         tank.setTeam(context.get(OcPlayerFactionTeam.class, OcPlayerFactionTeam.class));

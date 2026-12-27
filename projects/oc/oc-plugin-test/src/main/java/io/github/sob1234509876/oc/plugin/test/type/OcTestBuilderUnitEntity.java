@@ -27,6 +27,8 @@ public final class OcTestBuilderUnitEntity {
         builderUnit.setMaxSpeed(1d / 9d); // 用户要求全体降速 1/3（1/3 → 1/9）
         builderUnit.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         builderUnit.setRadius(0.3d);
+        // 载员占位：工程单位人形按 5 计（与士兵同；车斗 100 → 最多 20 个）。
+        builderUnit.setCrewSize(OcEngineAmounts.natural(5L));
         builderUnit.setMaxHealth(OcEngineAmounts.natural(50L));
         builderUnit.setMaxShield(OcEngineAmounts.ZERO);
         builderUnit.setTeam(context.get(OcPlayerFactionTeam.class, OcPlayerFactionTeam.class));

@@ -33,6 +33,7 @@ public class OcEngineCarrierInstance
     @NonNull
     private OccObservableList<@NonNull OcEngineApiEntityInstance> entities = Occ.list();
 
+    // Sum of the passengers' type crewSize weights (the generic entity size does not count).
     @NonNull
     private OcGggIntegerNumber usedSpace = OcEngineAmounts.ZERO;
 

@@ -16,7 +16,9 @@ import lombok.NonNull;
 // pace between the unit classes (hellhound > demon = truck > soldier > slow bodies).
 //
 // The base truck: the supply vehicle with one carrier component whose white list
-// only accepts crew tagged entities (the HasFilter path), plus its own bag.
+// only accepts crew tagged entities (the HasFilter path), plus its own bag. The bed has 100
+// crew slots and counts crewSize: tank 50 (two tanks), soldier/humanoids 5 (twenty), base truck
+// 1000 (never fits, so a truck cannot board another truck).
 public final class OcTestBaseTruckEntity {
 
     public static final String KEY = "oc.testplugin.entity.base-truck";
@@ -35,6 +37,8 @@ public final class OcTestBaseTruckEntity {
         baseTruck.setMaxSpeed(2d / 9d); // 用户要求全体降速 1/3（2/3 → 2/9）
         baseTruck.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         baseTruck.setRadius(0.3d);
+        // 载员占位：卡车 1000 > 车斗 100 → 卡车无法登入另一辆卡车（订单在容量判定处被丢弃）。
+        baseTruck.setCrewSize(OcEngineAmounts.natural(1000L));
         baseTruck.setMaxHealth(OcEngineAmounts.natural(50L));
         baseTruck.setMaxShield(OcEngineAmounts.ZERO);
         baseTruck.setTeam(context.get(OcPlayerFactionTeam.class, OcPlayerFactionTeam.class));

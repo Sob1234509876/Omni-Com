@@ -72,6 +72,13 @@ public interface OcEngineApiEntity extends OcEngineApiTypeAncestor,
     @NonNull
     OcGggIntegerNumber getSize();
 
+    // The space one instance takes inside a carrier's hold (crew slots). A carrier compares the
+    // sum of its passengers' crewSize against its own maxSize; this is independent of the
+    // generic size above. Content sets the real weights (tank 50, soldier 5, base truck 1000);
+    // the default is one slot so an unconfigured type stays boardable.
+    @NonNull
+    OcGggIntegerNumber getCrewSize();
+
     double getAccelerationSpeed();
 
     // Turning rate in circles per tick (1.0 = a full turn in one tick): additive extension so

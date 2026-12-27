@@ -37,6 +37,13 @@ class OcEngineCarrierTest {
         }
     }
 
+    // An entity type with the given carrier hold weight (crewSize); its generic size stays 1.
+    private static OcEngineEntity crewType(String name, long crewSize) {
+        OcEngineEntity type = OcEngineTestSupport.entity(name);
+        type.setCrewSize(OcEngineAmounts.natural(crewSize));
+        return type;
+    }
+
     // A vehicle entity carrying one carrier component, spawned at the given tile.
     private static OcEngineEntityInstance vehicle(OcEngine engine, OcEngineDimension dimension,
             long maxSize, long tileX, long tileY) {
@@ -95,6 +102,47 @@ class OcEngineCarrierTest {
         OcEngineTestSupport.assertAmount(0L, carrier.getUsedSpace());
         assertTrue(truck.getOrderQueue().getCurrent().get().isEmpty(),
                 "the self-board order was dropped");
+    }
+
+    @Test
+    @DisplayName("Board 容量按 crewSize 计：两辆坦克 50×2 占满 100（通用 size 仍为 1），第三个乘员被拒；Debark 按 crewSize 归还")
+    void boardCapacityUsesCrewSize() {
+        OcEngine engine = OcEngineTestSupport.engine(12L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 10L);
+        OcEngineEntityInstance truck = vehicle(engine, dimension, 100L, 8L, 4L);
+        OcEngineCarrierInstance carrier = (OcEngineCarrierInstance) truck.getCarriers().get(0);
+        OcEngineEntityInstance tankA = OcEngineInstances.spawn(engine, crewType("tank", 50L),
+                dimension, 8L, 4L);
+        OcEngineEntityInstance tankB = OcEngineInstances.spawn(engine, crewType("tank", 50L),
+                dimension, 8L, 4L);
+        OcEngineEntityInstance soldier = OcEngineInstances.spawn(engine, crewType("soldier", 5L),
+                dimension, 8L, 4L);
+        OcEngineTestSupport.assertAmount(1L, tankA.getType().getSize());
+        OcEngineTestSupport.assertAmount(50L, tankA.getType().getCrewSize());
+
+        tankA.getOrderQueue().offer(new OcEngineBoardOrder("test", carrier));
+        engine.tick();
+        assertTrue(carrier.getEntities().contains(tankA), "the first tank boarded");
+        OcEngineTestSupport.assertAmount(50L, carrier.getUsedSpace(), "a tank takes 50 crew slots");
+
+        tankB.getOrderQueue().offer(new OcEngineBoardOrder("test", carrier));
+        engine.tick();
+        assertTrue(carrier.getEntities().contains(tankB), "the second tank boarded");
+        OcEngineTestSupport.assertAmount(100L, carrier.getUsedSpace(), "two tanks fill the bed");
+
+        soldier.getOrderQueue().offer(new OcEngineBoardOrder("test", carrier));
+        engine.tick();
+        assertFalse(carrier.getEntities().contains(soldier), "the full bed refuses the soldier");
+        assertNotNull(soldier.getChunk(), "the refused soldier stays in the world");
+        assertTrue(soldier.getOrderQueue().getCurrent().get().isEmpty(),
+                "the refused board order was dropped");
+        OcEngineTestSupport.assertAmount(100L, carrier.getUsedSpace(), "the refusal changed nothing");
+
+        truck.getOrderQueue().offer(new OcEngineDebarkOrder("test"));
+        engine.tick();
+        assertTrue(carrier.getEntities().isEmpty(), "both tanks are back in the world");
+        OcEngineTestSupport.assertAmount(0L, carrier.getUsedSpace(), "debark released the crew weight");
     }
 
     @Test

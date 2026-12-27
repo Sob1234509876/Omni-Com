@@ -23,6 +23,8 @@ public class OcEngineCarrier implements OcEngineApiCarrier {
 
     private final long creationTime;
 
+    // The hold's capacity in crew slots: a carrier takes passengers while the sum of their
+    // types' crewSize stays under this maxSize (default one slot).
     @NonNull
     private OcGggIntegerNumber maxSize = OcEngineAmounts.ONE;
 

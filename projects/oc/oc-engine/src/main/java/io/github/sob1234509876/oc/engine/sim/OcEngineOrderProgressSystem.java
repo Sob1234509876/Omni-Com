@@ -981,7 +981,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
 
     // Board march: the executor steps towards the carrier owner's live position with the movement
     // step primitive the combat chase shares (terrain slides included, one work unit per marching
-    // tick). In contact range the carrier decides: capacity (usedSpace + entity size <= maxSize)
+    // tick). In contact range the carrier decides: capacity (usedSpace + the rider's crewSize <= maxSize)
     // and the entity tag filter must both pass — then the entity leaves the world and rides in
     // carrier.getEntities(); otherwise (full, filtered, or the owner gone from the world) the
     // order is dropped and the next pending one takes over. The timeout budget is the backstop
@@ -1047,14 +1047,15 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             queue.addProgress(OcEngineAmounts.ONE);
             return;
         }
-        // In contact range: the carrier's free space and the tag filter decide.
-        OcGggIntegerNumber size = OcEngineAmounts.natural(entity.getType().getSize());
+        // In contact range: the carrier's free space and the tag filter decide. A unit's hold
+        // weight is its crewSize (tank 50, soldier 5, base truck 1000), not the generic size.
+        OcGggIntegerNumber crewSize = OcEngineAmounts.natural(entity.getType().getCrewSize());
         OcGggIntegerNumber free = OcEngineAmounts.subtractClamped(
                 OcEngineAmounts.natural(carrier.getType().getMaxSize()),
                 OcEngineAmounts.natural(carrier.getUsedSpace()));
         boolean tagsOk = OcEngineLogisticSystem.tagsAllowed(entity,
                 carrier.getType().getEntityWhiteList(), carrier.getType().getEntityBlackList());
-        if (OcEngineAmounts.lessThan(free, size) || !tagsOk) {
+        if (OcEngineAmounts.lessThan(free, crewSize) || !tagsOk) {
             // Full or filtered: the carrier refuses, the order is dropped (timeout behaves
             // alike).
             queue.clearCurrent();
@@ -1068,7 +1069,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         entity.setChunk(null);
         entity.setLocation(new OcEnginePreciseLocation(dimension, targetX, targetY));
         carrier.getEntities().add(entity);
-        carrier.setUsedSpace(OcEngineAmounts.add(carrier.getUsedSpace(), size));
+        carrier.setUsedSpace(OcEngineAmounts.add(carrier.getUsedSpace(), crewSize));
         queue.clearCurrent();
     }
 
@@ -1114,7 +1115,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
                 carrier.getEntities().remove(passenger);
                 carrier.setUsedSpace(OcEngineAmounts.subtractClamped(
                         OcEngineAmounts.natural(carrier.getUsedSpace()),
-                        OcEngineAmounts.natural(passenger.getType().getSize())));
+                        OcEngineAmounts.natural(passenger.getType().getCrewSize())));
             }
         }
     }

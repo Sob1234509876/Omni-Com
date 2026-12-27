@@ -10,6 +10,14 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Units carry an explicit `crewSize` hold weight now (a Googology `OcGggIntegerNumber`
+  natural number field on the entity type, next to the existing generic `size`, which
+  stays in place). The boarding capacity check and the debark release read `crewSize`
+  instead of the generic size. Content weights: tank 50, soldier 5, player 5, engineer
+  5, base truck 1000; the 100-slot truck bed therefore holds two tanks or twenty
+  soldiers and never a base truck — a truck-into-truck boarding order is dropped at
+  the capacity check like any other full-bed request. Types that set no weight default
+  to one slot.
 - The base truck's carrier can be used from the client now. Selecting units and
   right-clicking a non-hostile entity that carries a carrier boards them (`BOARD`; the
   carried vehicle itself is never its own rider). A carrier's panel section is always

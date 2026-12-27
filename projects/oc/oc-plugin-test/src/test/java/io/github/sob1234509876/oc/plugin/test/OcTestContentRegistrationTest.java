@@ -111,6 +111,7 @@ class OcTestContentRegistrationTest {
         assertEquals(0.3d, player.getRadius());
         OcTestSupport.assertAmount(100L, player.getMaxHealth());
         OcTestSupport.assertAmount(0L, player.getMaxShield());
+        OcTestSupport.assertAmount(5L, player.getCrewSize());
         assertEquals(OcTestContentFactory.PLAYER_TEAM_KEY, player.getTeam().getNameKey());
         assertEquals(1, player.getActions().size());
         assertEquals(OcTestContentFactory.RECYCLE_ACTION_KEY, player.getActions().get(0).getNameKey());
@@ -137,6 +138,7 @@ class OcTestContentRegistrationTest {
                 OcTestContentFactory.BASE_TRUCK_ENTITY_KEY);
         assertEquals(EntityType.PASSIVE, truck.getEntityType());
         assertEquals(2d / 9d, truck.getMaxSpeed()); // #8 降速 1/3（2/3 → 2/9）
+        OcTestSupport.assertAmount(1000L, truck.getCrewSize());
         assertEquals(1, truck.getCarriers().size());
         var bed = (io.github.sob1234509876.oc.engine.gt.OcEngineCarrier) truck.getCarriers().get(0);
         assertEquals("oc.testplugin.carrier.truck-bed", bed.getNameKey());
@@ -150,12 +152,14 @@ class OcTestContentRegistrationTest {
         OcEngineEntity builder = OcTestSupport.entity(engine,
                 OcTestContentFactory.BUILDER_UNIT_ENTITY_KEY);
         assertEquals(1d / 9d, builder.getMaxSpeed()); // #8 降速 1/3（1/3 → 1/9）
+        OcTestSupport.assertAmount(5L, builder.getCrewSize());
         assertEquals(1, builder.getBuilders().size());
         OcTestSupport.assertAmount(5L, builder.getBuilders().get(0).getSpeed());
 
         OcEngineEntity soldier = OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY);
         assertEquals(EntityType.SOLDIER, soldier.getEntityType());
         assertEquals(1d / 3d, soldier.getMaxSpeed()); // #8 降速 1/3（1 → 1/3）
+        OcTestSupport.assertAmount(5L, soldier.getCrewSize());
         OcTestSupport.assertAmount(200L, soldier.getMaxHealth());
         assertEquals(1, soldier.getTurrets().size());
         assertSame(OcTestSupport.turret(engine, OcTestContentFactory.CANNON_TURRET_KEY),
@@ -170,6 +174,7 @@ class OcTestContentRegistrationTest {
         assertEquals(EntityType.SOLDIER, tank.getEntityType());
         assertEquals(1d / 9d, tank.getMaxSpeed()); // #8 降速 1/3（1/3 → 1/9）
         assertEquals(0.5d, tank.getRadius());
+        OcTestSupport.assertAmount(50L, tank.getCrewSize());
         OcTestSupport.assertAmount(500L, tank.getMaxHealth());
         // The trained tank fights for the player faction (combat reads the type's team).
         assertSame(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY),

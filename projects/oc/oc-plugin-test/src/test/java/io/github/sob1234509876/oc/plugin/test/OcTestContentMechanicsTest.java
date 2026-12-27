@@ -372,8 +372,8 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("board/debark：base-truck 骑入 truck bed（白名单放行），debark 弹回世界")
-    void baseTrucksBoardAndDebarkEachOther() {
+    @DisplayName("board：基地卡车 1000 > 车斗 100，卡车无法登入另一辆卡车（订单丢弃、留在世界）")
+    void baseTruckCannotBoardAnotherTruck() {
         OcEngine engine = OcTestSupport.engine(10L);
         OcTestSupport.stampRoad(engine, 16L, 10L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
@@ -386,23 +386,56 @@ class OcTestContentMechanicsTest {
         var bed = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
         rider.getOrderQueue().offer(new OcEngineBoardOrder("test", bed));
 
-        OcTestSupport.runUntilIdle(engine, rider, 10);
-        assertNull(rider.getChunk(), "the rider left the world into the bed");
-        assertEquals(1, bed.getEntities().size());
-        assertTrue(bed.getEntities().contains(rider));
-        OcTestSupport.assertAmount(1L, bed.getUsedSpace(), "one crew sized slot in use");
-        assertEquals(8.5d, rider.getLocation().getX(), "the ride position is the vehicle's");
-        assertEquals(4.5d, rider.getLocation().getY());
+        OcTestSupport.runUntilIdle(engine, rider, 20);
+        assertNotNull(rider.getChunk(),
+                "the truck stays in the world: 1000 crew slots never fit a 100 slot bed");
+        assertTrue(bed.getEntities().isEmpty(), "the truck bed refused the truck");
+        OcTestSupport.assertAmount(0L, bed.getUsedSpace());
+        assertTrue(rider.getOrderQueue().getCurrent().get().isEmpty(),
+                "the refused board order was dropped");
+    }
+
+    @Test
+    @DisplayName("board/debark：坦克 50、士兵 5 —— 两辆坦克占满 100，第三辆（士兵）被拒；下车释放占位")
+    void crewWeightsFillTheTruckBed() {
+        OcEngine engine = OcTestSupport.engine(12L);
+        OcTestSupport.stampRoad(engine, 16L, 10L);
+        OcEngineDimension dimension = OcTestSupport.dimension(engine);
+        OcEngineEntityInstance vehicle = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.BASE_TRUCK_ENTITY_KEY),
+                dimension, 8L, 4L);
+        var bed = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
+        OcEngineEntityInstance tankA = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY), dimension, 8L, 4L);
+        OcEngineEntityInstance tankB = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY), dimension, 8L, 4L);
+        OcEngineEntityInstance soldier = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY), dimension, 8L, 4L);
+
+        tankA.getOrderQueue().offer(new OcEngineBoardOrder("test", bed));
+        engine.tick();
+        assertTrue(bed.getEntities().contains(tankA), "the first tank boarded");
+        OcTestSupport.assertAmount(50L, bed.getUsedSpace(), "a tank takes 50 crew slots");
+
+        tankB.getOrderQueue().offer(new OcEngineBoardOrder("test", bed));
+        engine.tick();
+        assertTrue(bed.getEntities().contains(tankB), "the second tank boarded");
+        OcTestSupport.assertAmount(100L, bed.getUsedSpace(), "two tanks fill the 100-slot bed");
+
+        soldier.getOrderQueue().offer(new OcEngineBoardOrder("test", bed));
+        engine.tick();
+        assertFalse(bed.getEntities().contains(soldier), "the full bed refuses even a 5-slot soldier");
+        assertNotNull(soldier.getChunk(), "the refused soldier stays in the world");
+        assertTrue(soldier.getOrderQueue().getCurrent().get().isEmpty(),
+                "the refused board order was dropped");
+        OcTestSupport.assertAmount(100L, bed.getUsedSpace(), "the refusal changed nothing");
 
         vehicle.getOrderQueue().offer(new OcEngineDebarkOrder("test"));
         OcTestSupport.runUntilIdle(engine, vehicle, 10);
-        assertNotNull(rider.getChunk(), "the rider re-entered the world");
-        assertTrue(Math.abs(rider.getLocation().getX() - 8.5d) <= 1.5d
-                && Math.abs(rider.getLocation().getY() - 4.5d) <= 1.5d,
-                "the rider landed on a tile around the vehicle, at "
-                        + rider.getLocation().getX() + "," + rider.getLocation().getY());
-        assertEquals(0, bed.getEntities().size(), "the bed is empty again");
-        OcTestSupport.assertAmount(0L, bed.getUsedSpace());
+        assertTrue(bed.getEntities().isEmpty(), "both tanks are back in the world");
+        OcTestSupport.assertAmount(0L, bed.getUsedSpace(), "debark released the crew weight");
+        assertNotNull(tankA.getChunk());
+        assertNotNull(tankB.getChunk());
     }
 
     @Test

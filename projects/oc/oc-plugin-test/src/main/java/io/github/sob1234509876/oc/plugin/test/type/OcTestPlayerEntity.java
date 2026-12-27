@@ -42,6 +42,8 @@ public final class OcTestPlayerEntity {
         // #8 全体降速 1/3：玩家本体 1 → 1/3 瓦/tick，转向 1 → 1/3 圈/tick。
         player.setMaxSpeed(1d / 3d);
         player.setRotationSpeed(1d / 3d);
+        // 载员占位：玩家人形单位按 5 计（与士兵同；车斗 100 → 最多 20 个）。
+        player.setCrewSize(OcEngineAmounts.natural(5L));
         // 加速度/减速度保持 1 不缩放，判断如下：期望速度 desired = min(maxSpeed, √(2·decel·dist))
         // 恒 ≤ maxSpeed，步长又夹到剩余距离，收敛性与 decel 的取值无关、不会发散；而 accel 与
         // decel 都 ≥ 任何类型的 maxSpeed（最大 4/9）， ramps 在一 tick 内饱和——与降速前

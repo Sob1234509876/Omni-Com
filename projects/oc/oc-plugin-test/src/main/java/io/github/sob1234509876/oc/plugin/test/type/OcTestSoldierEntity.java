@@ -28,6 +28,8 @@ public final class OcTestSoldierEntity {
         soldier.setMaxSpeed(1d / 3d); // 用户要求全体降速 1/3（1 → 1/3）
         soldier.setRotationSpeed(1d / 3d); // 用户要求转向 ÷3
         soldier.setRadius(0.3d);
+        // 载员占位：士兵 5（车斗 100 → 最多 20 名）。
+        soldier.setCrewSize(OcEngineAmounts.natural(5L));
         soldier.setMaxHealth(OcEngineAmounts.natural(200L));
         soldier.setMaxShield(OcEngineAmounts.ZERO);
         soldier.setTeam(context.get(OcPlayerFactionTeam.class, OcPlayerFactionTeam.class));

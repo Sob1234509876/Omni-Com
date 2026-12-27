@@ -53,8 +53,16 @@ public class OcEngineEntity implements OcEngineApiEntity {
 
     private double radius = 0.3d;
 
+    // The generic type size; carrier hold space reads crewSize below.
     @NonNull
     private OcGggIntegerNumber size = OcEngineAmounts.ONE;
+
+    // The space one instance takes inside a carrier's hold (crew slots): the board capacity
+    // check and the debark release both compare this weight with the carrier's maxSize. Content
+    // sets tank 50, soldier 5 and base truck 1000 (so a 100-slot truck bed never holds a truck);
+    // the default one slot keeps every unconfigured type boardable.
+    @NonNull
+    private OcGggIntegerNumber crewSize = OcEngineAmounts.ONE;
 
     private double accelerationSpeed = 1d;
 
