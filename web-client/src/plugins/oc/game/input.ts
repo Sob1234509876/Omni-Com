@@ -321,14 +321,24 @@ export function attachGameInput(
         commandAttack(entityId, append);
         return;
       }
-      // 登车：目标带 carrier，且选中集里还有载具以外的实体（只选载具自己时仍按移动处理）
+      // 登车：目标带 carrier，且选中集里还有载具以外的实体（只选载具自己时仍按移动处理）。
+      // 一个单位挂多个 carrier 时优先选还有空位的那个；全满则仍发第一个（引擎按满舱丢弃）。
       if (
         target !== undefined &&
-        target.carrier !== null &&
+        target.carriers !== null &&
+        target.carriers.length > 0 &&
         selectedIds.value.some((id) => id !== entityId && entities.has(id))
       ) {
-        commandBoard(target.carrier.id, entityId);
-        return;
+        const carrier =
+          target.carriers.find((candidate) => {
+            const max = Number(candidate.maxSize);
+            const used = Number(candidate.usedSpace);
+            return !Number.isFinite(max) || !Number.isFinite(used) || used < max;
+          }) ?? target.carriers[0];
+        if (carrier !== undefined) {
+          commandBoard(carrier.id, entityId);
+          return;
+        }
       }
     }
     // 点到传送门（已放置的门 / 带传送门组件的单位）→ 选中实体走到门边并传送，不发移动

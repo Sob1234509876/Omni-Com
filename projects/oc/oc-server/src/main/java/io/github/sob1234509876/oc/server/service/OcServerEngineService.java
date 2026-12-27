@@ -4030,7 +4030,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         dto.setHealth(decimal(instance.getHealth()));
         dto.setShield(decimal(instance.getShield()));
         dto.setFactory(factorySummary(instance.getFactories()));
-        dto.setCarrier(carrierSummary(instance));
+        dto.setCarriers(carrierSummaries(instance));
         dto.setInventories(inventorySummaries(instance.getInventories()));
         dto.setBuilder(builderSummary(instance));
         dto.setPortals(instance.getPortals().isEmpty() ? null
@@ -4074,27 +4074,36 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return null;
     }
 
-    // The first carrier component with its boarded bodies grouped by type; null without one.
-    private OcServerApiEntity.Carrier carrierSummary(@NonNull OcEngineEntityInstance instance) {
+    // Every carrier component with its boarded bodies grouped by type, its hold capacity and
+    // its used crew slots (decimal strings); null without a carrier. The client draws one
+    // capacity bar per carrier from these figures.
+    private List<OcServerApiEntity.Carrier> carrierSummaries(
+            @NonNull OcEngineEntityInstance instance) {
         if (instance.getCarriers().isEmpty())
             return null;
 
-        var first = (OcEngineCarrierInstance) instance.getCarriers().get(0);
-        var counts = new LinkedHashMap<String, Long>();
-        for (var passenger : first.getEntities()) {
-            counts.merge(passenger.getType().getNameKey(), 1L, Long::sum);
+        var summaries = new ArrayList<OcServerApiEntity.Carrier>();
+        for (var raw : instance.getCarriers()) {
+            var carrier = (OcEngineCarrierInstance) raw;
+            var counts = new LinkedHashMap<String, Long>();
+            for (var passenger : carrier.getEntities()) {
+                counts.merge(passenger.getType().getNameKey(), 1L, Long::sum);
+            }
+            var cargo = new ArrayList<OcServerApiEntity.CargoEntry>();
+            for (var entry : counts.entrySet()) {
+                var cargoEntry = new OcServerApiEntity.CargoEntry();
+                cargoEntry.setTypeName(entry.getKey());
+                cargoEntry.setCount(entry.getValue());
+                cargo.add(cargoEntry);
+            }
+            var summary = new OcServerApiEntity.Carrier();
+            summary.setId(apiId(carrier.getId()));
+            summary.setCargo(cargo);
+            summary.setMaxSize(decimal(carrier.getType().getMaxSize()));
+            summary.setUsedSpace(decimal(carrier.getUsedSpace()));
+            summaries.add(summary);
         }
-        var cargo = new ArrayList<OcServerApiEntity.CargoEntry>();
-        for (var entry : counts.entrySet()) {
-            var cargoEntry = new OcServerApiEntity.CargoEntry();
-            cargoEntry.setTypeName(entry.getKey());
-            cargoEntry.setCount(entry.getValue());
-            cargo.add(cargoEntry);
-        }
-        var summary = new OcServerApiEntity.Carrier();
-        summary.setId(apiId(first.getId()));
-        summary.setCargo(cargo);
-        return summary;
+        return summaries;
     }
 
     // One summary per inventory component with up to INVENTORY_ITEMS_CAP item entries; more

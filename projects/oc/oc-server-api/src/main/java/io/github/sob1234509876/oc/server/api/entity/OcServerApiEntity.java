@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.server.api.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -34,7 +35,7 @@ public class OcServerApiEntity implements OcInstanceView {
     public static final String HEALTH_FIELD = "health";
     public static final String SHIELD_FIELD = "shield";
     public static final String FACTORY_FIELD = "factory";
-    public static final String CARRIER_FIELD = "carrier";
+    public static final String CARRIERS_FIELD = "carriers";
     public static final String INVENTORIES_FIELD = "inventories";
     public static final String BUILDER_FIELD = "builder";
     public static final String TEAM_FIELD = "team";
@@ -59,8 +60,24 @@ public class OcServerApiEntity implements OcInstanceView {
     private String shield;
     @Nullable
     private Factory factory;
+    // Legacy single-carrier slot: documents saved before carriers became a list still carry
+    // this property, so it stays mapped for reads (the converter fills carriers instead and the
+    // wire never emits it). Carrier state is not restored from documents anyway.
     @Nullable
+    @JsonIgnore
     private Carrier carrier;
+
+    // Every carrier component of the entity with its cargo, hold capacity and used crew slots;
+    // null when the type mounts no carrier. The client draws one capacity bar per carrier.
+    @Nullable
+    private List<@NonNull Carrier> carriers;
+
+    // The legacy slot stays off the wire (the accessor carries the annotation, not the field
+    // alone, so Jackson's getter discovery cannot bring it back).
+    @JsonIgnore
+    public @Nullable Carrier getCarrier() {
+        return carrier;
+    }
     @Nullable
     private List<@NonNull Inventory> inventories;
     @Nullable
@@ -122,7 +139,9 @@ public class OcServerApiEntity implements OcInstanceView {
         private String recipeName;
     }
 
-    // The first carrier component of the entity with its boarded cargo, grouped by body type.
+    // One carrier component of the entity: its boarded cargo grouped by body type plus the
+    // capacity figures the client's capacity bar draws from (usedSpace / maxSize, decimal
+    // strings like every quantity on the wire).
     @Data
     @NoArgsConstructor
     @RequiredArgsConstructor
@@ -130,11 +149,18 @@ public class OcServerApiEntity implements OcInstanceView {
 
         public static final String ID_FIELD = "id";
         public static final String CARGO_FIELD = "cargo";
+        public static final String MAX_SIZE_FIELD = "maxSize";
+        public static final String USED_SPACE_FIELD = "usedSpace";
 
         // The component instance id — the BOARD/DEBARK command's componentId slot.
         private long id;
         @NonNull
         private List<@NonNull CargoEntry> cargo;
+        // The hold's capacity in crew slots and the sum of its passengers' crewSize weights.
+        @NonNull
+        private String maxSize;
+        @NonNull
+        private String usedSpace;
     }
 
     // One boarded body kind of a carrier: the entity type registry key plus the head count.

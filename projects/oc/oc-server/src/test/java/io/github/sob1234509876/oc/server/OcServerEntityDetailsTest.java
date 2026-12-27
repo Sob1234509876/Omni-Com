@@ -50,7 +50,7 @@ class OcServerEntityDetailsTest {
 
         OcServerApiEntity dto = fx.engineService.entity(player);
         assertNull(dto.getFactory(), "the player builds through no factory");
-        assertNull(dto.getCarrier(), "the player carries no vehicle hold");
+        assertNull(dto.getCarriers(), "the player carries no vehicle hold");
         // The server test content's plain player body mounts no builder arm (the test plugin's
         // engineer-fighter variant does — the builder summary pins on the drone below).
         assertNull(dto.getBuilder());
@@ -91,21 +91,57 @@ class OcServerEntityDetailsTest {
     }
 
     @Test
-    @DisplayName("载货摘要：carrier 的乘客按类型分组计数")
-    void carrierSummaryGroupsTheCargoByBodyType() {
+    @DisplayName("载货摘要：每个 carrier 一条（id/cargo/maxSize/usedSpace），装满与否由 used/max 表达")
+    void carrierSummaryCarriesCargoAndCapacity() {
         var fx = OcServerTestSupport.fixture();
         var vehicle = spawnCarrierVehicle(fx);
+        var hold = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
+        hold.getType().setMaxSize(OcEngineAmounts.natural(100L));
         var rider = fx.spawnPlayer(3, 3);
         var rider2 = fx.spawnPlayer(5, 5);
-        ((OcEngineCarrierInstance) vehicle.getCarriers().get(0)).getEntities().add(rider);
-        ((OcEngineCarrierInstance) vehicle.getCarriers().get(0)).getEntities().add(rider2);
+        hold.getEntities().add(rider);
+        hold.getEntities().add(rider2);
+        hold.setUsedSpace(OcEngineAmounts.natural(2L));
 
         OcServerApiEntity dto = fx.engineService.entity(vehicle);
-        assertNotNull(dto.getCarrier());
-        assertEquals(1, dto.getCarrier().getCargo().size());
+        assertNotNull(dto.getCarriers());
+        assertEquals(1, dto.getCarriers().size());
+        var carrier = dto.getCarriers().get(0);
+        assertEquals(OcServerEngineService.apiId(hold.getId()), carrier.getId());
+        assertEquals(1, carrier.getCargo().size());
         assertEquals(OcServerEngineService.PLAYER_ENTITY_KEY,
-                dto.getCarrier().getCargo().get(0).getTypeName());
-        assertEquals(2L, dto.getCarrier().getCargo().get(0).getCount());
+                carrier.getCargo().get(0).getTypeName());
+        assertEquals(2L, carrier.getCargo().get(0).getCount());
+        assertEquals("100", carrier.getMaxSize());
+        assertEquals("2", carrier.getUsedSpace());
+    }
+
+    @Test
+    @DisplayName("载货摘要：一个单位挂多个 carrier 时逐条列出（顺序 = 组件顺序）")
+    void carrierSummaryListsEveryCarrier() {
+        var fx = OcServerTestSupport.fixture();
+        var type = new OcEngineEntity("two-hold-vehicle", "two holds", 0L);
+        type.getCarriers().add(new OcEngineCarrier("front-hold", "front hold", 0L));
+        type.getCarriers().add(new OcEngineCarrier("rear-hold", "rear hold", 0L));
+        var vehicle = OcEngineInstances.spawn(fx.engine, type, fx.engine.dimensions().get(0),
+                6L, 6L);
+        var front = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
+        var rear = (OcEngineCarrierInstance) vehicle.getCarriers().get(1);
+        front.getType().setMaxSize(OcEngineAmounts.natural(100L));
+        rear.getType().setMaxSize(OcEngineAmounts.natural(20L));
+        rear.setUsedSpace(OcEngineAmounts.natural(5L));
+        rear.getEntities().add(fx.spawnPlayer(3, 3));
+
+        OcServerApiEntity dto = fx.engineService.entity(vehicle);
+        assertNotNull(dto.getCarriers());
+        assertEquals(2, dto.getCarriers().size());
+        assertEquals(OcServerEngineService.apiId(front.getId()), dto.getCarriers().get(0).getId());
+        assertEquals("100", dto.getCarriers().get(0).getMaxSize());
+        assertEquals("0", dto.getCarriers().get(0).getUsedSpace());
+        assertEquals(OcServerEngineService.apiId(rear.getId()), dto.getCarriers().get(1).getId());
+        assertEquals("20", dto.getCarriers().get(1).getMaxSize());
+        assertEquals("5", dto.getCarriers().get(1).getUsedSpace());
+        assertEquals(1, dto.getCarriers().get(1).getCargo().size());
     }
 
     @Test

@@ -7,7 +7,7 @@ import {
   commandResumeOrders,
   commandCancelOrders,
 } from "../game/commands";
-import type { OcFactoryDetail, OcInventoryDetail, OcOrderSnapshot } from "../api/types";
+import type { OcCarrierDetail, OcFactoryDetail, OcInventoryDetail, OcOrderSnapshot } from "../api/types";
 import {
   bootstrap,
   buildPlacing,
@@ -35,7 +35,7 @@ import { PANEL_SHRINK_PREFIX } from "../game/constants";
 /**
  * 底部选择面板：每个选中的类型一条目（多选同型只渲染代表性单位详情，命令对
  * 全部可执行者逐个发送）。条目内容按实时实例详情 / 类型能力提示渲染：
- * Factory → 生产/训练；Carrier → 载员 + 登车/出舱；Inventory → 物品（可拖拽到画布
+ * Factory → 生产/训练；Carrier → 容量条 + 载员 + 登车/出舱；Inventory → 物品（可拖拽到画布
  * 单位上发 TRANSFER）；Building → 建造放置。建筑条目同款段落走建筑行详情
  * （工厂 → 生产/训练 + 库存 → 拖拽转出，componentId/库存 id 用建筑行携带的实例 id）。
  * 每条目左上角 +/− 收缩，按类型名持久化到 localStorage（键 oc.panel-shrink.<typeName>）。
@@ -168,40 +168,44 @@ function onTrain(entry: SelectionEntry, recipeName: string | null): void {
   commandTrain(entry.representativeId, factoryId, recipeName);
 }
 
-/* ---------- 载员 / 登车 / 出舱 ---------- */
-/** 载具组件的实例 id（BOARD/DEBARK 的 componentId 槽位）；无 carrier 的条目 = null */
-function carrierIdOf(representativeId: number): number | null {
+/* ---------- 载员 / 容量条 / 登车 / 出舱 ---------- */
+/** 条目的 carrier 列表（实体行优先，详情镜像兜底）；无 carrier 的条目 = [] */
+function carriersOf(representativeId: number): OcCarrierDetail[] {
   return (
-    entities.get(representativeId)?.carrier?.id ??
-    entityDetails.get(representativeId)?.carrier?.id ??
-    null
+    entities.get(representativeId)?.carriers ??
+    entityDetails.get(representativeId)?.carriers ??
+    []
   );
 }
 
-function cargoOf(representativeId: number): Array<{ typeName: string; count: number }> {
-  return (
-    entities.get(representativeId)?.carrier?.cargo ??
-    entityDetails.get(representativeId)?.carrier?.cargo ??
-    []
-  );
+/** 容量条填充宽度（usedSpace / maxSize 的百分比；上限缺失/非法按 0% 处理） */
+function carrierFillPercent(carrier: OcCarrierDetail): string {
+  const max = Number(carrier.maxSize);
+  const used = Number(carrier.usedSpace);
+  if (!Number.isFinite(max) || max <= 0 || !Number.isFinite(used)) return "0%";
+  return `${Math.min(100, Math.max(0, (used / max) * 100))}%`;
+}
+
+/** 容量条文案：已占 / 上限（如「载员占用：50 / 100」）；旧服务端缺字段时用 - 兜底 */
+function carrierLoadText(carrier: OcCarrierDetail): string {
+  return t("oc.game.panel.carrierLoad", {
+    used: carrier.usedSpace ?? "-",
+    max: carrier.maxSize ?? "-",
+  });
 }
 
 /** 载具条目下可登车的选中实体数：选中集里的其他实体。注意排除的是载具的实体 id
  *  （representativeId），不是 carrier 组件 id——否则载具自己也会被算进乘员。 */
 function boardCountOf(representativeId: number): number {
-  if (carrierIdOf(representativeId) === null) return 0;
+  if (carriersOf(representativeId).length === 0) return 0;
   return selectedIds.value.filter((id) => id !== representativeId && entities.has(id)).length;
 }
 
-function onBoard(representativeId: number): void {
-  const carrierId = carrierIdOf(representativeId);
-  if (carrierId === null) return;
+function onBoard(representativeId: number, carrierId: number): void {
   commandBoard(carrierId, representativeId);
 }
 
-function onDebark(representativeId: number): void {
-  const carrierId = carrierIdOf(representativeId);
-  if (carrierId === null) return;
+function onDebark(carrierId: number): void {
   commandDebark(carrierId);
 }
 
@@ -593,27 +597,35 @@ function onEnterPortal(entry: SelectionEntry): void {
           </div>
         </div>
 
-        <!-- Carrier：载员（实体乘员）+ 登车 / 出舱 -->
-        <div v-if="carrierIdOf(entry.representativeId) !== null" class="entry-section">
-          <p class="entry-caption">{{ t("oc.game.panel.carrier") }}</p>
+        <!-- Carrier：每个 carrier 一根容量条 + 乘员/登车/出舱 -->
+        <div
+          v-for="carrier in carriersOf(entry.representativeId)"
+          :key="carrier.id"
+          class="entry-section"
+        >
+          <p class="entry-caption">{{ t("oc.game.panel.carrier") }} #{{ carrier.id }}</p>
+          <div class="carrier-bar" :title="carrierLoadText(carrier)">
+            <div
+              class="carrier-bar-fill"
+              :style="{ width: carrierFillPercent(carrier) }"
+            ></div>
+          </div>
+          <p class="entry-kv">{{ carrierLoadText(carrier) }}</p>
           <p
-            v-for="cargo in cargoOf(entry.representativeId)"
+            v-for="cargo in carrier.cargo"
             :key="cargo.typeName"
             class="entry-kv"
           >
             {{ displayNameOfItem(cargo.typeName) }} ×{{ cargo.count }}
           </p>
-          <p
-            v-if="cargoOf(entry.representativeId).length === 0"
-            class="entry-kv"
-          >
+          <p v-if="carrier.cargo.length === 0" class="entry-kv">
             {{ t("oc.game.panel.carrierEmpty") }}
           </p>
           <button
-            v-if="cargoOf(entry.representativeId).length > 0"
+            v-if="carrier.cargo.length > 0"
             type="button"
             class="entry-button"
-            @click="onDebark(entry.representativeId)"
+            @click="onDebark(carrier.id)"
           >
             {{ t("oc.game.panel.debark") }}
           </button>
@@ -621,7 +633,7 @@ function onEnterPortal(entry: SelectionEntry): void {
             v-if="boardCountOf(entry.representativeId) > 0"
             type="button"
             class="entry-button"
-            @click="onBoard(entry.representativeId)"
+            @click="onBoard(entry.representativeId, carrier.id)"
           >
             {{ t("oc.game.panel.board") }} ×{{ boardCountOf(entry.representativeId) }}
           </button>
@@ -817,6 +829,21 @@ function onEnterPortal(entry: SelectionEntry): void {
 .entry-kv {
   margin: 0;
   font-size: 12px;
+}
+
+/* 载员容量条：底黑 + 青色填充（与画布上的单位容量条同色） */
+.carrier-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--oc-hairline);
+  overflow: hidden;
+}
+
+.carrier-bar-fill {
+  height: 100%;
+  background: #2dd4bf;
+  transition: width 0.15s linear;
 }
 
 .entry-kv-dim {

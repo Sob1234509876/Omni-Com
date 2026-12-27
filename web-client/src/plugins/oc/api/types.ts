@@ -116,6 +116,10 @@ export interface OcFactoryDetail {
 export interface OcCarrierDetail {
   id: number;
   cargo: Array<{ typeName: string; count: number }>;
+  /** 载具容量上限（crew 槽位合计，十进制字符串）；容量条分母；旧服务端缺席 */
+  maxSize?: string;
+  /** 已占 crew 槽位（乘员 crewSize 之和，十进制字符串）；容量条分子；旧服务端缺席 */
+  usedSpace?: string;
 }
 
 /** 库存组件快照：id 是库存实例 id = LOAD/UNLOAD/TRANSFER 命令的 inventoryId 槽位；amount 十进制字符串 */
@@ -146,7 +150,8 @@ export interface OcPortalDetail {
 /** 组件详情槽位（实体行统一携带；实体无该组件时为 null；建筑行只带 factory/inventories/portals） */
 interface OcEntityComponentSlots {
   factory?: OcFactoryDetail | null;
-  carrier?: OcCarrierDetail | null;
+  /** 载具组件（每个 carrier 一条；每单位可挂多个）；null = 无该组件。全量行始终携带 → 整体替换 */
+  carriers?: OcCarrierDetail[] | null;
   inventories?: OcInventoryDetail[] | null;
   builder?: OcBuilderDetail | null;
   /** 挂载的传送门组件（每个一根能量条）；null = 无该组件。全量行始终携带 → 整体替换 */

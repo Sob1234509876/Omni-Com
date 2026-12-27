@@ -486,7 +486,7 @@ public class OcServerDirtyTrackerService {
     private boolean detailFieldsChanged(@NonNull OcServerApiEntity before,
             @NonNull OcServerApiEntity after) {
         return !java.util.Objects.equals(before.getFactory(), after.getFactory())
-                || !java.util.Objects.equals(before.getCarrier(), after.getCarrier())
+                || !java.util.Objects.equals(before.getCarriers(), after.getCarriers())
                 || !java.util.Objects.equals(before.getInventories(), after.getInventories())
                 || !java.util.Objects.equals(before.getBuilder(), after.getBuilder())
                 || !java.util.Objects.equals(before.getPortals(), after.getPortals());
@@ -496,7 +496,7 @@ public class OcServerDirtyTrackerService {
     // is a detail change from "nothing known").
     private boolean hasDetailSlots(@NonNull OcServerApiEntity payload) {
         return payload.getFactory() != null
-                || payload.getCarrier() != null
+                || payload.getCarriers() != null
                 || payload.getInventories() != null
                 || payload.getBuilder() != null;
     }

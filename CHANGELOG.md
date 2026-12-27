@@ -10,6 +10,14 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Carriers show a capacity bar. The entity snapshot now reports every carrier component as
+  a list (`carriers`: `id`, `cargo`, `maxSize`, `usedSpace`) instead of only the first one
+  as `carrier`; old documents carrying the legacy single `carrier` slot still load, while
+  the wire emits only `carriers`. The canvas draws one teal capacity bar per carrier under
+  the unit — always visible, so an empty or full hold reads at a glance — and the
+  selection panel lists each carrier with its own bar, `used / max` text, passengers and
+  per-carrier Board/Debark buttons. Right-clicking a unit with several carriers boards the
+  first one that still has free space.
 - Units carry an explicit `crewSize` hold weight now (a Googology `OcGggIntegerNumber`
   natural number field on the entity type; `size` stays the unit's collision volume and
   `crewSize` is the separate carrier-slot weight). The boarding capacity check and the

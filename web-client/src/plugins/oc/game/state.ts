@@ -49,10 +49,11 @@ export interface GameEntity {
   /** 签署归属的玩家 id（阵营色推导）；无 = null */
   ownerId: number | null;
   /* 实时组件实例详情（实体行统一携带；无该组件 = null）：
-   * factory/carrier/builder.id 与 inventories[].id 是 PRODUCE/TRAIN/BUILD/DEBARK/
+   * factory/carriers[].id/builder.id 与 inventories[].id 是 PRODUCE/TRAIN/BUILD/DEBARK/
    * TRANSFER 等命令真正执行的组件槽位 id，面板段落与命令 payload 都按它取 */
   factory: OcFactoryDetail | null;
-  carrier: OcCarrierDetail | null;
+  /** 载具组件列表（每个 carrier 一根容量条）；无 = null */
+  carriers: OcCarrierDetail[] | null;
   inventories: OcInventoryDetail[] | null;
   builder: OcBuilderDetail | null;
   /** 挂载的传送门组件（每个一根能量条；null = 无该组件） */
@@ -103,7 +104,7 @@ export type GamePortal = OcPortal;
  *  与 GameEntity 上的详情槽位同步写入；面板段落优先读实体字段，此处兜底 */
 export interface OcEntityDetails {
   factory?: OcFactoryDetail;
-  carrier?: OcCarrierDetail;
+  carriers?: OcCarrierDetail[];
   inventories?: OcInventoryDetail[];
   builder?: OcBuilderDetail;
   building?: { width: number; height: number };
@@ -237,7 +238,7 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
     // （undefined）= 未变，保留已有值；显式 null = 服务端确认无该组件。REST 快照的
     // 全量行始终带槽位（null 或对象），照常覆盖。
     const factory = line.factory === undefined ? (previous?.factory ?? null) : line.factory;
-    const carrier = line.carrier === undefined ? (previous?.carrier ?? null) : line.carrier;
+    const carriers = line.carriers === undefined ? (previous?.carriers ?? null) : line.carriers;
     const inventories =
       line.inventories === undefined ? (previous?.inventories ?? null) : line.inventories;
     const builder = line.builder === undefined ? (previous?.builder ?? null) : line.builder;
@@ -260,7 +261,7 @@ export function applyChange(line: OcEntityChangeLine, nowMs: number): void {
       maxShield: line.maxShield === undefined ? (previous?.maxShield ?? null) : line.maxShield,
       ownerId: line.ownerId === undefined ? (previous?.ownerId ?? null) : line.ownerId,
       factory,
-      carrier,
+      carriers,
       inventories,
       builder,
       // 传送门流量：行上带了就整体替换（set：挂载组件的完整列表），缺席保留已有值
@@ -303,7 +304,7 @@ export function applyRemovals(ids: number[], nowMs: number): void {
 function mirrorDetails(id: number, entity: GameEntity): void {
   if (
     entity.factory === null &&
-    entity.carrier === null &&
+    (entity.carriers === null || entity.carriers.length === 0) &&
     entity.inventories === null &&
     entity.builder === null
   ) {
@@ -312,7 +313,9 @@ function mirrorDetails(id: number, entity: GameEntity): void {
   }
   entityDetails.set(id, {
     ...(entity.factory !== null ? { factory: entity.factory } : {}),
-    ...(entity.carrier !== null ? { carrier: entity.carrier } : {}),
+    ...(entity.carriers !== null && entity.carriers.length > 0
+      ? { carriers: entity.carriers }
+      : {}),
     ...(entity.inventories !== null ? { inventories: entity.inventories } : {}),
     ...(entity.builder !== null ? { builder: entity.builder } : {}),
   });
@@ -345,7 +348,7 @@ export function ingestEntities(list: OcEntity[], nowMs: number, issuedAt?: numbe
         health: item.health,
         shield: item.shield,
         factory: item.factory ?? null,
-        carrier: item.carrier ?? null,
+        carriers: item.carriers ?? null,
         inventories: item.inventories ?? null,
         builder: item.builder ?? null,
         // 行上的可选字段原样透传（undefined = 未变保留已有值）：阵营/炮塔朝向/血盾

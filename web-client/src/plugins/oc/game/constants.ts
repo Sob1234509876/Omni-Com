@@ -100,6 +100,12 @@ export const ATTACK_LINE_COLOR = "rgba(224, 64, 64, 0.7)";
 export const ATTACK_LINE_WIDTH_PX = 1.5;
 export const PORTAL_FLOW_COLOR = "#e8c840";
 
+/**
+ * 载具载员容量条：青色，与血条（红）、盾条（蓝）、传送门流量条（黄）区分开。
+ * 每个 carrier 组件一根（纵向堆叠）；空舱/满舱都画，显示装满与否。
+ */
+export const CAPACITY_BAR_COLOR = "#2dd4bf";
+
 /** 已放置传送门的占地边长（瓦片；锚点 = 2×2 占地的左上角，= 服务端 PORTAL_FOOTPRINT） */
 export const PORTAL_FOOTPRINT = 2;
 

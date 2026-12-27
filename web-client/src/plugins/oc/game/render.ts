@@ -1,6 +1,6 @@
 import type { Camera } from "./camera";
 import type { GameInput } from "./input";
-import type { OcPortalDetail } from "../api/types";
+import type { OcCarrierDetail, OcPortalDetail } from "../api/types";
 import { tileOf, DEFAULT_FOOTPRINT } from "./input";
 import * as interp from "./interp";
 import * as flow from "./flow";
@@ -27,6 +27,7 @@ import {
   ATTACK_LINE_COLOR,
   ATTACK_LINE_WIDTH_PX,
   PORTAL_FLOW_COLOR,
+  CAPACITY_BAR_COLOR,
   PORTAL_FOOTPRINT,
   teamColorOf,
   turretVisible,
@@ -66,6 +67,29 @@ function drawFlowBar(
   ctx.fillRect(x, top, widthPx, h);
   ctx.fillStyle = PORTAL_FLOW_COLOR;
   ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, current / max)), h);
+  return top + h + 2;
+}
+
+/**
+ * 载具载员容量条：底黑 + 青色填充，几何同血条/流量条。每个 carrier 一根，**始终画**——
+ * 空舱（0%）和满舱（100%）都画出来，用于描述装满与否；上限缺失/非法时跳过并原样返回 top。
+ */
+function drawCapacityBar(
+  ctx: CanvasRenderingContext2D,
+  usedSpace: string | null | undefined,
+  maxSize: string | null | undefined,
+  x: number,
+  top: number,
+  widthPx: number,
+): number {
+  const max = Number(maxSize ?? NaN);
+  const used = Number(usedSpace ?? NaN);
+  if (!Number.isFinite(max) || max <= 0 || !Number.isFinite(used)) return top;
+  const h = Math.max(3, widthPx * 0.12);
+  ctx.fillStyle = "#101010";
+  ctx.fillRect(x, top, widthPx, h);
+  ctx.fillStyle = CAPACITY_BAR_COLOR;
+  ctx.fillRect(x, top, widthPx * Math.min(1, Math.max(0, used / max)), h);
   return top + h + 2;
 }
 
@@ -300,6 +324,7 @@ export class GameRenderer {
           building.maxHealth,
           building.maxShield,
           building.portals,
+          null,
           now,
         );
       }
@@ -442,6 +467,7 @@ export class GameRenderer {
         entity.maxHealth,
         entity.maxShield,
         entity.portals,
+        entity.carriers,
         now,
       );
     }
@@ -500,6 +526,7 @@ export class GameRenderer {
     maxHealth: string | null | undefined,
     maxShield: string | null | undefined,
     portals: readonly OcPortalDetail[] | null | undefined,
+    carriers: readonly OcCarrierDetail[] | null | undefined,
     nowMs: number,
   ): void {
     const maxHp = Number(maxHealth ?? NaN);
@@ -525,6 +552,9 @@ export class GameRenderer {
     }
     for (const portal of portals ?? []) {
       top = drawFlowBar(ctx, flow.displayFlow(portal.id, nowMs), portal.maxFlow, x, top, widthPx);
+    }
+    for (const carrier of carriers ?? []) {
+      top = drawCapacityBar(ctx, carrier.usedSpace, carrier.maxSize, x, top, widthPx);
     }
   }
 
