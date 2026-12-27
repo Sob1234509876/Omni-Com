@@ -1406,6 +1406,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var carrier = requireComponent(command.getComponentId(), OcEngineCarrierInstance.class,
                         "carrier");
 
+                // A vehicle cannot carry its own host: it would leave the world inside itself
+                // (no chunk, no other vehicle to debark it) and never come back. The client
+                // drops the carrier's own entity from the rider list; this is the authoritative
+                // refusal for any other caller.
+                if (carrier.getOwner() == entity)
+                    throw OcServerCommandRejected.badRequest(
+                            "entity i" + command.getEntityId() + " cannot board its own carrier");
+
                 yield (Object) offer(entity.getOrderQueue(), new OcEngineBoardOrder(issuer, carrier));
             }
             case DEBARK -> {

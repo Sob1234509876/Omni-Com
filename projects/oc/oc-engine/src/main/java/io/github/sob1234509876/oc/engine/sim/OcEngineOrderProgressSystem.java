@@ -992,6 +992,13 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
                 OcEngineOrderQueue.engine(entity.getOrderQueue());
         OcEngineCarrierInstance carrier = (OcEngineCarrierInstance) order.getCarrier();
         Object owner = carrier.getOwner();
+        if (owner == entity) {
+            // A unit cannot board its own carrier: it would leave the world inside itself, with
+            // no chunk and no vehicle left to ever debark it. The command layer refuses this
+            // up front; this is the engine backstop for any other order source.
+            queue.clearCurrent();
+            return;
+        }
         double targetX;
         double targetY;
         OcEngineDimension dimension;

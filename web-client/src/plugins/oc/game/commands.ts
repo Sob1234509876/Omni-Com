@@ -227,11 +227,13 @@ export function commandTrain(entityId: number, factoryId: number, recipeName: st
 
 /**
  * BOARD：把选中的其他实体送进目标载具（componentId = carrier 组件实例 id）。载具自身
- * 即使被选中也不算乘员；服务端一次 BOARD 只收一个 entityId，所以每个乘员发一条。
- * 右键点带 carrier 的非敌对实体（见 input.ts）与面板「登车」按钮都走这里。
+ * 即使被选中也不算乘员——注意要排除的是载具的实体 id（carrierOwnerId），不是 carrier
+ * 组件 id（两者不同；排错 id 会让卡车给自己发 BOARD，服务端会拒绝）。服务端一次 BOARD
+ * 只收一个 entityId，所以每个乘员发一条。右键点带 carrier 的非敌对实体（见 input.ts）
+ * 与面板「登车」按钮都走这里。
  */
-export function commandBoard(carrierId: number): void {
-  const riders = pruneSelection().filter((id) => id !== carrierId);
+export function commandBoard(carrierId: number, carrierOwnerId: number): void {
+  const riders = pruneSelection().filter((id) => id !== carrierOwnerId);
   if (riders.length === 0) return;
   void issueBatch("board", (entityId) => ({ entityId, componentId: carrierId }), false, riders);
 }

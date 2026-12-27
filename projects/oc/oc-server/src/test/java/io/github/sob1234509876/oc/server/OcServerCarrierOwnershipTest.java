@@ -14,6 +14,7 @@ import io.github.sob1234509876.oc.server.service.OcServerEngineService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -130,6 +131,24 @@ class OcServerCarrierOwnershipTest {
     }
 
     // A vehicle entity with one carrier component (the owner link is set by the spawn flow).
+    @Test
+    @DisplayName("BOARD 拒绝单位登入自己：400，订单不入队，载具货舱保持为空")
+    void boardCommandRefusesSelfBoarding() {
+        var fx = OcServerTestSupport.fixture();
+        var vehicle = spawnCarrierVehicle(fx, 6, 6);
+        var carrier = (OcEngineCarrierInstance) vehicle.getCarriers().get(0);
+
+        var board = fx.command(OcServerApiCommandType.BOARD);
+        board.setEntityId(OcServerEngineService.apiId(vehicle.getId()));
+        board.setComponentId(OcServerEngineService.apiId(carrier.getId()));
+        var rejected = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.sob1234509876.oc.server.service.OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(board));
+        assertEquals(400, rejected.getStatus(), "a vehicle cannot board its own carrier");
+        assertTrue(vehicle.getOrderQueue().isEmpty(), "no board order was queued");
+        assertTrue(carrier.getEntities().isEmpty(), "the carrier is still empty");
+    }
+
     private OcEngineEntityInstance spawnCarrierVehicle(OcServerTestSupport.Fixture fx,
             long tileX, long tileY) {
         var type = new OcEngineEntity("ownership-vehicle", "test vehicle", 0L);

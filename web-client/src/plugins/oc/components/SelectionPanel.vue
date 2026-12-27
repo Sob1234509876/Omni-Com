@@ -186,17 +186,17 @@ function cargoOf(representativeId: number): Array<{ typeName: string; count: num
   );
 }
 
-/** 载具条目下可登车的选中实体数：选中集里的其他实体（载具自身不算乘员） */
+/** 载具条目下可登车的选中实体数：选中集里的其他实体。注意排除的是载具的实体 id
+ *  （representativeId），不是 carrier 组件 id——否则载具自己也会被算进乘员。 */
 function boardCountOf(representativeId: number): number {
-  const carrierId = carrierIdOf(representativeId);
-  if (carrierId === null) return 0;
-  return selectedIds.value.filter((id) => id !== carrierId && entities.has(id)).length;
+  if (carrierIdOf(representativeId) === null) return 0;
+  return selectedIds.value.filter((id) => id !== representativeId && entities.has(id)).length;
 }
 
 function onBoard(representativeId: number): void {
   const carrierId = carrierIdOf(representativeId);
   if (carrierId === null) return;
-  commandBoard(carrierId);
+  commandBoard(carrierId, representativeId);
 }
 
 function onDebark(representativeId: number): void {

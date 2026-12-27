@@ -77,6 +77,27 @@ class OcEngineCarrierTest {
     }
 
     @Test
+    @DisplayName("Board 自登车拒绝：载具自己的 carrier 不会吞掉载具，订单被丢弃、车与世界都在")
+    void selfBoardOrderIsDroppedAndTheVehicleStaysInTheWorld() {
+        OcEngine engine = OcEngineTestSupport.engine(11L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 10L);
+        OcEngineEntityInstance truck = vehicle(engine, dimension, 2L, 8L, 4L);
+        OcEngineCarrierInstance carrier = (OcEngineCarrierInstance) truck.getCarriers().get(0);
+        truck.getOrderQueue().offer(new OcEngineBoardOrder("test", carrier));
+
+        engine.tick();
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        assertTrue(OcEngineChunkAccess.entitiesIn(chunk).contains(truck),
+                "the vehicle stays in the world");
+        assertNotNull(truck.getChunk(), "the vehicle keeps its chunk back-reference");
+        assertTrue(carrier.getEntities().isEmpty(), "the carrier did not swallow its own host");
+        OcEngineTestSupport.assertAmount(0L, carrier.getUsedSpace());
+        assertTrue(truck.getOrderQueue().getCurrent().get().isEmpty(),
+                "the self-board order was dropped");
+    }
+
+    @Test
     @DisplayName("Board 满舱拒绝：freeSpace 放不下该实体时订单被丢弃，实体留在世界")
     void boardOrderIsDroppedWhenTheCarrierIsFull() {
         OcEngine engine = OcEngineTestSupport.engine(2L);

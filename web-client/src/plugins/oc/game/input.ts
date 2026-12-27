@@ -327,7 +327,7 @@ export function attachGameInput(
         target.carrier !== null &&
         selectedIds.value.some((id) => id !== entityId && entities.has(id))
       ) {
-        commandBoard(target.carrier.id);
+        commandBoard(target.carrier.id, entityId);
         return;
       }
     }

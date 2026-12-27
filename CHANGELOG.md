@@ -168,6 +168,15 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   becomes the new centre.
 
 ### Fixed
+- A unit can no longer board its own carrier. The client's rider list compared the
+  carrier component id with the entity id (they differ), so a selected base truck
+  stayed in its own rider list: clicking Board, or right-clicking the truck with
+  other units selected, sent `BOARD` for the truck itself. It left the world inside
+  its own carrier with no chunk and no vehicle left to debark it, so it vanished
+  (together with any passengers already aboard). The client now excludes the
+  carrier's owner entity from the riders; the server refuses a self-board with 400
+  `entity i<id> cannot board its own carrier`; and the engine drops such an order
+  as a backstop. Both layers have tests.
 - Boarded passengers keep their owner. The tick's claim cleanup saw a passenger as
   gone from every chunk (it rides inside the carrier) and released its entity and
   inventory claims, so a unit that got out of the base truck could not be commanded
