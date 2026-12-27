@@ -73,14 +73,16 @@ async function issue(
 
 /**
  * 批量：逐实体发同型命令，debug 模式聚合一流转 toast；返回成功条数。append = 命令 JSON
- * 顶层的追加开关（缺省 false = 打断当前队列；Shift+右键 = true，追加到队尾）
+ * 顶层的追加开关（缺省 false = 打断当前队列；Shift+右键 = true，追加到队尾）。
+ * explicitIds：调用方已经筛好的目标列表（BOARD 需要排除载具自身）；缺省 = 当前选中实体。
  */
 async function issueBatch(
   type: string,
   make: (entityId: number) => OcCommandPayload,
   append: boolean = false,
+  explicitIds?: number[],
 ): Promise<number> {
-  const ids = pruneSelection();
+  const ids = explicitIds ?? pruneSelection();
   if (ids.length === 0) return 0;
   let accepted = 0;
   let firstError: unknown = null;
@@ -223,9 +225,23 @@ export function commandTrain(entityId: number, factoryId: number, recipeName: st
 }
 
 
-/** UNLOAD：过滤槽位全部可选 → 只发 entityId（卸全部） */
-export function commandUnload(entityId: number): void {
-  void issue("unload", { entityId }, false);
+/**
+ * BOARD：把选中的其他实体送进目标载具（componentId = carrier 组件实例 id）。载具自身
+ * 即使被选中也不算乘员；服务端一次 BOARD 只收一个 entityId，所以每个乘员发一条。
+ * 右键点带 carrier 的非敌对实体（见 input.ts）与面板「登车」按钮都走这里。
+ */
+export function commandBoard(carrierId: number): void {
+  const riders = pruneSelection().filter((id) => id !== carrierId);
+  if (riders.length === 0) return;
+  void issueBatch("board", (entityId) => ({ entityId, componentId: carrierId }), false, riders);
+}
+
+/**
+ * DEBARK：让载具的乘员全部下车（componentId = carrier 组件实例 id；服务端把订单落在载具
+ * 实体队列上，所以只需要 carrier id，不需要选中单位）。
+ */
+export function commandDebark(carrierId: number): void {
+  void issue("debark", { componentId: carrierId }, false);
 }
 
 /** 转移目标库存 id：对方详情里的第一个库存；未知返回 null（调用方提示） */

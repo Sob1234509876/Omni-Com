@@ -24,17 +24,18 @@ import {
 import { capsOfType, displayNameOfItem, displayNameOfKey, displayNameOfType, itemCapsOf, recipesFor } from "../game/registry";
 import { resolveTextureUrl } from "../game/textures";
 import {
+  commandBoard,
+  commandDebark,
   commandPortal,
   commandProduce,
   commandTrain,
-  commandUnload,
 } from "../game/commands";
 import { PANEL_SHRINK_PREFIX } from "../game/constants";
 
 /**
  * 底部选择面板：每个选中的类型一条目（多选同型只渲染代表性单位详情，命令对
  * 全部可执行者逐个发送）。条目内容按实时实例详情 / 类型能力提示渲染：
- * Factory → 生产/训练；Carrier → 载货 + 卸下；Inventory → 物品（可拖拽到画布
+ * Factory → 生产/训练；Carrier → 载员 + 登车/出舱；Inventory → 物品（可拖拽到画布
  * 单位上发 TRANSFER）；Building → 建造放置。建筑条目同款段落走建筑行详情
  * （工厂 → 生产/训练 + 库存 → 拖拽转出，componentId/库存 id 用建筑行携带的实例 id）。
  * 每条目左上角 +/− 收缩，按类型名持久化到 localStorage（键 oc.panel-shrink.<typeName>）。
@@ -167,9 +168,41 @@ function onTrain(entry: SelectionEntry, recipeName: string | null): void {
   commandTrain(entry.representativeId, factoryId, recipeName);
 }
 
-/* ---------- 载货 / 卸下 ---------- */
+/* ---------- 载员 / 登车 / 出舱 ---------- */
+/** 载具组件的实例 id（BOARD/DEBARK 的 componentId 槽位）；无 carrier 的条目 = null */
+function carrierIdOf(representativeId: number): number | null {
+  return (
+    entities.get(representativeId)?.carrier?.id ??
+    entityDetails.get(representativeId)?.carrier?.id ??
+    null
+  );
+}
+
 function cargoOf(representativeId: number): Array<{ typeName: string; count: number }> {
-  return entityDetails.get(representativeId)?.carrier?.cargo ?? [];
+  return (
+    entities.get(representativeId)?.carrier?.cargo ??
+    entityDetails.get(representativeId)?.carrier?.cargo ??
+    []
+  );
+}
+
+/** 载具条目下可登车的选中实体数：选中集里的其他实体（载具自身不算乘员） */
+function boardCountOf(representativeId: number): number {
+  const carrierId = carrierIdOf(representativeId);
+  if (carrierId === null) return 0;
+  return selectedIds.value.filter((id) => id !== carrierId && entities.has(id)).length;
+}
+
+function onBoard(representativeId: number): void {
+  const carrierId = carrierIdOf(representativeId);
+  if (carrierId === null) return;
+  commandBoard(carrierId);
+}
+
+function onDebark(representativeId: number): void {
+  const carrierId = carrierIdOf(representativeId);
+  if (carrierId === null) return;
+  commandDebark(carrierId);
 }
 
 /* ---------- 库存（可拖拽转移） ---------- */
@@ -560,8 +593,8 @@ function onEnterPortal(entry: SelectionEntry): void {
           </div>
         </div>
 
-        <!-- Carrier：载货聚合 + 卸下 -->
-        <div v-if="cargoOf(entry.representativeId).length > 0" class="entry-section">
+        <!-- Carrier：载员（实体乘员）+ 登车 / 出舱 -->
+        <div v-if="carrierIdOf(entry.representativeId) !== null" class="entry-section">
           <p class="entry-caption">{{ t("oc.game.panel.carrier") }}</p>
           <p
             v-for="cargo in cargoOf(entry.representativeId)"
@@ -570,12 +603,27 @@ function onEnterPortal(entry: SelectionEntry): void {
           >
             {{ displayNameOfItem(cargo.typeName) }} ×{{ cargo.count }}
           </p>
+          <p
+            v-if="cargoOf(entry.representativeId).length === 0"
+            class="entry-kv"
+          >
+            {{ t("oc.game.panel.carrierEmpty") }}
+          </p>
           <button
+            v-if="cargoOf(entry.representativeId).length > 0"
             type="button"
             class="entry-button"
-            @click="commandUnload(entry.representativeId)"
+            @click="onDebark(entry.representativeId)"
           >
-            {{ t("oc.game.panel.unload") }}
+            {{ t("oc.game.panel.debark") }}
+          </button>
+          <button
+            v-if="boardCountOf(entry.representativeId) > 0"
+            type="button"
+            class="entry-button"
+            @click="onBoard(entry.representativeId)"
+          >
+            {{ t("oc.game.panel.board") }} ×{{ boardCountOf(entry.representativeId) }}
           </button>
         </div>
 

@@ -10,6 +10,13 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The base truck's carrier can be used from the client now. Selecting units and
+  right-clicking a non-hostile entity that carries a carrier boards them (`BOARD`; the
+  carried vehicle itself is never its own rider). A carrier's panel section is always
+  shown, lists its passengers from the live entity row, offers a Board button when
+  other units are selected and a Debark button (`DEBARK`, all passengers step out
+  around the vehicle). The old carrier section only appeared when it had cargo and
+  its Unload button never sent `DEBARK`.
 - The Arsenal — a new 2x2 military factory and the one building that trains units now.
   It assembles every player-faction body: the player, the engineer (`train-engineer`),
   the soldier, the tank, and the base truck. The base truck's missing recipe is added
@@ -161,6 +168,16 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   becomes the new centre.
 
 ### Fixed
+- Boarded passengers keep their owner. The tick's claim cleanup saw a passenger as
+  gone from every chunk (it rides inside the carrier) and released its entity and
+  inventory claims, so a unit that got out of the base truck could not be commanded
+  and its bag could not be a TRANSFER source (403). The server now recognises a body
+  aboard a live carrier and holds its claims; they are released only when the vehicle
+  itself is destroyed with the passengers still aboard (recursively for nested
+  carriers).
+- The carrier panel's Unload button acts on the right data: it used to send `UNLOAD`
+  with only an entity id (the server answered `an inventory id is required`) and never
+  sent `DEBARK`. It now sends `DEBARK` with the carrier component id.
 - The pause / resume / cancel buttons on a building's queue work. The panel sent only
   the host id, and a building host has no queue of its own — the server refused with
   `a building host has no queue of its own: name its factory or builder arm's

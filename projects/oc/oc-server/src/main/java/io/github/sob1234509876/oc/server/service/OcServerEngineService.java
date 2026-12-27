@@ -33,6 +33,7 @@ import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionM
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiTrainOrder;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiCarrierInstance;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
@@ -271,6 +272,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // Engine instance api id to owning player id; populated at player spawn.
     @NonNull
     private Map<@NonNull Long, @NonNull Long> entityOwners = new ConcurrentHashMap<>();
+
+    // Boarded passenger api id to the carrier host api id while the passenger rides. The scan
+    // files a removal key for a boarded body (it left every chunk), which must not cost it its
+    // ownership claim: the claim is what lets the player command it again after debark. A truly
+    // gone host releases its riders' claims (the engine drops a destroyed vehicle's cargo); a
+    // body back in the world drops its stale entry.
+    @NonNull
+    private Map<@NonNull Long, @NonNull Long> carriedPassengerHosts = new ConcurrentHashMap<>();
 
     // Inventory component api id to owning player id; populated when a host's claim covers its
     // components (opening base spawn, claim()). The TRANSFER/LOAD/INSTRUCTION_SET source gate
@@ -617,12 +626,91 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 // id, so only a body that is really gone gives its claim up — the avatar
                 // carries no issuer and could never re-claim, which used to leave the player
                 // unable to command their own unit after one portal crossing.
-                if (resolveEntity(id) == null)
-                    releaseClaims(id);
+                if (resolveEntity(id) != null) {
+                    // Alive in the world again (a chunk crossing, a portal, a debarked rider):
+                    // the claim stays, and no stale "aboard" entry survives.
+                    carriedPassengerHosts.remove(id);
+                    continue;
+                }
+                // Only a body that itself carries a claim needs the carrier walk: an unowned
+                // body (a wild hostile, an orphan) can hold no passenger claim either.
+                if (entityOwners.containsKey(id) || hostInventories.containsKey(id)) {
+                    var host = carrierHostOf(id);
+                    if (host != null) {
+                        // A boarded passenger is out of every chunk but still alive inside the
+                        // carrier: hold its claim so the player can command it again after
+                        // debark. The host's own removal releases it if the vehicle is destroyed
+                        // first.
+                        carriedPassengerHosts.put(id, host);
+                        continue;
+                    }
+                }
+                releaseCarriedPassengers(id);
+                releaseClaims(id);
+                carriedPassengerHosts.remove(id);
             } else if (key.startsWith("building:")) {
                 long id = Long.parseLong(key.substring("building:".length()));
+                releaseCarriedPassengers(id);
                 releaseClaims(id);
             }
+        }
+    }
+
+    // The carrier host (api id) a boarded passenger rides inside, or null when the body is not
+    // aboard any live carrier. The host stands in a loaded chunk, so walking the loaded chunks
+    // finds it; buildings own carriers too and are checked the same way.
+    @Nullable
+    private Long carrierHostOf(long apiEntityId) {
+        var engineId = engineId(apiEntityId);
+        return walkLoadedChunks(chunk -> {
+            for (var entity : OcEngineChunkAccess.entitiesIn(chunk)) {
+                if (carriesPassenger(entity.getCarriers(), engineId))
+                    return apiId(entity.getId());
+            }
+            for (var building : OcEngineChunkAccess.buildingsIn(chunk)) {
+                if (carriesPassenger(building.getCarriers(), engineId))
+                    return apiId(building.getId());
+            }
+            return null;
+        });
+    }
+
+    private static boolean carriesPassenger(
+            @NonNull List<? extends @NonNull OcEngineApiCarrierInstance> carriers,
+            @NonNull String engineId) {
+        for (var raw : carriers) {
+            if (!(raw instanceof OcEngineCarrierInstance carrier))
+                continue;
+            for (var passenger : carrier.getEntities()) {
+                if (engineId.equals(passenger.getId()))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    // A host that is truly gone takes its boarded passengers with it (the engine drops a
+    // destroyed vehicle's cargo), so their claims go too — recursively, for a truck carried by
+    // a truck. A rider that already came back into the world keeps its claim and only loses its
+    // stale entry.
+    private void releaseCarriedPassengers(long hostApiId) {
+        var riders = new ArrayList<Long>();
+        var stale = new ArrayList<Long>();
+
+        for (var entry : carriedPassengerHosts.entrySet()) {
+            if (entry.getValue().longValue() != hostApiId)
+                continue;
+            if (resolveEntity(entry.getKey()) == null)
+                riders.add(entry.getKey());
+            else
+                stale.add(entry.getKey());
+        }
+        for (long rider : stale)
+            carriedPassengerHosts.remove(rider);
+        for (long rider : riders) {
+            carriedPassengerHosts.remove(rider);
+            releaseClaims(rider);
+            releaseCarriedPassengers(rider);
         }
     }
 

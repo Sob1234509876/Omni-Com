@@ -16,14 +16,15 @@ import {
 } from "./state";
 import type { GameBuilding, GameEntity } from "./state";
 import { creativeEnabled, creativePlacing, creativeKillAt, placeCreativeAt } from "./creative";
-import { commandAttack, commandAttackMove, commandBuild, commandEnterPortal, commandMove, ensureCommandableSelection, firstInventoryId, commandTransfer } from "./commands";
+import { commandAttack, commandAttackMove, commandBoard, commandBuild, commandEnterPortal, commandMove, ensureCommandableSelection, firstInventoryId, commandTransfer } from "./commands";
 import { mouseScreen } from "./debug";
 import { i18n } from "../../../i18n";
 import { showInfo } from "../errors";
 
 /**
  * 画布输入：左键点击命中选择（shift 加选；实体 > 传送门 > 建筑）、左键拖拽框选、
- * 右键 MOVE/ATTACK/ENTER_PORTAL（Shift = 追加不打断）、
+ * 右键 MOVE/ATTACK/BOARD/ENTER_PORTAL（Shift = 追加不打断；点到带载具的非敌对实体且
+ * 选中了其他单位 = 让它们登车）、
  * 左键双击空地 ATTACK_MOVE、滚轮以鼠标为中心缩放、边缘滚动状态采集、
  * 建造放置模式（下一左键发 BUILD）、创造放置模式（左键即时落成/生成，右键 Esc 取消；
  * 创造模式下右键目标 = 即时移除）、库存条目 HTML5 拖放到画布单位/建筑 → TRANSFER。
@@ -314,9 +315,19 @@ export function attachGameInput(
     const entityId = hitEntity(world.x, world.y);
     if (entityId !== null) {
       const target = entities.get(entityId);
-      // 点敌方实体 → 全体对它 ATTACK；点己方/其他实体 → 视作移动到该点
+      // 点敌方实体 → 全体对它 ATTACK；点非敌对且带载具的实体 → 选中的其他单位登车；
+      // 其余（含自身不带载具的友好单位）仍视作移动到该点
       if (target !== undefined && HOSTILE_TYPES.has(target.typeName)) {
         commandAttack(entityId, append);
+        return;
+      }
+      // 登车：目标带 carrier，且选中集里还有载具以外的实体（只选载具自己时仍按移动处理）
+      if (
+        target !== undefined &&
+        target.carrier !== null &&
+        selectedIds.value.some((id) => id !== entityId && entities.has(id))
+      ) {
+        commandBoard(target.carrier.id);
         return;
       }
     }
