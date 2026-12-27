@@ -1340,6 +1340,16 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 requireRecipeUser(factory.getType(), recipe.getRecipeUsers(), recipe.getNameKey());
                 var rally = optionalRally(command);
 
+                // The training materials must already sit in the factory owner's input pack: the
+                // advance simply waits while the pack cannot cover the recipe, which used to leave
+                // an unfunded train order stuck at 0% forever with no feedback. Refused here under
+                // the shared 400 contract, like PRODUCE and BUILD.
+                requireOperableHost(factory.getOwner());
+                var input = requireOwnerInventory(factory.getOwner(), true, "factory input");
+                requireCoveredInputs(input, recipe.getInput(), OcEngineAmounts.ONE, recipe.getNameKey(),
+                        " the training materials must sit in the factory owner's input pack - transfer"
+                                + " them there first");
+
                 // One training recipe per order; total work defaults to one work unit (the engine's
                 // default) unless content overrides training times. The order carries the recipe, so
                 // the frame layer can name the trained unit through recipe.getUnit().

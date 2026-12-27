@@ -243,22 +243,22 @@ export function commandTransfer(
 
 /* ---------- 订单队列的暂停/恢复/取消（选中建造者或生产建筑时由面板按钮触发） ---------- */
 
-/** PAUSE_ORDERS：整队列停摆（当前订单冻结、排队不再推进） */
-export function commandPauseOrders(entityId: number): void {
-  void issue("pause-orders", { entityId }, false);
+/** PAUSE_ORDERS：整队列停摆（当前订单冻结、排队不再推进）。componentId = 组件队列（工厂/建造臂）*/
+export function commandPauseOrders(entityId: number, componentId?: number): void {
+  void issue("pause-orders", componentId === undefined ? { entityId } : { entityId, componentId }, false);
 }
 
-/** RESUME_ORDERS：解除暂停，冻结处继续 */
-export function commandResumeOrders(entityId: number): void {
-  void issue("resume-orders", { entityId }, false);
+/** RESUME_ORDERS：解除暂停，冻结处继续。componentId 同上 */
+export function commandResumeOrders(entityId: number, componentId?: number): void {
+  void issue("resume-orders", componentId === undefined ? { entityId } : { entityId, componentId }, false);
 }
 
 /**
  * CANCEL_ORDERS：清空当前与排队（建造取消 = 拆除工地并全额退款到建造者背包；
  * 生产取消 = 当前批次材料退回建筑库存；排队未开工的直接移除）。
  */
-export function commandCancelOrders(entityId: number): void {
-  void issue("cancel-orders", { entityId }, false);
+export function commandCancelOrders(entityId: number, componentId?: number): void {
+  void issue("cancel-orders", componentId === undefined ? { entityId } : { entityId, componentId }, false);
 }
 
 /* ---------- 建造（放置模式结束后由画布左键触发） ---------- */

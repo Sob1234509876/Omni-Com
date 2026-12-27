@@ -25,7 +25,7 @@ public final class OcTestTrainSoldierRecipe {
         trainSoldier.getInput()
                 .add(OcEngineItemStack.of(context.get(OcTestIronIngotItem.class, OcEngineItem.class),
                         OcEngineAmounts.natural(3L)));
-        trainSoldier.getRecipeUsers().add(context.get(OcTestSmelterAssembler.class, OcEngineFactory.class));
+        trainSoldier.getRecipeUsers().add(context.get(OcTestWarehouseAssembler.class, OcEngineFactory.class));
         return context.put(OcTestTrainSoldierRecipe.class, trainSoldier);
     }
 }

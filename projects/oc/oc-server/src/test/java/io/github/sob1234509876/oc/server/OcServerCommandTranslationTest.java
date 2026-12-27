@@ -452,6 +452,33 @@ class OcServerCommandTranslationTest {
     }
 
     @Test
+    @DisplayName("TRAIN 缺训练材料拒绝（400）：订单在命令处被拒，不留在队列里停在 0%")
+    void trainWithoutInputsRejected() {
+        var fx = fixture();
+        var worker = spawnFactory(fx, 2, 2);
+        var train = fx.playerRecipe();
+        // Give the recipe a cost the factory owner's empty bag cannot cover.
+        var ore = (OcEngineItem) fx.engine.registryOf(OcEngineApiItem.class).get(OcEngine.IRON_ORE_ITEM_KEY);
+        train.getInput().add(io.github.sob1234509876.oc.engine.gt.OcEngineItemStack.of(
+                ore, OcGggBigIntegerNumber.of(BigInteger.valueOf(2L))));
+
+        var command = fx.command(OcServerApiCommandType.TRAIN);
+        command.setComponentId(OcServerEngineService.apiId(worker.getFactories().get(0).getId()));
+        command.setRecipeName(OcServerTestContent.PLAYER_RECIPE_KEY);
+        var rejected = assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(command));
+        assertEquals(400, rejected.getStatus());
+        assertTrue(rejected.getMessage().contains("insufficient inputs for "
+                        + OcServerTestContent.PLAYER_RECIPE_KEY),
+                "the refusal names the recipe and the shortfall: " + rejected.getMessage());
+        assertTrue(worker.getFactories().get(0).getOrderQueue().isEmpty(),
+                "nothing was queued by the refused command");
+
+        stockOre(fx, worker.getInventories().get(0), 2L);
+        assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(command));
+    }
+
+    @Test
     @DisplayName("PRODUCE 产成 OcEngineProductionOrder 入 factory 队列，配方与数量正确")
     void produceTranslatesToProductionOrder() {
         var fx = fixture();

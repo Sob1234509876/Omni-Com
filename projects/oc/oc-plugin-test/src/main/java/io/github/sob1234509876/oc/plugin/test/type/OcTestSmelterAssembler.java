@@ -4,9 +4,9 @@ import io.github.sob1234509876.oc.engine.OcEngineAmounts;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import lombok.NonNull;
 
-// The smelter's assembly line: the factory component the heavy metal recipes (smelting,
-// tank and soldier assembly) hang on. A shared component definition, not a registry entry
-// of its own.
+// The smelter's assembly line: the factory component the smelting recipe hangs on — the
+// smelter only smelts; unit assembly lives on the warehouse assembler. A shared component
+// definition, not a registry entry of its own.
 public final class OcTestSmelterAssembler {
 
     public static final String KEY = "oc.testplugin.factory.smelter-assembler";

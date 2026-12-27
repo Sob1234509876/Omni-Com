@@ -258,7 +258,14 @@ const PRODUCTION_ORDER_TYPES = new Set(["build", "produce", "train"]);
  *  （null = 无法寻址宿主，只显示进度不出按钮） */
 interface OrderView {
   snapshot: OcOrderSnapshot | null;
+  /** 队列宿主（实体或建筑 id）：暂停/恢复/取消命令的 entityId 槽位 */
   controlTargetId: number | null;
+  /**
+   * 组件队列的 componentId 槽位（工厂帧 hostId = 工厂组件 id；建造臂帧 hostId = 实体宿主的
+   * 实体 id 或建筑宿主的建造臂组件 id）：带 componentId 时服务端按「宿主 + 组件」寻址，建筑宿主
+   * 不带 componentId 会被 400 拒绝（「a building host has no queue of its own」）。
+   */
+  controlComponentId: number | null;
 }
 
 /**
@@ -272,7 +279,7 @@ interface OrderView {
  */
 function orderView(entry: SelectionEntry): OrderView {
   void uiVersion.value; // 快照 Map 非响应式：依赖 uiVersion bump 触发重算
-  if (entry.isPortal) return { snapshot: null, controlTargetId: null };
+  if (entry.isPortal) return { snapshot: null, controlTargetId: null, controlComponentId: null };
   const rep = entry.representativeId;
   const building = entry.isBuilding ? buildings.get(rep) : undefined;
   if (building !== undefined && building.isBuilding) {
@@ -289,23 +296,30 @@ function orderView(entry: SelectionEntry): OrderView {
         continue;
       }
       if (Math.hypot(current.destinationX - cx, current.destinationY - cy) > 0.5) continue;
-      return { snapshot, controlTargetId: entities.has(hostId) ? hostId : null };
+      if (entities.has(hostId)) {
+        // 实体宿主的建造臂：帧 hostId = 宿主实体 id，组件 = 该实体的建造臂
+        return { snapshot, controlTargetId: hostId,
+          controlComponentId: entities.get(hostId)?.builder?.id ?? null };
+      }
+      // 建筑宿主的建造臂：帧 hostId = 建造臂组件 id，宿主 = 这栋施工中的建筑
+      return { snapshot, controlTargetId: rep, controlComponentId: hostId };
     }
-    return { snapshot: null, controlTargetId: null };
+    return { snapshot: null, controlTargetId: null, controlComponentId: null };
   }
   // 有活儿的那条队列优先：建造臂 → 工厂 → 实体自身
   if (!entry.isBuilding) {
     const built = componentOrderSnapshots.get(rep);
     if (built !== undefined && built.current !== null) {
-      return { snapshot: built, controlTargetId: rep };
+      return { snapshot: built, controlTargetId: rep,
+        controlComponentId: entities.get(rep)?.builder?.id ?? null };
     }
   }
   const factoryId = factoryComponentIdOf(entry);
   const produced = factoryId === undefined ? undefined : componentOrderSnapshots.get(factoryId);
   if (produced !== undefined && produced.current !== null) {
-    return { snapshot: produced, controlTargetId: rep };
+    return { snapshot: produced, controlTargetId: rep, controlComponentId: factoryId ?? null };
   }
-  return { snapshot: orderSnapshots.get(rep) ?? null, controlTargetId: rep };
+  return { snapshot: orderSnapshots.get(rep) ?? null, controlTargetId: rep, controlComponentId: null };
 }
 
 function orderControlsVisible(view: OrderView): boolean {
@@ -322,13 +336,14 @@ function orderPaused(view: OrderView): boolean {
 /** 暂停/恢复只对可寻址的宿主发（controlTargetId = null 时按钮不渲染，这里再兜一层） */
 function toggleOrderPause(view: OrderView): void {
   if (view.controlTargetId === null) return;
-  if (orderPaused(view)) commandResumeOrders(view.controlTargetId);
-  else commandPauseOrders(view.controlTargetId);
+  const componentId = view.controlComponentId ?? undefined;
+  if (orderPaused(view)) commandResumeOrders(view.controlTargetId, componentId);
+  else commandPauseOrders(view.controlTargetId, componentId);
 }
 
 function cancelOrders(view: OrderView): void {
   if (view.controlTargetId === null) return;
-  commandCancelOrders(view.controlTargetId);
+  commandCancelOrders(view.controlTargetId, view.controlComponentId ?? undefined);
 }
 
 /* ---------- 已放置传送门（面板只读） ---------- */

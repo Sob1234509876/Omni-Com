@@ -328,8 +328,8 @@ class OcTestContentRegistrationTest {
                         trainTank.getInput().get(0)).getType().getNameKey());
         assertSame(OcTestSupport.entity(engine, OcTestContentFactory.TANK_ENTITY_KEY),
                 trainTank.getUnit());
-        assertEquals(1, trainTank.getRecipeUsers().size(), "the smelter assembles tanks");
-        assertEquals("oc.testplugin.factory.smelter-assembler",
+        assertEquals(1, trainTank.getRecipeUsers().size(), "the warehouse assembles tanks");
+        assertEquals("oc.testplugin.factory.warehouse-assembler",
                 trainTank.getRecipeUsers().get(0).getNameKey());
 
         // build-warehouse/smelter/iron-mine/turret-post; train-player/engineer/tank/soldier
