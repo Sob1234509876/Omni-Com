@@ -36,6 +36,7 @@ import * as chunks from "../game/chunks";
 import { CHUNK_TILES, ENTITY_CHANGED_BATCH_CAP } from "../game/constants";
 import { gameCamera } from "../game/camera";
 import { startPingLoop, stopPingLoop } from "../game/debug";
+import { startCloseGuard, stopCloseGuard } from "../game/closeGuard";
 import * as ordersCache from "../game/orders";
 import * as registry from "../game/registry";
 import { loadContentTexts, resetContentTexts } from "../game/i18n";
@@ -454,6 +455,7 @@ async function enterWorld(): Promise<void> {
 /* ---------- 生命周期 ---------- */
 onMounted(() => {
   void boot();
+  startCloseGuard();
   entityPollTimer = window.setInterval(
     () => void pollEntities(),
     ENTITY_POLL_INTERVAL_MS,
@@ -471,15 +473,18 @@ onActivated(() => {
     ensureEventBus(() => (session.isLoggedIn ? eventBusUrl(session.jwt) : null));
     subscribe(currentDimensionId.value);
     startPingLoop();
+    startCloseGuard();
   }
 });
 
 onDeactivated(() => {
   stopPingLoop();
+  stopCloseGuard();
 });
 
 onUnmounted(() => {
   stopPingLoop();
+  stopCloseGuard();
   if (avatarPollTimer !== null) {
     window.clearInterval(avatarPollTimer);
     avatarPollTimer = null;

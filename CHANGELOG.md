@@ -10,6 +10,13 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The OC world page no longer closes on an accidental Ctrl+W (Cmd+W on
+  Mac). A capture-phase keydown handler swallows it and shows a hint;
+  because Chrome does not honour that for Ctrl+W, a `beforeunload` guard
+  is armed while the world page is active too — the browser then asks
+  before leaving. Both are removed when the page is deactivated (KeepAlive
+  or unmount), so other pages and deliberate navigation are unaffected.
+
 - Creative mode. The engine registers a second built-in body,
   `oc.engine.entity.creative-player` (`OcEngineApiEntity.CREATIVE_PLAYER_ENTITY_KEY`,
   `OcEngine.CREATIVE_PLAYER_ENTITY_KEY`): invulnerable, a pack of `BEYOND` slots, a

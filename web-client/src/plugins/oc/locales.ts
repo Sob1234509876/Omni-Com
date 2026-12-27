@@ -36,6 +36,9 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         creative: "V 打开创造模式面板：搜索后获得物品、即时放置建筑、按数量生成单位；创造模式下化身替换为创造体，右键点击单位/建筑 = 立即移除。",
         debug: "F3 打开调试浮层（服务器 / 延迟 / 引擎 / 地图 / 维度 / 坐标）。",
       },
+      guard: {
+        ctrlW: "已拦截 Ctrl+W：世界页请用右上角关闭或先离开本页",
+      },
       radar: { title: "雷达（以相机为中心；含地块色与路标）" },
       waypoints: {
         mapTitle: "旅行地图",
@@ -213,6 +216,9 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         map: "J opens the travel map (wheel zooms, drag pans; right-click = move the view or create a waypoint, all waypoints listed on the left); B creates a waypoint at the cursor.",
         creative: "V opens the creative panel: search to give items, place buildings instantly, spawn units by count; while enabled your avatar becomes the creative body and right-clicking a unit/building removes it instantly.",
         debug: "F3 opens the debug overlay (server / ping / engine / map / dimension / position).",
+      },
+      guard: {
+        ctrlW: "Ctrl+W intercepted: leave the world page first, or use the browser controls",
       },
       radar: { title: "Radar (camera-centered; terrain colors and waypoints included)" },
       waypoints: {
