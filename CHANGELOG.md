@@ -11,9 +11,10 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 
 ### Added
 - Units carry an explicit `crewSize` hold weight now (a Googology `OcGggIntegerNumber`
-  natural number field on the entity type, next to the existing generic `size`, which
-  stays in place). The boarding capacity check and the debark release read `crewSize`
-  instead of the generic size. Content weights: tank 50, soldier 5, player 5, engineer
+  natural number field on the entity type; `size` stays the unit's collision volume and
+  `crewSize` is the separate carrier-slot weight). The boarding capacity check and the
+  debark release read `crewSize` instead of `size`. Content weights: tank 50, soldier 5,
+  player 5, engineer
   5, base truck 1000; the 100-slot truck bed therefore holds two tanks or twenty
   soldiers and never a base truck — a truck-into-truck boarding order is dropped at
   the capacity check like any other full-bed request. Types that set no weight default

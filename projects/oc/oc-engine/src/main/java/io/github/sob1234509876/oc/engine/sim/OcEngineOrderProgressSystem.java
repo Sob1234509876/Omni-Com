@@ -1048,7 +1048,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             return;
         }
         // In contact range: the carrier's free space and the tag filter decide. A unit's hold
-        // weight is its crewSize (tank 50, soldier 5, base truck 1000), not the generic size.
+        // weight is its crewSize (tank 50, soldier 5, base truck 1000), not the collision size.
         OcGggIntegerNumber crewSize = OcEngineAmounts.natural(entity.getType().getCrewSize());
         OcGggIntegerNumber free = OcEngineAmounts.subtractClamped(
                 OcEngineAmounts.natural(carrier.getType().getMaxSize()),

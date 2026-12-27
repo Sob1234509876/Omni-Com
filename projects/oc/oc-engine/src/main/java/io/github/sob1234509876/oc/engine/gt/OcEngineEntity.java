@@ -53,7 +53,8 @@ public class OcEngineEntity implements OcEngineApiEntity {
 
     private double radius = 0.3d;
 
-    // The generic type size; carrier hold space reads crewSize below.
+    // The unit's collision volume; carrier hold space reads crewSize below (the two are
+    // separate: size is the body's collision footprint, crewSize its crew-slot weight).
     @NonNull
     private OcGggIntegerNumber size = OcEngineAmounts.ONE;
 

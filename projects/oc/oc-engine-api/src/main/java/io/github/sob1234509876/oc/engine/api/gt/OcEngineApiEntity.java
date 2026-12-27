@@ -69,13 +69,14 @@ public interface OcEngineApiEntity extends OcEngineApiTypeAncestor,
 
     double getRadius();
 
+    // The unit's collision volume (independent of the carrier hold weight below).
     @NonNull
     OcGggIntegerNumber getSize();
 
     // The space one instance takes inside a carrier's hold (crew slots). A carrier compares the
     // sum of its passengers' crewSize against its own maxSize; this is independent of the
-    // generic size above. Content sets the real weights (tank 50, soldier 5, base truck 1000);
-    // the default is one slot so an unconfigured type stays boardable.
+    // collision volume above. Content sets the real weights (tank 50, soldier 5, base truck
+    // 1000); the default is one slot so an unconfigured type stays boardable.
     @NonNull
     OcGggIntegerNumber getCrewSize();
 

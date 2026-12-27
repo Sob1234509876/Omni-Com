@@ -37,7 +37,7 @@ class OcEngineCarrierTest {
         }
     }
 
-    // An entity type with the given carrier hold weight (crewSize); its generic size stays 1.
+    // An entity type with the given carrier hold weight (crewSize); its collision size stays 1.
     private static OcEngineEntity crewType(String name, long crewSize) {
         OcEngineEntity type = OcEngineTestSupport.entity(name);
         type.setCrewSize(OcEngineAmounts.natural(crewSize));
