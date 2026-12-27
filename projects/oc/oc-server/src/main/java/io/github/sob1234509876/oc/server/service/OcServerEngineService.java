@@ -25,6 +25,8 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecip
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiEntityRecipe;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiProductionOrder;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactory;
+import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiTypeAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
 import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
@@ -1335,6 +1337,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var factory = requireComponent(command.getComponentId(), OcEngineFactoryInstance.class, "factory");
                 requireOwnedOwner(factory.getOwner(), command.getPlayerId());
                 var recipe = requireEntityRecipe(command.getRecipeName());
+                requireRecipeUser(factory.getType(), recipe.getRecipeUsers(), recipe.getNameKey());
                 var rally = optionalRally(command);
 
                 // One training recipe per order; total work defaults to one work unit (the engine's
@@ -1347,6 +1350,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 requireOwnedOwner(factory.getOwner(), command.getPlayerId());
                 requireOperableHost(factory.getOwner());
                 var recipe = requireRecipe(command.getRecipeName());
+                requireRecipeUser(factory.getType(), recipe.getRecipeUsers(), recipe.getNameKey());
                 var amount = requireNatural(command.getAmount());
                 var output = requireOwnerInventory(factory.getOwner(), false, "factory output");
                 var input = requireOwnerInventory(factory.getOwner(), true, "factory input");
@@ -3415,6 +3419,24 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // answered 500 whenever a request landed while a chunk loaded or a body crossed a border
     // (forty of them in one play session, every one from resolveBuilding).
 
+    // A recipe that names its users may only run on them: TRAIN and PRODUCE refuse a factory
+    // type the recipe does not list (the client hides those recipes too, this is the server
+    // side of the same rule). A recipe naming no users at all is open — older content and the
+    // lean test content lean on it.
+    private static void requireRecipeUser(@NonNull OcEngineApiFactory factoryType,
+            @NonNull Iterable<? extends @NonNull OcEngineApiTypeAncestor> users,
+            @NonNull String recipeKey) {
+        boolean declared = false;
+        for (var user : users) {
+            declared = true;
+            if (user.getNameKey().equals(factoryType.getNameKey()))
+                return;
+        }
+        if (declared)
+            throw OcServerCommandRejected.badRequest("recipe " + recipeKey
+                    + " cannot run on factory " + factoryType.getNameKey());
+    }
+
     private static final int RESOLVE_ATTEMPTS = 8;
 
     // Runs the visitor over every loaded chunk; restarts the whole walk when the tick thread
@@ -3834,6 +3856,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var first = (OcEngineFactoryInstance) factories.get(0);
         var summary = new OcServerApiEntity.Factory();
         summary.setId(apiId(first.getId()));
+        summary.setTypeName(first.getType().getNameKey());
         summary.setBatchSize(decimal(first.getType().getBatchSize()));
         summary.setSpeedMultiplier(decimal(first.getType().getSpeedMultiplier()));
         summary.setRecipeName(executingRecipeName(first));

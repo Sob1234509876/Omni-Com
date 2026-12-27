@@ -13,7 +13,7 @@ import type { OcRegistryEntry, OcRegistryKind } from "../api/types";
 
 export interface RegistryCaps {
   /** 工厂组件提示（batchSize/speedMultiplier 数值可能超 long → 保字符串展示） */
-  factory?: { id?: number; batchSize?: string; speedMultiplier?: string };
+  factory?: { id?: number; typeName?: string; batchSize?: string; speedMultiplier?: string };
   carrier?: boolean;
   inventory?: boolean;
   /** 两帧循环动画标记 */
@@ -168,6 +168,22 @@ export function recipes(category?: string): OcRegistryEntry[] {
     return tagged.length > 0 ? tagged : all;
   }
   return tagged;
+}
+
+/**
+ * 某工厂类型实际能执行的配方：recipe 条目带 recipeUsers（能执行它的工厂类型注册名）时只保留
+ * 列出该类型的；条目没带 recipeUsers、或调用方给不出工厂类型（旧服务端 / 建造配方的建造臂）
+ * 时不过滤。返回空数组表示这个工厂没有可执行的该类配方——调用方据此隐藏对应操作区。
+ */
+export function recipesFor(category: string, factoryType: string | null | undefined): OcRegistryEntry[] {
+  const all = recipes(category);
+  if (factoryType === null || factoryType === undefined || factoryType === "") return all;
+  return all.filter(
+    (entry) =>
+      entry.recipeUsers === undefined ||
+      entry.recipeUsers.length === 0 ||
+      entry.recipeUsers.includes(factoryType),
+  );
 }
 
 /* ---------- 宽松能力嗅探 ---------- */

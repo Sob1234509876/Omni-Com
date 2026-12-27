@@ -9,6 +9,7 @@ import io.github.sob1234509876.oc.engine.OcEngineInventoryAccess;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
+import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
 import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.gt.OcEngineAction;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
@@ -353,6 +354,59 @@ class OcServerCommandTranslationTest {
         miss.setY(20.5);
         var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(miss));
         assertEquals(404, rejected.getStatus());
+    }
+
+    @Test
+    @DisplayName("配方使用者：投影带 recipeUsers；工厂不在使用者列表里时 TRAIN / PRODUCE 被 400 拒绝")
+    void recipesNameTheirUsersAndOtherFactoriesAreRefused() {
+        var fx = fixture();
+        var worker = spawnFactory(fx, 2, 2);
+        var factory = worker.getFactories().get(0);
+        var train = fx.playerRecipe();
+        var smelt = (OcEngineApiRecipe) fx.engine.registryOf(OcEngineApiRecipe.class)
+                .get(OcServerTestContent.SMELT_IRON_RECIPE_KEY);
+
+        // The assembler the fixtures spawn carries this type key; declaring it as the recipe's user
+        // makes the registry projection name it and the TRAIN command accept it.
+        var assemblerType = new OcEngineFactory("assembler", "test factory", 0L);
+        train.getRecipeUsers().clear();
+        train.getRecipeUsers().add(assemblerType);
+        var trainReady = fx.command(OcServerApiCommandType.TRAIN);
+        trainReady.setComponentId(OcServerEngineService.apiId(factory.getId()));
+        trainReady.setRecipeName(OcServerTestContent.PLAYER_RECIPE_KEY);
+        assertInstanceOf(OcEngineTrainOrder.class, fx.engineService.submitCommand(trainReady));
+        var entries = new OcServerContentService(fx.engine).registry("recipe", "zh-CN").getBody();
+        assertNotNull(entries);
+        var trainEntry = entries.stream().filter(e -> e.getName().equals(OcServerTestContent.PLAYER_RECIPE_KEY))
+                .findFirst().orElseThrow();
+        assertEquals(List.of("assembler"), trainEntry.getRecipeUsers(),
+                "the recipe names the assembler factory type as its user");
+
+        // A factory type the recipe does not name is refused for both families.
+        var stranger = new OcEngineFactory("oc.servertest.factory.stranger",
+                "oc.servertest.factory.stranger.description", 0L);
+        train.getRecipeUsers().clear();
+        train.getRecipeUsers().add(stranger);
+        var trainCommand = fx.command(OcServerApiCommandType.TRAIN);
+        trainCommand.setComponentId(OcServerEngineService.apiId(factory.getId()));
+        trainCommand.setRecipeName(OcServerTestContent.PLAYER_RECIPE_KEY);
+        var trainRejected = assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(trainCommand));
+        assertEquals(400, trainRejected.getStatus());
+        assertTrue(trainRejected.getMessage().contains("cannot run on factory"),
+                "the refusal names the recipe rule: " + trainRejected.getMessage());
+
+        smelt.getRecipeUsers().clear();
+        smelt.getRecipeUsers().add(stranger);
+        stockOre(fx, worker.getInventories().get(0), 2L);
+        var produce = fx.command(OcServerApiCommandType.PRODUCE);
+        produce.setComponentId(OcServerEngineService.apiId(factory.getId()));
+        produce.setRecipeName(OcServerTestContent.SMELT_IRON_RECIPE_KEY);
+        produce.setAmount("1");
+        var produceRejected = assertThrows(OcServerCommandRejected.class,
+                () -> fx.engineService.submitCommand(produce));
+        assertEquals(400, produceRejected.getStatus());
+        assertTrue(produceRejected.getMessage().contains("cannot run on factory"));
     }
 
     @Test

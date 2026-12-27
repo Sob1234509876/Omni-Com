@@ -10,6 +10,16 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- A factory offers only the recipes it can actually run. Recipe registry entries
+  carry `recipeUsers` (the factory type keys for produce/train, builder arm keys
+  for build); factory details in entity/building rows carry `typeName`. The
+  client's produce/train pickers filter by the selected factory's type and hide a
+  section entirely when nothing is left (the smelter no longer offers training a
+  player — the warehouse assembler and the smelter assembler each train their own
+  bodies), and `TRAIN`/`PRODUCE` refuse a recipe naming another factory type with
+  400 `recipe <key> cannot run on factory <type>`. A recipe naming no users at
+  all stays open (older content).
+
 - A chase at a goal beyond the planning radius (48 tiles) no longer starts as a straight march. The straight shortcut is gone: such a goal is approached in detour legs from the start — A* towards a middle point on the way, re-planned when the leg runs out — and A* directly once the goal is within the radius. A straight route is now given only when the ground in a straight line is clear (line of sight) or the walker stands on impassable ground.
 - A chase at a far target gets a detour even when the straight line to it is all water or rock. The detour's middle point used to be sampled only along that line (three reaches, 0 degrees), so where the line crossed a lake every candidate was water, no detour was found, and the straight fallback marched the chaser into the shore for good. Candidates now fan out to both sides of the line (15 degrees a step up to 120), three reaches each, nearest heading first; the first walkable one A* reaches becomes the leg.
 - A chase at a goal beyond the planning radius goes straight at it only when the ground in a straight line is clear. The far goal is now searched directly with A* (a larger expansion budget, 131072, because the passability probe loads chunks on demand) instead of the old straight march plus the fan-shaped detour only; the detour legs remain as the fallback when that search fails, and the straight march only when no route at all is found (the stall budget then ends the order). Remaining straight routes are: clear line of sight, the walker standing on impassable ground, and that last-resort fallback.

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { displayNameOf, recipes } from "../game/registry";
+import { displayNameOf, recipes, recipesFor } from "../game/registry";
 import { showInfo } from "../errors";
 
 /**
@@ -13,6 +13,8 @@ const props = defineProps<{
   /** 配方类别（produce/train/build） */
   category: string;
   kind: "item" | "entity" | "building";
+  /** 工厂组件类型注册名：带上就只列该工厂能执行的配方（条目 recipeUsers 过滤） */
+  factoryType?: string | null;
 }>();
 
 const emit = defineEmits<{ pick: [recipeName: string] }>();
@@ -22,7 +24,7 @@ const search = ref("");
 
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase();
-  const all = recipes(props.category);
+  const all = recipesFor(props.category, props.factoryType);
   return all
     .filter(
       (entry) =>

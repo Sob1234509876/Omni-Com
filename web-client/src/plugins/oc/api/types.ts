@@ -71,6 +71,11 @@ export interface OcRegistryEntry {
   category?: string;
   /** 配方材料行（item 注册名 + 精确数量字符串；仅 recipe kind 携带） */
   inputs?: Array<{ name: string; amount: string }>;
+  /**
+   * 能执行该配方的类型注册名（工厂类型键；produce/train；建造配方为建造臂类型键）。工厂只应
+   * 提供列出自己的配方；缺席（旧服务端 / 未声明使用者）视为不限。
+   */
+  recipeUsers?: string[];
 }
 
 /** GET /private/oc/player（OcApiPlayer，首次调用触发服务端生成 avatar 实体） */
@@ -100,6 +105,8 @@ export interface OcPlayerEntity {
  */
 export interface OcFactoryDetail {
   id: number;
+  /** 工厂组件类型注册名：决定它实际能执行哪些配方（配方条目的 recipeUsers）；旧服务端缺席 */
+  typeName?: string;
   batchSize: string;
   speedMultiplier: string;
   recipeName: string | null;

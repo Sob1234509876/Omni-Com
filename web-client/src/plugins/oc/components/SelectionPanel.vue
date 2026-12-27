@@ -21,7 +21,7 @@ import {
   entities,
   buildings,
 } from "../game/state";
-import { capsOfType, displayNameOfItem, displayNameOfKey, displayNameOfType, itemCapsOf } from "../game/registry";
+import { capsOfType, displayNameOfItem, displayNameOfKey, displayNameOfType, itemCapsOf, recipesFor } from "../game/registry";
 import { resolveTextureUrl } from "../game/textures";
 import {
   commandPortal,
@@ -135,6 +135,22 @@ function factoryComponentIdOf(entry: SelectionEntry): number | undefined {
     entityDetails.get(entry.representativeId)?.factory?.id ??
     factoryInfo(entry.typeName, entry.representativeId)?.id
   );
+}
+
+/**
+ * 该条目工厂组件的类型注册名（决定它实际能执行哪些配方）：实体读工厂详情槽位，建筑读建筑行
+ * 工厂详情（回退类型槽位）。拿不到返回 null（旧服务端不带 typeName：不按使用者过滤）。
+ */
+function factoryTypeOf(entry: SelectionEntry): string | null {
+  const factory = entry.isBuilding
+    ? (buildingFactoryOf(entry.representativeId) ?? factoryInfo(entry.typeName, entry.representativeId))
+    : factoryInfo(entry.typeName, entry.representativeId);
+  return factory?.typeName ?? null;
+}
+
+/** 该条目工厂是否真的有可执行的某类配方：没有就不显示对应的生产/训练操作区 */
+function hasRecipes(entry: SelectionEntry, category: "produce" | "train"): boolean {
+  return recipesFor(category, factoryTypeOf(entry)).length > 0;
 }
 
 function onProduce(entry: SelectionEntry, recipeName: string | null): void {
@@ -441,10 +457,11 @@ function onEnterPortal(entry: SelectionEntry): void {
             batchSize: {{ factoryInfo(entry.typeName, entry.representativeId)?.batchSize ?? "-" }}
             · speedMultiplier: {{ factoryInfo(entry.typeName, entry.representativeId)?.speedMultiplier ?? "-" }}
           </p>
-          <div class="entry-row">
+          <div v-if="hasRecipes(entry, 'produce')" class="entry-row">
             <RecipePicker
               category="produce"
               kind="item"
+              :factory-type="factoryTypeOf(entry)"
               @pick="produceRecipe[entry.typeName] = $event"
             />
             <input
@@ -461,10 +478,11 @@ function onEnterPortal(entry: SelectionEntry): void {
               {{ t("oc.game.panel.produce") }}
             </button>
           </div>
-          <div class="entry-row">
+          <div v-if="hasRecipes(entry, 'train')" class="entry-row">
             <RecipePicker
               category="train"
               kind="entity"
+              :factory-type="factoryTypeOf(entry)"
               @pick="trainRecipe[entry.typeName] = $event"
             />
             <button
@@ -488,10 +506,11 @@ function onEnterPortal(entry: SelectionEntry): void {
             batchSize: {{ buildingFactoryOf(entry.representativeId)?.batchSize ?? "-" }}
             · speedMultiplier: {{ buildingFactoryOf(entry.representativeId)?.speedMultiplier ?? "-" }}
           </p>
-          <div class="entry-row">
+          <div v-if="hasRecipes(entry, 'produce')" class="entry-row">
             <RecipePicker
               category="produce"
               kind="item"
+              :factory-type="factoryTypeOf(entry)"
               @pick="produceRecipe[entry.typeName] = $event"
             />
             <input
@@ -508,10 +527,11 @@ function onEnterPortal(entry: SelectionEntry): void {
               {{ t("oc.game.panel.produce") }}
             </button>
           </div>
-          <div class="entry-row">
+          <div v-if="hasRecipes(entry, 'train')" class="entry-row">
             <RecipePicker
               category="train"
               kind="entity"
+              :factory-type="factoryTypeOf(entry)"
               @pick="trainRecipe[entry.typeName] = $event"
             />
             <button

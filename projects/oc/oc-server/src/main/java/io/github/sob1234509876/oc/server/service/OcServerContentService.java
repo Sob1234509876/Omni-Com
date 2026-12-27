@@ -231,24 +231,40 @@ public class OcServerContentService {
                 var entry = entryOf(recipe, languageBundle);
                 entry.setCategory("produce");
                 entry.setInputs(inputsOf(recipe.getInput()));
+                entry.setRecipeUsers(usersOf(recipe.getRecipeUsers()));
                 out.add(entry);
             }
             for (var recipe : engine.registryOf(OcEngineApiEntityRecipe.class).values()) {
                 var entry = entryOf(recipe, languageBundle);
                 entry.setCategory("train");
                 entry.setInputs(inputsOf(recipe.getInput()));
+                entry.setRecipeUsers(usersOf(recipe.getRecipeUsers()));
                 out.add(entry);
             }
             for (var recipe : engine.registryOf(OcEngineApiBuildRecipe.class).values()) {
                 var entry = entryOf(recipe, languageBundle);
                 entry.setCategory("build");
                 entry.setInputs(inputsOf(recipe.getInput()));
+                entry.setRecipeUsers(usersOf(recipe.getRecipeUsers()));
                 out.add(entry);
             }
         } else {
             throw OcServerCommandRejected.badRequest("Unknown registry kind");
         }
 
+        return out;
+    }
+
+    // The recipe's declared users as registry keys (factory type keys for produce/train, builder
+    // arm type keys for build): the client offers a recipe only to the factories listing it, and
+    // the TRAIN/PRODUCE commands refuse a factory the recipe does not name.
+    @NonNull
+    private static List<@NonNull String> usersOf(
+            @NonNull Iterable<? extends @NonNull OcEngineApiTypeAncestor> users) {
+        var out = new ArrayList<@NonNull String>();
+        for (var user : users) {
+            out.add(user.getNameKey());
+        }
         return out;
     }
 

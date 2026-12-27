@@ -6,6 +6,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 // One GET /public/oc/registry entry: the registry value's identity projection (name,
 // displayName, description, creationTime) plus the optional texture/icon links. name stays the
 // registration name (the type's nameKey, the client's capability sniffing matches on it);
@@ -37,6 +39,7 @@ public class OcRegistryEntry {
     public static final String DECELERATION_SPEED_FIELD = "decelerationSpeed";
     public static final String ROTATION_SPEED_FIELD = "rotationSpeed";
     public static final String CATEGORY_FIELD = "category";
+    public static final String RECIPE_USERS_FIELD = "recipeUsers";
     public static final String TURRET_RANGE_FIELD = "turretRange";
 
     @NonNull
@@ -77,6 +80,12 @@ public class OcRegistryEntry {
     // filter's exact-match key. Absent on every other kind.
     @Nullable
     private String category;
+
+    // The types allowed to run this recipe: factory type keys for produce/train recipes, builder
+    // arm type keys for build recipes. A factory offers only the recipes listing it; absent on
+    // non-recipe entries and on an older server.
+    @Nullable
+    private List<@NonNull String> recipeUsers;
 
     // The recipe's input rows (item registry key + exact amount string); present on recipe
     // entries, absent elsewhere. The client renders the cost list and pre-checks the payer's

@@ -105,9 +105,14 @@ public class OcServerApiEntity implements OcInstanceView {
         public static final String BATCH_SIZE_FIELD = "batchSize";
         public static final String SPEED_MULTIPLIER_FIELD = "speedMultiplier";
         public static final String RECIPE_NAME_FIELD = "recipeName";
+        public static final String TYPE_NAME_FIELD = "typeName";
 
         // The component instance id — the PRODUCE/TRAIN command's componentId slot.
         private long id;
+        // The factory component's type registry key: which recipes this factory may run (the
+        // registry recipe entries' recipeUsers list names it).
+        @Nullable
+        private String typeName;
         @NonNull
         private String batchSize;
         @NonNull
