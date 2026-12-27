@@ -466,33 +466,45 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         adoptRoute(chase, dimension, waypoints, goalTileX, goalTileY, false);
     }
 
-    // The detour leg of a goal beyond the planning radius: A* towards the tile on the line to
-    // the goal at a fraction of the planning radius, the farthest fraction first, skipping a
-    // middle point that is not walkable ground. Whether a detour was laid (and installed).
+    // The detour leg of a goal beyond the planning radius: A* towards a middle point on the way
+    // to the goal. The straight line to the goal is only the first candidate: with a lake or a
+    // wall between, every point on it is water or rock, and the old straight-only sampling gave
+    // the chaser no detour at all — it marched straight into the shore and stayed there. The
+    // candidates therefore fan out to both sides of the line (15 by 15 degrees up to 120), each
+    // tried at three reaches (3/4, 1/2, 1/4 of the planning radius), nearest heading first; the
+    // first walkable candidate A* can reach becomes the leg. Whether one was laid (and installed).
     private boolean planDetour(@NonNull OcEngine engine, @NonNull OcEngineDimension dimension,
             @NonNull Chase chase, @NonNull OcEnginePathFinder.OcEnginePassability passability,
             int startX, int startY, double goalX, double goalY, double dist) {
-        double dirX = (goalX - (startX + 0.5d)) / dist;
-        double dirY = (goalY - (startY + 0.5d)) / dist;
-        for (double fraction : new double[]{0.75d, 0.5d, 0.25d}) {
-            double reach = PLAN_RADIUS * fraction;
-            int midX = (int) Math.floor(startX + 0.5d + dirX * reach);
-            int midY = (int) Math.floor(startY + 0.5d + dirY * reach);
-            if (midX == startX && midY == startY || !passability.passable(midX, midY)) {
-                continue;
+        double baseAngle = Math.atan2(goalY - (startY + 0.5d), goalX - (startX + 0.5d));
+        double[] offsets = {0d, 15d, -15d, 30d, -30d, 45d, -45d, 60d, -60d, 75d, -75d, 90d, -90d,
+                105d, -105d, 120d, -120d};
+
+        for (double offset : offsets) {
+            double angle = baseAngle + Math.toRadians(offset);
+
+            for (double fraction : new double[]{0.75d, 0.5d, 0.25d}) {
+                double reach = PLAN_RADIUS * fraction;
+                int midX = (int) Math.floor(startX + 0.5d + Math.cos(angle) * reach);
+                int midY = (int) Math.floor(startY + 0.5d + Math.sin(angle) * reach);
+
+                if (midX == startX && midY == startY || !passability.passable(midX, midY)) {
+                    continue;
+                }
+                Optional<List<long[]>> path = engine.getOrderProgressSystem().findRoute(engine,
+                        dimension, startX, startY, midX, midY, CHASE_EXPANSION_BUDGET);
+
+                if (path.isEmpty()) {
+                    continue;
+                }
+                List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
+                for (long[] tile : path.get()) {
+                    waypoints.add(new OcEnginePreciseLocation(dimension, tile[0] + 0.5d, tile[1] + 0.5d));
+                }
+                adoptRoute(chase, dimension, waypoints, midX, midY, false);
+                chase.detour = true;
+                return true;
             }
-            Optional<List<long[]>> path = engine.getOrderProgressSystem().findRoute(engine,
-                    dimension, startX, startY, midX, midY, CHASE_EXPANSION_BUDGET);
-            if (path.isEmpty()) {
-                continue;
-            }
-            List<OcEngineApiPreciseLocation> waypoints = new ArrayList<>();
-            for (long[] tile : path.get()) {
-                waypoints.add(new OcEnginePreciseLocation(dimension, tile[0] + 0.5d, tile[1] + 0.5d));
-            }
-            adoptRoute(chase, dimension, waypoints, midX, midY, false);
-            chase.detour = true;
-            return true;
         }
         return false;
     }

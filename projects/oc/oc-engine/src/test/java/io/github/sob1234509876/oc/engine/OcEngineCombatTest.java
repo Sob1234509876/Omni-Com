@@ -661,6 +661,53 @@ class OcEngineCombatTest {
     }
 
     @Test
+    @DisplayName("攻击远处目标且直线上全是水：中间点向两侧扇形扫描绕过岸角，不卡在湖边")
+    void attackOrderFansOutAroundAShoreToAFarTarget() {
+        OcEngine engine = OcEngineTestSupport.engine(36L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 64L, 64L);
+        // A bay: everything east of the left shore and north of the south shore is water. The
+        // hunter stands on the left shore, the target on the south shore, and the straight line
+        // between them crosses the bay for its whole length (no point on it is walkable).
+        OcEngineTile water = new OcEngineTile("water", "test water", 0L, "#3b6ea5");
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        for (int tileX = 0; tileX < OcEngineChunk.DEFAULT_WIDTH; tileX++) {
+            for (int tileY = 0; tileY < OcEngineChunk.DEFAULT_HEIGHT; tileY++) {
+                if (tileX > 8 && tileY < 24) {
+                    chunk.setTile(tileX, tileY, water);
+                }
+            }
+        }
+        OcEngineEntity hunterType = OcEngineTestSupport.entity("hunter");
+        hunterType.setTeam(OcEngineTeams.ENEMY);
+        OcEngineTurret hunterTurret = OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5);
+        hunterTurret.setRange(8d);
+        hunterType.getTurrets().add(hunterTurret);
+        OcEngineEntityInstance hunter = OcEngineInstances.spawn(engine, hunterType, dimension,
+                6L, 10L);
+        OcEngineEntityInstance prey = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("prey"), dimension, 54L, 30L);
+        hunter.getOrderQueue().offer(new OcEngineAttackOrder("test", prey));
+
+        int ticks = 0;
+        double lowestY = hunter.getLocation().getY();
+        while (prey.getChunk() != null && ticks < 1500) {
+            engine.tick();
+            ticks++;
+            lowestY = Math.max(lowestY, hunter.getLocation().getY());
+        }
+        engine.tick();
+        assertNull(prey.getChunk(), "the hunter walked round the bay and killed the far prey, "
+                + "took " + ticks + " ticks, hunter at " + hunter.getLocation().getX() + ","
+                + hunter.getLocation().getY());
+        assertTrue(lowestY > 22d, "the hunter came down the left shore to the south shore, "
+                + "lowest y reached " + lowestY);
+        assertTrue(hunter.getOrderQueue().getCurrent().get().isEmpty(),
+                "target death completed the attack order");
+    }
+
+    @Test
     @DisplayName("攻击订单走不通：目标被岩石围死、订单无超时，追击在停滞预算耗尽后自行结束")
     void attackOrderEndsWhenTheTargetIsSealedIn() {
         OcEngine engine = OcEngineTestSupport.engine(33L);
