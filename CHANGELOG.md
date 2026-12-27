@@ -10,6 +10,7 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Creative right-click kill only applies with an empty selection. A selected unit's right click on a body stays the normal attack order; the instant kill is the shortcut for nothing selected.
 - The OC world page no longer closes on an accidental Ctrl+W (Cmd+W on
   Mac). A capture-phase keydown handler swallows it and shows a hint;
   because Chrome does not honour that for Ctrl+W, a `beforeunload` guard

@@ -33,7 +33,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         camera: "滚轮缩放（0.5~3×，以鼠标为中心）；屏幕贴边、方向键或 WASD 平移视角（按住 Ctrl 加速）。",
         panel: "左下角：维度切换 / 图鉴 / 创造模式 / 帮助；底部为选中单位详情（+/- 收缩，按类型记忆）。",
         map: "J 打开旅行地图（滚轮缩放、拖拽平移；右键 = 移动视野 / 创建路标，左侧列出全部路标）；B 在鼠标指向处创建路标。",
-        creative: "V 打开创造模式面板：搜索后获得物品、即时放置建筑、按数量生成单位；创造模式下化身替换为创造体，右键点击单位/建筑 = 立即移除。",
+        creative: "V 打开创造模式面板：搜索后获得物品、即时放置建筑、按数量生成单位；创造模式下化身替换为创造体，未选中任何单位时右键点击单位/建筑 = 立即移除（选中时右键仍是正常攻击）。",
         debug: "F3 打开调试浮层（服务器 / 延迟 / 引擎 / 地图 / 维度 / 坐标）。",
       },
       guard: {
@@ -214,7 +214,7 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         camera: "Wheel zooms (0.5–3×, centered on cursor); screen edges, arrow keys or WASD pan the camera (hold Ctrl to boost).",
         panel: "Bottom-left: dimensions / codex / creative / help; bottom bar shows selected units (+/- to collapse, remembered per type).",
         map: "J opens the travel map (wheel zooms, drag pans; right-click = move the view or create a waypoint, all waypoints listed on the left); B creates a waypoint at the cursor.",
-        creative: "V opens the creative panel: search to give items, place buildings instantly, spawn units by count; while enabled your avatar becomes the creative body and right-clicking a unit/building removes it instantly.",
+        creative: "V opens the creative panel: search to give items, place buildings instantly, spawn units by count; while enabled your avatar becomes the creative body, and with nothing selected right-clicking a unit/building removes it instantly (with a selection it stays the normal attack).",
         debug: "F3 opens the debug overlay (server / ping / engine / map / dimension / position).",
       },
       guard: {

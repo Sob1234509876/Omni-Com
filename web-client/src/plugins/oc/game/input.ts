@@ -296,7 +296,9 @@ export function attachGameInput(
     // 创造模式秒杀：右键点到的实体/建筑体直接移除（替代攻击命令；kill 按世界坐标寻址，
     // 与选中集无关——单选/多选/无选都杀右键点中的那一个）。自己的化身跳过（走正常移动语义），
     // 其他玩家化身由服务端拒绝。非创造模式行为不变。
-    if (creativeEnabled.value) {
+    // Only with an empty selection: a selected unit's right click on a body stays the normal
+    // attack order (it walks up and fights); the instant kill is the unselected shortcut.
+    if (creativeEnabled.value && selectedIds.value.length === 0) {
       const world = worldOf(event.offsetX, event.offsetY);
       const killTarget = hitEntity(world.x, world.y) ?? hitBuilding(world.x, world.y);
       if (killTarget !== null && killTarget !== playerId.value) {
