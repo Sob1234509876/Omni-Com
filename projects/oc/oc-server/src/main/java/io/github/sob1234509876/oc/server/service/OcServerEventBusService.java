@@ -15,8 +15,9 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +28,6 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
@@ -38,13 +38,15 @@ import java.util.function.Function;
 // simple. Frames without dimension routing (instruction updates) are broadcast to every session.
 //
 // Sending is asynchronous: push() runs on the tick thread (and REST threads), so it only
-// serializes the frame, filters by interest and hands the per-user target snapshot to a small
-// bounded sender pool. A slow client's TCP backpressure therefore parks one sender thread and
-// backs up a capped queue — it can no longer block the simulation or the other players' pushes,
-// which the old synchronous per-session sendMessage did. A full queue drops the frame (the next
-// tick's entity-update carries the newer state), a failed send closes and removes the dead
-// session, and a session whose previous send is still running is skipped for that round —
-// enough consecutive skips tear the link down instead of queueing behind a wedged peer.
+// serializes the frame, filters by interest and queues the serialized frame on each target
+// session. Every session owns a small ordered FIFO drained by the bounded sender pool: frames
+// pushed for one session always arrive in push order, and every frame of one tick
+// (entity-changed, bullets, order-update) reaches a healthy client. The old per-session
+// in-flight skip silently dropped one of two frames racing for the same session, which made
+// units and bullets stutter. A slow client's TCP backpressure parks one sender thread and backs
+// up its session queue; when that per-session queue is full, further frames are dropped and
+// counted, and enough consecutive drops tear the link down instead of queueing unboundedly
+// behind a wedged peer. A failed send closes and removes the dead session.
 //
 // The subscribe frame is also the snapshot point: right after the interest is registered the
 // session gets one {"event":"snapshot","dimensionId":n,"tick":t,"entities":[...]} frame so a
@@ -65,22 +67,28 @@ public class OcServerEventBusService extends TextWebSocketHandler {
     public static final String TICK_FIELD = "tick";
     public static final String ENTITIES_FIELD = "entities";
 
-    // Frames in flight across the sender pool at once; beyond it the frame is dropped.
+    // Sender-pool tasks queued at once; beyond it a push is rejected and that session's queued
+    // backlog is dropped with a log line (backpressure never reaches the tick thread).
     public static final int SEND_QUEUE_LIMIT = 256;
 
-    // Consecutive skipped rounds after which a session is disconnected: a link that cannot
-    // drain its previous frame for this many pushes is wedged past recovery. 60 rounds (~6s
-    // of pushes) absorbs a heavy client's GC pause or a long main-thread render block — a
-    // live browser tab stalls for a second now and then; only a genuinely dead TCP link
-    // stays backed up this long.
+    // Frames one session may queue behind its in-flight send. Small on purpose: a healthy link
+    // drains in microseconds, so this only matters when a send stalls; at 10 Hz it is ~1.6s of
+    // backlog before frames start dropping for that session.
+    public static final int SESSION_QUEUE_LIMIT = 16;
+
+    // Consecutive full-queue drops after which a session is disconnected: a link that cannot
+    // drain its queue for this many pushes is wedged past recovery. 60 drops (~6s of pushes)
+    // absorbs a heavy client's GC pause or a long main-thread render block — a live browser tab
+    // stalls for a second now and then; only a genuinely dead TCP link stays backed up this long.
     public static final int SEND_SKIP_DISCONNECT_ROUNDS = 60;
 
-    // One session's sender bookkeeping: inFlight marks a send queued-but-not-finished (another
-    // round must skip the session instead of piling a second frame onto a backed-up link),
-    // skippedRounds counts the consecutive skips that end in a disconnect.
+    // One session's sender bookkeeping: queue holds the frames waiting behind the in-flight send
+    // (drained in FIFO order), draining marks that exactly one sender thread is consuming it,
+    // skippedRounds counts the consecutive full-queue drops that end in a disconnect.
     private static final class OcServerSendState {
 
-        private final AtomicBoolean inFlight = new AtomicBoolean(false);
+        private final Deque<String> queue = new ArrayDeque<>();
+        private boolean draining;
         private final AtomicInteger skippedRounds = new AtomicInteger();
     }
 
@@ -110,9 +118,9 @@ public class OcServerEventBusService extends TextWebSocketHandler {
     private Map<@NonNull WebSocketSession, @NonNull OcServerSendState> sendStates = new ConcurrentHashMap<>();
 
     // The bounded sender pool. A handful of threads on purpose, not one: a single sender would
-    // let one wedged TCP link park the whole pipeline (inFlight could never even observe two
-    // rounds), while a few threads isolate the wedge to its own session until the skip counter
-    // tears that link down. Tests swap this for a direct executor to stay deterministic.
+    // let one wedged TCP link park the whole pipeline (no other session could drain), while a few
+    // threads isolate the wedge to its own session until the drop counter tears that link down.
+    // Tests swap this for a direct executor to stay deterministic.
     @NonNull
     private ExecutorService sendExecutor = newSendExecutor();
 
@@ -178,14 +186,10 @@ public class OcServerEventBusService extends TextWebSocketHandler {
             throw new RuntimeException(e);
         }
 
-        var targets = new ArrayList<WebSocketSession>();
-
         for (var session : set) {
             if (interested(session, dimensionIds))
-                targets.add(session);
+                enqueueSession(session, userId, json);
         }
-
-        enqueueSend(userId, targets, json);
     }
 
     // Broadcasts one frame to every connected user with the given dimension interest; an empty
@@ -196,54 +200,95 @@ public class OcServerEventBusService extends TextWebSocketHandler {
         }
     }
 
-    // Hands one serialized frame to the sender pool; a full queue drops the frame with a log
-    // line — the next tick's entity-update carries the newer state, so a dropped position frame
-    // self-heals, and backpressure must never reach the caller (the tick thread).
-    private void enqueueSend(long userId, @NonNull List<@NonNull WebSocketSession> targets,
+    // Queues one serialized frame on its session's ordered FIFO and makes sure a sender thread is
+    // draining it. The enqueue happens on the caller thread, so frames pushed for the same session
+    // from one tick's pushFrames() keep their push order (entity-changed, bullets, tick frames,
+    // order frames) even though the draining runs on the pool. A full per-session queue drops the
+    // frame and counts toward the wedged-link disconnect; a full executor queue (too many sessions
+    // draining at once) drops the session's backlog with a log line — backpressure never reaches
+    // the tick thread.
+    private void enqueueSession(@NonNull WebSocketSession session, long userId,
             @NonNull String json) {
-        if (targets.isEmpty())
+        var state = sendStates.computeIfAbsent(session, key -> new OcServerSendState());
+        boolean schedule = false;
+        int skipped = -1;
+
+        synchronized (state) {
+            if (state.queue.size() < SESSION_QUEUE_LIMIT) {
+                state.queue.addLast(json);
+
+                if (!state.draining) {
+                    state.draining = true;
+                    schedule = true;
+                }
+            } else {
+                skipped = state.skippedRounds.incrementAndGet();
+            }
+        }
+
+        if (skipped >= 0) {
+            if (skipped >= SEND_SKIP_DISCONNECT_ROUNDS) {
+                log.warn("Disconnecting the wedged session {} of user {} after {} dropped "
+                        + "send rounds", session.getId(), userId, skipped);
+                dropSession(session, userId);
+            }
+            return;
+        }
+
+        if (!schedule)
             return;
 
         try {
-            sendExecutor.execute(() -> deliver(userId, targets, json));
+            sendExecutor.execute(() -> drainSession(userId, session, state));
         } catch (@NonNull RejectedExecutionException e) {
-            log.warn("Dropped an event frame for user {}: the send queue is full", userId);
+            log.warn("Dropped the queued event frames for user {}: the send queue is full", userId);
+            synchronized (state) {
+                state.queue.clear();
+                state.draining = false;
+            }
         }
     }
 
-    // The sender-pool body: serial sends per session in the order the frames were enqueued.
-    // A session whose previous send has not finished skips the round (its inFlight latch is
-    // still held); enough consecutive skips disconnect the wedged link, a failed send closes
-    // and removes the dead one immediately.
-    private void deliver(long userId, @NonNull List<@NonNull WebSocketSession> targets,
-            @NonNull String json) {
-        for (var session : targets) {
-            var state = sendStates.computeIfAbsent(session, key -> new OcServerSendState());
+    // The sender-pool body: drains one session's FIFO in order. Only the thread that flipped
+    // draining true runs this loop, so sends for one session never interleave. A failed send
+    // closes and removes the dead session immediately; a drop from another thread (wedged link or
+    // closed session) empties the queue and ends the loop.
+    private void drainSession(long userId, @NonNull WebSocketSession session,
+            @NonNull OcServerSendState state) {
+        while (true) {
+            String next;
 
-            if (!state.inFlight.compareAndSet(false, true)) {
-                int skipped = state.skippedRounds.incrementAndGet();
+            synchronized (state) {
+                next = state.queue.pollFirst();
 
-                if (skipped >= SEND_SKIP_DISCONNECT_ROUNDS) {
-                    log.warn("Disconnecting the wedged session {} of user {} after {} skipped "
-                            + "send rounds", session.getId(), userId, skipped);
-                    dropSession(session, userId);
+                if (next == null) {
+                    state.draining = false;
+                    return;
                 }
-                continue;
+            }
+
+            if (sendStates.get(session) != state) {
+                synchronized (state) {
+                    state.queue.clear();
+                    state.draining = false;
+                }
+                return;
             }
 
             try {
                 synchronized (session) {
                     if (session.isOpen())
-                        session.sendMessage(new TextMessage(json));
+                        session.sendMessage(new TextMessage(next));
                 }
                 state.skippedRounds.set(0);
             } catch (@NonNull IOException e) {
-                // A failed send is a dead link: close and remove it, the next push must not
-                // queue behind a socket that will never drain.
                 log.warn("Event push to user {} failed; the session is closed", userId, e);
                 dropSession(session, userId);
-            } finally {
-                state.inFlight.set(false);
+                synchronized (state) {
+                    state.queue.clear();
+                    state.draining = false;
+                }
+                return;
             }
         }
     }
@@ -251,7 +296,14 @@ public class OcServerEventBusService extends TextWebSocketHandler {
     // Closes one session and scrubs it from every table (sender bookkeeping, the user's session
     // set, its interest set); idempotent, safe against a close that also fails.
     private void dropSession(@NonNull WebSocketSession session, long userId) {
-        sendStates.remove(session);
+        var state = sendStates.remove(session);
+
+        if (state != null) {
+            synchronized (state) {
+                state.queue.clear();
+                state.draining = false;
+            }
+        }
 
         try {
             session.close(CloseStatus.SESSION_NOT_RELIABLE);
@@ -272,7 +324,7 @@ public class OcServerEventBusService extends TextWebSocketHandler {
     }
 
     // The production sender pool: fixed threads over a hard-capped queue with the default abort
-    // policy — the rejection is the drop signal enqueueSend translates into a log line.
+    // policy — the rejection is the drop signal enqueueSession translates into a log line.
     @NonNull
     private static ExecutorService newSendExecutor() {
         return new ThreadPoolExecutor(4, 4, 60L, TimeUnit.SECONDS,

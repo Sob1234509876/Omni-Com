@@ -28,6 +28,7 @@ public final class OcTestTankShellBullet {
         tankShell.setSplashRadius(2d);
         tankShell.setPowerNeededToDestroy(OcEngineAmounts.natural(20L));
         tankShell.setLifespan(120L);
+        tankShell.setSize(0.25d);
         tankShell.setTexture(OcTestTypeResources.texture("projectiles", NAME));
         return context.put(OcTestTankShellBullet.class, tankShell);
     }

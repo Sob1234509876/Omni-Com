@@ -167,4 +167,38 @@ class OcServerChunkArchiveTest {
                         + "(bound palette) or every build order on restored ground drops");
     }
 
+    @Test
+    @DisplayName("未加载 chunk 视图：paletteTags 与 palette 一一对应，grass 带生成器上的 buildable 标签")
+    void unloadedChunkViewCarriesPaletteTagsFromTheLiveGenerator() {
+        var dao = memoryChunkDao();
+        var fx = OcServerTestSupport.archiveFixture(dao);
+        // Stamp the tag onto the live generator's grass tile, the same instance the spawn palette
+        // and the generator's chunks share.
+        var buildable = new OcEngineTileTag("oc.servertest.tile-tag.buildable",
+                "oc.servertest.tile-tag.buildable.description", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
+        var dimension = fx.engine.dimensions().get(0);
+        dimension.getGenerator().getGrass().getTags().add(buildable);
+
+        // (1, 0) is unloaded: the view answers from the noise preview path.
+        OcServerChunkView view = fx.engineService.chunkView(0L, 1L, 0L);
+
+        var palette = view.getPalette();
+        var paletteTags = view.getPaletteTags();
+        var spawnPalette = dimension.getGenerator().getSpawnPalette();
+        assertEquals(palette.size(), paletteTags.size(), "one tag list per palette entry");
+        for (int i = 0; i < palette.size(); i++) {
+            assertEquals(spawnPalette.get(i).getNameKey(), palette.get(i),
+                    "palette[" + i + "] is the spawn palette entry of the same name");
+            assertEquals(spawnPalette.get(i).getTags().stream()
+                            .map(tag -> tag.getNameKey()).toList(),
+                    paletteTags.get(i),
+                    "paletteTags[" + i + "] is the live tile's tag list");
+        }
+        int grass = palette.indexOf("grass");
+        assertTrue(grass >= 0, "the palette names the grass tile");
+        assertTrue(paletteTags.get(grass).contains(buildable.getNameKey()),
+                "grass carries the buildable tag stamped on the live generator tile");
+    }
+
 }

@@ -4,6 +4,7 @@ import io.github.sob1234509876.oc.engine.OcEngine;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiTypeAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBullet;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
@@ -40,7 +41,8 @@ import java.util.function.Function;
 // registered type per kind (entity/building entries with a textureUrl, item entries with an
 // iconUrl, the three recipe registries as one plain listing), the texture endpoint streams the
 // referenced bytes with a guessed media type (entity/building/item/portal/tile plus the turret
-// kind, which serves a turret type's own texture for the registry's turretTextureUrl links).
+// kind, which serves a turret type's own texture for the registry's turretTextureUrl links, and
+// the bullet kind, which serves in-flight projectiles' own textures).
 // Texture reads answer from a per (kind, name) cache, because a jar URL's openStream is not free
 // and the client re-fetches sprites often; the reader function is swappable so tests can count
 // opens and feed canned bytes. Errors follow the shared contract: status code plus description
@@ -63,6 +65,10 @@ public class OcServerContentService {
     // yet the registry's turretTextureUrl links must be fetchable by the client: the texture
     // endpoint reads them through this kind. Deliberately no registry listing rides it.
     public static final String TURRET_KIND = "turret";
+    // Bullet types live in their own registry (OcEngineApiBullet), not under entity/building;
+    // the client renders flying projectiles from the bullets frame's typeName and needs the
+    // type's texture address, so this kind lists them and serves their textures.
+    public static final String BULLET_KIND = "bullet";
 
     // The language answered when a request names none: the client's default locale, so an
     // unparameterized call sees the same text a zh-CN browser would.
@@ -196,6 +202,10 @@ public class OcServerContentService {
             for (OcEngineApiBuilding building : engine.registryOf(OcEngineApiBuilding.class)
                     .values()) {
                 var entry = entryOf(building, languageBundle);
+                entry.setFootprint(footprintOf(building));
+                // Always sent, empty list included: an empty tilesCanBeOn means no ground
+                // constraint, so the client can tell "any ground" from "older server".
+                entry.setTilesCanBeOn(tilesCanBeOnOf(building));
                 entry.setTurretRange(turretRange(building.getTurrets()));
                 entry.setTurretTextureUrl(turretTexturePath(building.getTurrets()));
                 if (building.getTexture() != null) {
@@ -230,6 +240,17 @@ public class OcServerContentService {
                 }
                 out.add(entry);
             }
+        } else if (BULLET_KIND.equals(kind)) {
+            // Bullets: the client renders in-flight projectiles from the bullets frame's typeName
+            // and resolves the sprite through this listing (types without a texture fall back to
+            // the client's small projectile marker).
+            for (OcEngineApiBullet bullet : engine.registryOf(OcEngineApiBullet.class).values()) {
+                var entry = entryOf(bullet, languageBundle);
+                if (bullet.getTexture() != null) {
+                    entry.setTextureUrl(texturePath(BULLET_KIND, bullet.getNameKey()));
+                }
+                out.add(entry);
+            }
         } else if (RECIPE_KIND.equals(kind)) {
             // The three recipe families ride one listing, each stamped with its family tag —
             // the client's picker filter exact-matches on it (the old "client sniffs the
@@ -254,6 +275,13 @@ public class OcServerContentService {
                 entry.setCategory("build");
                 entry.setInputs(inputsOf(recipe.getInput()));
                 entry.setRecipeUsers(usersOf(recipe.getRecipeUsers()));
+                // The build preview data rides the recipe entry as well as the building entry:
+                // a client that only holds the recipe it is placing can still draw the footprint
+                // and the per-cell ground check the build gate will apply.
+                var output = recipe.getOutput();
+                entry.setOutput(output.getNameKey());
+                entry.setFootprint(footprintOf(output));
+                entry.setTilesCanBeOn(tilesCanBeOnOf(output));
                 out.add(entry);
             }
         } else {
@@ -321,6 +349,10 @@ public class OcServerContentService {
                 var type = engine.registryOf(OcEngineApiTurret.class).get(name);
                 return type == null ? null : type.getTexture();
             }
+            case BULLET_KIND -> {
+                var type = engine.registryOf(OcEngineApiBullet.class).get(name);
+                return type == null ? null : type.getTexture();
+            }
         }
         throw OcServerCommandRejected.badRequest("Unknown texture kind");
     }
@@ -382,6 +414,23 @@ public class OcServerContentService {
         entry.setDescription(resolve(languageBundle, type.getDescriptionKey()));
         entry.setCreationTime(type.getCreationTime());
         return entry;
+    }
+
+    // The tile rectangle a building occupies, as the build preview's footprint object.
+    @NonNull
+    private static OcRegistryEntry.Footprint footprintOf(@NonNull OcEngineApiBuilding building) {
+        return new OcRegistryEntry.Footprint(building.getWidth(), building.getHeight());
+    }
+
+    // The building's allowed ground as tile-tag name keys, in the type's list order (empty when
+    // the type carries no terrain bound — any ground).
+    @NonNull
+    private static List<@NonNull String> tilesCanBeOnOf(@NonNull OcEngineApiBuilding building) {
+        var out = new ArrayList<@NonNull String>();
+        for (var tag : building.getTilesCanBeOn()) {
+            out.add(tag.getNameKey());
+        }
+        return out;
     }
 
     // The relative texture path a registry entry carries; the client resolves it against its

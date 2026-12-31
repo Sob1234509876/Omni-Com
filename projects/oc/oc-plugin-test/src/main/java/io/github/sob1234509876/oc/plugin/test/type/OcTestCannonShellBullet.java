@@ -25,6 +25,7 @@ public final class OcTestCannonShellBullet {
         cannonShell.setSpeed(5d);
         cannonShell.setPowerNeededToDestroy(OcEngineAmounts.natural(10L));
         cannonShell.setLifespan(100L);
+        cannonShell.setSize(0.25d);
         cannonShell.setTexture(OcTestTypeResources.texture("projectiles", NAME));
         return context.put(OcTestCannonShellBullet.class, cannonShell);
     }

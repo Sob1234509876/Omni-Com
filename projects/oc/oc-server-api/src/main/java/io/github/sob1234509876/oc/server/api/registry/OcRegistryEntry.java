@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.server.api.registry;
 
+import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.NonNull;
@@ -20,6 +21,11 @@ import java.util.List;
 // building entries whose type carries a turret, pointing at the first turret's own texture
 // (kind=turret); absent when the type mounts no turret or that turret carries no texture, in
 // which case the client falls back to its vector turret.
+// Building entries additionally carry the build-preview data: the tile footprint
+// (width x height) and the tile-tag name keys the type may stand on (an empty list means no
+// ground constraint). Build recipe entries carry the same two fields taken from their output
+// building plus output (the output building's registry name), so a build picker can draw the
+// preview from the recipe alone; every other kind/recipe family answers null for all three.
 //
 // Entity entries additionally carry the type's movement kinematics (maxSpeed and the
 // acceleration/deceleration ramps, in tiles per tick and tiles per tick squared — the units
@@ -45,6 +51,9 @@ public class OcRegistryEntry {
     public static final String RECIPE_USERS_FIELD = "recipeUsers";
     public static final String TURRET_RANGE_FIELD = "turretRange";
     public static final String TURRET_TEXTURE_URL_FIELD = "turretTextureUrl";
+    public static final String FOOTPRINT_FIELD = "footprint";
+    public static final String TILES_CAN_BE_ON_FIELD = "tilesCanBeOn";
+    public static final String OUTPUT_FIELD = "output";
 
     @NonNull
     private String name;
@@ -111,5 +120,33 @@ public class OcRegistryEntry {
     // turret), and on every non-entity/non-building kind.
     @Nullable
     private String turretTextureUrl;
+
+    // The tile footprint (width x height) of a building or of the building a build recipe
+    // produces: the cells the client preview must span. Absent on every other kind.
+    @Nullable
+    private Footprint footprint;
+
+    // The tile-tag name keys whose ground the building may stand on, in the type's list order.
+    // Empty on a building/build recipe means no ground constraint; absent on every other kind.
+    @Nullable
+    private List<@NonNull String> tilesCanBeOn;
+
+    // On build recipe entries: the registry name of the building the recipe produces. Absent on
+    // every other recipe family and on every non-recipe kind.
+    @Nullable
+    private String output;
+
+    // The footprint JSON shape {width, height}: a wrapper so the client reads footprint.width /
+    // footprint.height instead of a positional pair.
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Footprint {
+
+        private int width;
+
+        private int height;
+
+    }
 
 }

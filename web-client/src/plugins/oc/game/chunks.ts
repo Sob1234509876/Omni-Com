@@ -293,6 +293,40 @@ export function readyChunk(
   return entry !== undefined && entry.state === "ready" ? entry : null;
 }
 
+/**
+ * 某格地块的 tile-tag 注册名（建造预览逐格判定用）。区块未就绪、旧服务端没有 paletteTags、
+ * 索引缺失时返回 null —— 调用方按“未知”渲染，不去猜这块地能不能建。
+ */
+export function tileTagsAt(
+  dimensionId: number,
+  tileX: number,
+  tileY: number,
+): string[] | null {
+  const cx = Math.floor(tileX / CHUNK_TILES);
+  const cy = Math.floor(tileY / CHUNK_TILES);
+  const entry = cache.get(key(dimensionId, cx, cy));
+  if (entry === undefined || entry.state !== "ready" || entry.view === null) return null;
+  const view = entry.view;
+  if (view.paletteTags === undefined || view.paletteTags.length !== view.palette.length) {
+    return null;
+  }
+  const localX = tileX - cx * CHUNK_TILES;
+  const localY = tileY - cy * CHUNK_TILES;
+  if (localX < 0 || localX >= CHUNK_TILES || localY < 0 || localY >= CHUNK_TILES) {
+    return null;
+  }
+  const paletteIndex = view.indices[localY * CHUNK_TILES + localX];
+  if (
+    paletteIndex === undefined ||
+    paletteIndex < 0 ||
+    paletteIndex >= view.paletteTags.length
+  ) {
+    return null;
+  }
+  const tags = view.paletteTags[paletteIndex];
+  return Array.isArray(tags) ? tags : null;
+}
+
 /** WS chunk 就绪帧：清负缓存 + 立即重拉（服务端告知区块已生成） */
 export function onChunkReady(dimensionId: number, cx: number, cy: number, nowMs: number): void {
   const entry = cache.get(key(dimensionId, cx, cy));

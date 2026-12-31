@@ -37,9 +37,25 @@ import java.util.Optional;
 
 // Fourth in the pipeline, right after movement: runs one combat step. A turret no longer deals
 // instant damage but spawns a bullet instance that flies with its own lifespan, and an anti
-// bullet battery intercepts bullets within its range by spending power. A shell configured with
-// a splash radius deals its direct hit first and then splashes the area around the impact onto
-// the shooter's enemies, falling off with the squared relative distance.
+// bullet battery intercepts bullets within its range by spending power. Every shot homes on the
+// target its turret resolved at fire time: each tick the shell turns toward the live target and
+// steps up to its speed, so a moving target stays in its path instead of the shell flying down
+// the firing line forever. Contact and damage still run through the shared segment sweep, with
+// the aimed target scored alongside the bodies of the shell's chunk: the target takes the hit
+// when reached, while a hostile body or building crossed first still blocks the shot. A shell
+// whose armed target is gone — dead, carried away, or in another dimension — is removed on its
+// next step instead of flying on; only a shell that was never armed with a target (a same-camp
+// explicit target or a manually staged shell) keeps flying straight along its last heading until
+// its lifespan ends. A shell's own collision radius (`size`, tiles, default 0.25) is added to
+// every contact test: body contact reaches target radius + size, building footprints grow by
+// size, and anti-bullet batteries reach range + size. A shell that touches a body or building
+// stops at the first contact point and reports that position in one bullets frame; the hit
+// (damage, splash, removal of the shell and of a killed victim) settles at the start of the next
+// tick's bullet phase. The contact position is therefore the shell's last reported sample, so a
+// client that only syncs server samples draws the shell up to the victim and then drops it
+// together with the victim — no extrapolation beyond the contact. A shell configured with a
+// splash radius deals its direct hit first and then splashes the area around the impact onto the
+// shooter's enemies, falling off with the squared relative distance.
 //
 // Camp direction ("our side judges whether the other is an enemy"): the shooter's team is
 // stamped onto the bullet at fire time, and every camp judgment about that shell is made from
@@ -49,12 +65,15 @@ import java.util.Optional;
 //
 // Facing ownership: the combat system never writes an entity body rotation — entity heading is
 // the movement system's business (it writes the direction of the actual step). Only turret
-// instances rotate on combat business, tracking their resolved target, and bullets fly along
-// the firing direction.
+// instances rotate on combat business, tracking their resolved target, and bullets write their
+// own rotation to face the target they are homing on.
 //
 // The step is ordered: attack orders march first (the chaser follows its route towards its target
-// before the shots of this tick fly), then the bullets fly (so a hit lands on the position the target
-// actually occupies), then the batteries intercept, then the turrets cool down and fire. Turrets
+// before the shots of this tick fly), then the contacts recorded on the previous tick settle
+// (damage, splash and removal; those shells already stopped at their contact point and are not
+// moved or intercepted again), then the remaining bullets fly (a new contact stops at its first
+// touch point and reports it for the next tick's settlement), then the batteries intercept, then
+// the turrets cool down and fire. Turrets
 // always free fire on automatic acquisition — an OcEngineApiAttackOrder never arms a turret
 // explicitly; enemies met on the way take shots but do not change the chase, and the order
 // completes when its target dies. The same acquisition query powers the attack move cooperation:
@@ -201,6 +220,12 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             List<OcEngineChunk> chunks = chunksOf(dimension);
             for (OcEngineChunk chunk : chunks) {
                 stepAttackOrders(engine, dimension, chunk);
+            }
+            // Contacts made on the previous tick settle before any shell moves: the shell's
+            // contact frame has already gone out, so this is the tick in which the victim (and
+            // the shell, when the victim dies) disappears as the client reaches the contact.
+            for (OcEngineChunk chunk : chunks) {
+                resolvePendingContacts(chunk);
             }
             for (OcEngineChunk chunk : chunks) {
                 stepBullets(dimension, chunk);
@@ -631,9 +656,31 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 range, entity.getId(), entity.getType().getTeam());
     }
 
-    // Steps every bullet: flight time, movement, chunk re-bucket, hit detection and damage.
+    // Steps every bullet: flight time, movement, chunk re-bucket and contact detection. A bullet
+    // with a live target homes on it: the heading turns toward the target each tick and the step
+    // is at most the type's speed, stopping on the target centre when it is closer than one step.
+    // A shell whose armed target is gone — dead, removed from the world, or in another dimension —
+    // is dropped on the spot, so it never flies on past a target that no longer exists. Only a
+    // bullet that was never armed with a target (a same-camp explicit target or a manually staged
+    // shell) keeps the old straight flight along its last heading until the lifespan ends.
+    //
+    // Contact tick: when the swept segment touches a hostile body or a building, the shell stops
+    // at the first contact point and is marked pending; it reports that position in this tick's
+    // bullets frame and the damage, splash and removal settle at the start of the next tick's
+    // bullet phase (see resolvePendingContacts). A pending shell is not moved, homed, expired or
+    // intercepted in between. This replaces the old first-step grace: a point-blank shell now
+    // shows the muzzle frame and the contact frame — still two bullets frames — and lands on the
+    // tick after the contact frame, while a longer flight lands one tick after it touches. A shell
+    // that starts inside a body's contact circle (a target that moved onto it) contacts at its
+    // start position.
     private void stepBullets(@NonNull OcEngineDimension dimension, @NonNull OcEngineChunk chunk) {
         for (OcEngineBulletInstance bullet : OcEngineChunkAccess.bulletsIn(chunk)) {
+            if (bullet.isContactPending()) {
+                // Already touched a body; resolvePendingContacts settles it before this loop
+                // runs. Defensive only: a pending shell should never be reached here.
+                resolvePendingContact(chunk, bullet);
+                continue;
+            }
             // The lifespan counts flight ticks: a bullet with lifespan L flies L steps of speed
             // (so its reach is L x speed, the figure the turret range is derived from). It used
             // to spend one tick on the decrement before the first step, which left every bullet
@@ -644,20 +691,83 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 OcEngineChunkAccess.removeBullet(chunk, bullet);
                 continue;
             }
-            double radians = bullet.getRotation() * 2d * Math.PI;
-            bullet.setX(bullet.getX() + Math.cos(radians) * bullet.getType().getSpeed());
-            bullet.setY(bullet.getY() + Math.sin(radians) * bullet.getType().getSpeed());
+            double fromX = bullet.getX();
+            double fromY = bullet.getY();
+            OcEngineApiEntityInstance rawTarget = bullet.getTarget();
+            OcEngineEntityInstance target = liveTargetOf(bullet, dimension);
+            if (rawTarget != null && target == null) {
+                // The armed target is gone (dead, lifted off its chunk, carried away or moved to
+                // another dimension): the shell has nothing left to home on and is removed, not
+                // flown on along its last heading.
+                OcEngineChunkAccess.removeBullet(chunk, bullet);
+                continue;
+            }
+            if (target != null) {
+                double dx = target.getLocation().getX() - fromX;
+                double dy = target.getLocation().getY() - fromY;
+                double distance = Math.sqrt(dx * dx + dy * dy);
+                if (distance > 1e-9d) {
+                    bullet.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
+                    double step = Math.min(bullet.getType().getSpeed(), distance);
+                    bullet.setX(fromX + dx / distance * step);
+                    bullet.setY(fromY + dy / distance * step);
+                }
+            } else {
+                double radians = bullet.getRotation() * 2d * Math.PI;
+                bullet.setX(fromX + Math.cos(radians) * bullet.getType().getSpeed());
+                bullet.setY(fromY + Math.sin(radians) * bullet.getType().getSpeed());
+            }
+            // The sweep runs on the same segment as before — from the old position to this
+            // tick's step end — against the same chunk's bodies and buildings. On a contact the
+            // shell is pulled back to the first touch point for the bullets frame and marked
+            // pending; the step end is remembered as the impact point (the point the old
+            // one-tick hit used for splash), and the next tick settles the hit.
+            EntityContact entityContact = nearestEntityContact(chunk, bullet, fromX, fromY, target);
+            if (entityContact != null) {
+                bullet.setContactImpactX(bullet.getX());
+                bullet.setContactImpactY(bullet.getY());
+                bullet.setX(entityContact.x());
+                bullet.setY(entityContact.y());
+                rebucketBullet(dimension, chunk, bullet);
+                bullet.setContactEntity(entityContact.entity());
+                continue;
+            }
+            BuildingContact buildingContact = buildingContact(chunk, bullet,
+                    bullet.getShooterId(), fromX, fromY);
+            if (buildingContact != null) {
+                bullet.setContactImpactX(bullet.getX());
+                bullet.setContactImpactY(bullet.getY());
+                bullet.setX(buildingContact.x());
+                bullet.setY(buildingContact.y());
+                rebucketBullet(dimension, chunk, bullet);
+                bullet.setContactBuilding(buildingContact.building());
+                continue;
+            }
             rebucketBullet(dimension, chunk, bullet);
-            hit(chunk, bullet);
             bullet.setRemainingLifespan(bullet.getRemainingLifespan() - 1);
             if (bullet.getRemainingLifespan() <= 0) {
-                // The hit may already have consumed the shell; removing an absent bullet is a
-                // no-op, and its current chunk is where it went (it may have crossed a border).
+                // Removing an absent bullet is a no-op, and its current chunk is where it went
+                // (it may have crossed a border).
                 OcEngineChunkAccess.removeBullet(dimension.loadChunk(
                         OcEngineChunkAccess.chunkOf(bullet.getX()),
                         OcEngineChunkAccess.chunkOf(bullet.getY())), bullet);
             }
         }
+    }
+
+    // The target a shell can home on, or null when it is gone: the target must still stand in a
+    // loaded chunk of this dimension with positive health. A dead body is lifted off its chunk and
+    // a carried one loses its chunk, so either leaves the shell without a target (the caller
+    // removes an armed shell whose target is gone; a shell that never had one flies straight).
+    @Nullable
+    private static OcEngineEntityInstance liveTargetOf(@NonNull OcEngineBulletInstance bullet,
+            @NonNull OcEngineDimension dimension) {
+        if (!(bullet.getTarget() instanceof OcEngineEntityInstance target))
+            return null;
+        if (target.getChunk() == null || target.getLocation() == null
+                || target.getLocation().getDimension() != dimension)
+            return null;
+        return OcEngineAmounts.natural(target.getHealth()).isPositive() ? target : null;
     }
 
     // Moves the bullet into the chunk its new position belongs to.
@@ -672,31 +782,54 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         OcEngineChunkAccess.addBullet(dimension.loadChunk(chunkX, chunkY), bullet);
     }
 
-    // Damage application: the shield absorbs first, the remainder hits health with saturating
-    // subtraction, and a target at zero health is removed from its chunk. Entities and buildings
-    // are both legitimate targets. After a consumed hit the shell's splash share resolves around
-    // the impact point.
-    private void hit(@NonNull OcEngineChunk chunk, @NonNull OcEngineBulletInstance bullet) {
+    // Settles every contact recorded on the previous tick's bullet phase: the shield absorbs
+    // first and the remainder hits health with saturating subtraction, a target at zero health is
+    // removed from its chunk, the splash resolves around the stored impact point and the shell
+    // itself is removed last. The shell has not moved since its contact frame, so the victim's
+    // chunk is where the impact resolves, like the old single-tick hit. A victim that died or left
+    // the world between the contact frame and this tick takes no second hit and no splash; the
+    // shell is simply removed.
+    private void resolvePendingContacts(@NonNull OcEngineChunk chunk) {
+        for (OcEngineBulletInstance bullet : OcEngineChunkAccess.bulletsIn(chunk)) {
+            if (bullet.isContactPending()) {
+                resolvePendingContact(chunk, bullet);
+            }
+        }
+    }
+
+    private void resolvePendingContact(@NonNull OcEngineChunk chunk,
+            @NonNull OcEngineBulletInstance bullet) {
         OcGggIntegerNumber damage = OcEngineAmounts.natural(bullet.getType().getDamage());
-        OcEngineEntityInstance entityTarget = nearestEntityTarget(chunk, bullet);
-        if (entityTarget != null) {
-            applyDamage(entityTarget, damage);
-            applySplash(chunk, bullet, entityTarget);
+        OcEngineEntityInstance entity = bullet.getContactEntity();
+        if (entity != null) {
+            if (entity.getChunk() != null
+                    && OcEngineAmounts.natural(entity.getHealth()).isPositive()) {
+                OcEngineChunk impactChunk = entity.getChunk();
+                applyDamage(entity, damage);
+                applySplash(impactChunk, bullet, entity, bullet.getContactImpactX(),
+                        bullet.getContactImpactY());
+            }
             OcEngineChunkAccess.removeBullet(chunk, bullet);
             return;
         }
-        OcEngineBuildingInstance buildingTarget = buildingUnder(chunk, bullet,
-                bullet.getShooterId());
-        if (buildingTarget != null) {
-            applyDamage(buildingTarget, damage);
-            applySplash(chunk, bullet, null);
+        OcEngineBuildingInstance building = bullet.getContactBuilding();
+        if (building != null) {
+            if (building.getChunk() != null
+                    && OcEngineAmounts.natural(building.getHealth()).isPositive()) {
+                OcEngineChunk impactChunk = building.getChunk();
+                applyDamage(building, damage);
+                applySplash(impactChunk, bullet, null, bullet.getContactImpactX(),
+                        bullet.getContactImpactY());
+            }
             OcEngineChunkAccess.removeBullet(chunk, bullet);
         }
     }
 
     // The splash share of a shell, resolved once per consumed hit: around the impact point
-    // (the bullet's x/y), entities the SHOOTER judges hostile (bullet.getTeam().isEnemy of the
-    // victim's team) within the splash radius take floor(splash * (1 - (d/r)^2)) damage — the
+    // (the step end the shell reached on its contact tick — the same point the old single-tick
+    // hit used as the shell's position), entities the SHOOTER judges hostile
+    // (bullet.getTeam().isEnemy of the victim's team) within the splash radius take
+    // floor(splash * (1 - (d/r)^2)) damage — the
     // squared relative distance is the physical falloff of a radial burst (full damage at the
     // centre, zero at the rim), clamped at zero. The shooter's own camp and every team the
     // shooter does not judge hostile are spared, so an absolute ally shooter — allied with
@@ -706,7 +839,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     // the sweep is chunk scoped like every other combat query. A bullet without a shooter camp
     // (it never went through the fire path — theoretically impossible) splashes nothing.
     private void applySplash(@NonNull OcEngineChunk chunk, @NonNull OcEngineBulletInstance bullet,
-            @Nullable OcEngineEntityInstance struck) {
+            @Nullable OcEngineEntityInstance struck, double impactX, double impactY) {
         double radius = bullet.getType().getSplashRadius();
         if (radius <= 0d || bullet.getType().getSplashDamage().isZero()) {
             return;
@@ -730,8 +863,8 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
             if (!shooterTeam.isEnemy(victim.getType().getTeam())) {
                 continue;
             }
-            double dx = victim.getLocation().getX() - bullet.getX();
-            double dy = victim.getLocation().getY() - bullet.getY();
+            double dx = victim.getLocation().getX() - impactX;
+            double dy = victim.getLocation().getY() - impactY;
             double distance = Math.sqrt(dx * dx + dy * dy);
             if (distance > radius) {
                 continue;
@@ -747,42 +880,50 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
     // The nearest entity the bullet's flight segment this tick overlaps, excluding the shooter
     // and every entity the shooter does not judge hostile — a shell flies through its own camp,
-    // it never lands on it. The check sweeps the whole segment the shell flew (the previous
-    // position up to the current one), not just its endpoint: the hit samples once per tick, so
-    // an endpoint-only test would let a fast shell step over the very bodies a chaser holds
-    // contact with — the shell physically crossed them between samples. The body centre is
-    // projected onto the segment (clamped to it) and a projection within the body radius counts
-    // as crossed; the nearest crossing wins by squared distance with the id as the tie breaker.
-    private OcEngineEntityInstance nearestEntityTarget(@NonNull OcEngineChunk chunk,
-            @NonNull OcEngineBulletInstance bullet) {
+    // it never lands on it. The check sweeps the whole segment the shell flew (fromX/fromY up to
+    // its current x/y), not just its endpoint: the hit samples once per tick, so an endpoint-only
+    // test would let a fast shell step over the very bodies a chaser holds contact with — the
+    // shell physically crossed them between samples. The body centre is projected onto the
+    // segment (clamped to it) and a projection within (body radius + the bullet's own collision
+    // radius) counts as crossed: the shell's body is a circle of its type's `size`, so it touches
+    // the target that much earlier. The nearest crossing wins by squared distance with the id as
+    // the tie breaker. The aimed target is scored alongside the chunk's bodies: a homing shell
+    // may touch a target that has just crossed into the neighbouring chunk while the shell itself
+    // is still a fraction of a tile behind, and that contact still has to land. Scoring a target
+    // that is in this chunk twice is harmless (equal distance, equal id, the first score stays).
+    // The winner is returned with the first point of contact along the segment (see
+    // firstCircleContact): that is where the shell stops and reports its last position.
+    @Nullable
+    private EntityContact nearestEntityContact(@NonNull OcEngineChunk chunk,
+            @NonNull OcEngineBulletInstance bullet, double fromX, double fromY,
+            @Nullable OcEngineEntityInstance target) {
         OcEngineApiTeam shooterTeam = bullet.getTeam();
+        if (shooterTeam == null)
+            return null;
         double toX = bullet.getX();
         double toY = bullet.getY();
-        double radians = bullet.getRotation() * 2d * Math.PI;
-        double speed = bullet.getType().getSpeed();
-        double stepX = Math.cos(radians) * speed;
-        double stepY = Math.sin(radians) * speed;
-        double fromX = toX - stepX;
-        double fromY = toY - stepY;
-        double lengthSquared = stepX * stepX + stepY * stepY;
         OcEngineEntityInstance best = null;
         double bestDistance = Double.MAX_VALUE;
+        if (target != null && !target.getId().equals(bullet.getShooterId())
+                && shooterTeam.isEnemy(target.getType().getTeam())) {
+            double distance = segmentDistanceSquared(fromX, fromY, toX, toY,
+                    target.getLocation().getX(), target.getLocation().getY());
+            double reach = target.getType().getRadius() + bullet.getType().getSize();
+            if (distance <= reach * reach) {
+                best = target;
+                bestDistance = distance;
+            }
+        }
         for (OcEngineEntityInstance candidate : OcEngineChunkAccess.entitiesIn(chunk)) {
             if (candidate.getId().equals(bullet.getShooterId())) {
                 continue;
             }
-            if (shooterTeam == null
-                    || !shooterTeam.isEnemy(candidate.getType().getTeam())) {
+            if (!shooterTeam.isEnemy(candidate.getType().getTeam())) {
                 continue;
             }
-            double t = lengthSquared <= 1e-12d ? 0d
-                    : ((candidate.getLocation().getX() - fromX) * stepX
-                            + (candidate.getLocation().getY() - fromY) * stepY) / lengthSquared;
-            t = Math.max(0d, Math.min(1d, t));
-            double dx = fromX + t * stepX - candidate.getLocation().getX();
-            double dy = fromY + t * stepY - candidate.getLocation().getY();
-            double distance = dx * dx + dy * dy;
-            double reach = candidate.getType().getRadius();
+            double distance = segmentDistanceSquared(fromX, fromY, toX, toY,
+                    candidate.getLocation().getX(), candidate.getLocation().getY());
+            double reach = candidate.getType().getRadius() + bullet.getType().getSize();
             if (distance > reach * reach) {
                 continue;
             }
@@ -793,44 +934,121 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 bestDistance = distance;
             }
         }
-        return best;
+        if (best == null)
+            return null;
+        double contactReach = best.getType().getRadius() + bullet.getType().getSize();
+        double[] contact = firstCircleContact(fromX, fromY, toX, toY,
+                best.getLocation().getX(), best.getLocation().getY(), contactReach);
+        return contact == null ? null : new EntityContact(best, contact[0], contact[1]);
     }
 
-    // Whether the bullet's flight segment crosses the building footprint rectangle, sampled at
-    // fixed half tile strides along the segment (the endpoint sample alone would let a fast
-    // shell hop clean over a one by one wall between ticks).
-    private OcEngineBuildingInstance buildingUnder(@NonNull OcEngineChunk chunk,
-            @NonNull OcEngineBulletInstance bullet, String shooterId) {
-        double toX = bullet.getX();
-        double toY = bullet.getY();
-        double radians = bullet.getRotation() * 2d * Math.PI;
-        double speed = bullet.getType().getSpeed();
-        double stepX = Math.cos(radians) * speed;
-        double stepY = Math.sin(radians) * speed;
-        int samples = (int) Math.ceil(speed / BUILDING_SWEEP_STRIDE) + 1;
+    // Squared distance from a point to the segment (fromX,fromY) to (toX,toY): the point is
+    // projected onto the segment, clamped to its ends. The bullet hit sweep's one piece of
+    // geometry, shared by the chunk bodies and the aimed target.
+    private static double segmentDistanceSquared(double fromX, double fromY, double toX,
+            double toY, double pointX, double pointY) {
+        double stepX = toX - fromX;
+        double stepY = toY - fromY;
+        double lengthSquared = stepX * stepX + stepY * stepY;
+        double t = lengthSquared <= 1e-12d ? 0d
+                : ((pointX - fromX) * stepX + (pointY - fromY) * stepY) / lengthSquared;
+        t = Math.max(0d, Math.min(1d, t));
+        double dx = fromX + t * stepX - pointX;
+        double dy = fromY + t * stepY - pointY;
+        return dx * dx + dy * dy;
+    }
+
+    // First point where the segment (fromX,fromY)-(toX,toY) touches the circle of `reach` around
+    // (centerX,centerY): null only when the segment misses it (the sweep selection already
+    // guarantees a touch, so this is the hit point along the segment, never its closest projection
+    // or the target centre). A segment that starts inside the circle contacts at its start.
+    @Nullable
+    private static double[] firstCircleContact(double fromX, double fromY, double toX, double toY,
+            double centerX, double centerY, double reach) {
+        double stepX = toX - fromX;
+        double stepY = toY - fromY;
+        double fx = fromX - centerX;
+        double fy = fromY - centerY;
+        double c = fx * fx + fy * fy - reach * reach;
+        if (c <= 0d)
+            return new double[]{fromX, fromY};
+        double a = stepX * stepX + stepY * stepY;
+        if (a <= 1e-12d)
+            return null;
+        double b = 2d * (fx * stepX + fy * stepY);
+        double discriminant = b * b - 4d * a * c;
+        if (discriminant < 0d)
+            return null;
+        double t = (-b - Math.sqrt(discriminant)) / (2d * a);
+        t = Math.max(0d, Math.min(1d, t));
+        return new double[]{fromX + stepX * t, fromY + stepY * t};
+    }
+
+    // The victim of a segment sweep and the first touch point along the segment: the touch point
+    // is where the shell stops and is reported as its last position before the hit settles.
+    private record EntityContact(@NonNull OcEngineEntityInstance entity, double x, double y) {
+    }
+
+    private record BuildingContact(@NonNull OcEngineBuildingInstance building, double x, double y) {
+    }
+
+    // The first building the bullet's flight segment touches, with the first touch point: the
+    // footprint rectangle grown by the bullet's collision radius is sampled at fixed half tile
+    // strides along the actual segment it flew this tick (the endpoint sample alone would let a
+    // fast shell hop clean over a one by one wall between ticks); once a sample lands inside, a
+    // binary search between this sample and the previous (outside) one finds the boundary point
+    // where the shell's body meets the footprint. The building order is the chunk's deterministic
+    // grid order, and a sample that already starts inside contacts at the start position.
+    @Nullable
+    private BuildingContact buildingContact(@NonNull OcEngineChunk chunk,
+            @NonNull OcEngineBulletInstance bullet, String shooterId, double fromX,
+            double fromY) {
+        double stepX = bullet.getX() - fromX;
+        double stepY = bullet.getY() - fromY;
+        double length = Math.sqrt(stepX * stepX + stepY * stepY);
+        int samples = (int) Math.ceil(length / BUILDING_SWEEP_STRIDE) + 1;
+        double margin = bullet.getType().getSize();
         for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
             if (building.getId().equals(shooterId)) {
                 continue;
             }
             for (int i = 0; i < samples; i++) {
                 double t = samples == 1 ? 0d : (double) i / (samples - 1);
-                double x = toX - stepX + t * stepX;
-                double y = toY - stepY + t * stepY;
-                if (insideFootprint(building, x, y)) {
-                    return building;
+                double x = fromX + t * stepX;
+                double y = fromY + t * stepY;
+                if (insideFootprint(building, x, y, margin)) {
+                    if (i == 0) {
+                        return new BuildingContact(building, fromX, fromY);
+                    }
+                    double lo = (double) (i - 1) / (samples - 1);
+                    double hi = t;
+                    for (int k = 0; k < 24; k++) {
+                        double mid = (lo + hi) / 2d;
+                        if (insideFootprint(building, fromX + mid * stepX,
+                                fromY + mid * stepY, margin)) {
+                            hi = mid;
+                        } else {
+                            lo = mid;
+                        }
+                    }
+                    return new BuildingContact(building, fromX + hi * stepX,
+                            fromY + hi * stepY);
                 }
             }
         }
         return null;
     }
 
-    // Whether the point lies inside the building footprint rectangle.
+    // Whether the point lies inside the building footprint rectangle grown by the bullet's
+    // collision radius: the bullet is a circle of `margin`, so a point within `margin` of the
+    // footprint counts as touched (rounded corners included).
     private static boolean insideFootprint(@NonNull OcEngineBuildingInstance building,
-            double x, double y) {
+            double x, double y, double margin) {
         double centerX = building.getLocation().getX() + building.getType().getWidth() / 2d;
         double centerY = building.getLocation().getY() + building.getType().getHeight() / 2d;
-        return Math.abs(x - centerX) <= building.getType().getWidth() / 2d
-                && Math.abs(y - centerY) <= building.getType().getHeight() / 2d;
+        double dx = Math.max(0d, Math.abs(x - centerX) - building.getType().getWidth() / 2d);
+        double dy = Math.max(0d, Math.abs(y - centerY) - building.getType().getHeight() / 2d);
+        return dx * dx + dy * dy <= margin * margin;
     }
 
     // The one damage gate every combat source funnels through (bullets, splash, the building
@@ -911,7 +1129,9 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
     // the turret post mounts both a cannon and a laser defense, and without this exclusion the
     // battery shreds the post's own shells about five tiles out — capping the cannon's effective
     // reach far below the range its type declares. Other camps' shells (friendly or hostile) are
-    // still intercepted: a battery covers a position, whatever it fires.
+    // still intercepted: a battery covers a position, whatever it fires. A shell's own collision
+    // radius (`size`) extends the battery's reach too: the battery hits the shell's body, so a
+    // shell whose centre is up to `range + size` from the battery is in reach.
     private void interceptBullets(@NonNull OcEngineChunk chunk) {
         List<OcEngineEntityInstance> entities = OcEngineChunkAccess.entitiesIn(chunk);
         for (OcEngineEntityInstance entity : entities) {
@@ -938,10 +1158,16 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
                 // The battery's own owner's shell: fly on, the cannon's target is the point.
                 continue;
             }
+            if (bullet.isContactPending()) {
+                // The shell already touched a body last tick and settles at the start of the next
+                // bullet phase; a battery can no longer take it.
+                continue;
+            }
             double dx = bullet.getX() - centerX;
             double dy = bullet.getY() - centerY;
             double distance = dx * dx + dy * dy;
-            if (distance > range * range) {
+            double reach = range + bullet.getType().getSize();
+            if (distance > reach * reach) {
                 continue;
             }
             if (distance < bestDistance
@@ -1006,7 +1232,7 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
         if (turret.getTicksSinceAttack() < Math.max(1, turret.getType().getTicksPerAttack())) {
             return;
         }
-        fire(engine, chunk, turret, centerX, centerY, ownerId, shooterTeam, dx, dy);
+        fire(engine, chunk, turret, centerX, centerY, ownerId, shooterTeam, target);
     }
 
     // Target resolution: the explicit target armed on the turret instance when it is a live
@@ -1069,19 +1295,26 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
     // Spawns the bullet and resets the cooldown; the bullet flies in the turret's chunk. The
     // shooter camp rides the bullet, so the splash and the direct hit judge from the shooter's
-    // side no matter where the shell lands.
+    // side no matter where the shell lands. Every hostile target the turret resolved — automatic
+    // acquisition as well as an explicit attack target — is armed as the shell's homing target,
+    // so the shell steers toward it each tick. A non-hostile explicit target (a same-camp order)
+    // leaves the shell targetless: it flies straight down the firing line and the camp-filtered
+    // sweep never lands on an ally.
     private void fire(@NonNull OcEngine engine, @NonNull OcEngineChunk chunk,
             @NonNull OcEngineApiTurretInstance turret, double centerX, double centerY,
-            @NonNull String ownerId, @NonNull OcEngineApiTeam shooterTeam, double dx, double dy) {
+            @NonNull String ownerId, @NonNull OcEngineApiTeam shooterTeam,
+            @NonNull OcEngineEntityInstance target) {
         OcEngineBulletInstance bullet = new OcEngineBulletInstance(engine.nextInstanceId(),
                 (OcEngineBullet) turret.getType().getBullet());
+        double dx = target.getLocation().getX() - centerX;
+        double dy = target.getLocation().getY() - centerY;
         bullet.setX(centerX);
         bullet.setY(centerY);
         bullet.setRotation(OcEngineMovementSystem.rotationOf(dx, dy));
         bullet.setShooterId(ownerId);
         bullet.setTeam(shooterTeam);
-        if (turret.getTarget() != null) {
-            bullet.setTarget(turret.getTarget());
+        if (shooterTeam.isEnemy(target.getType().getTeam())) {
+            bullet.setTarget(target);
         }
         OcEngineChunkAccess.addBullet(chunk, bullet);
         turret.setTicksSinceAttack(0);

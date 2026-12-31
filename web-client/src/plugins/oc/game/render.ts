@@ -8,6 +8,7 @@ import * as chunks from "./chunks";
 import { drawEntity, drawBuilding, drawSelectionRing, drawTurret } from "./sprites";
 import {
   buildings,
+  bullets,
   buildPlacing,
   currentDimensionId,
   entities,
@@ -20,6 +21,7 @@ import {
 import { creativePlacing } from "./creative";
 import { waypointsOf } from "./orders";
 import {
+  BASE_TILE_PX,
   CHUNK_KEEP_RANGE,
   CHUNK_TILES,
   HOSTILE_COLOR,
@@ -36,6 +38,7 @@ import {
 } from "./constants";
 import { capsOf, capsOfType, entryOf, turretRangeOf } from "./registry";
 import { loadTexture, resolveTextureUrl } from "./textures";
+import { i18n } from "../../../i18n";
 
 /**
  * 渲染循环（rAF 单循环）：每帧依次做相机平移（边缘滚动 + 方向键/WASD，Ctrl 加速）→
@@ -71,8 +74,8 @@ function drawFlowBar(
 }
 
 /**
- * 载具载员容量条：底黑 + 青色填充，几何同血条/流量条。每个 carrier 一根，**始终画**——
- * 空舱（0%）和满舱（100%）都画出来，用于描述装满与否；上限缺失/非法时跳过并原样返回 top。
+ * 载具载员容量条：底黑 + 青色填充，几何同血条/流量条。每个 carrier 一根，但只在载有乘员时画——
+ * 空舱（没有乘客）不渲染，空卡车脚下保持干净；上限缺失/非法时跳过并原样返回 top。
  */
 function drawCapacityBar(
   ctx: CanvasRenderingContext2D,
@@ -205,6 +208,7 @@ export class GameRenderer {
     this.drawAttackLines(ctx);
     this.drawBuildBeams(ctx, now);
     this.drawEntities(ctx, now);
+    this.drawBullets(ctx, now);
     this.drawTurretRanges(ctx);
     this.drawGhost(ctx);
     this.drawDragBox(ctx);
@@ -488,6 +492,74 @@ export class GameRenderer {
   }
 
   /**
+   * 飞行子弹：只同步服务端样本，不做任何向前外推。服务端每 100ms 一帧推该维度全部存活
+   * 子弹的绝对状态（位置/朝向）；这里把上一帧样本到当前帧样本之间按 100ms 线性滑动（与
+   * 实体 interp 同一节奏），朝向同样沿最短弧滑动，所以 10Hz 的更新在 60fps 下是平滑的。
+   * 服务端在命中前最后一帧发的是接触点，下一帧子弹和目标一起消失，所以子弹画到敌人边缘就停、
+   * 不会穿过去；代价是显示比服务端晚约 1 tick（和实体一样）。首帧没有上一帧样本，子弹先在
+   * 本帧位置出现，下一帧才开始滑动。
+   * 贴图沿用注册表 bullet 条目的 textureUrl（贴图朝上 = 飞行方向，旋转与实体同一 spriteAngle
+   * 约定）；有贴图的子弹按贴图**自然像素尺寸 × 相机缩放**绘制（zoom=1 时 1:1，和实体一样随
+   * tileSize 缩放），所以子弹视觉大小完全由服务端贴图自身宽高决定，客户端不写死尺寸、也不
+   * 针对某个子弹类型/实例做特殊处理。贴图未就绪或旧服务端没有该条目时回退成小弹丸 + 尾迹
+   * （同样随相机缩放），任何子弹都不会「隐形」。子弹不参与选中/血条/炮塔层。
+   * 兜底：超过 STALE_MS 没被任何 bullets 帧刷新过的行直接删除——服务端清空帧会连发几 tick，
+   * 但若极端情况下都没送达（或目标消失后停发），客户端也不能永久留着一个冻结的幽灵弹；正常
+   * 存活子弹每 100ms 都会被整帧刷新一次。
+   */
+  private drawBullets(ctx: CanvasRenderingContext2D, now: number): void {
+    const dimension = currentDimensionId.value;
+    const ts = this.camera.tileSize;
+    const staleMs = 1000;
+    // 贴图自然像素 → 屏幕像素：zoom=1（tileSize=BASE_TILE_PX）时 1:1，随相机缩放等比变化。
+    const zoomScale = ts / BASE_TILE_PX;
+    const cull = Math.max(ts, 24);
+    for (const bullet of bullets.values()) {
+      if (now - bullet.receivedAt > staleMs) {
+        bullets.delete(bullet.id);
+        continue;
+      }
+      if (bullet.dimensionId !== dimension) continue;
+      // 样本间滑动：pos(t) = 滑动起点 + (本帧样本 - 起点) × 进度（rotation 0 = +X 东）。
+      const slideT = Math.min(Math.max((now - bullet.receivedAt) / interp.SLIDE_MS, 0), 1);
+      const worldX = bullet.fromX + (bullet.x - bullet.fromX) * slideT;
+      const worldY = bullet.fromY + (bullet.y - bullet.fromY) * slideT;
+      const radians = (bullet.fromRotation + bullet.rotationDelta * slideT) * Math.PI * 2;
+      const sx = this.camera.worldToScreenX(worldX, this.width);
+      const sy = this.camera.worldToScreenY(worldY, this.height);
+      if (sx < -cull || sy < -cull || sx > this.width + cull || sy > this.height + cull) {
+        continue;
+      }
+      const textureUrl = capsOfType(bullet.typeName).textureUrl;
+      const texture = textureUrl === undefined ? null : loadTexture(resolveTextureUrl(textureUrl));
+      ctx.save();
+      ctx.translate(sx, sy);
+      // 精灵局部朝上（-y）→ 飞行方向（rotation=0 朝 +X）：与 drawEntity 同一基准偏移
+      ctx.rotate(radians + Math.PI / 2);
+      if (texture !== null) {
+        // 贴图自然像素 × 相机缩放；宽高比即贴图自身比例（视觉大小只由贴图决定）
+        const w = texture.naturalWidth * zoomScale;
+        const h = texture.naturalHeight * zoomScale;
+        ctx.drawImage(texture, -w / 2, -h / 2, w, h);
+      } else {
+        // 回退：深色描边小弹丸 + 身后短尾迹（局部 +y = 飞行反方向），尺寸同样随相机缩放
+        const r = 2.2 * zoomScale;
+        ctx.fillStyle = "rgba(255, 196, 84, 0.5)";
+        ctx.fillRect(-r * 0.55, 0, r * 1.1, 4 * zoomScale);
+        ctx.fillStyle = "#2a1a10";
+        ctx.beginPath();
+        ctx.arc(0, 0, r + zoomScale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffd45c";
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  /**
    * 炮塔射程圈：每个选中的、注册表下发了 turretRange 的单位（实体与建筑同理；
    * 与是否画炮塔材质无关）以显示位置为圆心画一圈空心圆，半径 = 注册表下发的 turretRange（瓦 ×
    * tileSize），阵营色 × 低透明度细线。注册表没下发射程的类型不画（客户端不猜公式）。
@@ -528,7 +600,8 @@ export class GameRenderer {
    * #11 血条/盾条：底黑 + 红（生命）+ 蓝（护盾），血条在盾条上方；非满血才画血条、
    * 非满盾才画盾条（满血满盾 = 不画），上限缺席不画对应条。
    * 传送门能量条接在血/盾条下方（见 drawFlowBar）：宿主挂几个传送门就画几根；显示值取
- * flow.displayFlow（样本间匀速滑动，见 flow.ts）。
+   * flow.displayFlow（样本间匀速滑动，见 flow.ts）。
+   * 载员容量条接在最下方（见 drawCapacityBar）：只在载有乘员时画，空舱不画。
    */
   private drawBars(
     ctx: CanvasRenderingContext2D,
@@ -568,49 +641,74 @@ export class GameRenderer {
       top = drawFlowBar(ctx, flow.displayFlow(portal.id, nowMs), portal.maxFlow, x, top, widthPx);
     }
     for (const carrier of carriers ?? []) {
+      // 空舱不画：没有乘客时这根条没有信息量，空卡车脚下保持干净。
+      if (carrier.cargo.length === 0) continue;
       top = drawCapacityBar(ctx, carrier.usedSpace, carrier.maxSize, x, top, widthPx);
     }
   }
 
   /**
-   * 建造放置模式 ghost（footprint 提示缺席按 1×1）；创造放置模式另有两套 ghost：
-   * 建筑 = 脚印矩形（锚点瓦片所在区块未加载 → 红色警示；可通行性客户端不可知，不判），
-   * 单位 = 光标处虚线圆 + 数量标签（生成点是连续坐标，不吸附瓦片）。
+   * 建造放置 ghost。正常建造按配方的输出建筑解析（配方条目 output → 建筑条目），创造放置直接
+   * 用建筑类型；有 footprint 时画真实占地 + 建筑贴图 + 逐格可建状态，旧服务端没有 footprint
+   * 时保留原来的虚线占位框。单位放置 ghost 不变。
    */
   private drawGhost(ctx: CanvasRenderingContext2D): void {
     if (!this.input.inside) return;
+    const world = {
+      x: this.camera.screenToWorldX(this.input.mouseX, this.width),
+      y: this.camera.screenToWorldY(this.input.mouseY, this.height),
+    };
     const recipe = buildPlacing.value;
     if (recipe !== null) {
-      const world = {
-        x: this.camera.screenToWorldX(this.input.mouseX, this.width),
-        y: this.camera.screenToWorldY(this.input.mouseY, this.height),
-      };
       const tile = tileOf(world.x, world.y);
-      const footprint = capsOfType(recipe).footprint ?? DEFAULT_FOOTPRINT;
+      const recipeCaps = capsOfType(recipe);
+      const outputCaps = recipeCaps.output === undefined ? {} : capsOfType(recipeCaps.output);
+      const footprint = outputCaps.footprint ?? recipeCaps.footprint;
+      if (footprint !== undefined) {
+        this.drawBuildingPreview(
+          ctx,
+          currentDimensionId.value,
+          tile,
+          footprint,
+          outputCaps.tilesCanBeOn ?? recipeCaps.tilesCanBeOn ?? [],
+          outputCaps.textureUrl,
+        );
+        return;
+      }
+      // 旧服务端/未加载注册表：没有 footprint 信息，退回原虚线占位框（1×1）
+      const legacy = DEFAULT_FOOTPRINT;
       const sx = this.camera.worldToScreenX(tile.x, this.width);
       const sy = this.camera.worldToScreenY(tile.y, this.height);
       ctx.strokeStyle = this.accent();
       ctx.setLineDash([4, 3]);
       ctx.lineWidth = 2;
-      ctx.strokeRect(sx, sy, footprint.width * this.camera.tileSize, footprint.height * this.camera.tileSize);
+      ctx.strokeRect(sx, sy, legacy.width * this.camera.tileSize, legacy.height * this.camera.tileSize);
       ctx.setLineDash([]);
       return;
     }
     const placing = creativePlacing.value;
     if (placing === null) return;
-    const accent = this.accent();
-    const world = {
-      x: this.camera.screenToWorldX(this.input.mouseX, this.width),
-      y: this.camera.screenToWorldY(this.input.mouseY, this.height),
-    };
     if (placing.kind === "building") {
       const tile = tileOf(world.x, world.y);
-      const footprint = capsOfType(placing.name).footprint ?? DEFAULT_FOOTPRINT;
+      const caps = capsOfType(placing.name);
+      if (caps.footprint !== undefined) {
+        this.drawBuildingPreview(
+          ctx,
+          currentDimensionId.value,
+          tile,
+          caps.footprint,
+          caps.tilesCanBeOn ?? [],
+          caps.textureUrl,
+        );
+        return;
+      }
+      // 旧服务端没有 footprint：保留原来的占位框（未加载区块按红色提示）
+      const accent = this.accent();
+      const footprint = DEFAULT_FOOTPRINT;
       const sx = this.camera.worldToScreenX(tile.x, this.width);
       const sy = this.camera.worldToScreenY(tile.y, this.height);
       const widthPx = footprint.width * this.camera.tileSize;
       const heightPx = footprint.height * this.camera.tileSize;
-      // 锚点瓦片所在区块未就绪 = 该点未加载（服务端会拒），红色警示；就绪走主题色
       const loaded =
         chunks.readyChunk(
           currentDimensionId.value,
@@ -627,20 +725,120 @@ export class GameRenderer {
       ctx.setLineDash([]);
       return;
     }
-    // 单位 ghost：光标处半径 0.5 瓦的虚线圆 + 右上角数量标签
+    // 单位放置 ghost：光标处半径 0.5 瓦的虚线圆 + 右上角数量标签
     const sx = this.camera.worldToScreenX(world.x, this.width);
     const sy = this.camera.worldToScreenY(world.y, this.height);
     ctx.beginPath();
     ctx.arc(sx, sy, this.camera.tileSize * 0.5, 0, Math.PI * 2);
-    ctx.strokeStyle = accent;
+    ctx.strokeStyle = this.accent();
     ctx.setLineDash([4, 3]);
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = accent;
+    ctx.fillStyle = this.accent();
     ctx.font = "11px sans-serif";
     ctx.textAlign = "left";
     ctx.fillText(`×${placing.count}`, sx + this.camera.tileSize * 0.6, sy - this.camera.tileSize * 0.4);
+  }
+
+  /**
+   * 建造预览：在占地矩形里先画半透明建筑贴图（材质/大小），再逐格叠加可建状态：
+   * 绿 = 可建（地块标签匹配且没有被建筑占用）；红 = 不可建（地块不符或已被建筑占用）；
+   * 黄 = 未知（区块未就绪 / 旧服务端没有地块标签，不去猜可建）。轮廓与角标按整体结果着色。
+   */
+  private drawBuildingPreview(
+    ctx: CanvasRenderingContext2D,
+    dimensionId: number,
+    tile: { x: number; y: number },
+    footprint: { width: number; height: number },
+    requiredTags: readonly string[],
+    textureUrl: string | undefined,
+  ): void {
+    const ts = this.camera.tileSize;
+    const sx = this.camera.worldToScreenX(tile.x, this.width);
+    const sy = this.camera.worldToScreenY(tile.y, this.height);
+    const widthPx = footprint.width * ts;
+    const heightPx = footprint.height * ts;
+    // 建筑贴图：半透明，让下面的地形与逐格色块仍可读
+    const texture = textureUrl === undefined ? null : loadTexture(resolveTextureUrl(textureUrl));
+    if (texture !== null) {
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+      ctx.drawImage(texture, sx, sy, widthPx, heightPx);
+      ctx.restore();
+    }
+    const cellW = widthPx / footprint.width;
+    const cellH = heightPx / footprint.height;
+    let anyBad = false;
+    let anyUnknown = false;
+    for (let dy = 0; dy < footprint.height; dy += 1) {
+      for (let dx = 0; dx < footprint.width; dx += 1) {
+        const tx = tile.x + dx;
+        const ty = tile.y + dy;
+        const tags = chunks.tileTagsAt(dimensionId, tx, ty);
+        const cx = sx + dx * cellW;
+        const cy = sy + dy * cellH;
+        let fill: string;
+        if (tags === null) {
+          anyUnknown = true;
+          fill = "rgba(245, 158, 11, 0.30)";
+        } else if (this.buildingCoversTile(dimensionId, tx, ty)) {
+          anyBad = true;
+          fill = "rgba(239, 68, 68, 0.52)";
+        } else if (requiredTags.length > 0 && !tags.some((tag) => requiredTags.includes(tag))) {
+          anyBad = true;
+          fill = "rgba(239, 68, 68, 0.38)";
+        } else {
+          fill = "rgba(74, 222, 128, 0.28)";
+        }
+        ctx.fillStyle = fill;
+        ctx.fillRect(cx, cy, cellW, cellH);
+        ctx.strokeStyle = "rgba(10, 12, 16, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx + 0.5, cy + 0.5, Math.max(0, cellW - 1), Math.max(0, cellH - 1));
+      }
+    }
+    const outline = anyBad ? "#ef4444" : anyUnknown ? "#f59e0b" : "#4ade80";
+    ctx.strokeStyle = outline;
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx, sy, widthPx, heightPx);
+    ctx.setLineDash([]);
+    const label = anyBad
+      ? i18n.global.t("oc.game.build.ghostBlocked")
+      : anyUnknown
+        ? i18n.global.t("oc.game.build.ghostUnknown")
+        : i18n.global.t("oc.game.build.ghostOk");
+    ctx.save();
+    ctx.font = "12px sans-serif";
+    const chipW = ctx.measureText(label).width + 12;
+    const chipH = 19;
+    const chipX = Math.max(2, Math.min(sx, this.width - chipW - 2));
+    const chipY =
+      sy >= chipH + 6 ? sy - chipH - 4 : Math.min(this.height - chipH - 2, sy + heightPx + 4);
+    ctx.fillStyle = "rgba(10, 12, 16, 0.82)";
+    ctx.fillRect(chipX, chipY, chipW, chipH);
+    ctx.fillStyle = outline;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, chipX + 6, chipY + chipH / 2 + 0.5);
+    ctx.restore();
+  }
+
+  /** 该格是否已被某座建筑（含施工工地）占用；只看客户端已知建筑，未加载区块按未知渲染。 */
+  private buildingCoversTile(dimensionId: number, tileX: number, tileY: number): boolean {
+    for (const building of buildings.values()) {
+      if (building.dimensionId !== dimensionId) continue;
+      if (
+        tileX >= building.x &&
+        tileX < building.x + building.width &&
+        tileY >= building.y &&
+        tileY < building.y + building.height
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** 左键拖拽框选矩形 */

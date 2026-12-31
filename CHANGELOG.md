@@ -10,6 +10,43 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- Fired bullets are now rendered by the client. The server pushes a per-tick `bullets` frame
+  (one per dimension that has bullets, the full live set routed to that dimension's
+  subscribers, plus repeated empty frames when the last one dies to clear the client's rows)
+  carrying each bullet's id, type, position, facing, speed and shooter team; bullets stay
+  out of `entity-changed`, the subscription snapshot and persistence. A new registry kind
+  `bullet` lists bullet types with their `textureUrl` and `/public/oc/texture?kind=bullet`
+  serves those textures, with a small projectile marker as the fallback for untextured
+  types. The client keeps a per-id bullet table, dead-reckons between the 10 Hz frames from
+  each row's speed and rotation so the motion stays smooth at 60 fps, and draws textured
+  projectiles rotated along their flight direction; rows are dropped when a frame no
+  longer lists them, on a fresh snapshot and on dimension change. `sidearm-shell`,
+  `claw-swipe` and `hellfire` now have simple flat textures in the same style — the
+  player's pistol shell, the zombie's three-talon rake and the demon's fireball — and the
+  generator writes 33 textures.
+- Second art pass over every texture except the `warehouse` and `arsenal` references:
+  the 27 other sprites (nine units, four old buildings, iron ore/ingot, shells, laser
+  defense, gate portal, iron pipe and the seven terrain tiles) were redrawn in the
+  warehouse/arsenal style — flat solid colour blocks, a few readable details, no
+  shadows or gradients, and a slightly oblique 3/4 top-down view. The humanoids and
+  creatures read from above (helmet/shoulder tops, forward tools) instead of front faces;
+  the tiles keep their average colours within a couple of RGB units so the map palette
+  does not jump. The creative-mode player, which had no texture at all, now has its own
+  `creative-player.svg` wired on the built-in type; the generator produced 30 textures at
+  that point.
+- Choosing a building to build now previews it under the cursor: the real footprint (from the
+  build recipe's output building), the building texture at about half opacity, and one cell
+  per footprint tile tinted green (buildable: the tile's tags match the building's
+  `tilesCanBeOn` and no building stands there), red (wrong ground or occupied) or amber
+  (chunk not loaded / old server), with the footprint outline and a small status chip in
+  the same colour. The registry now carries `footprint` and `tilesCanBeOn` on building and
+  build-recipe entries plus `output` on build recipes, and chunk views carry `paletteTags`
+  (one tag list per palette entry); the creative building placement ghost reuses the same
+  preview, and the build hint shows the recipe's display name. An older server keeps the
+  old dashed 1x1 box.
+- Right-clicking an unpaired gate no longer sends the selected units walking to it only to
+  fail at the arrival tile: the client warns that the gate needs a second gate to pair with,
+  and the selection panel's destination line says so too.
 - The hostile units `zombie`, `demon` and `hellhound` now carry their own textures instead of
   the client's old vector fallback: three new 64x64 sprites drawn in the same straight-down
   view as the player units (round shoulders and head, claws or snout pointing up, no
@@ -48,9 +85,10 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   a list (`carriers`: `id`, `cargo`, `maxSize`, `usedSpace`) instead of only the first one
   as `carrier`; old documents carrying the legacy single `carrier` slot still load, while
   the wire emits only `carriers`. The canvas draws one teal capacity bar per carrier under
-  the unit — always visible, so an empty or full hold reads at a glance — and the
-  selection panel lists each carrier with its own bar, `used / max` text, passengers and
-  per-carrier Board/Debark buttons. Right-clicking a unit with several carriers boards the
+  the unit only while the carrier holds passengers (an empty base truck shows no bar), and
+  the selection panel lists each carrier with its own bar, `used / max` text, passengers
+  and per-carrier Board/Debark buttons; the panel's bar is hidden while empty too (the load
+  text and the empty hint remain). Right-clicking a unit with several carriers boards the
   first one that still has free space.
 - Units carry an explicit `crewSize` hold weight now (a Googology `OcGggIntegerNumber`
   natural number field on the entity type; `size` stays the unit's collision volume and
@@ -219,6 +257,22 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   becomes the new centre.
 
 ### Fixed
+- Frames pushed for the same session in the same tick no longer race and drop one another. The
+  websocket event bus used to skip a session whose previous send was still in flight, so when a
+  tick pushed `entity-changed` and `bullets` (or an order frame) together, roughly one of them was
+  lost — moving units and flying bullets stuttered, and a short-lived bullet could miss its only
+  frame. Every session now owns a small ordered FIFO (16 frames) drained by the sender pool:
+  frames land in push order, and only a genuinely backed-up session drops frames (queue full) and
+  is disconnected after 60 consecutive dropped pushes. A full executor queue still drops that
+  session's queued backlog without blocking the tick thread.
+- Bullets that vanish server-side (contact, lifespan, or a dead/missing/other-dimension target) no
+  longer stay frozen on the client as ghost projectiles. The event bus could skip one of two frames
+  competing for the same session in the same tick, and a target's death pushes an `entity-changed`
+  frame alongside the clearing `bullets` frame — a single lost clearing frame left the shell on
+  screen forever because an idle dimension stopped sending bullets frames. The server now repeats
+  the empty bullets frame for `BULLET_CLEAR_FRAMES` (10) ticks after a dimension's last bullet
+  dies, and the client drops any bullet row not refreshed by a frame for a second as a final
+  safety net.
 - A unit can no longer board its own carrier. The client's rider list compared the
   carrier component id with the entity id (they differ), so a selected base truck
   stayed in its own rider list: clicking Board, or right-clicking the truck with
@@ -277,6 +331,56 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   the frame's key — so a stale `running` lasts at most one poll.
 
 ### Changed
+- Projectile sprites are a quarter of their previous size. The five textured bullet SVGs in the
+  test plugin have their `width`/`height` cut to one fourth (cannon-shell `16×32` → `4×8`,
+  tank-shell `20×36` → `5×9`, sidearm-shell `12×28` → `3×7`, claw-swipe `32×32` → `8×8`,
+  hellfire `24×28` → `6×7`) while their `viewBox` and artwork stay untouched, so the texture
+  itself carries the new size. The client draws a bullet texture at its natural pixel size
+  scaled by the camera zoom (`tileSize / BASE_TILE_PX`, 1:1 at zoom 1); it no longer hardcodes
+  a bullet size and contains no per-type or per-instance special case. A bullet without a
+  texture keeps the fallback marker and trail, scaled by the same camera factor.
+- Bullets have a collision radius: `OcEngineBullet.size` (tiles, default 0.25; the test plugin's
+  five bullet types and the engine's `creative-strike` set it explicitly to 0.25). Every bullet
+  contact test now includes it — an entity is hit when the flight segment comes within
+  `target radius + size`, a building footprint grows by `size`, and anti-bullet batteries reach
+  `range + size`. The field stays server-side and is not part of the `bullets` wire rows.
+- Bullets stop on their contact point and the hit settles on the next tick. When the swept
+  segment first touches a hostile body or a building, the shell no longer runs on to the target
+  centre: it stops at the first contact point (the segment's first intersection with the
+  `target radius + size` circle, or the grown footprint boundary found by binary search) and
+  reports that position in that tick's `bullets` frame. Damage, splash, the victim's death and
+  the shell's removal are then resolved at the start of the next tick's bullet phase. A pending
+  shell does not move, home, expire or get intercepted in between, and a victim that died
+  or left the world before the settlement takes no second hit or splash. The splash stays centred
+  on the step end the shell reached on its contact tick — the same impact point the old
+  single-tick hit used — so splash geometry is unchanged. This replaces the first-step grace: a
+  point-blank shot still shows the muzzle frame and the contact frame (two bullets frames) and
+  still lands two ticks after firing, while any longer flight now lands one tick (100 ms) after
+  the contact.
+- The client no longer extrapolates bullets; it syncs them from the server samples only. Each
+  `bullets` frame begins a 100 ms linear slide from the currently displayed position to the new
+  server sample (rotation slides along the shortest arc), the same keyframe smoothing entities
+  already use, with no prediction beyond the latest sample. The server's contact frame is
+  therefore the shell's last reported position: the shell slides up to the victim's edge and
+  disappears together with it on the settlement tick, so it is never drawn through or past the
+  target. A freshly fired shell first appears at the muzzle and starts sliding when the next
+  sample arrives (the display trails the server by one tick, like entities). The `bullets` row
+  shape is unchanged — no new fields; `speed` is still sent but no longer used for drawing, and
+  there is no per-type or per-instance client special case.
+- Bullets now home on their target. Every turret shot — automatic acquisition and an explicit
+  attack target alike — arms the shell with the resolved target, and each tick the shell turns
+  toward the live target (updating its rotation, which the client renders) and steps up to its
+  speed, landing on it when the flight segment touches the target's body radius. The hit sweep
+  now uses the real segment flown this tick (it used to be reconstructed from the bullet's speed
+  and heading, which breaks once a shell turns or steps short) and scores the aimed target
+  alongside the bodies of the bullet's chunk, so contact across a chunk border still lands; a
+  hostile body or building crossed first still blocks the shot. A shell whose armed target dies,
+  is removed from the world, boards a carrier or leaves the dimension mid-flight is removed on
+  its next step instead of flying on; only a shell that was never armed with a target (a
+  same-camp explicit target or a manually staged shell) keeps flying straight along its last
+  heading, and a shell fired at a non-hostile explicit target still never lands on an ally.
+  Anti-bullet batteries are unchanged: an intercepted shell is removed immediately (and still
+  never intercepts its owner's shells).
 - A chase stops when its target enters weapon range. The stop distance
   is the reach of the attacker's longest-ranging turret
   (`OcEngineCombatSystem.chaseStopOf`, the `range` field or the derived

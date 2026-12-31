@@ -33,6 +33,11 @@ public class OcEngineBullet
 
     private double speed = 1d;
 
+    // Collision radius in tiles: entity contact, building footprint checks and anti-bullet range
+    // are all grown by this much (the bullet is a circle of this radius, not a zero-size segment).
+    // Default 0.25; the test plugin's bullet types set it explicitly.
+    private double size = 0.25d;
+
     @Nullable
     private URL texture = null;
 

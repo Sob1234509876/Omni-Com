@@ -15,6 +15,11 @@ public interface OcEngineApiBullet extends OcEngineApiTypeAncestor,
 
     double getSpeed();
 
+    // Collision radius in tiles. The bullet's own body is a circle of this radius, so entity
+    // contact, building footprint checks and anti-bullet battery range all reach this much further
+    // than the target's own extent (a bullet is no longer a zero-size line segment).
+    double getSize();
+
     @NonNull
     OcGggIntegerNumber getDamage();
 

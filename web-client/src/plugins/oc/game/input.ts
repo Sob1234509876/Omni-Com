@@ -344,6 +344,13 @@ export function attachGameInput(
     // 点到传送门（已放置的门 / 带传送门组件的单位）→ 选中实体走到门边并传送，不发移动
     const portalId = portalTargetAt(world.x, world.y);
     if (portalId !== null) {
+      // 未配对的已放置门没有目的地：不发 ENTER_PORTAL（否则单位只会走到门边再 failed），
+      // 直接提示需要第二扇门与它配对。
+      const placed = portals.get(portalId);
+      if (placed !== undefined && placed.destinationDimensionId === null) {
+        showInfo(i18n.global.t("oc.game.command.portalUnpaired"));
+        return;
+      }
       commandEnterPortal(portalId, append);
       return;
     }

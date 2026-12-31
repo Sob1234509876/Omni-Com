@@ -27,6 +27,8 @@ public final class OcTestClawSwipeBullet {
         clawSwipe.setSplashDamage(OcEngineAmounts.ZERO);
         clawSwipe.setSplashRadius(0d);
         clawSwipe.setLifespan(3L);
+        clawSwipe.setSize(0.25d);
+        clawSwipe.setTexture(OcTestTypeResources.texture("projectiles", NAME));
         return context.put(OcTestClawSwipeBullet.class, clawSwipe);
     }
 }

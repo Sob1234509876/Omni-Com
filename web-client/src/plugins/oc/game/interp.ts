@@ -12,8 +12,8 @@
  * 预测），只改这个文件，调用点（displayOf/rotOf/turretOf）不必改动。
  */
 
-/** 一个滑动段的时长（毫秒）= 服务端 tick 间隔 */
-const SLIDE_MS = 100;
+/** 一个滑动段的时长（毫秒）= 服务端 tick 间隔；子弹的关键帧滑动复用同一个节奏 */
+export const SLIDE_MS = 100;
 /** 位移超过这个瓦数不滑（传送门、重生、首次落位）：直接吸附 */
 const SNAP_TILES = 12;
 

@@ -13,9 +13,11 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -256,24 +258,32 @@ class OcServerEventBusServiceTest {
     }
 
     @Test
-    @DisplayName("慢客户端保护：上一帧未完成的 session 本轮跳过，连续 10 轮后断开")
+    @DisplayName("慢客户端保护：会话队列满后跳帧，连续 60 轮跳帧后断开")
     void aWedgedSessionIsDisconnectedAfterTenSkippedRounds() throws Exception {
         var slow = session("slow");
+        var entered = new CountDownLatch(1);
         var gate = new CountDownLatch(1);
         var firstSend = new AtomicBoolean(true);
-        // Only the first send parks (it holds inFlight); every later round must skip.
+        // Only the first send parks (it holds the session's drain); later frames fill the
+        // per-session queue until it is full, then drop one per push.
         doAnswer(invocation -> {
-            if (firstSend.compareAndSet(true, false))
+            if (firstSend.compareAndSet(true, false)) {
+                entered.countDown();
                 gate.await(5L, TimeUnit.SECONDS);
+            }
             return null;
         }).when(slow).sendMessage(any(TextMessage.class));
 
         var bus = bus();
         bus.afterConnectionEstablished(slow);
 
-        // Round one occupies a sender thread; the next SEND_SKIP_DISCONNECT_ROUNDS pushes skip,
-        // and the last skip tears the wedged link down.
-        for (int round = 0; round <= OcServerEventBusService.SEND_SKIP_DISCONNECT_ROUNDS; round++) {
+        // Wait for round 0 to park in the sender thread; the next SESSION_QUEUE_LIMIT pushes queue
+        // behind it and the following SEND_SKIP_DISCONNECT_ROUNDS pushes drop; the last drop tears
+        // the link down.
+        bus.push(OcServerTestSupport.PLAYER, List.of(), frame("r0"));
+        assertTrue(entered.await(2, TimeUnit.SECONDS), "the first send parked");
+        int queued = OcServerEventBusService.SESSION_QUEUE_LIMIT;
+        for (int round = 1; round <= queued + OcServerEventBusService.SEND_SKIP_DISCONNECT_ROUNDS; round++) {
             bus.push(OcServerTestSupport.PLAYER, List.of(), frame("r" + round));
         }
 
@@ -282,6 +292,55 @@ class OcServerEventBusServiceTest {
         verify(slow, times(1)).sendMessage(any(TextMessage.class));
 
         gate.countDown();
+    }
+
+    @Test
+    @DisplayName("同一会话同 tick 多帧按顺序全部送达：排队而不互相挤掉（entity-changed + bullets 不再丢帧）")
+    void framesPushedWhileASendIsParkedQueueUpAndArriveInOrder() throws Exception {
+        var session = session("s1");
+        var firstEntered = new CountDownLatch(1);
+        var gate = new CountDownLatch(1);
+        var firstSend = new AtomicBoolean(true);
+        var received = new CopyOnWriteArrayList<String>();
+        doAnswer(invocation -> {
+            received.add(((TextMessage) invocation.getArgument(0)).getPayload());
+
+            if (firstSend.compareAndSet(true, false)) {
+                firstEntered.countDown();
+                gate.await(5L, TimeUnit.SECONDS);
+            }
+            return null;
+        }).when(session).sendMessage(any(TextMessage.class));
+
+        var bus = bus();
+        bus.afterConnectionEstablished(session);
+        try {
+            bus.push(OcServerTestSupport.PLAYER, List.of(), frame("r0"));
+            assertTrue(firstEntered.await(2, TimeUnit.SECONDS), "the first send parked");
+
+            // Frames pushed while r0 is still on the wire queue behind it instead of being dropped.
+            bus.push(OcServerTestSupport.PLAYER, List.of(), frame("r1"));
+            bus.push(OcServerTestSupport.PLAYER, List.of(), frame("r2"));
+            bus.push(OcServerTestSupport.PLAYER, List.of(), frame("r3"));
+            gate.countDown();
+
+            await(() -> received.size() == 4);
+            var markers = new ArrayList<String>();
+
+            for (var payload : received)
+                markers.add(markerOf(payload));
+            assertEquals(List.of("r0", "r1", "r2", "r3"), markers,
+                    "every frame arrived, in push order");
+            verify(session, never()).close(any(CloseStatus.class));
+        } finally {
+            gate.countDown();
+        }
+    }
+
+    private static String markerOf(String payload) throws Exception {
+        @SuppressWarnings("unchecked")
+        var frame = (Map<String, Object>) MAPPER.readValue(payload, Map.class);
+        return String.valueOf(frame.get("marker"));
     }
 
     @Test

@@ -315,6 +315,7 @@ public class OcEngine implements OcEngineApiEngine {
         // comfortably covers the declared eight tile acquisition range.
         strikeShell.setLifespan(4L);
         strikeShell.setSpeed(4d);
+        strikeShell.setSize(0.25d);
         OcEngineTurret strike = new OcEngineTurret("oc.engine.turret.creative-strike",
                 "oc.engine.turret.creative-strike.description", 0L, strikeShell);
         strike.setRange(8d);

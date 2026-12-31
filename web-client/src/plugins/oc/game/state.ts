@@ -2,6 +2,7 @@ import { ref } from "vue";
 import type {
   OcBootstrap,
   OcBuilding,
+  OcBulletsFrame,
   OcCarrierDetail,
   OcBuilderDetail,
   OcDimension,
@@ -142,6 +143,37 @@ export const pendingTransfer = ref<PendingTransfer | null>(null);
 
 export const entities = new Map<number, GameEntity>();
 export const buildings = new Map<number, GameBuilding>();
+/**
+ * 飞行中的子弹（bullets 帧全量替换）：id → 服务端最新样本 + 收到本帧时的显示位置。
+ * 只按服务端样本同步、不做任何向前外推：每收到一帧，就从「当前显示位置」线性滑到最新样本
+ * （100ms，和实体 interp 同一节奏，见 render.ts drawBullets）；首帧没有上一帧，先在本帧位置
+ * 出现。服务端在命中前最后一帧发的是接触点，下一帧子弹和目标一起消失，所以子弹永远画不到
+ * 目标身后。
+ */
+export interface GameBullet {
+  id: number;
+  typeName: string;
+  dimensionId: number;
+  /** 服务端最新样本的权威位置（瓦片，连续坐标） */
+  x: number;
+  y: number;
+  /** 服务端最新样本的飞行方向（圈；服务端 rotationOf：0 = +X 东） */
+  rotation: number;
+  /** 速度（瓦/tick；随协议保留，客户端绘制不再使用） */
+  speed: number;
+  /** 本帧滑动起点：收到本帧时子弹正在显示的位置（从上一帧样本的滑动进度接续） */
+  fromX: number;
+  fromY: number;
+  /** 本帧滑动起点的朝向（圈）与到最新朝向的最短弧差 */
+  fromRotation: number;
+  rotationDelta: number;
+  /** 开火方阵营注册名（无贴图回退着色用） */
+  team: string | null;
+  /** 本帧到达时刻（performance.now 基准），也是本段滑动的起点时刻 */
+  receivedAt: number;
+}
+
+export const bullets = new Map<number, GameBullet>();
 export const entityDetails = new Map<number, OcEntityDetails>();
 /** 已放置的传送门（组件实例 id → 门；chunk view 与 portal-update 帧共同维护） */
 export const portals = new Map<number, GamePortal>();
@@ -300,6 +332,64 @@ export function applyRemovals(ids: number[], nowMs: number): void {
   }
 }
 
+/**
+ * bullets 帧入表：全量替换该维度的子弹表。每行写入最新服务端样本，并把滑动起点设成
+ * 「收到本帧时的当前显示位置」——旧滑动走到哪就从哪接着滑，帧间隔抖动时也不会跳（与
+ * interp.applyServer 同一做法）；本帧没有的旧行 = 服务端已移除（命中结算完/寿命结束），
+ * 直接删除。只按服务端样本同步，没有任何向前外推；只动帧所属维度，别的维度残留由维度切换/
+ * 登出/重新订阅时的 clearBullets 清掉。
+ */
+export function applyBullets(frame: OcBulletsFrame, nowMs: number): void {
+  const seen = new Set<number>();
+  for (const row of frame.bullets) {
+    seen.add(row.id);
+    const dimensionId = row.dimensionId ?? frame.dimensionId;
+    const previous = bullets.get(row.id);
+    let fromX = row.x;
+    let fromY = row.y;
+    let fromRotation = row.rotation;
+    if (previous !== undefined && previous.dimensionId === dimensionId) {
+      const t = Math.min(Math.max((nowMs - previous.receivedAt) / interp.SLIDE_MS, 0), 1);
+      fromX = previous.fromX + (previous.x - previous.fromX) * t;
+      fromY = previous.fromY + (previous.y - previous.fromY) * t;
+      fromRotation = previous.fromRotation + previous.rotationDelta * t;
+    }
+    let rotationDelta = row.rotation - fromRotation;
+    rotationDelta -= Math.round(rotationDelta);
+    bullets.set(row.id, {
+      id: row.id,
+      typeName: row.typeName,
+      dimensionId,
+      x: row.x,
+      y: row.y,
+      rotation: row.rotation,
+      speed: Number.isFinite(row.speed) ? row.speed : 0,
+      fromX,
+      fromY,
+      fromRotation,
+      rotationDelta,
+      team: row.team ?? null,
+      receivedAt: nowMs,
+    });
+  }
+  for (const [id, bullet] of bullets) {
+    if (bullet.dimensionId === frame.dimensionId && !seen.has(id)) {
+      bullets.delete(id);
+    }
+  }
+}
+
+/** 清空子弹表（维度切换 / 登出 / 重新订阅快照时）；传 dimensionId 只清该维度 */
+export function clearBullets(dimensionId?: number): void {
+  if (dimensionId === undefined) {
+    bullets.clear();
+    return;
+  }
+  for (const [id, bullet] of bullets) {
+    if (bullet.dimensionId === dimensionId) bullets.delete(id);
+  }
+}
+
 /** 实体行详情 → entityDetails 镜像（二级来源；四个槽位全空 = 组件已消失，清条目） */
 function mirrorDetails(id: number, entity: GameEntity): void {
   if (
@@ -421,6 +511,8 @@ export function applySnapshot(dimensionId: number, list: OcEntity[], nowMs: numb
     interp.drop(id);
     removeSelected(id);
   }
+  // 快照只带实体：旧订阅留下的子弹行不能撑到下一帧 bullets 才消失
+  clearBullets(dimensionId);
   ingestEntities(list, nowMs);
 }
 
@@ -577,6 +669,7 @@ export function switchDimension(dimensionId: number): void {
   componentOrderSnapshots.clear();
   entityDetails.clear();
   portals.clear();
+  bullets.clear();
   interp.reset();
   flow.resetFlow();
   clearSelection();
@@ -591,6 +684,7 @@ export function resetWorld(): void {
   componentOrderSnapshots.clear();
   entityDetails.clear();
   portals.clear();
+  bullets.clear();
   interp.reset();
   flow.resetFlow();
   clearSelection();

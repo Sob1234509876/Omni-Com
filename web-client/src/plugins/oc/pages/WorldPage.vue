@@ -45,6 +45,7 @@ import { ensureWaypointsLoaded, resetWaypoints } from "../game/waypoints";
 import {
   applyOrderUpdate,
   applyRemovals,
+  applyBullets,
   removeEntityEverywhere,
   applyPortalUpdate,
   applySnapshot,
@@ -68,7 +69,7 @@ import {
  *   → WS 连接 → 订阅当前维度；
  * - WS 帧分发：entity-changed → 变更 ID（位置/朝向/详情）批量拉取 + 移除清理 /
  *   snapshot → 订阅维度全量快照替换 / chunk 就绪 → 区块缓存重拉 / order-update →
- *   订单快照热更新；
+ *   订单快照热更新 / bullets → 该维度存活子弹全量替换（客户端按相邻服务端样本平滑滑动，不做外推）；
  * - 生命周期：登录后连接（token 走查询参数），登出断开并清空世界；断线 3s 重连
  *   （composables/event-bus）；KeepAlive 离页暂停 ping 采样。
  */
@@ -106,6 +107,10 @@ function wireEvents(): void {
       // （queueEntityChangedFetch）。removed 列表走与 remove 变更行同款的离场清理。
       applyRemovals(frame.removed, performance.now());
       queueEntityChangedFetch(frame.ids);
+    }),
+    onEvent("bullets", (frame) => {
+      // 子弹全量帧：按 id 覆盖该维度存活子弹（不在帧里的旧行清掉），渲染层按上一帧→本帧样本平滑滑动
+      applyBullets(frame, performance.now());
     }),
     onEvent("order-update", (frame) => {
       const now = performance.now();

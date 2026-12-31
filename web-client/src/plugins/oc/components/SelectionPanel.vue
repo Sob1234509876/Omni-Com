@@ -604,7 +604,12 @@ function onEnterPortal(entry: SelectionEntry): void {
           class="entry-section"
         >
           <p class="entry-caption">{{ t("oc.game.panel.carrier") }} #{{ carrier.id }}</p>
-          <div class="carrier-bar" :title="carrierLoadText(carrier)">
+          <!-- 空舱不画容量条（占用数字与“空载”提示仍在） -->
+          <div
+            v-if="carrier.cargo.length > 0"
+            class="carrier-bar"
+            :title="carrierLoadText(carrier)"
+          >
             <div
               class="carrier-bar-fill"
               :style="{ width: carrierFillPercent(carrier) }"

@@ -37,7 +37,14 @@ export interface OcServerTime {
 }
 
 /** GET /public/oc/registry 的 kind 查询值（引擎按内容接口分注册表） */
-export type OcRegistryKind = "item" | "entity" | "building" | "recipe" | "portal" | "tile";
+export type OcRegistryKind =
+  | "item"
+  | "entity"
+  | "building"
+  | "recipe"
+  | "portal"
+  | "tile"
+  | "bullet";
 
 /**
  * GET /public/oc/registry?kind=<kind> 响应条目（OcEngineApiRegistry 值的最小投影：
@@ -73,6 +80,18 @@ export interface OcRegistryEntry {
    * 炮塔无贴图或旧服务端）= 旧矢量炮塔回退。
    */
   turretTextureUrl?: string;
+  /**
+   * 建造占地（仅 building 条目与 build 配方条目携带）：宽高（瓦片）。build 配方的占地取
+   * 自其输出建筑，供客户端在建造放置时按真实大小绘制建筑预览。
+   */
+  footprint?: { width: number; height: number };
+  /**
+   * 建筑可站的地块标签（tile-tag 注册名；仅 building 与 build 配方条目携带）。空数组 =
+   * 无地面约束；客户端逐格比对 chunk view 的 paletteTags 判断哪些格子可建。
+   */
+  tilesCanBeOn?: string[];
+  /** build 配方的输出建筑注册名（仅 build 配方条目携带；客户端据此取建筑贴图等） */
+  output?: string;
   /** 配方家族标记（仅 recipe kind：produce/train/build），选择器按它精确过滤 */
   category?: string;
   /** 配方材料行（item 注册名 + 精确数量字符串；仅 recipe kind 携带） */
@@ -268,6 +287,11 @@ export interface OcChunkView {
   palette: string[];
   /** 行主序瓦片网格，每个值是 palette 的下标，长度 4096（主路径与兜底路径共用） */
   indices: number[];
+  /**
+   * 每类地块携带的 tile-tag 注册名，与 palette 一一对应（第 i 项属于 palette[i]）。
+   * 建造预览逐格判断是否落在可建地块上；缺席 = 旧服务端，客户端按“未知”处理。
+   */
+  paletteTags?: string[][];
   /** 渲染指令（与 palette 一一对应的每类型一条，长度 == palette 长度）；缺失或长度不符时前端回退 palette+indices */
   renders: SingleColorRenderInstruction[];
   entities: OcEntity[];
@@ -612,6 +636,37 @@ export interface OcEntityChangedFrame {
   removed: number[];
 }
 
+/**
+ * 飞行中的一颗子弹（bullets 帧的行）：服务端每 tick 推送该维度全部存活子弹的绝对状态。
+ * id 与实体共用同一数字 id 空间；x/y/rotation 是本 tick 的权威值。客户端只在相邻两个
+ * 服务端样本之间做 100ms 平滑滑动（和实体同一节奏），不做向前外推；命中前最后一帧就是
+ * 接触点，下一帧子弹与目标一起消失。speed（瓦/tick）随协议保留，客户端绘制不再使用。
+ * team 是开火方阵营注册名（无贴图时回退着色用）。
+ */
+export interface OcBulletRow {
+  id: number;
+  typeName: string;
+  dimensionId: number;
+  x: number;
+  y: number;
+  rotation: number;
+  speed: number;
+  team?: string | null;
+}
+
+/**
+ * bullets 帧：该维度当前全部存活子弹的全量列表（不是增量）。客户端按帧整体替换该维度的
+ * 子弹表——不在本帧里的旧子弹 = 接触已结算/目标消失/寿命结束；最后一颗子弹消失后服务端会
+ * 连续重发几 tick 空列表来收尾（防止单帧丢失留下幽灵弹）。帧按维度路由，只发给订阅了该维度
+ * 的会话。
+ */
+export interface OcBulletsFrame {
+  event: "bullets";
+  dimensionId: number;
+  tick: number;
+  bullets: OcBulletRow[];
+}
+
 /** 入站帧联合（按 event 字段区分；未知 event 由调用方忽略） */
 export type OcEventFrame =
   /**
@@ -623,6 +678,7 @@ export type OcEventFrame =
   | { event: "chunk"; dimensionId: number; x: number; y: number }
   | { event: "instruction-update"; name: string; state: string }
   | OcEntityChangedFrame
+  | OcBulletsFrame
   | OcPortalUpdateFrame
   | OcOrderUpdateFrame;
 

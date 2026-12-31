@@ -68,6 +68,9 @@ public final class OcServerTestSupport {
         public final OcServerOrderFrameService orderFrameService =
                 new OcServerOrderFrameService(new OcServerPropertyComponent());
 
+        // Exposed so frame-push tests can attach a session and capture what the tick pushes.
+        public final OcServerEventBusService eventBus;
+
         public final OcServerDirtyTrackerService dirtyTracker;
 
         public final OcServerEngineService engineService;
@@ -97,7 +100,7 @@ public final class OcServerTestSupport {
             // The snapshot function resolves through this fixture (the engine service field is
             // assigned right after the bus), mirroring the production wiring where the bus calls
             // the engine service's snapshotOfDimension lazily.
-            var eventBus = new OcServerEventBusService(new ObjectMapper(), this::snapshotOfDimension);
+            eventBus = new OcServerEventBusService(new ObjectMapper(), this::snapshotOfDimension);
 
             engineService = new OcServerEngineService(engine, worldDao, entityDao, buildingDao,
                     portalDao,

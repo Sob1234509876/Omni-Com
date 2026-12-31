@@ -35,10 +35,12 @@ import java.util.concurrent.ConcurrentHashMap;
 // websocket frames and the persistence pass drains.
 //
 // Bullet policy. Bullets ride in the same chunk entity list as entities and spawn and die in
-// large numbers every tick. They are never persisted and never pushed: the entity side of the
-// tracking works on OcEngineChunkAccess#entitiesIn(OcEngineChunk), which filters them by
-// instanceof before anything else sees them, so no bullet payload ever reaches OcServerApiEntity
-// persistence.
+// large numbers every tick. They are never persisted and never ride entity-changed: the entity
+// side of the tracking works on OcEngineChunkAccess#entitiesIn(OcEngineChunk), which filters
+// them by instanceof before anything else sees them, so no bullet payload ever reaches
+// OcServerApiEntity persistence. The engine service pushes them on their own per-tick bullets
+// frame instead (pushBulletFrames: the full live set of a dimension, read straight off
+// OcEngineChunkAccess#bulletsIn).
 //
 // Why everything is diffed at the tick boundary. Entities and buildings both diff against a per
 // chunk snapshot taken at the end of the previous tick, keyed by api id over the payload value.

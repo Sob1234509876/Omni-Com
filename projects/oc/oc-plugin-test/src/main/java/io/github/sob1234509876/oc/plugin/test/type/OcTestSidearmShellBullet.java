@@ -28,6 +28,8 @@ public final class OcTestSidearmShellBullet {
         sidearmShell.setSplashDamage(OcEngineAmounts.ZERO);
         sidearmShell.setSplashRadius(0d);
         sidearmShell.setLifespan(8L);
+        sidearmShell.setSize(0.25d);
+        sidearmShell.setTexture(OcTestTypeResources.texture("projectiles", NAME));
         return context.put(OcTestSidearmShellBullet.class, sidearmShell);
     }
 }

@@ -16,9 +16,11 @@ import java.util.List;
 // render pipeline's input: one single color instruction per palette entry, one to one with
 // palette — each describes a tile type's look (type+color, no coordinates) and the client
 // instantiates it per cell from the indices; palette+indices stay untouched for the FTP codec and
-// older clients. Entities and buildings are the live instances standing in the chunk (bullets
-// excluded); portals are the placed gates whose anchor tile falls into the chunk (portals live on
-// the dimension, not in a chunk, so the anchor bounds decide).
+// older clients. paletteTags is the per-palette-entry tile-tag projection (index aligned with
+// palette) the client's build preview checks candidate ground against. Entities and buildings are
+// the live instances standing in the chunk (bullets excluded); portals are the placed gates whose
+// anchor tile falls into the chunk (portals live on the dimension, not in a chunk, so the anchor
+// bounds decide).
 @Data
 @NoArgsConstructor
 public class OcServerChunkView {
@@ -33,6 +35,13 @@ public class OcServerChunkView {
 
     @NonNull
     private List<@NonNull String> palette = List.of();
+
+    // One tile-tag name-key list per palette entry, one to one with palette: paletteTags[i] names
+    // the tags the tile type palette[i] carries (empty when it carries none). The client's build
+    // preview checks a candidate cell's tile tags against the building's tilesCanBeOn from this
+    // map, so the ground check matches the server's build gate.
+    @NonNull
+    private List<@NonNull List<@NonNull String>> paletteTags = List.of();
 
     @NonNull
     private List<@NonNull Integer> indices = List.of();

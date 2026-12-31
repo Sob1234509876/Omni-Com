@@ -1,11 +1,14 @@
 package io.github.sob1234509876.oc.server;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.OcEngineTextures;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
+import io.github.sob1234509876.oc.engine.gt.OcEngineTileTag;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
 import io.github.sob1234509876.oc.server.api.registry.OcRegistryEntry;
@@ -269,6 +272,83 @@ class OcServerContentEndpointsTest {
             assertTrue(body.stream().anyMatch(candidate -> candidate.getName().equals(expected)),
                     "the " + expected + " recipe family rides the listing");
         }
+    }
+
+    @Test
+    @DisplayName("registry 建造预览：building/build 配方带 footprint 与 tilesCanBeOn，build 配方另带 output；其它 kind 为 null")
+    void buildingAndBuildRecipeEntriesCarryBuildPreviewData() {
+        var fx = OcServerTestSupport.fixture();
+        var service = new OcServerContentService(fx.engine);
+        var warehouse = warehouseType(fx);
+        var buildable = new OcEngineTileTag("oc.servertest.tile-tag.buildable",
+                "oc.servertest.tile-tag.buildable.description", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
+        var land = new OcEngineTileTag("oc.servertest.tile-tag.land",
+                "oc.servertest.tile-tag.land.description", 0L,
+                OcEngineTextures.DEFAULT_TEXTURE);
+        warehouse.getTilesCanBeOn().add(buildable);
+        warehouse.getTilesCanBeOn().add(land);
+        // A second building with no terrain bound: the registry must answer an empty list (any
+        // ground), never null, so the client can tell "no constraint" from "older server".
+        var plain = new OcEngineBuilding("oc.servertest.building.plain",
+                "oc.servertest.building.plain.description", 0L);
+        fx.engine.registryOf(OcEngineApiBuilding.class).put(plain.getNameKey(), plain);
+
+        var buildings = service.registry("building", null).getBody();
+        assertNotNull(buildings);
+        var warehouseEntry = entryNamed(buildings, OcServerTestContent.WAREHOUSE_BUILDING_KEY);
+        assertNotNull(warehouseEntry.getFootprint(), "building entries carry the footprint");
+        assertEquals(2, warehouseEntry.getFootprint().getWidth(), "warehouse width from the type");
+        assertEquals(2, warehouseEntry.getFootprint().getHeight(), "warehouse height from the type");
+        assertEquals(List.of(buildable.getNameKey(), land.getNameKey()),
+                warehouseEntry.getTilesCanBeOn(),
+                "the entry carries the type's tile tags in the type's declared order");
+        assertNull(warehouseEntry.getOutput(), "building entries carry no recipe output");
+        var plainEntry = entryNamed(buildings, plain.getNameKey());
+        assertEquals(1, plainEntry.getFootprint().getWidth(), "default footprint is one tile");
+        assertEquals(1, plainEntry.getFootprint().getHeight());
+        assertNotNull(plainEntry.getTilesCanBeOn(), "an unconstrained building sends an array");
+        assertTrue(plainEntry.getTilesCanBeOn().isEmpty(),
+                "an unconstrained building sends an empty tilesCanBeOn");
+
+        var recipes = service.registry("recipe", null).getBody();
+        assertNotNull(recipes);
+        var buildEntry = entryNamed(recipes, OcServerTestContent.BUILD_WAREHOUSE_RECIPE_KEY);
+        assertEquals(OcServerTestContent.WAREHOUSE_BUILDING_KEY, buildEntry.getOutput(),
+                "the build recipe names its output building");
+        assertNotNull(buildEntry.getFootprint(), "the build recipe mirrors its output's footprint");
+        assertEquals(2, buildEntry.getFootprint().getWidth());
+        assertEquals(2, buildEntry.getFootprint().getHeight());
+        assertEquals(List.of(buildable.getNameKey(), land.getNameKey()),
+                buildEntry.getTilesCanBeOn(),
+                "the build recipe mirrors its output's tile tags");
+        for (String recipe : new String[]{OcServerTestContent.SMELT_IRON_RECIPE_KEY,
+                OcServerTestContent.PLAYER_RECIPE_KEY}) {
+            var other = entryNamed(recipes, recipe);
+            assertNull(other.getOutput(), "produce/train recipes carry no output building");
+            assertNull(other.getFootprint(), "produce/train recipes carry no footprint");
+            assertNull(other.getTilesCanBeOn(), "produce/train recipes carry no tile tags");
+        }
+
+        // Every non-building/non-build-recipe kind leaves all three fields absent.
+        for (String kind : new String[]{"entity", "item", "tile", "portal"}) {
+            var entries = service.registry(kind, null).getBody();
+            assertNotNull(entries);
+            assertTrue(entries.stream().allMatch(candidate -> candidate.getFootprint() == null
+                            && candidate.getTilesCanBeOn() == null && candidate.getOutput() == null),
+                    kind + " entries carry none of the build preview fields");
+        }
+
+        // The JSON wire names the client reads: footprint.width/height, tilesCanBeOn, output.
+        var json = new ObjectMapper().valueToTree(warehouseEntry);
+        assertEquals(2, json.get("footprint").get("width").asInt());
+        assertEquals(2, json.get("footprint").get("height").asInt());
+        assertEquals(2, json.get("tilesCanBeOn").size());
+        assertEquals(buildable.getNameKey(), json.get("tilesCanBeOn").get(0).asText());
+        var buildJson = new ObjectMapper().valueToTree(buildEntry);
+        assertEquals(OcServerTestContent.WAREHOUSE_BUILDING_KEY,
+                buildJson.get("output").asText());
+        assertEquals(2, buildJson.get("footprint").get("width").asInt());
     }
 
     @Test

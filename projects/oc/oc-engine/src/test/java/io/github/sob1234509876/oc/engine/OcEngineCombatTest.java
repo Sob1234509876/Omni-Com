@@ -7,6 +7,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurretInstance;
 import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
@@ -23,10 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Combat system: turret cooldown, bullet flight and hit application (shield first), anti bullet
-// interception and the attack order chase (march to the target, free fire on the way, complete on
-// target death). Bullet speed is one tile per tick in this suite, so the flight math stays
-// readable. One behaviour group per @Test.
+// Combat system: turret cooldown, bullet flight (homing on the resolved target, straight fallback
+// when the target is gone) and hit application (shield first), anti bullet interception and the
+// attack order chase (march to the target, free fire on the way, complete on target death).
+// Bullet speed is one tile per tick in this suite, so the flight math stays readable. One
+// behaviour group per @Test.
 class OcEngineCombatTest {
 
     @Test
@@ -103,7 +105,8 @@ class OcEngineCombatTest {
         assertEquals(0, turret.getTicksSinceAttack(), "the turret just fired");
         assertEquals(1, OcEngineChunkAccess.bulletsIn(chunk).size(), "one bullet in flight");
 
-        // The bullet hits the target at tick 8 (three tiles of flight at one tile per tick).
+        // Three tiles of flight at one tile per tick: the shell contacts the target on tick 8
+        // (contact frame) and the hit settles on tick 9, inside this four tick window.
         for (int i = 0; i < 4; i++) {
             engine.tick();
         }
@@ -123,10 +126,17 @@ class OcEngineCombatTest {
         victimType.setMaxHealth(OcEngineAmounts.natural(10L));
         OcEngineEntityInstance victim = OcEngineInstances.spawn(engine, victimType, dimension, 13L, 10L);
 
-        // Tick 5: shot; ticks 6-8: three tiles of flight; tick 8: hit.
+        // Tick 5: shot; ticks 6-8: three tiles of flight; tick 8 stops on the contact point and
+        // reports it, tick 9 settles the hit.
         for (int i = 0; i < 8; i++) {
             engine.tick();
         }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine),
+                "the contact frame is out and the shell waits for settlement");
+        OcEngineTestSupport.assertAmount(2L, victim.getShield(),
+                "no damage before the contact settles");
+        OcEngineTestSupport.assertAmount(10L, victim.getHealth());
+        engine.tick();
         OcEngineTestSupport.assertAmount(0L, victim.getShield());
         OcEngineTestSupport.assertAmount(9L, victim.getHealth());
     }
@@ -319,9 +329,11 @@ class OcEngineCombatTest {
                 "the configured splash fraction sticks");
     }
 
-    // The splash shell flight: cooldown 5 means exactly one shell — fired on tick 5, four
-    // ticks of flight from the turret centre to the strike target centre, struck on tick 9.
-    private static final int SPLASH_FLIGHT_TICKS = 9;
+    // The splash shell flight: cooldown 5 fires on tick 5, four ticks of flight take the shell to
+    // contact on tick 9, and the hit settles on tick 10. That same tick 10 the cooldown fires the
+    // second shell at the muzzle, so tests asserting bulletCount after the settle see that fresh
+    // shot (the first one is gone); health and splash assertions belong to the settled first shell.
+    private static final int SPLASH_HIT_TICKS = 10;
 
     @Test
     @DisplayName("溅射结算：命中点周围射手之敌按 floor(splash·(1−(d/r)²)) 掉血，直击目标不重复吃溅射")
@@ -351,10 +363,16 @@ class OcEngineCombatTest {
                 17L, 10L);
         beyond.setLocation(new OcEnginePreciseLocation(dimension, 17.0d, 10.5d));
 
-        for (int i = 0; i < SPLASH_FLIGHT_TICKS; i++) {
+        for (int i = 0; i < SPLASH_HIT_TICKS; i++) {
             engine.tick();
         }
-        assertEquals(0, OcEngineTestSupport.bulletCount(engine), "the shell was consumed");
+        // Tick 10: the first shell settles; the cooldown fires the second shell at the muzzle in
+        // the same tick, so the one remaining bullet is that fresh shot.
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine),
+                "the first shell settled; the fresh second shell is at the muzzle");
+        var fresh = OcEngineChunkAccess.bulletsIn(dimension.loadChunk(0L, 0L)).get(0);
+        assertEquals(10.5d, fresh.getX(), 1e-9, "the remaining bullet is the second shot at the muzzle");
+        assertEquals(10.5d, fresh.getY(), 1e-9);
         OcEngineTestSupport.assertAmount(7L, target.getHealth(),
                 "direct 3 only: the struck entity takes no splash on top (d=0 would add 8)");
         OcEngineTestSupport.assertAmount(3L, close.getHealth(),
@@ -391,7 +409,7 @@ class OcEngineCombatTest {
                 15L, 10L);
         bystander.setLocation(new OcEnginePreciseLocation(dimension, 15.0d, 10.5d));
 
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < SPLASH_HIT_TICKS; i++) {
             engine.tick();
         }
         OcEngineTestSupport.assertAmount(7L, target.getHealth(),
@@ -433,10 +451,15 @@ class OcEngineCombatTest {
         hostile.setLocation(new OcEnginePreciseLocation(dimension, 15.0d, 10.5d));
         shooter.getTurrets().get(0).setTarget(bystander);
 
-        for (int i = 0; i < SPLASH_FLIGHT_TICKS; i++) {
+        for (int i = 0; i < SPLASH_HIT_TICKS; i++) {
             engine.tick();
         }
-        assertEquals(0, OcEngineTestSupport.bulletCount(engine), "the shell hit the building");
+        // Tick 10: the first shell settles on the building; the cooldown just fired a second shell
+        // at the muzzle, so the single remaining bullet is that fresh shot.
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "the first shell settled on the building");
+        var fresh = OcEngineChunkAccess.bulletsIn(dimension.loadChunk(0L, 0L)).get(0);
+        assertEquals(10.5d, fresh.getX(), 1e-9, "the remaining bullet is the second shot at the muzzle");
+        assertEquals(10.5d, fresh.getY(), 1e-9);
         OcEngineTestSupport.assertAmount(47L, tower.getHealth(),
                 "direct 3 landed on the building, resolving the splash share");
         OcEngineTestSupport.assertAmount(10L, bystander.getHealth(),
@@ -466,7 +489,7 @@ class OcEngineCombatTest {
                 16L, 10L);
         mid.setLocation(new OcEnginePreciseLocation(dimension, 16.0d, 10.5d));
 
-        for (int i = 0; i < SPLASH_FLIGHT_TICKS; i++) {
+        for (int i = 0; i < SPLASH_HIT_TICKS; i++) {
             engine.tick();
         }
         OcEngineTestSupport.assertAmount(7L, target.getHealth(), "direct hit only");
@@ -778,14 +801,15 @@ class OcEngineCombatTest {
         OcEngine engine = OcEngineTestSupport.engine(40L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         // The gunner rig that kills a normal ten health body in one hit (bullet damage 3,
-        // shot on tick 5, hit on tick 8); the victim's type is invulnerable.
+        // shot on tick 5, contact on tick 8, hit settling on tick 9); the victim's type is
+        // invulnerable.
         gunner(engine, 10L, 10L);
         OcEngineEntity victimType = OcEngineTestSupport.entity("victim");
         victimType.setInvulnerable(true);
         OcEngineEntityInstance victim = OcEngineInstances.spawn(engine, victimType, dimension,
                 13L, 10L);
 
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 9; i++) {
             engine.tick();
         }
         assertEquals(0, OcEngineTestSupport.bulletCount(engine),
@@ -801,8 +825,8 @@ class OcEngineCombatTest {
         OcEngine engine = OcEngineTestSupport.engine(41L);
         OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
         // The ally rig's shell flight: the shot is armed on an explicit target so the shell
-        // flies east and consumes itself on the 1x1 tower blocking the path (tick 9), like the
-        // absolute ally test — except the tower is invulnerable.
+        // flies east and contacts the 1x1 tower blocking the path (tick 9), settling on the tower
+        // (tick 10), like the absolute ally test — except the tower is invulnerable.
         OcEngineEntity shooterType = OcEngineTestSupport.entity("raider");
         shooterType.setTeam(OcEngineTeams.ENEMY);
         shooterType.getTurrets().add(OcEngineTestSupport.turret(
@@ -821,10 +845,15 @@ class OcEngineCombatTest {
         chunk.placeBuilding(tower);
         shooter.getTurrets().get(0).setTarget(spotter);
 
-        for (int i = 0; i < SPLASH_FLIGHT_TICKS; i++) {
+        for (int i = 0; i < SPLASH_HIT_TICKS; i++) {
             engine.tick();
         }
-        assertEquals(0, OcEngineTestSupport.bulletCount(engine), "the shell hit the building");
+        // Tick 10: the first shell settles on the invulnerable tower; the cooldown fired a second
+        // shell at the muzzle, so the single remaining bullet is that fresh shot.
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "the first shell settled on the tower");
+        var fresh = OcEngineChunkAccess.bulletsIn(chunk).get(0);
+        assertEquals(10.5d, fresh.getX(), 1e-9, "the remaining bullet is the second shot at the muzzle");
+        assertEquals(10.5d, fresh.getY(), 1e-9);
         OcEngineTestSupport.assertAmount(50L, tower.getHealth(),
                 "an invulnerable building loses no health to a direct hit");
         assertNotNull(tower.getChunk(), "the invulnerable building stays in the world");
@@ -873,5 +902,284 @@ class OcEngineCombatTest {
         assertNull(keepBody.getChunk(), "the invulnerable keep died too");
         assertTrue(chunk.getTileInstance(10, 8).getBuilding().isEmpty(),
                 "the invulnerable keep was lifted off its anchor tile");
+    }
+
+    @Test
+    @DisplayName("追踪弹：目标离开射击线后子弹逐 tick 转向并命中")
+    void bulletsHomeOnATargetThatLeavesTheFiringLine() {
+        OcEngine engine = OcEngineTestSupport.engine(43L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        stampGrass(dimension, 16L, 16L);
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("gunner");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
+        OcEngineInstances.spawn(engine, shooterType, dimension, 10L, 10L);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("runner"), dimension, 13L, 10L);
+
+        // Five ticks: the turret fires its first shot due east at the target standing on the
+        // firing line. From then on the target runs north, 0.4 tile per tick: a straight shell
+        // would sail on east and never touch it again.
+        for (int i = 0; i < 5; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "one shell in flight");
+        for (int i = 0; i < 8 && target.getChunk() != null; i++) {
+            var location = target.getLocation();
+            target.setLocation(new OcEnginePreciseLocation(dimension, location.getX(),
+                    location.getY() + 0.4d));
+            engine.tick();
+        }
+
+        assertNull(target.getChunk(), "the homing shell caught the target that left the line");
+        OcEngineTestSupport.assertAmount(0L, target.getHealth());
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the shell was consumed on contact");
+    }
+
+    @Test
+    @DisplayName("追踪目标中途死亡：子弹立刻消失，不会沿直线飞出去打后面的敌人")
+    void aShellWhoseTargetDiesMidFlightIsRemoved() {
+        OcEngine engine = OcEngineTestSupport.engine(44L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("gunner");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
+        OcEngineInstances.spawn(engine, shooterType, dimension, 10L, 10L);
+        OcEngineEntityInstance first = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("first"), dimension, 13L, 10L);
+        OcEngineEntityInstance second = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("second"), dimension, 15L, 10L);
+
+        for (int i = 0; i < 5; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "one shell in flight");
+        OcEngineCombatSystem.kill(first);
+        engine.tick();
+
+        assertNull(first.getChunk(), "the first target died before the shell arrived");
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the shell vanished with its target instead of flying on");
+        assertNotNull(second.getChunk(), "the enemy standing behind the dead target survives");
+        OcEngineTestSupport.assertAmount(10L, second.getHealth(),
+                "the vanished shell never reached the bystander");
+    }
+
+    @Test
+    @DisplayName("追踪目标换到别的维度：子弹立刻消失，不会在原维度继续飞")
+    void aShellWhoseTargetLeavesTheDimensionIsRemoved() {
+        OcEngine engine = OcEngineTestSupport.engine(45L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineDimension moon = OcEngineTestSupport.secondDimension(engine);
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("gunner");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
+        OcEngineInstances.spawn(engine, shooterType, dimension, 10L, 10L);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("traveller"), dimension, 13L, 10L);
+
+        for (int i = 0; i < 5; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "one shell in flight");
+        // The target takes a portal to the other dimension while the shell is still in flight.
+        target.setLocation(new OcEnginePreciseLocation(moon, target.getLocation().getX(),
+                target.getLocation().getY()));
+        engine.tick();
+
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the shell dropped when its target left the dimension");
+        assertNotNull(target.getChunk(), "the target lives on in the other dimension");
+        assertEquals(moon, target.getLocation().getDimension(),
+                "the target is now in the second dimension");
+        OcEngineTestSupport.assertAmount(10L, target.getHealth(),
+                "the dropped shell never reached the target");
+    }
+
+    @Test
+    @DisplayName("贴脸开火：第一步停在接触点发接触帧，下一 tick 才结算命中")
+    void aPointBlankShellReportsItsContactFrameBeforeItLands() {
+        OcEngine engine = OcEngineTestSupport.engine(46L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("gunner");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(10L, 20L, 1d, 4L), 5));
+        OcEngineInstances.spawn(engine, shooterType, dimension, 10L, 10L);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("point-blank"), dimension, 11L, 10L);
+
+        for (int i = 0; i < 5; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "the point-blank shot fired");
+        engine.tick();
+
+        // First flight step: the shell stops on the target's contact edge and reports that
+        // position as its contact frame; the hit settles on the next tick, so the client gets two
+        // bullet frames (muzzle + contact) and never sees the shell inside the target.
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine),
+                "the shell reports its contact frame and waits for settlement");
+        var contact = OcEngineChunkAccess.bulletsIn(dimension.loadChunk(0L, 0L)).get(0);
+        assertEquals(10.95d, contact.getX(), 1e-6,
+                "the contact frame sits on the target's 0.3 + 0.25 edge, 0.55 from its centre");
+        assertEquals(10.5d, contact.getY(), 1e-6);
+        assertNotNull(target.getChunk(), "the target is still alive on the contact frame");
+        OcEngineTestSupport.assertAmount(10L, target.getHealth());
+
+        engine.tick();
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine), "the contact settles on tick 7");
+        assertNull(target.getChunk(), "the point-blank target died on the second step");
+        OcEngineTestSupport.assertAmount(0L, target.getHealth());
+    }
+
+    @Test
+    @DisplayName("子弹碰撞半径：实体接触按 目标 radius + 子弹 size 判定")
+    void bulletSizeExtendsEntityContact() {
+        OcEngine engine = OcEngineTestSupport.engine(47L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("gunner");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        var shell = OcEngineTestSupport.bullet(10L, 20L, 1d, 4L);
+        shell.setSize(0.25d);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(shell, 5));
+        OcEngineInstances.spawn(engine, shooterType, dimension, 10L, 10L);
+        OcEngineEntityInstance target = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("target"), dimension, 12L, 10L);
+        // 2.4 tiles from the gunner centre: after two 1-tile steps the swept segment reaches the
+        // target. The target radius 0.3 alone does not reach; radius 0.3 + size 0.25 does, and the
+        // contact point is 0.55 short of the target centre instead of the 0.4 step end.
+        target.setLocation(new OcEnginePreciseLocation(dimension, 12.9d, 10.5d));
+
+        for (int i = 0; i < 5; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "the cannon fired");
+        engine.tick(); // tick 6: 1.4 tiles short of the target
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "the shell is still flying");
+        OcEngineTestSupport.assertAmount(10L, target.getHealth(), "not in reach after one step");
+
+        engine.tick(); // tick 7: contact at 12.35, inside 0.3 + 0.25; contact frame
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine),
+                "the shell stops at the contact point and waits for settlement");
+        var contact = OcEngineChunkAccess.bulletsIn(dimension.loadChunk(0L, 0L)).get(0);
+        assertEquals(12.35d, contact.getX(), 1e-6,
+                "the reported position is the first contact point, not the target centre");
+        assertEquals(10.5d, contact.getY(), 1e-6);
+        assertNotNull(target.getChunk(), "the target is still alive on the contact frame");
+        OcEngineTestSupport.assertAmount(10L, target.getHealth(), "no damage before settlement");
+
+        engine.tick(); // tick 8: the contact settles
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the shell's collision radius reached the target and the hit settled");
+        assertNull(target.getChunk(), "the target died from the extended contact");
+        OcEngineTestSupport.assertAmount(0L, target.getHealth());
+    }
+
+    @Test
+    @DisplayName("子弹碰撞半径：建筑占地按子弹 size 外扩（贴边飞过也算命中）")
+    void bulletSizeGrowsTheBuildingFootprint() {
+        OcEngine engine = OcEngineTestSupport.engine(48L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineBuildingInstance tower = OcEngineInstances.instantiate(engine,
+                OcEngineTestSupport.building("tower", 1, 1));
+        tower.setLocation(new OcEngineLocation(dimension, 14L, 10L));
+        OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
+        chunk.placeBuilding(tower);
+        var shell = OcEngineTestSupport.bullet(10L, 20L, 1d, 4L);
+        shell.setSize(0.25d);
+        var bullet = new OcEngineBulletInstance("i900048", shell);
+        bullet.setX(10.5);
+        bullet.setY(11.2); // 0.2 tile below the footprint: only the shell's radius reaches it
+        bullet.setRotation(0d);
+        OcEngineChunkAccess.addBullet(chunk, bullet);
+
+        for (int i = 0; i < 4; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine),
+                "the shell stops on the grown footprint edge and waits for settlement");
+        var contact = OcEngineChunkAccess.bulletsIn(chunk).get(0);
+        assertEquals(13.85d, contact.getX(), 1e-6,
+                "the contact point is where the 0.25 radius meets the footprint at y=11.2");
+        assertEquals(11.2d, contact.getY(), 1e-6);
+        OcEngineTestSupport.assertAmount(50L, tower.getHealth(), "no damage before settlement");
+
+        engine.tick();
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the graze settled and the shell was consumed");
+        OcEngineTestSupport.assertAmount(40L, tower.getHealth(), "the graze dealt direct damage");
+    }
+
+    @Test
+    @DisplayName("子弹碰撞半径：反导弹电池射程按 电池 range + 子弹 size 判定")
+    void bulletSizeExtendsTheAntiBulletRange() {
+        OcEngine engine = OcEngineTestSupport.engine(49L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntity defType = OcEngineTestSupport.entity("defended");
+        defType.getAntiBullet().add(OcEngineTestSupport.antiBullet(5d, 10L));
+        OcEngineEntityInstance defender = OcEngineInstances.spawn(engine, defType,
+                dimension, 10L, 5L);
+        var shell = OcEngineTestSupport.bullet(10L, 20L, 0d, 4L);
+        shell.setSize(0.25d);
+        var bullet = new OcEngineBulletInstance("i900049", shell);
+        bullet.setX(5.3); // 5.2 tiles from the battery centre: inside 5 + 0.25, outside 5
+        bullet.setY(5.5);
+        OcEngineChunkAccess.addBullet(dimension.loadChunk(0L, 0L), bullet);
+
+        engine.tick();
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the battery reached the shell's body at 5.2 tiles");
+        OcEngineTestSupport.assertAmount(6L, defender.getAntiBullet().get(0).getCurrentPower(),
+                "the interception spent the shell's power cost");
+        OcEngineTestSupport.assertAmount(10L, defender.getHealth(), "the defender took no hit");
+    }
+
+    @Test
+    @DisplayName("接触帧不被反导拦截：已经碰到目标的炮弹下一 tick 正常结算，电池不扣电")
+    void aContactingShellIsNotInterceptedBeforeItSettles() {
+        OcEngine engine = OcEngineTestSupport.engine(50L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntity shooterType = OcEngineTestSupport.entity("gunner");
+        shooterType.setTeam(OcEngineTeams.ENEMY);
+        shooterType.getTurrets().add(OcEngineTestSupport.turret(
+                OcEngineTestSupport.bullet(3L, 20L, 1d, 4L), 5));
+        OcEngineInstances.spawn(engine, shooterType, dimension, 10L, 10L);
+        OcEngineEntity defType = OcEngineTestSupport.entity("defended");
+        defType.getAntiBullet().add(OcEngineTestSupport.antiBullet(0.7d, 10L));
+        OcEngineEntityInstance defender = OcEngineInstances.spawn(engine, defType,
+                dimension, 13L, 10L);
+        OcEngineAntiBulletInstance battery = defender.getAntiBullet().get(0);
+
+        // Tick 5: shot; tick 7: the shell stands at 12.5, 1.0 from the defender's centre — outside
+        // the battery's 0.7 + 0.25 reach; tick 8: it touches at 12.95 (0.55 away) and reports the
+        // contact frame; tick 9: the hit settles even though the shell is now inside the battery's
+        // reach — a battery must not take a shell that already landed.
+        for (int i = 0; i < 7; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine), "the shell is still flying");
+        OcEngineTestSupport.assertAmount(10L, defender.getHealth(), "not hit yet");
+        OcEngineTestSupport.assertAmount(10L, battery.getCurrentPower(),
+                "the battery has not spent power yet");
+
+        engine.tick(); // tick 8: contact frame
+        assertEquals(1, OcEngineTestSupport.bulletCount(engine),
+                "the contacting shell reports its contact frame");
+        OcEngineTestSupport.assertAmount(10L, defender.getHealth(),
+                "no damage before the contact settles");
+        OcEngineTestSupport.assertAmount(10L, battery.getCurrentPower(),
+                "the battery did not steal the contacting shell");
+
+        engine.tick(); // tick 9: the contact settles
+        assertEquals(0, OcEngineTestSupport.bulletCount(engine),
+                "the settled shell vanished");
+        OcEngineTestSupport.assertAmount(7L, defender.getHealth(), "the 3 damage landed");
+        OcEngineTestSupport.assertAmount(10L, battery.getCurrentPower(),
+                "the battery spent nothing on the landed shell");
     }
 }

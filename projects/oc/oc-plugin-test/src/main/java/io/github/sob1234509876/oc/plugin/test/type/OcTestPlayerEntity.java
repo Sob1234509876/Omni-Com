@@ -39,6 +39,13 @@ public final class OcTestPlayerEntity {
                 .get(KEY);
         player.setTeam(context.get(OcPlayerFactionTeam.class, OcPlayerFactionTeam.class));
         player.setTexture(OcTestTypeResources.texture("entities", NAME));
+        // 创造模式玩家（引擎内置的另一个类型）：同样挂上本插件的单位贴图，构造/创造
+        // 模式切换后不再回退到单色占位；蓝图与行为不动。
+        var creative = (OcEngineEntity) context.getEngine().registryOf(OcEngineApiEntity.class)
+                .get(OcEngine.CREATIVE_PLAYER_ENTITY_KEY);
+        if (creative != null) {
+            creative.setTexture(OcTestTypeResources.texture("entities", "creative-player"));
+        }
         // #8 全体降速 1/3：玩家本体 1 → 1/3 瓦/tick，转向 1 → 1/3 圈/tick。
         player.setMaxSpeed(1d / 3d);
         player.setRotationSpeed(1d / 3d);

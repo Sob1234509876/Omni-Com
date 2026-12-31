@@ -65,7 +65,7 @@ class OcTestContentMechanicsTest {
     }
 
     @Test
-    @DisplayName("turret-post 开火：第 5 tick 发射 cannon-shell，第 6 tick 命中 zombie（25 伤害）")
+    @DisplayName("turret-post 开火：第 5 tick 发射 cannon-shell，第 6 tick 接触帧，第 7 tick 结算命中（25 伤害）")
     void turretPostFiresCannonShellsAndHitsTheZombie() {
         OcEngine engine = OcTestSupport.engine(2L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
@@ -95,8 +95,15 @@ class OcTestContentMechanicsTest {
         assertEquals(1, OcTestSupport.bulletCount(engine), "the cannon fired on cooldown");
         OcTestSupport.assertAmount(50L, zombie.getHealth(), "no damage while flying");
 
+        // First flight step: the shell stops on the zombie's contact edge and reports the contact
+        // frame; the hit settles on the next tick, so the client gets two bullet frames (muzzle +
+        // contact) and the shell never draws inside the zombie.
         engine.tick();
-        assertEquals(0, OcTestSupport.bulletCount(engine), "the shell hit");
+        assertEquals(1, OcTestSupport.bulletCount(engine), "the shell reports its contact frame");
+        OcTestSupport.assertAmount(50L, zombie.getHealth(), "no damage before the shell lands");
+
+        engine.tick();
+        assertEquals(0, OcTestSupport.bulletCount(engine), "the contact settled");
         OcTestSupport.assertAmount(25L, zombie.getHealth(), "25 shell damage");
         OcTestSupport.assertAmount(300L, post.getHealth(), "the turret post stands unharmed");
     }
@@ -120,7 +127,8 @@ class OcTestContentMechanicsTest {
         var battery = (OcEngineAntiBulletInstance) post.getAntiBullet().get(0);
 
         // Tick 5: shot; ticks 6-7: the shell crosses the battery's 6 tile radius untouched;
-        // tick 8: the third five tile stride lands on the zombie.
+        // tick 8: the third five tile stride reaches the zombie and reports the contact frame;
+        // tick 9: the contact settles.
         for (int i = 0; i < 7; i++) {
             engine.tick();
         }
@@ -128,6 +136,11 @@ class OcTestContentMechanicsTest {
         OcTestSupport.assertAmount(50L, zombie.getHealth(), "not hit yet");
         OcTestSupport.assertAmount(50L, battery.getCurrentPower(),
                 "the battery did not spend power on its owner's shell");
+        engine.tick();
+        assertEquals(1, OcTestSupport.bulletCount(engine), "the shell reports its contact frame");
+        OcTestSupport.assertAmount(50L, zombie.getHealth(), "no damage before the contact settles");
+        OcTestSupport.assertAmount(50L, battery.getCurrentPower(),
+                "the battery did not take the contacting shell");
         engine.tick();
         assertEquals(0, OcTestSupport.bulletCount(engine), "the shell hit");
         OcTestSupport.assertAmount(25L, zombie.getHealth(), "25 shell damage at 15 tiles");
@@ -711,8 +724,9 @@ class OcTestContentMechanicsTest {
         // keeps this test about the post's cannon alone.
         OcEngineChunkAccess.place(walker, dimension, 80.5d, 10.5d);
 
-        // The zombie stands exactly one cannon flight from the turret centre, so the shell
-        // lands in one move step.
+        // The zombie stands exactly one cannon flight from the turret centre: the shell stops on
+        // the contact point on its first flight step (contact frame), and the hit settles on the
+        // following tick.
         var zombie = OcEngineInstances.spawn(engine,
                 OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
                 dimension, 15L, 10L);
@@ -720,7 +734,10 @@ class OcTestContentMechanicsTest {
         assertEquals(1, OcTestSupport.bulletCount(engine),
                 "the undead body is acquired and fired on");
         engine.tick();
-        assertEquals(0, OcTestSupport.bulletCount(engine), "the shell hit");
+        assertEquals(1, OcTestSupport.bulletCount(engine),
+                "the shell reports its contact frame");
+        engine.tick();
+        assertEquals(0, OcTestSupport.bulletCount(engine), "the contact settled");
         OcTestSupport.assertAmount(25L, zombie.getHealth(), "25 shell damage");
     }
 }

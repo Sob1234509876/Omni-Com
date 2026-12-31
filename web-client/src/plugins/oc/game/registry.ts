@@ -20,6 +20,10 @@ export interface RegistryCaps {
   animated?: boolean;
   /** 建筑占地提示（建造放置 ghost 用） */
   footprint?: { width: number; height: number };
+  /** 建筑可站的地块标签（tile-tag 注册名；空/缺席 = 无地面约束） */
+  tilesCanBeOn?: string[];
+  /** build 配方的输出建筑注册名（客户端据此取贴图、占地等） */
+  output?: string;
   /** 配方类别提示（produce/train/build；缺席 = 该配方出现在所有下拉） */
   category?: string;
   /** 形态贴图（实体朝向贴图 / 建筑占地贴图，相对路径；缺席 = 矢量精灵回退） */
@@ -30,7 +34,15 @@ export interface RegistryCaps {
   iconUrl?: string;
 }
 
-const KINDS: OcRegistryKind[] = ["item", "entity", "building", "recipe", "portal", "tile"];
+const KINDS: OcRegistryKind[] = [
+  "item",
+  "entity",
+  "building",
+  "recipe",
+  "portal",
+  "tile",
+  "bullet",
+];
 
 const byKind = new Map<OcRegistryKind, OcRegistryEntry[]>();
 const loading = new Set<OcRegistryKind>();
@@ -78,9 +90,20 @@ export function isLoading(kind: OcRegistryKind): boolean {
   return loading.has(kind);
 }
 
-/** 类型名 → 注册表条目（entity/building/portal/tile 四表都查；tile 条目供地图取材质平均色） */
+/**
+ * 类型名 → 注册表条目（entity/building/portal/tile/recipe/bullet 六表都查；tile 条目供地图取
+ * 材质平均色，recipe 条目让建造配方也能用 capsOfType 取到 output/footprint/tilesCanBeOn，
+ * bullet 条目让飞行子弹能按 typeName 取 textureUrl）。
+ */
 export function entryOf(typeName: string): OcRegistryEntry | null {
-  for (const kind of ["entity", "building", "portal", "tile"] as OcRegistryKind[]) {
+  for (const kind of [
+    "entity",
+    "building",
+    "portal",
+    "tile",
+    "recipe",
+    "bullet",
+  ] as OcRegistryKind[]) {
     const found = entriesOf(kind).find((entry) => entry.name === typeName);
     if (found !== undefined) return found;
   }
@@ -237,6 +260,13 @@ export function capsOf(entry: OcRegistryEntry): RegistryCaps {
       caps.footprint = { width, height };
     }
   }
+  const tilesCanBeOn = raw["tilesCanBeOn"];
+  if (Array.isArray(tilesCanBeOn)) {
+    const tags = tilesCanBeOn.filter((tag): tag is string => typeof tag === "string");
+    if (tags.length > 0) caps.tilesCanBeOn = tags;
+  }
+  const output = asString(raw["output"]);
+  if (output !== undefined) caps.output = output;
   const category = asString(raw["category"]);
   if (category !== undefined) caps.category = category;
   const textureUrl = asString(raw["textureUrl"]);

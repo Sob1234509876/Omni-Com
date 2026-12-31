@@ -47,6 +47,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe;
@@ -77,6 +78,7 @@ import io.github.sob1234509876.oc.googology.api.OcGggBigIntegerNumber;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import io.github.sob1234509876.oc.server.api.command.OcServerApiCommand;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuilding;
+import io.github.sob1234509876.oc.server.api.entity.OcServerApiBullet;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
@@ -107,8 +109,10 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -162,6 +166,11 @@ import java.util.concurrent.TimeUnit;
 //   "fraction":..,"state":..,"pending":n} — one frame per order queue whose executing order changed, or
 //   whose progress moved on the throttle stride; the frame shape is documented on
 //   OcServerOrderFrameService.
+// - {"event":"bullets","dimensionId":n,"tick":n,"bullets":[OcServerApiBullet...]} — the full live
+//   bullet set of the dimension, once per tick while it has any (plus an empty frame repeated
+//   for a short window after the last one dies, so a clearing frame skipped by a busy socket
+//   round cannot leave a ghost bullet on the client). Bullets are never persisted and never ride
+//   entity-changed or the subscription snapshot.
 //
 // Id translation. The engine mints instance ids "i<n>" while the API DTOs and commands carry
 // numeric ids; the mapping is bijective (strip/prefix "i").
@@ -190,6 +199,19 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // bottomless bag, builder arm, one-hit strike turret). A body standing under this key IS a
     // player's avatar: every avatar recognition in this service accepts both player keys.
     public static final String CREATIVE_PLAYER_ENTITY_KEY = OcEngine.CREATIVE_PLAYER_ENTITY_KEY;
+
+    // The bullets frame: event name, row-list field, the row cap per dimension and how many
+    // empty frames a dimension sends after its last bullet died. The frame is the full live set
+    // (the client replaces its bullet table with it), so it is sent every tick while bullets
+    // exist; the cap keeps a pathological fight from broadcasting a huge payload at 10 Hz (the
+    // remaining bullets reappear as the first ones die). The trailing empty frames repeat the
+    // clear: a target's death pushes an entity-changed frame in the same tick, and the event bus
+    // can skip one of two frames racing for the same session — a single lost empty frame would
+    // otherwise leave a frozen ghost bullet on the client until the next subscription.
+    public static final String BULLETS_EVENT = "bullets";
+    public static final String BULLETS_FIELD = "bullets";
+    public static final int BULLET_FRAME_CAP = 512;
+    public static final int BULLET_CLEAR_FRAMES = 10;
 
     // The opening base goods stocked into the built-in warehouse's floor on first spawn.
     public static final long OPENING_ORE_AMOUNT = 50L;
@@ -371,6 +393,14 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
     @NonNull
     private volatile List<@NonNull OcServerLoadedChunk> loadedChunkSnapshot = List.of();
+
+    // How many more empty bullets frames each dimension sends after its last bullet died. A
+    // dimension that still carries bullets resets its countdown; a cleared dimension sends one
+    // empty frame per tick for BULLET_CLEAR_FRAMES ticks in total so a skipped clearing frame is
+    // repeated. A fresh subscriber starts empty, so its first frame is the full live set. Tick
+    // thread only (pushFrames runs at the end of tickOnce).
+    @NonNull
+    private final Map<@NonNull Long, @NonNull Integer> bulletClearCountdown = new HashMap<>();
 
     // Tile-archive passes that ran to completion. The save pass is Throwable-hardened — a pass
     // interrupted mid-walk logs and waits for the next interval — so the stress test counts
@@ -864,6 +894,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             eventBusService.push(List.of(), frame);
         }
 
+        pushBulletFrames();
+
         for (var frame : tickCollector.drainBroadcastFrames()) {
             eventBusService.push(List.of(), frame);
         }
@@ -873,6 +905,85 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         for (var orderFrame : orderFrameService.drainFrames()) {
             eventBusService.push(List.of(orderFrame.dimensionId()), orderFrame.frame());
         }
+    }
+
+    // The bullets frame: every live bullet of each dimension that has any, as the full set once
+    // per tick and routed to that dimension's subscribers. Bullets spawn and die in the hundreds
+    // and are never persisted, so they get their own volatile stream instead of being diffed into
+    // entity-changed; the client replaces its bullet table with each frame and dead-reckons
+    // between ticks from the row's speed and rotation.
+    private void pushBulletFrames() {
+        var live = new LinkedHashMap<@NonNull Long, List<@NonNull OcServerApiBullet>>();
+
+        for (var dimension : engine.dimensions()) {
+            long dimensionId = dimensionIdOf(dimension);
+            List<OcServerApiBullet> rows = null;
+
+            for (var raw : dimension.getLoadedChunks()) {
+                if (!(raw instanceof OcEngineChunk chunk))
+                    continue;
+
+                for (var bullet : OcEngineChunkAccess.bulletsIn(chunk)) {
+                    if (rows == null)
+                        rows = new ArrayList<>();
+
+                    if (rows.size() < BULLET_FRAME_CAP)
+                        rows.add(bulletRow(dimensionId, bullet));
+                }
+            }
+
+            if (rows != null)
+                live.put(dimensionId, rows);
+        }
+
+        var dimensions = new LinkedHashSet<@NonNull Long>(live.keySet());
+        dimensions.addAll(bulletClearCountdown.keySet());
+
+        for (var dimensionId : dimensions) {
+            var frame = new LinkedHashMap<String, Object>();
+            frame.put("event", BULLETS_EVENT);
+            frame.put("dimensionId", dimensionId);
+            frame.put("tick", engine.getTick());
+            frame.put(BULLETS_FIELD, live.getOrDefault(dimensionId, List.of()));
+            eventBusService.push(List.of(dimensionId), frame);
+        }
+
+        // A dimension with live bullets arms the clear countdown for when they die; a dimension
+        // that just went empty keeps sending one empty frame per tick until the countdown runs
+        // out (BULLET_CLEAR_FRAMES empties in total, this tick included).
+        var nextCountdown = new HashMap<@NonNull Long, @NonNull Integer>();
+        for (var dimensionId : dimensions) {
+            int remaining = live.containsKey(dimensionId)
+                    ? BULLET_CLEAR_FRAMES
+                    : bulletClearCountdown.getOrDefault(dimensionId, BULLET_CLEAR_FRAMES) - 1;
+            if (remaining > 0)
+                nextCountdown.put(dimensionId, remaining);
+        }
+        bulletClearCountdown.clear();
+        bulletClearCountdown.putAll(nextCountdown);
+    }
+
+    // One live bullet row: absolute tick state at the wire precision (position 3 decimals,
+    // rotation 4) plus the type's speed, the client's dead-reckoning step. The team is the
+    // shooter camp stamped at fire time.
+    @NonNull
+    private OcServerApiBullet bulletRow(long dimensionId,
+            @NonNull OcEngineBulletInstance bullet) {
+        var row = new OcServerApiBullet();
+        row.setId(apiId(bullet.getId()));
+        row.setTypeName(bullet.getType().getNameKey());
+        row.setDimensionId(dimensionId);
+        row.setX(wireRound(bullet.getX(), 3));
+        row.setY(wireRound(bullet.getY(), 3));
+        row.setRotation(wireRound(bullet.getRotation(), 4));
+        row.setSpeed(wireRound(bullet.getType().getSpeed(), 3));
+        row.setTeam(bullet.getTeam().getNameKey());
+        return row;
+    }
+
+    private static double wireRound(double value, int decimals) {
+        double factor = Math.pow(10d, decimals);
+        return Math.round(value * factor) / factor;
     }
 
     private void restoreInstructions() {
@@ -3067,7 +3178,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         var chunk = dimension.loadChunk(chunkX, chunkY);
 
-        var view = baseChunkView(dimensionId, chunkX, chunkY, chunk.getCreationDate());
+        var view = baseChunkView(dimension, dimensionId, chunkX, chunkY, chunk.getCreationDate());
         view.setIndices(List.of(box(OcServerChunkCodec.indicesOf(tileTypesOf(chunk),
                 tilePaletteService.getTileNames()))));
         // The renders carry the dimension's palette recolor: hell chunks answer with the hell
@@ -3307,7 +3418,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         // the tiles and restores the population; this call answers the FTP view only (no Mongo
         // queries, no second task, no duplicate restore summaries).
         if (inFlight) {
-            var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
+            var view = baseChunkView(dimension, dimensionId, chunkX, chunkY, dimension.getTime());
             view.setIndices(List.of(box(indices)));
             view.setRenders(rendersOf(tilePaletteService.tileTableFor(dimension.getNameKey())));
             view.setPortals(portalsOf(dimension, dimensionId, chunkX, chunkY));
@@ -3360,7 +3471,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             }
         }));
 
-        var view = baseChunkView(dimensionId, chunkX, chunkY, dimension.getTime());
+        var view = baseChunkView(dimension, dimensionId, chunkX, chunkY, dimension.getTime());
         view.setIndices(List.of(box(indices)));
         // The archive only stores indices, so the renders rebuild straight from the tile table;
         // the table pins the same fixed colors the generator uses, which keeps both paths
@@ -3391,17 +3502,52 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     }
 
     @NonNull
-    private OcServerChunkView baseChunkView(long dimensionId, long chunkX, long chunkY, long creationDate) {
+    private OcServerChunkView baseChunkView(@NonNull OcEngineDimension dimension, long dimensionId,
+            long chunkX, long chunkY, long creationDate) {
         var view = new OcServerChunkView();
         view.setDimensionId(dimensionId);
         view.setX(chunkX);
         view.setY(chunkY);
         view.setCreationDate(creationDate);
         view.setPalette(tilePaletteService.getTileNames());
+        view.setPaletteTags(paletteTagsOf(dimension));
         view.setRenders(List.of());
         view.setEntities(List.of());
         view.setBuildings(List.of());
         return view;
+    }
+
+    // The tile-tag projection of a dimension's terrain palette: one list of tag name keys per
+    // codec palette entry, in the same order (empty list when the tile type carries no tag).
+    // Read off the dimension's live generator palette rather than the cached tile table: the
+    // plugins stamp land/buildable/water onto the generator's own tile instances, and the hell
+    // dimension has its own generator whose tiles must answer exactly like the surface's. The
+    // spawn palette and the tile table share the codec order, so any size/name drift is a
+    // programming error and fails loudly instead of serving misaligned tags.
+    @NonNull
+    private List<@NonNull List<@NonNull String>> paletteTagsOf(
+            @NonNull OcEngineDimension dimension) {
+        var names = tilePaletteService.getTileNames();
+        var spawnPalette = dimension.getGenerator().getSpawnPalette();
+        if (spawnPalette.size() != names.size()) {
+            throw new IllegalStateException("spawn palette size " + spawnPalette.size()
+                    + " does not match the codec table " + names.size());
+        }
+        var out = new ArrayList<@NonNull List<@NonNull String>>(spawnPalette.size());
+        for (int i = 0; i < spawnPalette.size(); i++) {
+            var tile = spawnPalette.get(i);
+            if (!tile.getNameKey().equals(names.get(i))) {
+                throw new IllegalStateException("spawn palette entry " + i + " is '"
+                        + tile.getNameKey() + "' but the codec table expects '"
+                        + names.get(i) + "'");
+            }
+            var tags = new ArrayList<@NonNull String>();
+            for (var tag : tile.getTags()) {
+                tags.add(tag.getNameKey());
+            }
+            out.add(List.copyOf(tags));
+        }
+        return out;
     }
 
     // The chunk's tile types as the flat row major array the codec maps: one entry per cell, read
