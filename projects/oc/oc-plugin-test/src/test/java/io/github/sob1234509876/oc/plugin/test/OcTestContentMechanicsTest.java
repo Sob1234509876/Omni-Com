@@ -70,10 +70,15 @@ class OcTestContentMechanicsTest {
         OcEngine engine = OcTestSupport.engine(2L);
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         // The post fights for the player faction: the undead body walking into range is the
-        // hostile it acquires (a same faction body would be ignored by the camp filter).
+        // hostile it acquires (a same faction body would be ignored by the camp filter). The
+        // faction arrives through the content type — no manual setTeam on the instance: the
+        // instantiate factory copies the type camp, which is the path the real build flow uses.
         OcEngineBuildingInstance post = OcEngineInstances.instantiate(engine,
                 OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY));
-        post.setTeam(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY));
+        assertSame(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY),
+                post.getType().getTeam(), "the turret post content type carries the player faction");
+        assertSame(post.getType().getTeam(), post.getTeam(),
+                "the instantiate factory copies the type camp onto the building");
         post.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);
@@ -94,6 +99,38 @@ class OcTestContentMechanicsTest {
         assertEquals(0, OcTestSupport.bulletCount(engine), "the shell hit");
         OcTestSupport.assertAmount(25L, zombie.getHealth(), "25 shell damage");
         OcTestSupport.assertAmount(300L, post.getHealth(), "the turret post stands unharmed");
+    }
+
+    @Test
+    @DisplayName("turret-post 远距离开火：激光防御不拦自己主人的炮弹，15 格外仍命中 zombie")
+    void turretPostDoesNotInterceptItsOwnCannonShell() {
+        OcEngine engine = OcTestSupport.engine(2L);
+        OcEngineDimension dimension = OcTestSupport.dimension(engine);
+        // The post mounts a cannon and a laser defense (range 6). A zombie 15 tiles out is
+        // inside the cannon's declared 16 tile range: the shell has to cross the battery's
+        // radius and keep flying, or the effective range collapses to about five tiles.
+        OcEngineBuildingInstance post = OcEngineInstances.instantiate(engine,
+                OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY));
+        post.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
+                10L, 10L));
+        dimension.loadChunk(0L, 0L).placeBuilding(post);
+        OcEngineEntityInstance zombie = OcEngineInstances.spawn(engine,
+                OcTestSupport.entity(engine, OcTestContentFactory.ZOMBIE_ENTITY_KEY),
+                dimension, 25L, 10L);
+        var battery = (OcEngineAntiBulletInstance) post.getAntiBullet().get(0);
+
+        // Tick 5: shot; ticks 6-7: the shell crosses the battery's 6 tile radius untouched;
+        // tick 8: the third five tile stride lands on the zombie.
+        for (int i = 0; i < 7; i++) {
+            engine.tick();
+        }
+        assertEquals(1, OcTestSupport.bulletCount(engine), "the shell is still flying");
+        OcTestSupport.assertAmount(50L, zombie.getHealth(), "not hit yet");
+        OcTestSupport.assertAmount(50L, battery.getCurrentPower(),
+                "the battery did not spend power on its owner's shell");
+        engine.tick();
+        assertEquals(0, OcTestSupport.bulletCount(engine), "the shell hit");
+        OcTestSupport.assertAmount(25L, zombie.getHealth(), "25 shell damage at 15 tiles");
     }
 
     @Test
@@ -649,10 +686,12 @@ class OcTestContentMechanicsTest {
         OcEngineDimension dimension = OcTestSupport.dimension(engine);
         // The post fights for the player faction: the walker of its own camp standing inside
         // the derived range is never acquired, and the undead body stepping into the same
-        // range is judged hostile and fired on.
+        // range is judged hostile and fired on. No manual setTeam: the instance inherits the
+        // player faction from the content type.
         OcEngineBuildingInstance post = OcEngineInstances.instantiate(engine,
                 OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY));
-        post.setTeam(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY));
+        assertSame(OcTestSupport.team(engine, OcTestContentFactory.PLAYER_TEAM_KEY),
+                post.getTeam(), "the turret post instance inherits the player faction");
         post.setLocation(new io.github.sob1234509876.oc.engine.OcEngineLocation(dimension,
                 10L, 10L));
         OcEngineChunk chunk = dimension.loadChunk(0L, 0L);

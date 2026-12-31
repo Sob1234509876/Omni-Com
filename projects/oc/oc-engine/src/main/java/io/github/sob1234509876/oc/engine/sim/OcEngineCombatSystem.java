@@ -907,28 +907,37 @@ public final class OcEngineCombatSystem implements OcEngineSimulationSystem {
 
     // Anti bullet batteries: the nearest bullet within range is destroyed when the battery's
     // power covers the bullet's power requirement, which is then subtracted; the regeneration
-    // phase recharges the battery.
+    // phase recharges the battery. A battery never intercepts the shells its own owner fired:
+    // the turret post mounts both a cannon and a laser defense, and without this exclusion the
+    // battery shreds the post's own shells about five tiles out — capping the cannon's effective
+    // reach far below the range its type declares. Other camps' shells (friendly or hostile) are
+    // still intercepted: a battery covers a position, whatever it fires.
     private void interceptBullets(@NonNull OcEngineChunk chunk) {
         List<OcEngineEntityInstance> entities = OcEngineChunkAccess.entitiesIn(chunk);
         for (OcEngineEntityInstance entity : entities) {
             for (OcEngineAntiBulletInstance battery : entity.getAntiBullet()) {
-                intercept(chunk, entity.getLocation().getX(), entity.getLocation().getY(), battery);
+                intercept(chunk, entity.getId(), entity.getLocation().getX(),
+                        entity.getLocation().getY(), battery);
             }
         }
         for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
             for (OcEngineAntiBulletInstance battery : building.getAntiBullet()) {
-                intercept(chunk, building.getLocation().getX() + 0.5d,
+                intercept(chunk, building.getId(), building.getLocation().getX() + 0.5d,
                         building.getLocation().getY() + 0.5d, battery);
             }
         }
     }
 
-    private void intercept(@NonNull OcEngineChunk chunk, double centerX, double centerY,
-            @NonNull OcEngineAntiBulletInstance battery) {
+    private void intercept(@NonNull OcEngineChunk chunk, @NonNull String ownerId,
+            double centerX, double centerY, @NonNull OcEngineAntiBulletInstance battery) {
         double range = battery.getType().getRange();
         OcEngineBulletInstance target = null;
         double bestDistance = Double.MAX_VALUE;
         for (OcEngineBulletInstance bullet : OcEngineChunkAccess.bulletsIn(chunk)) {
+            if (ownerId.equals(bullet.getShooterId())) {
+                // The battery's own owner's shell: fly on, the cannon's target is the point.
+                continue;
+            }
             double dx = bullet.getX() - centerX;
             double dy = bullet.getY() - centerY;
             double distance = dx * dx + dy * dy;

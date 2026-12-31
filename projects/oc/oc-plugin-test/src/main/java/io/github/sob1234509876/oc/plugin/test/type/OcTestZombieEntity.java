@@ -30,6 +30,7 @@ public final class OcTestZombieEntity {
         zombie.setMaxHealth(OcEngineAmounts.natural(50L));
         zombie.setMaxShield(OcEngineAmounts.ZERO);
         zombie.setTeam(context.get(OcTestUndeadTeam.class, OcEngineApiAbsoluteEnemyTeam.class));
+        zombie.setTexture(OcTestTypeResources.texture("entities", "zombie"));
         zombie.getTurrets().add(context.get(OcTestZombieClawTurret.class, OcEngineTurret.class));
         return context.put(OcTestZombieEntity.class, zombie);
     }

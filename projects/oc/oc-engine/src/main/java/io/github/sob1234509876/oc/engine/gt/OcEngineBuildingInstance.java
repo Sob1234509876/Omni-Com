@@ -25,9 +25,9 @@ import org.jetbrains.annotations.Nullable;
 
 // Implementation of OcEngineApiBuildingInstance: the live half of the building pair. Building
 // coordinates are long tile positions of the anchor (top left) corner inside one dimension; the
-// build flow places the instance onto the chunk's tile grid (placeBuilding). The team starts
-// neutral and content overrides it; the chunk back-reference and the fight target are excluded
-// from value identity.
+// build flow places the instance onto the chunk's tile grid (placeBuilding). The team is copied
+// from the type by the instantiate factory (content sets it on the type); the chunk back-reference
+// and the fight target are excluded from value identity.
 //
 // The generated constructor takes only the identity fields without the type deep copy; prefer the
 // factory in the root package, which fills health, shield and every component list from the type.
@@ -55,7 +55,8 @@ public class OcEngineBuildingInstance
     @NonNull
     private OcGggIntegerNumber shield;
 
-    // Defaults to OcEngineTeams#NEUTRAL; content overrides after instantiation.
+    // Inherited from the type through the instantiate factory; defaults to OcEngineTeams#NEUTRAL
+    // until the type sets its faction.
     @NonNull
     private OcEngineApiTeam team = OcEngineTeams.NEUTRAL;
 

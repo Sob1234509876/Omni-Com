@@ -10,6 +10,7 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
+import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import org.junit.jupiter.api.DisplayName;
@@ -175,5 +176,24 @@ class OcEngineInstancesTest {
                 "the anchor tile instance carries the building");
         assertTrue(OcEngineChunkAccess.buildingOn(dimension, 6, 8),
                 "the whole footprint blocks movement like a finished build");
+    }
+
+    @Test
+    @DisplayName("建筑阵营：类型默认 neutral，instantiate/placeBuilding 把类型 team 复制到实例")
+    void buildingInstancesInheritTheTypeTeam() {
+        OcEngine engine = OcEngineTestSupport.engine(10L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineBuilding tower = OcEngineTestSupport.building("faction-tower", 1, 1);
+        assertSame(OcEngineTeams.NEUTRAL, tower.getTeam(),
+                "an unconfigured building type stays neutral");
+
+        tower.setTeam(OcEngineTeams.ENEMY);
+        OcEngineBuildingInstance instantiated = OcEngineInstances.instantiate(engine, tower);
+        assertSame(OcEngineTeams.ENEMY, instantiated.getTeam(),
+                "instantiate copies the type camp to the live building");
+        OcEngineBuildingInstance placed = OcEngineInstances.placeBuilding(engine, tower,
+                dimension, 4L, 4L);
+        assertSame(OcEngineTeams.ENEMY, placed.getTeam(),
+                "instant placement takes the same type to instance copy");
     }
 }

@@ -1,9 +1,14 @@
 package io.github.sob1234509876.oc.server;
 
 import io.github.sob1234509876.oc.engine.OcEngine;
+import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiBuilding;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
+import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
+import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
+import io.github.sob1234509876.oc.server.api.registry.OcRegistryEntry;
 import io.github.sob1234509876.oc.server.service.OcServerContentService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +19,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -29,6 +35,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // stream behind those links (including the (kind, name) cache behaviour) and the merged i18n
 // projection endpoint. One endpoint behaviour group per @Test.
 class OcServerContentEndpointsTest {
+
+    // The production content keys this test pins the turret layer contract with. The server
+    // test fixture ships no combat content, so minimal production-shaped tank / turret-post
+    // types are registered per test (the same way OcServerWireContractTest builds its turret
+    // range fixture).
+    private static final String TANK_ENTITY_KEY = "oc.testplugin.entity.tank";
+    private static final String TURRET_POST_BUILDING_KEY = "oc.testplugin.building.turret-post";
+    private static final String TANK_CANNON_TURRET_KEY = "oc.testplugin.turret.tank-cannon";
+    private static final String POST_CANNON_TURRET_KEY = "oc.testplugin.turret.post-cannon";
 
     @Test
     @DisplayName("registry entity 条目：name 保持注册名（nameKey），displayName/description 按 lang 解析")
@@ -157,6 +172,87 @@ class OcServerContentEndpointsTest {
         assertEquals("/public/oc/texture?kind=item&name=" + OcEngine.IRON_ORE_ITEM_KEY,
                 oreEntry.getIconUrl(), "the icon link rides the item listing");
         assertNull(oreEntry.getTextureUrl(), "item entries carry no texture link");
+    }
+
+    @Test
+    @DisplayName("registry 炮塔贴图：tank/turret-post 带首个炮塔的 kind=turret 链接，无炮塔类型为 null")
+    void turretCarryingEntriesCarryTheFirstTurretsTextureLink() throws Exception {
+        var fx = OcServerTestSupport.fixture();
+        registerTankWithCannon(fx);
+        registerTurretPostWithCannon(fx);
+        var service = new OcServerContentService(fx.engine);
+
+        var entities = service.registry("entity", null).getBody();
+        assertNotNull(entities);
+        var tankEntry = entryNamed(entities, TANK_ENTITY_KEY);
+        assertEquals("/public/oc/texture?kind=turret&name=" + TANK_CANNON_TURRET_KEY,
+                tankEntry.getTurretTextureUrl(),
+                "the turret layer link points at the first turret's texture through kind=turret");
+        assertEquals("/public/oc/texture?kind=entity&name=" + TANK_ENTITY_KEY,
+                tankEntry.getTextureUrl(), "the hull link is unchanged");
+        assertNull(entryNamed(entities, OcServerTestContent.PLAYER_ENTITY_KEY).getTurretTextureUrl(),
+                "an entity without a turret carries no turret layer link");
+
+        var buildings = service.registry("building", null).getBody();
+        assertNotNull(buildings);
+        var postEntry = entryNamed(buildings, TURRET_POST_BUILDING_KEY);
+        assertEquals("/public/oc/texture?kind=turret&name=" + POST_CANNON_TURRET_KEY,
+                postEntry.getTurretTextureUrl());
+        assertEquals("/public/oc/texture?kind=building&name=" + TURRET_POST_BUILDING_KEY,
+                postEntry.getTextureUrl(), "the base link is unchanged");
+        assertNull(entryNamed(buildings, OcServerTestContent.WAREHOUSE_BUILDING_KEY)
+                        .getTurretTextureUrl(),
+                "a building without a turret carries no turret layer link");
+    }
+
+    @Test
+    @DisplayName("texture 端点 kind=turret：炮塔贴图按 SVG 下发；旧 entity/building kind 行为不变")
+    void turretTextureServesTheTurretTypesOwnTexture() throws Exception {
+        var fx = OcServerTestSupport.fixture();
+        registerTankWithCannon(fx);
+        registerTurretPostWithCannon(fx);
+        var service = new OcServerContentService(fx.engine);
+        byte[] tankTurret = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='32' height='32'/></svg>"
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] postTurret = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='16' height='16'/></svg>"
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] tankHull = "<svg xmlns='http://www.w3.org/2000/svg'><rect width='8' height='8'/></svg>"
+                .getBytes(StandardCharsets.UTF_8);
+        service.setTextureReader(url -> {
+            String path = url.getPath();
+            if (path.endsWith("tank-turret.svg")) {
+                return tankTurret;
+            }
+            if (path.endsWith("turret-post-turret.svg")) {
+                return postTurret;
+            }
+            if (path.endsWith("tank-hull.svg")) {
+                return tankHull;
+            }
+            throw new AssertionError("unexpected texture URL " + url);
+        });
+
+        var tankResponse = service.texture("turret", TANK_CANNON_TURRET_KEY);
+        assertEquals(200, tankResponse.getStatusCode().value());
+        assertEquals(MediaType.parseMediaType("image/svg+xml"),
+                tankResponse.getHeaders().getContentType());
+        assertArrayEquals(tankTurret, tankResponse.getBody(),
+                "kind=turret streams the turret type's own texture bytes");
+
+        var postResponse = service.texture("turret", POST_CANNON_TURRET_KEY);
+        assertEquals(200, postResponse.getStatusCode().value());
+        assertArrayEquals(postTurret, postResponse.getBody());
+
+        // The old entity kind still answers the type's own (hull) texture: adding the turret
+        // kind did not change what entity/building links serve.
+        var hullResponse = service.texture("entity", TANK_ENTITY_KEY);
+        assertEquals(200, hullResponse.getStatusCode().value());
+        assertArrayEquals(tankHull, hullResponse.getBody());
+
+        // Unknown turret names answer the shared 404, like every other texture kind.
+        var unknown = service.texture("turret", "no-such-turret");
+        assertEquals(404, unknown.getStatusCode().value());
+        assertEquals("Texture not found", unknown.getHeaders().getFirst("description"));
     }
 
     @Test
@@ -313,6 +409,44 @@ class OcServerContentEndpointsTest {
             }
         }
         throw new AssertionError("no warehouse type registered");
+    }
+
+    // A minimal production-shaped tank: a textured hull plus one textured tank-cannon turret.
+    private OcEngineEntity registerTankWithCannon(OcServerTestSupport.Fixture fx) throws Exception {
+        var shell = new OcEngineBullet("oc.testplugin.bullet.tank-shell",
+                "oc.testplugin.bullet.tank-shell.description", 0L);
+        var cannon = new OcEngineTurret(TANK_CANNON_TURRET_KEY,
+                TANK_CANNON_TURRET_KEY + ".description", 0L, shell);
+        cannon.setTexture(URI.create("http://textures.test/entities/tank-turret.svg").toURL());
+        fx.engine.registryOf(OcEngineApiTurret.class).put(cannon.getNameKey(), cannon);
+        var tank = new OcEngineEntity(TANK_ENTITY_KEY, TANK_ENTITY_KEY + ".description", 0L);
+        tank.setTexture(URI.create("http://textures.test/entities/tank-hull.svg").toURL());
+        tank.getTurrets().add(cannon);
+        fx.engine.registryOf(OcEngineApiEntity.class).put(tank.getNameKey(), tank);
+        return tank;
+    }
+
+    // A minimal production-shaped turret post: a textured base plus one textured post-cannon.
+    private OcEngineBuilding registerTurretPostWithCannon(OcServerTestSupport.Fixture fx)
+            throws Exception {
+        var shell = new OcEngineBullet("oc.testplugin.bullet.soldier-shell",
+                "oc.testplugin.bullet.soldier-shell.description", 0L);
+        var cannon = new OcEngineTurret(POST_CANNON_TURRET_KEY,
+                POST_CANNON_TURRET_KEY + ".description", 0L, shell);
+        cannon.setTexture(URI.create("http://textures.test/buildings/turret-post-turret.svg").toURL());
+        fx.engine.registryOf(OcEngineApiTurret.class).put(cannon.getNameKey(), cannon);
+        var post = new OcEngineBuilding(TURRET_POST_BUILDING_KEY,
+                TURRET_POST_BUILDING_KEY + ".description", 0L);
+        post.setTexture(URI.create("http://textures.test/buildings/turret-post-base.svg").toURL());
+        post.getTurrets().add(cannon);
+        fx.engine.registryOf(OcEngineApiBuilding.class).put(post.getNameKey(), post);
+        return post;
+    }
+
+    private static OcRegistryEntry entryNamed(List<OcRegistryEntry> entries, String name) {
+        return entries.stream()
+                .filter(candidate -> candidate.getName().equals(name))
+                .findFirst().orElseThrow();
     }
 
 }

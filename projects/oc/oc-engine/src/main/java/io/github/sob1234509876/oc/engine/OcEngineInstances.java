@@ -90,8 +90,10 @@ public class OcEngineInstances {
         return instance;
     }
 
-    // Deep copies a building type into a live instance; the caller places it in a chunk by
-    // setting the coordinates and the chunk back-reference.
+    // Deep copies a building type into a live instance; the instance inherits the type's camp
+    // (the combat system judges the building's targets from it, so a type that never sets a team
+    // stays neutral and never fires), and the caller places it in a chunk by setting the
+    // coordinates and the chunk back-reference.
     @NonNull
     public OcEngineBuildingInstance instantiate(@NonNull OcEngine engine,
             @NonNull OcEngineBuilding type) {
@@ -119,6 +121,7 @@ public class OcEngineInstances {
         for (var antiBullet : type.getAntiBullet()) {
             instance.getAntiBullet().add(instantiate(engine, (OcEngineAntiBullet) antiBullet));
         }
+        instance.setTeam(type.getTeam());
         return instance;
     }
 

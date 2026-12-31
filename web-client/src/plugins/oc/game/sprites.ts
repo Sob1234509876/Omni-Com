@@ -7,10 +7,12 @@ import { loadTexture, resolveTextureUrl } from "./textures";
  * Canvas 矢量精灵：把 textures-draft/entities/*.svg 的造型配色移植成 path 绘制。
  * 精灵在 64×64 的局部坐标系里「朝上」绘制（与服务端 rotationOf 的 atan2 约定对齐：
  * 调用方统一 rotate(rotation*2π + π/2) —— rotation=0（朝 +X/东）时精灵转到朝右）。
- * tank 的炮塔独立绘制（见 drawTurret，朝向由 render 层从 interp 取显示值）；带 animated 标记
+ * 炮塔独立绘制（见 drawTurret，朝向由 render 层从 interp 取显示值）；带 animated 标记
  * （ANIMATED_TYPES）的类型两帧循环轻微浮动。
  * 服务端在 registry 条目下发 textureUrl 且贴图已加载时优先贴图路径（造型配色由
- * 贴图自带，类型专属矢量逻辑跳过）；未就绪/加载失败/字段缺席完整走矢量回退。
+ * 贴图自带，类型专属矢量逻辑跳过）；未就绪/加载失败/字段缺席完整走矢量回退。炮塔层
+ * 同理优先 registry 的 turretTextureUrl（tank-turret / turret-post-turret 贴图），未就绪
+ * 时回退旧矢量炮塔。
  */
 
 /** SVG 图形主体半径（64 视箱内），实体像素半径 / 此值 = 绘制缩放 */
@@ -178,10 +180,11 @@ const SPRITE_PAINTERS: Record<string, (ctx: CanvasRenderingContext2D) => void> =
 /* ---------- 炮塔 ---------- */
 
 /**
- * 炮塔（#3）：坦克与炮台共用，在车体/底座之后按独立朝向叠加。资源里只有车体/底座
- * 贴图（/public/oc/texture 按 kind+name 只出类型贴图，炮塔贴图没有下发通道），所以
- * 炮塔走矢量：dome + 炮管，在 64×64 局部坐标系里「朝上」绘制后按朝向旋转。
- * sizePx = 炮塔局部 64 盒的边长（像素）。
+ * 炮塔（#3）：坦克与炮台共用，在车体/底座之后按独立朝向叠加。优先画注册表下发的
+ * 炮塔层贴图（turretTextureUrl → /public/oc/texture?kind=turret&name=...，64×64 视箱，
+ * 中心 (32,32)、炮管朝上），贴图未就绪/加载失败/地址缺席时回退旧矢量炮塔（dome + 炮管）。
+ * 两者都在 64×64 局部坐标系里「朝上」绘制后绕中心按朝向旋转。
+ * sizePx = 炮塔局部 64 盒的边长（像素）；textureUrl 是炮塔贴图的相对路径（缺席 = 矢量）。
  */
 export function drawTurret(
   ctx: CanvasRenderingContext2D,
@@ -189,8 +192,23 @@ export function drawTurret(
   sy: number,
   rotationTurns: number,
   sizePx: number,
+  textureUrl?: string,
 ): void {
   const scale = sizePx / 64;
+  // 贴图就绪时：与 drawEntity 同样的「translate → rotate → scale」局部 64×64 中心对齐，
+  // 直接 drawImage 到 (-32,-32)（等价 translate(-32,-32) 后画 0,0,64,64），绕 (32,32) 旋转。
+  if (textureUrl !== undefined) {
+    const texture = loadTexture(resolveTextureUrl(textureUrl));
+    if (texture !== null) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(spriteAngle(rotationTurns));
+      ctx.scale(scale, scale);
+      ctx.drawImage(texture, -32, -32, 64, 64);
+      ctx.restore();
+      return;
+    }
+  }
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(spriteAngle(rotationTurns));

@@ -24,6 +24,8 @@ export interface RegistryCaps {
   category?: string;
   /** 形态贴图（实体朝向贴图 / 建筑占地贴图，相对路径；缺席 = 矢量精灵回退） */
   textureUrl?: string;
+  /** 炮塔层贴图（相对路径；缺席 = 旧矢量炮塔回退——无炮塔、炮塔无贴图或旧服务端） */
+  turretTextureUrl?: string;
   /** 图标（物品栏等 HTML <img> 用，相对路径；缺席 = fa-icon 兜底） */
   iconUrl?: string;
 }
@@ -239,6 +241,8 @@ export function capsOf(entry: OcRegistryEntry): RegistryCaps {
   if (category !== undefined) caps.category = category;
   const textureUrl = asString(raw["textureUrl"]);
   if (textureUrl !== undefined) caps.textureUrl = textureUrl;
+  const turretTextureUrl = asString(raw["turretTextureUrl"]);
+  if (turretTextureUrl !== undefined) caps.turretTextureUrl = turretTextureUrl;
   const iconUrl = asString(raw["iconUrl"]);
   if (iconUrl !== undefined) caps.iconUrl = iconUrl;
   return caps;

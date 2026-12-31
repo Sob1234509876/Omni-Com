@@ -800,6 +800,269 @@ w('tank-turret.svg', E,
   '<circle cx="46.4" cy="35.4" r="1.8" fill="#2f332c"/>')
 
 # ============================================================================
+# 敌对单位（undead）：同样正上方俯视、朝上（-y）、透明底，沿用深色墨线勾边。
+# 俯视语言与 player/builder-unit/soldier 一致：只画头顶、肩背、前伸的肢体与俯视可见的
+# 角/肩刺/背脊/尾，不画正面五官与嘴；仅用极小红色眼芒（≤1.5pt）和朝向暗示前向。
+# 僵尸＝佝偻灰绿圆身 + 圆头顶（乱发/烂斑）+ 前伸骨爪 + 破布/缝合伤口；
+# 恶魔＝深红宽厚圆身 + 暗红肩甲/肩刺 + 圆头顶（苍白弯角 + 熔岩裂纹）+ 巨拳 + 背部炉火纹；
+# 地狱犬＝暗紫四足：朝上的头/长吻 + 宽肩长身 + 四条外张的腿与骨爪 + 脊刺 + 火焰尾尖。
+# ============================================================================
+
+# 夜间僵尸：正上方俯视的佝偻灰绿圆身 + 圆头顶（乱发/烂斑/前缘红眼微光）+ 前伸骨爪 + 背部破布与缝合伤口，朝上。
+w('zombie.svg', E,
+  # 佝偻的圆肩/躯干（肩比头宽、重心后移、左右略不对称）+ 深色勾边
+  '<ellipse cx="32" cy="36" rx="19.5" ry="17" fill="#5a6a4e" stroke="#1c2229" stroke-width="2.2"/>'
+  # 双肩圆包（前倾肩头、略不对称，更佝偻；略亮）
+  '<circle cx="15.4" cy="28.8" r="8" fill="#63745a" stroke="#1c2229" stroke-width="2.2"/>'
+  '<circle cx="48.8" cy="29.8" r="7.4" fill="#63745a" stroke="#1c2229" stroke-width="2.2"/>'
+  # 躯干高光弧（左前）与右后侧阴影弧
+  '<path d="M20.6 23.6 A16.5 16.5 0 0 1 35.6 19.4" fill="none" stroke="#7d8d6c" stroke-width="2.2" stroke-linecap="round"/>'
+  '<path d="M49.2 41.6 A17 17 0 0 1 39.2 50.6" fill="none" stroke="#3f4a36" stroke-width="3" stroke-linecap="round"/>'
+  # 肩头高光
+  '<path d="M11.2 26.6 A7 7 0 0 1 15.8 22.2" fill="none" stroke="#869873" stroke-width="1.8" stroke-linecap="round"/>'
+  '<path d="M44.8 23.8 A6.4 6.4 0 0 1 48.8 27.6" fill="none" stroke="#869873" stroke-width="1.8" stroke-linecap="round"/>'
+  # 背部破布：撕裂的暗色布带，下摆参差
+  '<path d="M20.4 42.4 Q32 39.6 43.6 42.4 L45.4 47.2 L42.4 46.6 L43.8 52.6 L39.8 47.8 L38.0 54.2 L34.6 48.8 L32.0 55.4 L29.4 48.8 L26.0 54.2 L24.2 47.8 L20.2 52.6 L21.6 46.6 L18.6 47.2 Z" fill="#3b4533" stroke="#1c2229" stroke-width="1.4" stroke-linejoin="round"/>'
+  # 破布补丁与线头（不规则的旧布补丁，露出一点灰绿烂皮）
+  '<polygon points="27.2,44.4 32.8,43.6 35.4,45.2 34.2,47.6 29.0,47.8 26.8,46.2" fill="#58634a" stroke="#1c2229" stroke-width="0.9" stroke-linejoin="round"/>'
+  '<path d="M29.4 44.4 V47.4 M32.6 44.0 V47.4" stroke="#8a9474" stroke-width="0.9" fill="none"/>'
+  '<path d="M24.4 49.6 L26.2 51.2 M27.4 50.8 L29.2 52.4 M36.8 50.2 L38.6 51.8" stroke="#8a9474" stroke-width="1" fill="none" stroke-linecap="round"/>'
+  # 背部腐斑与一道缝合伤口
+  '<ellipse cx="23.2" cy="40.2" rx="2.8" ry="2" fill="#48553e"/>'
+  '<circle cx="22.4" cy="39.4" r="0.9" fill="#8a9672"/>'
+  '<path d="M37.4 35.2 Q40.2 36.6 42.6 35.6" fill="none" stroke="#6e2a26" stroke-width="2.4" stroke-linecap="round"/>'
+  '<path d="M38.6 34.0 L38.0 36.4 M40.4 34.6 L39.8 37.0 M42.2 34.8 L41.8 36.8" stroke="#d9cdb2" stroke-width="1" fill="none" stroke-linecap="round"/>'
+  # 圆头顶（前探、压在肩前；只画头顶，不画正脸）+ 深色勾边
+  '<circle cx="32" cy="23.6" r="11.4" fill="#7a8a66" stroke="#1c2229" stroke-width="2.2"/>'
+  # 头顶高光（左前）
+  '<path d="M24.0 20.4 A9.2 9.2 0 0 1 31.2 15.0" fill="none" stroke="#9aa883" stroke-width="2.2" stroke-linecap="round"/>'
+  # 后脑乱发：盖住头顶后半的深绿发盖，前缘参差
+  '<path d="M21.8 26.8 Q22.6 33.4 32 34.8 Q41.4 33.4 42.2 26.8 Q39.4 30.4 36.4 30.2 Q34.4 32.6 32.0 32.4 Q29.6 32.6 27.6 30.2 Q24.6 30.4 21.8 26.8 Z" fill="#3f4a36" stroke="#1c2229" stroke-width="1.4" stroke-linejoin="round"/>'
+  '<ellipse cx="26.2" cy="31.0" rx="3.0" ry="1.7" fill="#4a563e"/>'
+  '<ellipse cx="32.2" cy="33.2" rx="3.4" ry="1.7" fill="#4a563e"/>'
+  '<ellipse cx="38.2" cy="31.2" rx="2.8" ry="1.6" fill="#4a563e"/>'
+  '<ellipse cx="23.8" cy="23.6" rx="2.4" ry="3.2" fill="#4a563e" transform="rotate(-18 23.8 23.6)"/>'
+  '<ellipse cx="40.4" cy="24.8" rx="2.2" ry="2.9" fill="#4a563e" transform="rotate(18 40.4 24.8)"/>'
+  '<path d="M23.0 21.6 q2.2 -1.8 4.6 -1.4 M41.0 22.6 q-1.8 -1.8 -4.0 -2.2" stroke="#3a4532" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
+  '<path d="M24.4 32.6 q0.8 2.2 2.6 3.2 M32.0 34.6 q1.2 1.4 2.8 1.8 M39.8 32.4 q-0.8 2.2 -2.6 3.2" stroke="#3a4532" stroke-width="1.7" fill="none" stroke-linecap="round"/>'
+  # 头顶烂斑（秃斑 + 苍白腐肉 + 几根稀疏发丝）
+  '<ellipse cx="37.0" cy="20.0" rx="3.2" ry="2.2" fill="#58694f"/>'
+  '<ellipse cx="36.4" cy="19.4" rx="1.5" ry="1.0" fill="#98a67f"/>'
+  '<path d="M33.8 22.2 q1.6 -1.0 3.4 -0.4" stroke="#3a4532" stroke-width="1" fill="none" stroke-linecap="round"/>'
+  '<path d="M38.6 22.2 l0.8 2.4" stroke="#7a2a24" stroke-width="1.4" fill="none" stroke-linecap="round"/>'
+  # 前缘两点极小红色眼芒（≤1.5pt，只暗示朝向不是脸）
+  '<circle cx="28.6" cy="15.0" r="1.9" fill="#3f4a36" opacity="0.35"/>'
+  '<circle cx="35.4" cy="15.0" r="1.9" fill="#3f4a36" opacity="0.35"/>'
+  '<circle cx="28.6" cy="15.0" r="1.15" fill="#ff3b2f"/>'
+  '<circle cx="35.4" cy="15.0" r="0.95" fill="#ff3b2f"/>'
+  '<circle cx="28.2" cy="14.6" r="0.4" fill="#ffd9b8"/>'
+  '<circle cx="35.1" cy="14.6" r="0.35" fill="#ffd9b8"/>'
+  # 双臂从肩头朝前（上）伸出（左高右低，佝偻拖步）+ 墨线
+  '<path d="M18.2 26.6 L14.8 16.4" fill="none" stroke="#1c2229" stroke-width="8.2" stroke-linecap="round"/>'
+  '<path d="M45.8 27.0 L48.8 18.4" fill="none" stroke="#1c2229" stroke-width="8.2" stroke-linecap="round"/>'
+  '<path d="M18.2 26.6 L14.8 16.4" fill="none" stroke="#63745a" stroke-width="5" stroke-linecap="round"/>'
+  '<path d="M45.8 27.0 L48.8 18.4" fill="none" stroke="#63745a" stroke-width="5" stroke-linecap="round"/>'
+  '<path d="M17.2 24.4 L15.4 18.0" fill="none" stroke="#869873" stroke-width="1.4" stroke-linecap="round"/>'
+  '<path d="M46.8 25.0 L48.4 19.6" fill="none" stroke="#869873" stroke-width="1.4" stroke-linecap="round"/>'
+  # 三根苍白骨爪朝前/朝上（先画爪、再叠手背，爪根被手背压住）
+  '<g fill="#e2dac0" stroke="#1c2229" stroke-width="1.1" stroke-linejoin="round">'
+  '<polygon points="12.0,15.8 13.8,13.0 11.8,10.0"/>'
+  '<polygon points="14.0,14.0 15.6,8.8 16.8,13.6"/>'
+  '<polygon points="16.8,13.6 19.0,9.8 18.6,15.8"/>'
+  '<polygon points="52.2,17.4 50.4,14.6 52.8,11.6"/>'
+  '<polygon points="50.4,16.0 48.8,10.8 47.4,15.6"/>'
+  '<polygon points="47.6,15.6 45.4,11.8 45.8,17.8"/>'
+  '</g>'
+  # 爪手（灰绿手背 + 高光）
+  '<circle cx="14.8" cy="15.2" r="4.5" fill="#7a8a66" stroke="#1c2229" stroke-width="1.8"/>'
+  '<circle cx="49.2" cy="16.8" r="4.5" fill="#7a8a66" stroke="#1c2229" stroke-width="1.8"/>'
+  '<path d="M12.4 13.2 A3.6 3.6 0 0 1 15.2 11.4" fill="none" stroke="#9aa883" stroke-width="1.4" stroke-linecap="round"/>'
+  '<path d="M46.8 14.8 A3.6 3.6 0 0 1 49.6 13.0" fill="none" stroke="#9aa883" stroke-width="1.4" stroke-linecap="round"/>')
+
+# 恶魔：正上方俯视的深红重型圆身 + 宽厚暗红肩甲/肩刺 + 圆头顶（苍白弯角 + 熔岩裂纹）+ 前握巨拳，朝上。
+w('demon.svg', E,
+  # 宽厚圆身（比人形更宽更重）+ 深色勾边
+  '<ellipse cx="32" cy="36" rx="20.6" ry="18" fill="#8a2020" stroke="#1c2229" stroke-width="2.4"/>'
+  # 左上高光弧 / 右下阴影弧
+  '<path d="M20.4 23.4 A18.6 19 0 0 1 36.2 18.6" fill="none" stroke="#b02828" stroke-width="2.6" stroke-linecap="round"/>'
+  '<path d="M50.4 42.2 A19 19 0 0 1 40.2 51.4" fill="none" stroke="#6a1818" stroke-width="3.2" stroke-linecap="round"/>'
+  # 背部暗红甲片（带铆钉与炉火纹）
+  '<path d="M21.6 45.4 Q32 41.8 42.4 45.4 L45.2 51.4 Q32 57.2 18.8 51.4 Z" fill="#6a1818" stroke="#1c2229" stroke-width="1.9" stroke-linejoin="round"/>'
+  '<path d="M23.8 46.4 Q32 43.8 40.2 46.4" fill="none" stroke="#b02828" stroke-width="1.6" stroke-linecap="round"/>'
+  '<circle cx="21.4" cy="49.6" r="1.4" fill="#d04040" stroke="#1c2229" stroke-width="0.7"/>'
+  '<circle cx="42.6" cy="49.6" r="1.4" fill="#d04040" stroke="#1c2229" stroke-width="0.7"/>'
+  '<circle cx="32" cy="54.0" r="1.4" fill="#d04040" stroke="#1c2229" stroke-width="0.7"/>'
+  # 背部炉火纹（橙色外焰 + 黄色内焰 + 火星）
+  '<path d="M32 45.8 Q36.2 49.4 33.4 52.2 L32.4 53.4 L31.4 52.2 Q28.6 49.4 32 45.8 Z" fill="#ff8a30" stroke="#5a1212" stroke-width="1.1" stroke-linejoin="round"/>'
+  '<path d="M32 48.2 Q34.2 50.2 32.8 51.8 L32.4 52.6 L31.8 51.8 Q30.6 50.2 32 48.2 Z" fill="#ffd27a"/>'
+  '<circle cx="27.6" cy="48.4" r="1.1" fill="#ff9a3d"/>'
+  '<circle cx="36.8" cy="47.6" r="1" fill="#ff9a3d"/>'
+  # 躯干两侧的熔岩裂纹（暗红沟槽 + 橙黄岩浆），俯视可见的“背纹”识别
+  '<path d="M22.2 35.4 L25.4 37.6 L23.8 40.8 L27.0 43.0 M24.0 38.4 L26.6 39.2" fill="none" stroke="#5a1212" stroke-width="3" stroke-linecap="round"/>'
+  '<path d="M22.2 35.4 L25.4 37.6 L23.8 40.8 L27.0 43.0 M24.0 38.4 L26.6 39.2" fill="none" stroke="#ff9a3d" stroke-width="1.4" stroke-linecap="round"/>'
+  '<path d="M41.8 35.4 L38.6 37.6 L40.2 40.8 L37.0 43.0 M40.0 38.4 L37.4 39.2" fill="none" stroke="#5a1212" stroke-width="3" stroke-linecap="round"/>'
+  '<path d="M41.8 35.4 L38.6 37.6 L40.2 40.8 L37.0 43.0 M40.0 38.4 L37.4 39.2" fill="none" stroke="#ff9a3d" stroke-width="1.4" stroke-linecap="round"/>'
+  '<circle cx="25.0" cy="45.6" r="1" fill="#ffd27a"/>'
+  '<circle cx="39.0" cy="45.6" r="0.9" fill="#ffd27a"/>'
+  # 左右宽厚肩甲（暗红底 + 亮红甲面 + 熔金镶边）
+  '<circle cx="13.8" cy="28.6" r="9.2" fill="#6a1818" stroke="#1c2229" stroke-width="2.4"/>'
+  '<circle cx="50.2" cy="28.6" r="9.2" fill="#6a1818" stroke="#1c2229" stroke-width="2.4"/>'
+  '<circle cx="13.2" cy="27.8" r="6.2" fill="#b02828"/>'
+  '<circle cx="50.8" cy="27.8" r="6.2" fill="#b02828"/>'
+  '<path d="M9.4 24.6 A5 5 0 0 1 13.2 22.4" fill="none" stroke="#d04040" stroke-width="1.8" stroke-linecap="round"/>'
+  '<path d="M54.6 24.6 A5 5 0 0 1 50.8 22.4" fill="none" stroke="#d04040" stroke-width="1.8" stroke-linecap="round"/>'
+  '<path d="M6.4 26.6 A8.8 8.8 0 0 1 12.2 20.0" fill="none" stroke="#ff9a3d" stroke-width="2" stroke-linecap="round"/>'
+  '<path d="M57.6 26.6 A8.8 8.8 0 0 0 51.8 20.0" fill="none" stroke="#ff9a3d" stroke-width="2" stroke-linecap="round"/>'
+  # 肩甲铆钉
+  '<circle cx="11.2" cy="32.8" r="1.2" fill="#3a1212"/><circle cx="52.8" cy="32.8" r="1.2" fill="#3a1212"/>'
+  # 肩刺（从肩甲后外侧向外支出，俯视可见的骨刺；避开前方巨拳）
+  '<polygon points="8.0,33.6 11.6,35.4 5.8,37.4" fill="#e0cf9f" stroke="#1c2229" stroke-width="1.5" stroke-linejoin="round"/>'
+  '<polygon points="56.0,33.6 52.4,35.4 58.2,37.4" fill="#e0cf9f" stroke="#1c2229" stroke-width="1.5" stroke-linejoin="round"/>'
+  # 双臂与巨拳（在肩甲前方，朝上抬起）
+  '<path d="M14.4 30.2 L10.8 24.6" fill="none" stroke="#1c2229" stroke-width="8.6" stroke-linecap="round"/>'
+  '<path d="M49.6 30.2 L53.2 24.6" fill="none" stroke="#1c2229" stroke-width="8.6" stroke-linecap="round"/>'
+  '<path d="M14.4 30.2 L10.8 24.6" fill="none" stroke="#8a2020" stroke-width="5.6" stroke-linecap="round"/>'
+  '<path d="M49.6 30.2 L53.2 24.6" fill="none" stroke="#8a2020" stroke-width="5.6" stroke-linecap="round"/>'
+  # 指节骨爪（先画小尖、再叠圆拳，爪根被拳面压住）
+  '<g fill="#e0cf9f" stroke="#1c2229" stroke-width="1.1" stroke-linejoin="round">'
+  '<polygon points="7.2,20.6 8.0,16.8 10.2,19.2"/>'
+  '<polygon points="9.8,19.2 11.0,15.8 12.8,18.6"/>'
+  '<polygon points="12.6,19.6 14.6,17.0 15.2,20.4"/>'
+  '<polygon points="56.8,20.6 56.0,16.8 53.8,19.2"/>'
+  '<polygon points="54.2,19.2 53.0,15.8 51.2,18.6"/>'
+  '<polygon points="51.4,19.6 49.4,17.0 48.8,20.4"/>'
+  '</g>'
+  # 圆拳（暗红 + 亮红拳面 + 高光）
+  '<circle cx="10.6" cy="23.4" r="5.6" fill="#6a1818" stroke="#1c2229" stroke-width="2.2"/>'
+  '<circle cx="53.4" cy="23.4" r="5.6" fill="#6a1818" stroke="#1c2229" stroke-width="2.2"/>'
+  '<circle cx="10.0" cy="22.8" r="3.6" fill="#b02828"/>'
+  '<circle cx="54.0" cy="22.8" r="3.6" fill="#b02828"/>'
+  '<path d="M7.8 21.4 A3 3 0 0 1 10.4 20.2" fill="none" stroke="#d04040" stroke-width="1.4" stroke-linecap="round"/>'
+  '<path d="M56.2 21.4 A3 3 0 0 1 53.6 20.2" fill="none" stroke="#d04040" stroke-width="1.4" stroke-linecap="round"/>'
+  # 双角（苍白弯角，从头顶两侧向上/前弯出，角尖在半径 30 内）
+  '<path d="M25.2 18 C20.4 16.4 17.2 13.6 16.2 9.6 C15.9 8.2 16.2 6.8 17.2 6 C18 7.6 19 9.2 20.2 10.8 C22.6 13.6 25.4 14.8 28.2 15.2 Z" fill="#e0cf9f" stroke="#1c2229" stroke-width="1.8" stroke-linejoin="round"/>'
+  '<path d="M38.8 18 C43.6 16.4 46.8 13.6 47.8 9.6 C48.1 8.2 47.8 6.8 46.8 6 C46 7.6 45 9.2 43.8 10.8 C41.4 13.6 38.6 14.8 35.8 15.2 Z" fill="#e0cf9f" stroke="#1c2229" stroke-width="1.8" stroke-linejoin="round"/>'
+  # 角上纹路与高光
+  '<path d="M20.4 10.4 Q22.4 12.8 24.6 15.6" fill="none" stroke="#b9a374" stroke-width="1.2" stroke-linecap="round"/>'
+  '<path d="M43.6 10.4 Q41.6 12.8 39.4 15.6" fill="none" stroke="#b9a374" stroke-width="1.2" stroke-linecap="round"/>'
+  '<path d="M18.4 9.0 Q17.6 7.8 17.9 6.8" fill="none" stroke="#f4e8c4" stroke-width="1.2" stroke-linecap="round"/>'
+  '<path d="M45.6 9.0 Q46.4 7.8 46.1 6.8" fill="none" stroke="#f4e8c4" stroke-width="1.2" stroke-linecap="round"/>'
+  # 圆头顶（略前压；只画头顶，不画正脸）+ 深色勾边 + 高光/阴影
+  '<circle cx="32" cy="23.6" r="10.4" fill="#b02828" stroke="#1c2229" stroke-width="2.2"/>'
+  '<path d="M24.8 19.6 A8.8 8.8 0 0 1 31.6 14.8" fill="none" stroke="#d04040" stroke-width="2.2" stroke-linecap="round"/>'
+  '<path d="M41.8 29.6 A9.8 9.8 0 0 1 33.6 34.0" fill="none" stroke="#8a2020" stroke-width="2.6" stroke-linecap="round"/>'
+  # 角根暗影（让双角从头顶两侧长出）
+  '<path d="M24.0 19.8 Q26.0 17.4 28.2 16.4 M40.0 19.8 Q38.0 17.4 35.8 16.4" fill="none" stroke="#6a1818" stroke-width="2.4" stroke-linecap="round"/>'
+  # 头顶熔岩裂纹（黄色岩浆 + 暗红沟槽 + 熔核，俯视识别）
+  '<path d="M32 15.8 L32 20.2 L28.4 23.2 M32 20.2 L35.6 23.2 M32 20.2 L32 27.0" fill="none" stroke="#5a1212" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>'
+  '<path d="M32 15.8 L32 20.2 L28.4 23.2 M32 20.2 L35.6 23.2 M32 20.2 L32 27.0" fill="none" stroke="#ffb03a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  '<circle cx="32" cy="20.2" r="2.0" fill="#ffe08a"/>'
+  '<circle cx="32" cy="20.2" r="0.9" fill="#fff6cf"/>'
+  '<circle cx="29.8" cy="16.6" r="0.8" fill="#ffd27a"/>'
+  '<circle cx="34.4" cy="16.8" r="0.7" fill="#ffd27a"/>')
+
+# 地狱犬：正上方俯视的暗紫四足猎犬：细长犬身 + 朝上的小头/长吻 + 四条贴身短腿与骨爪 + 背脊骨板 + 火焰尾尖。
+# 头在正上方、吻部朝上；四条短腿贴在肩/臀两侧（前爪朝前、后爪朝后）；尾巴从臀后拖出。
+# 不画正面大脸，只在头前侧点两粒极小橙色眼芒。
+w('hellhound.svg', E,
+  # 尾巴（从臀后拖出、末端一簇火焰；火焰尾尖是识别点）
+  '<path d="M32 53.2 Q32 58.4 36.2 59.8" fill="none" stroke="#1c1626" stroke-width="6.4" stroke-linecap="round"/>'
+  '<path d="M32 53.2 Q32 58.4 36.2 59.8" fill="none" stroke="#4a3a5a" stroke-width="3.6" stroke-linecap="round"/>'
+  '<path d="M37.8 57.8 Q38.4 54.6 41.2 53.8 Q40.4 55.6 42.0 56.2 Q43.6 56.8 43.4 58.4 Q42.8 60.0 40.6 60.6 Q38.4 61.0 37.4 59.8 Q36.8 58.8 37.8 57.8 Z" fill="#ff8a30" stroke="#1c1626" stroke-width="1.4" stroke-linejoin="round"/>'
+  '<path d="M38.8 58.0 Q39.4 56.4 40.8 56.0 Q40.6 57.4 41.8 57.8 Q42.2 59.0 40.8 59.9 Q39.4 60.3 38.8 59.3 Q38.6 58.6 38.8 58.0 Z" fill="#ffd27a"/>'
+  '<circle cx="40.0" cy="58.6" r="0.85" fill="#fff3c8"/>'
+  # 四条短腿（先画腿、再让躯干压住腿根）：前腿在肩侧朝前下，后腿在臀侧朝后下，腿短而贴身
+  '<path d="M24.6 30.0 L19.8 29.2" fill="none" stroke="#1c1626" stroke-width="7.6" stroke-linecap="round"/>'
+  '<path d="M39.4 30.0 L44.2 29.2" fill="none" stroke="#1c1626" stroke-width="7.6" stroke-linecap="round"/>'
+  '<path d="M24.0 46.0 L19.8 49.4" fill="none" stroke="#1c1626" stroke-width="7.6" stroke-linecap="round"/>'
+  '<path d="M40.0 46.0 L44.2 49.4" fill="none" stroke="#1c1626" stroke-width="7.6" stroke-linecap="round"/>'
+  '<path d="M24.6 30.0 L19.8 29.2" fill="none" stroke="#4a3a5a" stroke-width="4.8" stroke-linecap="round"/>'
+  '<path d="M39.4 30.0 L44.2 29.2" fill="none" stroke="#4a3a5a" stroke-width="4.8" stroke-linecap="round"/>'
+  '<path d="M24.0 46.0 L19.8 49.4" fill="none" stroke="#4a3a5a" stroke-width="4.8" stroke-linecap="round"/>'
+  '<path d="M40.0 46.0 L44.2 49.4" fill="none" stroke="#4a3a5a" stroke-width="4.8" stroke-linecap="round"/>'
+  # 腿上的亮面
+  '<path d="M23.6 29.4 L20.4 29.0" fill="none" stroke="#6d5a86" stroke-width="1.4" stroke-linecap="round"/>'
+  '<path d="M40.4 29.4 L43.6 29.0" fill="none" stroke="#6d5a86" stroke-width="1.4" stroke-linecap="round"/>'
+  '<path d="M23.4 46.2 L20.4 48.8" fill="none" stroke="#6d5a86" stroke-width="1.4" stroke-linecap="round"/>'
+  '<path d="M40.6 46.2 L43.6 48.8" fill="none" stroke="#6d5a86" stroke-width="1.4" stroke-linecap="round"/>'
+  # 四只小骨爪（先画爪、再叠圆掌压住爪根；前爪朝前、后爪朝后）
+  '<g transform="rotate(-30 18.2 28.8)"><g fill="#e2d4b4" stroke="#1c1626" stroke-width="1" stroke-linejoin="round">'
+  '<polygon points="15.8,28.2 17.2,26.8 16.0,23.8"/>'
+  '<polygon points="17.6,28.0 18.8,28.0 18.2,23.2"/>'
+  '<polygon points="19.2,28.2 20.4,26.8 20.6,23.8"/>'
+  '</g></g>'
+  '<g transform="rotate(30 45.8 28.8)"><g fill="#e2d4b4" stroke="#1c1626" stroke-width="1" stroke-linejoin="round">'
+  '<polygon points="43.4,28.2 44.8,26.8 43.6,23.8"/>'
+  '<polygon points="45.2,28.0 46.4,28.0 45.8,23.2"/>'
+  '<polygon points="46.8,28.2 48.0,26.8 48.2,23.8"/>'
+  '</g></g>'
+  '<g transform="rotate(-140 18.8 50.4)"><g fill="#e2d4b4" stroke="#1c1626" stroke-width="1" stroke-linejoin="round">'
+  '<polygon points="16.4,49.8 17.8,48.4 16.6,45.4"/>'
+  '<polygon points="18.2,49.6 19.4,49.6 18.8,44.8"/>'
+  '<polygon points="19.8,49.8 21.0,48.4 21.2,45.4"/>'
+  '</g></g>'
+  '<g transform="rotate(140 45.2 50.4)"><g fill="#e2d4b4" stroke="#1c1626" stroke-width="1" stroke-linejoin="round">'
+  '<polygon points="42.8,49.8 44.2,48.4 43.0,45.4"/>'
+  '<polygon points="44.6,49.6 45.8,49.6 45.2,44.8"/>'
+  '<polygon points="46.2,49.8 47.4,48.4 47.6,45.4"/>'
+  '</g></g>'
+  # 圆掌（压住爪根 + 高光）
+  '<circle cx="18.2" cy="28.8" r="3.6" fill="#5a4870" stroke="#1c1626" stroke-width="1.9"/>'
+  '<circle cx="45.8" cy="28.8" r="3.6" fill="#5a4870" stroke="#1c1626" stroke-width="1.9"/>'
+  '<circle cx="18.8" cy="50.4" r="3.6" fill="#5a4870" stroke="#1c1626" stroke-width="1.9"/>'
+  '<circle cx="45.2" cy="50.4" r="3.6" fill="#5a4870" stroke="#1c1626" stroke-width="1.9"/>'
+  '<path d="M16.0 27.6 A2.8 2.8 0 0 1 18.2 26.2" fill="none" stroke="#7a6694" stroke-width="1.3" stroke-linecap="round"/>'
+  '<path d="M48.0 27.6 A2.8 2.8 0 0 0 45.8 26.2" fill="none" stroke="#7a6694" stroke-width="1.3" stroke-linecap="round"/>'
+  '<path d="M16.6 49.2 A2.8 2.8 0 0 1 18.8 47.8" fill="none" stroke="#7a6694" stroke-width="1.3" stroke-linecap="round"/>'
+  '<path d="M47.4 49.2 A2.8 2.8 0 0 0 45.2 47.8" fill="none" stroke="#7a6694" stroke-width="1.3" stroke-linecap="round"/>'
+  # 躯干：细长俯视犬身（宽肩、收腰、宽臀）+ 深色勾边
+  '<path d="M32 19.6 C37.4 19.6 42.2 22.6 42.8 28.0 C43.2 32.2 40.6 34.0 40.6 37.6 C40.6 41.2 43.4 43.4 42.8 47.4 C42.0 53.0 38.2 56.2 32 56.2 C25.8 56.2 22.0 53.0 21.2 47.4 C20.6 43.4 23.4 41.2 23.4 37.6 C23.4 34.0 20.8 32.2 21.2 28.0 C21.8 22.6 26.6 19.6 32 19.6 Z" fill="#4a3a5a" stroke="#1c1626" stroke-width="2.4" stroke-linejoin="round"/>'
+  # 背部高光/阴影弧
+  '<path d="M23.4 25.6 A12.6 12.6 0 0 1 31.0 20.2" fill="none" stroke="#6d5a86" stroke-width="2.2" stroke-linecap="round"/>'
+  '<path d="M42.4 46.8 A11 11 0 0 1 37.4 53.6" fill="none" stroke="#3a2a4a" stroke-width="2.8" stroke-linecap="round"/>'
+  '<path d="M26.6 21.8 A12 12 0 0 1 23.2 27.4" fill="none" stroke="#5a4870" stroke-width="1.8" stroke-linecap="round"/>'
+  # 背脊暗色骨板（三节沿脊柱排列，俯视可见的脊刺；亮面小菱形）
+  '<g fill="#3a2a4a" stroke="#1c1626" stroke-width="1.3" stroke-linejoin="round">'
+  '<polygon points="32,28.2 34.6,31.8 32,35.4 29.4,31.8"/>'
+  '<polygon points="32,36.2 34.8,40.0 32,43.8 29.2,40.0"/>'
+  '<polygon points="32,44.6 34.4,48.2 32,51.8 29.6,48.2"/>'
+  '</g>'
+  '<g fill="#5a4870">'
+  '<polygon points="32,30.2 33.2,31.9 32,33.6 30.8,31.9"/>'
+  '<polygon points="32,38.2 33.4,40.0 32,41.8 30.6,40.0"/>'
+  '<polygon points="32,46.6 33.0,48.3 32,50.0 31.0,48.3"/>'
+  '</g>'
+  # 肩部余烬纹（橙色小火舌，呼应火焰尾与橙眼芒）
+  '<path d="M22.8 33.8 Q21.4 31.6 22.8 29.6 Q22.8 31.6 24.2 32.4 Q24.6 31.0 25.6 30.2 Q25.4 33.2 24.0 34.8 Z" fill="#ff8a30" stroke="#1c1626" stroke-width="0.9" stroke-linejoin="round"/>'
+  '<path d="M41.2 33.8 Q42.6 31.6 41.2 29.6 Q41.2 31.6 39.8 32.4 Q39.4 31.0 38.4 30.2 Q38.6 33.2 40.0 34.8 Z" fill="#ff8a30" stroke="#1c1626" stroke-width="0.9" stroke-linejoin="round"/>'
+  # 颈后铆钉项圈（在头后、肩前，压住头与身的接缝）
+  '<path d="M24.2 21.8 Q32 26.2 39.8 21.8" fill="none" stroke="#1c1626" stroke-width="5.4" stroke-linecap="round"/>'
+  '<path d="M24.2 21.8 Q32 26.2 39.8 21.8" fill="none" stroke="#3a2a4a" stroke-width="3.2" stroke-linecap="round"/>'
+  '<circle cx="27.4" cy="23.8" r="1.1" fill="#ffb03a" stroke="#1c1626" stroke-width="0.6"/>'
+  '<circle cx="32" cy="25.4" r="1.2" fill="#ffb03a" stroke="#1c1626" stroke-width="0.6"/>'
+  '<circle cx="36.6" cy="23.8" r="1.1" fill="#ffb03a" stroke="#1c1626" stroke-width="0.6"/>'
+  # 尖耳（先画耳、再画头，耳根被头压住；略向后掠）
+  '<path d="M27.8 11.8 L24.6 6.2 L29.8 9.0 Z" fill="#3a2a4a" stroke="#1c1626" stroke-width="1.8" stroke-linejoin="round"/>'
+  '<path d="M36.2 11.8 L39.4 6.2 L34.2 9.0 Z" fill="#3a2a4a" stroke="#1c1626" stroke-width="1.8" stroke-linejoin="round"/>'
+  '<path d="M27.4 10.8 L25.6 8.0 L28.2 9.2 Z" fill="#6d5a86"/>'
+  '<path d="M36.6 10.8 L38.4 8.0 L35.8 9.2 Z" fill="#6d5a86"/>'
+  # 小圆头顶（只画头顶，不画正脸）+ 高光/阴影
+  '<circle cx="32" cy="13.8" r="5.6" fill="#5a4870" stroke="#1c1626" stroke-width="2.1"/>'
+  '<path d="M27.8 12.0 A4.8 4.8 0 0 1 31.0 9.0" fill="none" stroke="#7a6694" stroke-width="1.6" stroke-linecap="round"/>'
+  '<path d="M37.2 17.6 A4.8 4.8 0 0 1 33.4 19.2" fill="none" stroke="#4a3a5a" stroke-width="1.9" stroke-linecap="round"/>'
+  # 长吻（朝上，明显的犬科吻部）+ 高光 + 鼻头（不画嘴/牙）
+  '<ellipse cx="32" cy="8.6" rx="3.6" ry="5.4" fill="#5a4870" stroke="#1c1626" stroke-width="2"/>'
+  '<path d="M29.8 7.0 A2.8 2.8 0 0 1 31.4 5.2" fill="none" stroke="#7a6694" stroke-width="1.3" stroke-linecap="round"/>'
+  '<ellipse cx="32" cy="5.0" rx="1.7" ry="1.5" fill="#1c1626"/>'
+  '<circle cx="31.4" cy="4.5" r="0.45" fill="#6d5a86"/>'
+  # 头前侧两粒极小橙色眼芒（只暗示朝向，不是正面大眼）
+  '<circle cx="27.6" cy="11.6" r="1.5" fill="#ff6a2a" opacity="0.28"/>'
+  '<circle cx="36.4" cy="11.6" r="1.5" fill="#ff6a2a" opacity="0.28"/>'
+  '<circle cx="27.6" cy="11.6" r="0.95" fill="#ffb03a"/>'
+  '<circle cx="36.4" cy="11.6" r="0.95" fill="#ffb03a"/>'
+  '<circle cx="27.3" cy="11.2" r="0.35" fill="#fff3c8"/>'
+  '<circle cx="36.1" cy="11.2" r="0.35" fill="#fff3c8"/>')
+# ============================================================================
 # 旧建筑重绘：iron-mine / smelter / turret-post-base / turret-post-turret
 # 全铺建筑保持满幅不透明底；turret-post-turret 透明底、绕 (32,32)。
 # ============================================================================

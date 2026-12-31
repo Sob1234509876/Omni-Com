@@ -309,7 +309,14 @@ export class GameRenderer {
       const cy2 = sy + (building.height * ts) / 2;
       if (building.turretRotation !== null && turretVisible(building.typeName)) {
         const turret = interp.turretOf(building.id) ?? building.turretRotation;
-        drawTurret(ctx, cx2, cy2, turret, Math.min(building.width, building.height) * ts * 0.95);
+        drawTurret(
+          ctx,
+          cx2,
+          cy2,
+          turret,
+          Math.min(building.width, building.height) * ts * 0.95,
+          capsOfType(building.typeName).turretTextureUrl,
+        );
       }
       if (ghost) ctx.globalAlpha = 1;
       // #11 血条/盾条贴在占地底边下方；施工态（满血满盾的脚手架）不显示
@@ -454,7 +461,14 @@ export class GameRenderer {
       // 路径与矢量路径都走到这里——贴图只含车体，不含炮塔）
       if (entity.turretRotation !== null && turretVisible(entity.typeName)) {
         const turret = interp.turretOf(entity.id) ?? entity.turretRotation;
-        drawTurret(ctx, sx, sy, turret, entity.radius * ts * 2.4);
+        drawTurret(
+          ctx,
+          sx,
+          sy,
+          turret,
+          entity.radius * ts * 2.4,
+          capsOfType(entity.typeName).turretTextureUrl,
+        );
       }
       // #11 血条/盾条贴在脚下；宽度 = 直径×1.5（钳最小 18px）
       this.drawBars(

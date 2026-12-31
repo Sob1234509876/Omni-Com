@@ -31,6 +31,7 @@ public final class OcTestDemonEntity {
         demon.setMaxShield(OcEngineAmounts.ZERO);
         demon.getTurrets().add(context.get(OcTestHellfireTurret.class, OcEngineTurret.class));
         demon.setTeam(context.get(OcTestUndeadTeam.class, OcEngineApiAbsoluteEnemyTeam.class));
+        demon.setTexture(OcTestTypeResources.texture("entities", "demon"));
         return context.put(OcTestDemonEntity.class, demon);
     }
 }

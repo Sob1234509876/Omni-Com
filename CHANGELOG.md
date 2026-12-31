@@ -10,6 +10,23 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The hostile units `zombie`, `demon` and `hellhound` now carry their own textures instead of
+  the client's old vector fallback: three new 64x64 sprites drawn in the same straight-down
+  view as the player units (round shoulders and head, claws or snout pointing up, no
+  front-facing face), wired with `setTexture` on the three entity types. The generator now
+  writes 29 textures.
+- The turret layer draws its real texture instead of the hard-coded vector turret. Registry
+  entries of turret-carrying entities and buildings now carry `turretTextureUrl` (the first
+  turret's own texture) and `/public/oc/texture?kind=turret&name=...` serves turret-type
+  textures; the client's `drawTurret` draws the loaded image rotating around the sprite
+  centre and keeps the vector turret only as a fallback, so `tank-turret` and
+  `turret-post-turret` finally show in game.
+- Turret posts now belong to the player faction and actually fire. Building types carry an
+  optional `team` (default neutral) that instances inherit from the type at instantiation;
+  the turret post had stayed neutral, and a neutral shooter judges nobody hostile, so it
+  never acquired a target. The turret post's own laser defense also no longer intercepts the
+  shells its owner fired — before, it destroyed the post's cannon shells about five tiles
+  out, capping the declared 16-tile range at roughly five tiles.
 - The three humanoid units (`player`, `builder-unit`, `soldier`) are now read from
   straight above: the torso is a circle centred on the sprite with a slightly smaller
   helmet circle layered on top, and the wrench or rifle points forward out of the disc
@@ -23,7 +40,7 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   post base and its rotating turret layer), the iron ore/ingot icons, the shells, laser
   defense, gate portal and the iron pipe. The seven terrain tiles keep averages within a
   few RGB units of the old ones so the palette colours do not jump. The Python generator
-  (`textures-draft/_gen/gen.py`) now generates all 26 shipped textures: it writes
+  (`textures-draft/_gen/gen.py`) now generates all 26 textures shipped at that point: it writes
   `turret-post-base.svg`/`turret-post-turret.svg` and `gate-portal.svg` (it used to emit
   a stray `turret-post.svg` and skip those two), and the draft and plugin-resource copies
   stay hash-identical.

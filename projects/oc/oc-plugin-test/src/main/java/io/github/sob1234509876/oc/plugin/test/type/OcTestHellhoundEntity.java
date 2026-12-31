@@ -29,6 +29,7 @@ public final class OcTestHellhoundEntity {
         hellhound.setMaxHealth(OcEngineAmounts.natural(80L));
         hellhound.setMaxShield(OcEngineAmounts.ZERO);
         hellhound.setTeam(context.get(OcTestUndeadTeam.class, OcEngineApiAbsoluteEnemyTeam.class));
+        hellhound.setTexture(OcTestTypeResources.texture("entities", "hellhound"));
         return context.put(OcTestHellhoundEntity.class, hellhound);
     }
 }

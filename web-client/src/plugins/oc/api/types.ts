@@ -67,6 +67,12 @@ export interface OcRegistryEntry {
    * 子弹寿命 × 子弹速度）。选中单位时客户端按它画射程圈；缺席/非正数 = 不画。
    */
   turretRange?: number;
+  /**
+   * 炮塔层贴图（仅 entity/building kind 的带炮塔类型携带；= 首个炮塔类型的贴图地址，相对
+   * /public/oc/texture?kind=turret&name=... 路径）。绘制炮塔层时优先贴图；缺席（无炮塔、
+   * 炮塔无贴图或旧服务端）= 旧矢量炮塔回退。
+   */
+  turretTextureUrl?: string;
   /** 配方家族标记（仅 recipe kind：produce/train/build），选择器按它精确过滤 */
   category?: string;
   /** 配方材料行（item 注册名 + 精确数量字符串；仅 recipe kind 携带） */

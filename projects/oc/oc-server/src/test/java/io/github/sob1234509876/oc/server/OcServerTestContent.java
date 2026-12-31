@@ -122,8 +122,8 @@ public final class OcServerTestContent {
             warehouse.setWidth(2);
             warehouse.setHeight(2);
             warehouse.setMaxHealth(OcGggBigIntegerNumber.of(BigInteger.valueOf(500L)));
-            // The building type carries no team of its own: the build flow instantiates it with the
-            // OcEngineBuildingInstance default, which is the absolute neutral team.
+            // This warehouse sets no team: a building type may carry one now, and instances inherit
+            // it; without one the instance keeps the OcEngineBuildingInstance default (neutral).
             var warehouseStock = new OcEngineInventory("oc.engine.inventory.warehouse-stock",
                     "oc.engine.inventory.warehouse-stock.description", 0L);
             warehouseStock.setInputBus(true);

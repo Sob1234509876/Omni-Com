@@ -16,7 +16,10 @@ import java.util.List;
 // answers for it. textureUrl rides on entity and building entries, iconUrl on item entries;
 // both are relative /public/oc/texture paths the client resolves against its request layer
 // base url, and both are absent when the content type carries no texture/icon of its own (the
-// client falls back to its vector rendering then).
+// client falls back to its vector rendering then). turretTextureUrl rides on entity and
+// building entries whose type carries a turret, pointing at the first turret's own texture
+// (kind=turret); absent when the type mounts no turret or that turret carries no texture, in
+// which case the client falls back to its vector turret.
 //
 // Entity entries additionally carry the type's movement kinematics (maxSpeed and the
 // acceleration/deceleration ramps, in tiles per tick and tiles per tick squared — the units
@@ -41,6 +44,7 @@ public class OcRegistryEntry {
     public static final String CATEGORY_FIELD = "category";
     public static final String RECIPE_USERS_FIELD = "recipeUsers";
     public static final String TURRET_RANGE_FIELD = "turretRange";
+    public static final String TURRET_TEXTURE_URL_FIELD = "turretTextureUrl";
 
     @NonNull
     private String name;
@@ -99,5 +103,13 @@ public class OcRegistryEntry {
     // types without a turret and on every other kind.
     @Nullable
     private Double turretRange;
+
+    // The turret layer's texture of a turret-carrying entity or building type: the first
+    // turret's texture (the same turret the snapshot's turretRotation tracks), as a relative
+    // /public/oc/texture?kind=turret&name=... path. Absent when the type mounts no turret or
+    // its first turret has no texture of its own (the client then falls back to its vector
+    // turret), and on every non-entity/non-building kind.
+    @Nullable
+    private String turretTextureUrl;
 
 }

@@ -39,10 +39,12 @@ import java.util.function.Function;
 // server reads the bytes on their behalf: the registry lists the identity projection of every
 // registered type per kind (entity/building entries with a textureUrl, item entries with an
 // iconUrl, the three recipe registries as one plain listing), the texture endpoint streams the
-// referenced bytes with a guessed media type. Texture reads answer from a per (kind, name) cache,
-// because a jar URL's openStream is not free and the client re-fetches sprites often; the reader
-// function is swappable so tests can count opens and feed canned bytes. Errors follow the shared
-// contract: status code plus description header, no JSON body.
+// referenced bytes with a guessed media type (entity/building/item/portal/tile plus the turret
+// kind, which serves a turret type's own texture for the registry's turretTextureUrl links).
+// Texture reads answer from a per (kind, name) cache, because a jar URL's openStream is not free
+// and the client re-fetches sprites often; the reader function is swappable so tests can count
+// opens and feed canned bytes. Errors follow the shared contract: status code plus description
+// header, no JSON body.
 @Data
 @NoArgsConstructor
 @RequiredArgsConstructor
@@ -57,6 +59,10 @@ public class OcServerContentService {
     // carries one fixed colour per palette entry, and a map that wants "the colour of the tile's
     // texture" needs the texture address the view does not carry.
     public static final String TILE_KIND = "tile";
+    // Turret types live in their own registry (OcEngineApiTurret), not under entity/building,
+    // yet the registry's turretTextureUrl links must be fetchable by the client: the texture
+    // endpoint reads them through this kind. Deliberately no registry listing rides it.
+    public static final String TURRET_KIND = "turret";
 
     // The language answered when a request names none: the client's default locale, so an
     // unparameterized call sees the same text a zh-CN browser would.
@@ -180,6 +186,7 @@ public class OcServerContentService {
                 entry.setDecelerationSpeed(entity.getDecelerationSpeed());
                 entry.setRotationSpeed(entity.getRotationSpeed());
                 entry.setTurretRange(turretRange(entity.getTurrets()));
+                entry.setTurretTextureUrl(turretTexturePath(entity.getTurrets()));
                 if (entity.getTexture() != null) {
                     entry.setTextureUrl(texturePath(ENTITY_KIND, entity.getNameKey()));
                 }
@@ -190,6 +197,7 @@ public class OcServerContentService {
                     .values()) {
                 var entry = entryOf(building, languageBundle);
                 entry.setTurretRange(turretRange(building.getTurrets()));
+                entry.setTurretTextureUrl(turretTexturePath(building.getTurrets()));
                 if (building.getTexture() != null) {
                     entry.setTextureUrl(texturePath(BUILDING_KIND, building.getNameKey()));
                 }
@@ -309,6 +317,10 @@ public class OcServerContentService {
                 var type = engine.registryOf(OcEngineApiTile.class).get(name);
                 return type == null ? null : type.getTexture();
             }
+            case TURRET_KIND -> {
+                var type = engine.registryOf(OcEngineApiTurret.class).get(name);
+                return type == null ? null : type.getTexture();
+            }
         }
         throw OcServerCommandRejected.badRequest("Unknown texture kind");
     }
@@ -342,6 +354,23 @@ public class OcServerContentService {
                 range = reach;
         }
         return range;
+    }
+
+    // The turret layer's texture link of a turret-carrying type: the first turret's texture
+    // (the same turret the snapshot's turretRotation tracks) as a kind=turret path. Null when
+    // the type mounts no turret or its first turret carries no texture of its own, so the
+    // client keeps its vector turret fallback.
+    @Nullable
+    private String turretTexturePath(
+            @NonNull Iterable<? extends @NonNull OcEngineApiTurret> turrets) {
+        var iterator = turrets.iterator();
+        if (!iterator.hasNext()) {
+            return null;
+        }
+        var turret = iterator.next();
+        return turret.getTexture() == null
+                ? null
+                : texturePath(TURRET_KIND, turret.getNameKey());
     }
 
     @NonNull
