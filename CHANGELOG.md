@@ -10,6 +10,13 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- The three humanoid units (`player`, `builder-unit`, `soldier`) are now read from
+  straight above: the torso is a circle centred on the sprite with a slightly smaller
+  helmet circle layered on top, and the wrench or rifle points forward out of the disc
+  to show facing. No square torso, legs, faces or side-view limbs remain. Player keeps
+  blue armour and a yellow helmet, the builder orange workwear with a white hard hat, the
+  soldier military green with a dark green helmet. The other units, vehicles, buildings
+  and all terrain/item/projectile textures are unchanged.
 - Full art pass over the old textures: all 24 textures except the previous batch's
   `warehouse.svg` and `arsenal.svg` were redrawn in the same flat top-down style — the
   seven terrain tiles, the six units, the four old buildings (iron mine, smelter, turret

@@ -480,56 +480,49 @@ E = 'entities'
 B = 'buildings'
 
 # ============================================================================
-# 单位：俯视人形 / 车辆，rotation=0 时朝上；透明底，主体落在半径 26 左右以内。
-# 统一用深色墨线 (#1c2229) 勾边保证在草地/道路/沙地上都能读出来。
+# 单位：正上方俯视人形 / 车辆，rotation=0 时朝上；透明底。
+# 人形（player/builder-unit/soldier）：躯干是一个居中 (32,32) 的圆，小一圈的头盔圆叠在上面，
+# 朝向正前方的工具/武器伸出圆外表示朝向；深色墨线 (#1c2229) 勾边，草地上也能读出来。
 # ============================================================================
 
-# 玩家（兼工程师/战士）：黄色头盔+头灯、蓝甲、黄扣具、右手扳手，朝上。
+# 玩家（兼工程师/战士）：正上方俯视的圆形蓝甲躯干 + 圆形黄色头盔（前灯）+ 双手握持的黄握把扳手，朝上。
 w('player.svg', E,
-  # 双腿与靴子（拖在身后）
-  '<rect x="22" y="43" width="8" height="9" rx="3" fill="#2f5a94" stroke="#1d2733" stroke-width="1.4"/>'
-  '<rect x="34" y="43" width="8" height="9" rx="3" fill="#2f5a94" stroke="#1d2733" stroke-width="1.4"/>'
-  '<rect x="21.5" y="49" width="9" height="7" rx="3" fill="#1f3a60" stroke="#1d2733" stroke-width="1.4"/>'
-  '<rect x="33.5" y="49" width="9" height="7" rx="3" fill="#1f3a60" stroke="#1d2733" stroke-width="1.4"/>'
-  '<rect x="23" y="51" width="6" height="2.2" rx="1.1" fill="#2f5a94"/>'
-  '<rect x="35" y="51" width="6" height="2.2" rx="1.1" fill="#2f5a94"/>'
-  # 蓝甲躯干与胸甲
-  '<rect x="17" y="26" width="30" height="19" rx="9" fill="#3f6fb5" stroke="#1d2733" stroke-width="1.5"/>'
-  '<rect x="22" y="28" width="20" height="13" rx="6" fill="#4a7bc0"/>'
-  '<path d="M25 30.5 H39" stroke="#6d9bd8" stroke-width="2" stroke-linecap="round"/>'
-  '<path d="M25 38.5 H39" stroke="#2f5a94" stroke-width="2" stroke-linecap="round"/>'
-  '<rect x="24.6" y="34.2" width="5" height="3.2" rx="1.2" fill="#e8c14a" stroke="#1d2733" stroke-width="0.8"/>'
-  '<circle cx="27.1" cy="35.8" r="0.9" fill="#3f6fb5"/>'
-  # 腰带与黄扣
-  '<rect x="20" y="41.5" width="24" height="4.2" rx="1" fill="#223a5e" stroke="#1d2733" stroke-width="1.2"/>'
-  '<rect x="29.2" y="41" width="5.6" height="5.2" rx="1.2" fill="#e8c14a" stroke="#1d2733" stroke-width="1.1"/>'
-  # 肩甲（黄色识别条）
-  '<rect x="12" y="28" width="10" height="13" rx="4" fill="#4a7bc0" stroke="#1d2733" stroke-width="1.5"/>'
-  '<rect x="42" y="28" width="10" height="13" rx="4" fill="#4a7bc0" stroke="#1d2733" stroke-width="1.5"/>'
-  '<rect x="14" y="30" width="6" height="2.4" rx="1.2" fill="#e8c14a"/>'
-  '<rect x="44" y="30" width="6" height="2.4" rx="1.2" fill="#e8c14a"/>'
-  # 前伸的双臂
-  '<path d="M16 31 L15 23" stroke="#1d2733" stroke-width="7.2" stroke-linecap="round" fill="none"/>'
-  '<path d="M48 31 L49 23" stroke="#1d2733" stroke-width="7.2" stroke-linecap="round" fill="none"/>'
-  '<path d="M16 31 L15 23" stroke="#3f6fb5" stroke-width="4.6" stroke-linecap="round" fill="none"/>'
-  '<path d="M48 31 L49 23" stroke="#3f6fb5" stroke-width="4.6" stroke-linecap="round" fill="none"/>'
-  # 手套
-  '<circle cx="15" cy="22" r="4.1" fill="#26456f" stroke="#1d2733" stroke-width="1.4"/>'
-  '<circle cx="49" cy="22" r="4.1" fill="#26456f" stroke="#1d2733" stroke-width="1.4"/>'
-  '<circle cx="14" cy="20.8" r="1.4" fill="#3f6fb5"/>'
-  # 右手开口扳手（工程师兼战士）
-  '<g transform="translate(49,22) rotate(-25)" stroke="#1d2733" stroke-width="1.3">'
-  '<rect x="-1.8" y="-10" width="3.6" height="13" rx="1.6" fill="#c9ced4"/>'
-  '<path d="M-4.5 -16.5 H-1.3 V-13.2 H1.3 V-16.5 H4.5 V-9.8 H-4.5 Z" fill="#d5dae0"/>'
-  '<rect x="-1.8" y="-3.2" width="3.6" height="4" fill="#e8c14a"/>'
+  # 圆形躯干（从头顶看下去，肩膀/躯干是一个圆，直径约 40）+ 深色勾边
+  '<circle cx="32" cy="32" r="19.5" fill="#3f6fb5" stroke="#1c2229" stroke-width="2.2"/>'
+  # 圆身顶部高光弧与右后侧阴影弧
+  '<path d="M24.1 15.1 A18.6 18.6 0 0 1 39.9 15.1" fill="none" stroke="#6d9bd8" stroke-width="2.2" stroke-linecap="round"/>'
+  '<path d="M47.2 40.8 A17.5 17.5 0 0 1 36.5 48.9" fill="none" stroke="#2f5a94" stroke-width="3" stroke-linecap="round"/>'
+  # 左右肩甲弧（墨线打底 + 蓝甲 + 外侧黄色肩章）
+  '<path d="M16 23.8 A18 18 0 0 0 16 40.2" fill="none" stroke="#1c2229" stroke-width="7.2" stroke-linecap="round"/>'
+  '<path d="M48 23.8 A18 18 0 0 1 48 40.2" fill="none" stroke="#1c2229" stroke-width="7.2" stroke-linecap="round"/>'
+  '<path d="M16 23.8 A18 18 0 0 0 16 40.2" fill="none" stroke="#4f80c6" stroke-width="4.6" stroke-linecap="round"/>'
+  '<path d="M48 23.8 A18 18 0 0 1 48 40.2" fill="none" stroke="#4f80c6" stroke-width="4.6" stroke-linecap="round"/>'
+  '<path d="M15.1 27.5 A17.5 17.5 0 0 0 15.1 36.5" fill="none" stroke="#e8c14a" stroke-width="3.6" stroke-linecap="round"/>'
+  '<path d="M48.9 27.5 A17.5 17.5 0 0 1 48.9 36.5" fill="none" stroke="#e8c14a" stroke-width="3.6" stroke-linecap="round"/>'
+  # 背部小包（在圆身靠后处，黄条识别）
+  '<rect x="26" y="44.5" width="12" height="6" rx="2.2" fill="#2c528c" stroke="#1c2229" stroke-width="1.5"/>'
+  '<rect x="28" y="46.2" width="8" height="2.2" rx="1.1" fill="#e8c14a"/>'
+  # 黄色头盔圆（叠在躯干圆上、略靠前；中心脊线 + 前灯 = 朝上）
+  '<circle cx="32" cy="29" r="12.6" fill="#d9ad34" stroke="#1c2229" stroke-width="2.2"/>'
+  '<circle cx="32" cy="28.3" r="9.6" fill="#f4c542"/>'
+  '<path d="M25.6 25.6 A7.8 7.8 0 0 1 31.4 20.9" fill="none" stroke="#f9e08a" stroke-width="2.2" stroke-linecap="round"/>'
+  '<rect x="30.6" y="19.6" width="2.8" height="17.6" rx="1.4" fill="#f9e08a"/>'
+  '<rect x="28.8" y="16.4" width="6.4" height="4" rx="2" fill="#3f4650" stroke="#1c2229" stroke-width="1.1"/>'
+  '<circle cx="32" cy="18.4" r="1.9" fill="#fff6ce" stroke="#1c2229" stroke-width="1"/>'
+  '<circle cx="31.3" cy="17.7" r="0.6" fill="#ffffff"/>'
+  # 扳手（黄握把）在右前方、略向内倾、朝正前方伸出圆外
+  '<g transform="translate(46,22) rotate(-10)" stroke="#1c2229" stroke-width="1.3">'
+  '<rect x="-1.8" y="-12" width="3.6" height="14.5" rx="1.6" fill="#c9ced4"/>'
+  '<path d="M-4 -16.8 H-1.4 V-13.6 H1.4 V-16.8 H4 V-9.6 H-4 Z" fill="#d5dae0"/>'
+  '<rect x="-1.8" y="-5.2" width="3.6" height="3.6" fill="#e8c14a"/>'
+  '<path d="M-0.7 -11.6 V-9.2" stroke="#8a949e" stroke-width="1"/>'
   '</g>'
-  # 黄色头盔、脊线与前部头灯（朝上的朝向提示）
-  '<ellipse cx="32" cy="22.5" rx="10.8" ry="9.6" fill="#d9ad34" stroke="#1d2733" stroke-width="1.5"/>'
-  '<circle cx="32" cy="21.5" r="8.5" fill="#f4c542" stroke="#6b5310" stroke-width="1.2"/>'
-  '<rect x="30.5" y="13.8" width="3" height="13.5" rx="1.5" fill="#f9e08a"/>'
-  '<rect x="29.5" y="10.4" width="5" height="3" rx="1.5" fill="#3f4650" stroke="#1d2733" stroke-width="1"/>'
-  '<circle cx="32" cy="11.9" r="1.9" fill="#fff6ce" stroke="#1d2733" stroke-width="0.9"/>'
-  '<circle cx="31.3" cy="11.2" r="0.7" fill="#ffffff"/>')
+  # 两只小圆手都在右前方握工具：左手托扳手前段、右手握住握把（不与头盔对称成“耳朵”）
+  '<circle cx="44.5" cy="13.5" r="3" fill="#2f5a94" stroke="#1c2229" stroke-width="1.6"/>'
+  '<circle cx="43.6" cy="12.6" r="1.1" fill="#4f80c6"/>'
+  '<circle cx="46" cy="22.5" r="3.4" fill="#2f5a94" stroke="#1c2229" stroke-width="1.6"/>'
+  '<circle cx="45" cy="21.4" r="1.2" fill="#4f80c6"/>')
+
 
 # 基地卡车：蓝灰车头（挡风玻璃/车顶警灯）+ 木色货斗（木箱、帆布卷、蓝桶、警示条）。
 w('base-truck.svg', E,
@@ -606,133 +599,96 @@ w('base-truck.svg', E,
   '<circle cx="23.5" cy="52" r="1.2" fill="#6d9bd8"/>'
   '<path d="M19.6 50.2 A4.6 4.6 0 0 1 22 48.2" stroke="#8fb6e0" stroke-width="1.4" fill="none"/>')
 
-# 工程单位：白色安全帽（橙带）、橙色工装+反光条、工具腰带、蓝图卷与右手大扳手。
+# 工程单位：正上方俯视的圆形橙色工装躯干 + 白色安全帽（橙带）+ 双手握持的大扳手，朝上。
 w('builder-unit.svg', E,
-  # 工装裤腿与劳保靴
-  '<rect x="22" y="43" width="8" height="9" rx="3" fill="#c97522" stroke="#1d2733" stroke-width="1.4"/>'
-  '<rect x="34" y="43" width="8" height="9" rx="3" fill="#c97522" stroke="#1d2733" stroke-width="1.4"/>'
-  '<rect x="21.5" y="49" width="9" height="7" rx="3" fill="#4a382a" stroke="#1d2733" stroke-width="1.4"/>'
-  '<rect x="33.5" y="49" width="9" height="7" rx="3" fill="#4a382a" stroke="#1d2733" stroke-width="1.4"/>'
-  '<rect x="23" y="51" width="6" height="2.2" rx="1.1" fill="#6e563c"/>'
-  '<rect x="35" y="51" width="6" height="2.2" rx="1.1" fill="#6e563c"/>'
-  # 橙色工装躯干
-  '<rect x="17" y="26" width="30" height="19" rx="9" fill="#e08a2e" stroke="#1d2733" stroke-width="1.5"/>'
-  # 反光背心条
-  '<rect x="20" y="31.4" width="24" height="2.8" rx="1" fill="#f7d76d"/>'
-  '<rect x="20" y="37.4" width="24" height="2.8" rx="1" fill="#f7d76d"/>'
-  '<rect x="20" y="31.4" width="24" height="1" rx="0.5" fill="#fff1b8"/>'
-  '<rect x="20" y="37.4" width="24" height="1" rx="0.5" fill="#fff1b8"/>'
-  # 胸前对讲机
-  '<rect x="35.4" y="28.6" width="5" height="6.4" rx="1.2" fill="#3f4650" stroke="#1d2733" stroke-width="1"/>'
-  '<rect x="37.4" y="27.4" width="1.4" height="2.6" rx="0.7" fill="#3f4650"/>'
-  '<circle cx="37.9" cy="31.4" r="1.2" fill="#f7d76d"/>'
-  # 工具腰带、钢扣与左髋工具袋
-  '<rect x="20" y="41.5" width="24" height="4.4" rx="1" fill="#5a4530" stroke="#1d2733" stroke-width="1.2"/>'
-  '<rect x="29.2" y="41" width="5.6" height="5.4" rx="1.2" fill="#c9ced4" stroke="#1d2733" stroke-width="1.1"/>'
-  '<rect x="17.6" y="42" width="7" height="7.4" rx="1.8" fill="#8a6a3c" stroke="#1d2733" stroke-width="1.1"/>'
-  '<rect x="18.6" y="42.8" width="5" height="2.2" rx="0.8" fill="#b08a52"/>'
-  '<circle cx="21.1" cy="46.8" r="1" fill="#c9ced4"/>'
-  # 肩甲
-  '<rect x="12" y="28" width="10" height="13" rx="4" fill="#e89a3f" stroke="#1d2733" stroke-width="1.5"/>'
-  '<rect x="42" y="28" width="10" height="13" rx="4" fill="#e89a3f" stroke="#1d2733" stroke-width="1.5"/>'
-  '<rect x="14" y="30" width="6" height="2.4" rx="1.2" fill="#f7d76d"/>'
-  '<rect x="44" y="30" width="6" height="2.4" rx="1.2" fill="#f7d76d"/>'
-  # 前伸的双臂
-  '<path d="M16 31 L15 23" stroke="#1d2733" stroke-width="7.2" stroke-linecap="round" fill="none"/>'
-  '<path d="M48 31 L49 23" stroke="#1d2733" stroke-width="7.2" stroke-linecap="round" fill="none"/>'
-  '<path d="M16 31 L15 23" stroke="#e08a2e" stroke-width="4.6" stroke-linecap="round" fill="none"/>'
-  '<path d="M48 31 L49 23" stroke="#e08a2e" stroke-width="4.6" stroke-linecap="round" fill="none"/>'
-  # 左手蓝图卷
-  '<g transform="translate(16,23) rotate(-18)" stroke="#1d2733" stroke-width="1.2">'
-  '<rect x="-2.2" y="-8.5" width="4.4" height="11" rx="2" fill="#e4edf3"/>'
-  '<rect x="-2.2" y="-2.6" width="4.4" height="2.6" fill="#4a7bc0"/>'
-  '<ellipse cx="0" cy="-8.5" rx="2.2" ry="1" fill="#c9d8e2"/>'
+  # 圆形躯干（俯视肩膀/躯干是一个圆）+ 深色勾边
+  '<circle cx="32" cy="32" r="19.5" fill="#e08a2e" stroke="#1c2229" stroke-width="2.2"/>'
+  # 顶部高光弧与右后侧阴影弧
+  '<path d="M24.1 15.1 A18.6 18.6 0 0 1 39.9 15.1" fill="none" stroke="#f2a94f" stroke-width="2.2" stroke-linecap="round"/>'
+  '<path d="M47.2 40.8 A17.5 17.5 0 0 1 36.5 48.9" fill="none" stroke="#c97522" stroke-width="3" stroke-linecap="round"/>'
+  # 左右肩甲弧（墨线打底 + 橙甲 + 外侧黄色反光肩章）
+  '<path d="M16 23.8 A18 18 0 0 0 16 40.2" fill="none" stroke="#1c2229" stroke-width="7.2" stroke-linecap="round"/>'
+  '<path d="M48 23.8 A18 18 0 0 1 48 40.2" fill="none" stroke="#1c2229" stroke-width="7.2" stroke-linecap="round"/>'
+  '<path d="M16 23.8 A18 18 0 0 0 16 40.2" fill="none" stroke="#ee9a3f" stroke-width="4.6" stroke-linecap="round"/>'
+  '<path d="M48 23.8 A18 18 0 0 1 48 40.2" fill="none" stroke="#ee9a3f" stroke-width="4.6" stroke-linecap="round"/>'
+  '<path d="M15.1 27.5 A17.5 17.5 0 0 0 15.1 36.5" fill="none" stroke="#f7d76d" stroke-width="3.6" stroke-linecap="round"/>'
+  '<path d="M48.9 27.5 A17.5 17.5 0 0 1 48.9 36.5" fill="none" stroke="#f7d76d" stroke-width="3.6" stroke-linecap="round"/>'
+  # 背部工具包（棕）+ 反光条 + 钢扣
+  '<rect x="25" y="44.3" width="14" height="6.5" rx="2.2" fill="#5a4530" stroke="#1c2229" stroke-width="1.5"/>'
+  '<rect x="27" y="45.8" width="10" height="1.8" rx="0.9" fill="#f7d76d"/>'
+  '<rect x="30.4" y="48" width="3.2" height="2.2" rx="0.8" fill="#c9ced4" stroke="#1c2229" stroke-width="0.6"/>'
+  # 白色安全帽圆（盔檐/盔顶/橙色前带/中心脊线 = 朝上）
+  '<circle cx="32" cy="29" r="12.6" fill="#cfc9bb" stroke="#1c2229" stroke-width="2.2"/>'
+  '<circle cx="32" cy="28.3" r="9.8" fill="#f2efe7"/>'
+  '<path d="M25.6 25.6 A7.8 7.8 0 0 1 31.4 20.9" fill="none" stroke="#fbf9f3" stroke-width="2.2" stroke-linecap="round"/>'
+  '<path d="M24.6 23.4 Q32 17.2 39.4 23.4" fill="none" stroke="#e08a2e" stroke-width="3" stroke-linecap="round"/>'
+  '<rect x="30.5" y="19" width="3" height="18.4" rx="1.5" fill="#fbf9f3"/>'
+  # 大开口扳手（黄握把）在右前方、略向内倾、朝正前方伸出圆外
+  '<g transform="translate(46,22) rotate(-10)" stroke="#1c2229" stroke-width="1.3">'
+  '<rect x="-2.2" y="-12" width="4.4" height="14.5" rx="2" fill="#c9ced4"/>'
+  '<path d="M-4.8 -16.2 H-1.6 V-12.8 H1.6 V-16.2 H4.8 V-8.6 H-4.8 Z" fill="#d5dae0"/>'
+  '<rect x="-2.2" y="-5.4" width="4.4" height="3.8" fill="#e8c14a"/>'
+  '<path d="M-0.9 -11.4 V-8.8" stroke="#8a949e" stroke-width="1"/>'
   '</g>'
-  # 手套
-  '<circle cx="15" cy="22" r="4.1" fill="#6b4f32" stroke="#1d2733" stroke-width="1.4"/>'
-  '<circle cx="49" cy="22" r="4.1" fill="#6b4f32" stroke="#1d2733" stroke-width="1.4"/>'
-  '<circle cx="14" cy="20.8" r="1.4" fill="#8a6a3c"/>'
-  # 右手大开口扳手
-  '<g transform="translate(48,23) rotate(-22)" stroke="#1d2733" stroke-width="1.3">'
-  '<rect x="-2.2" y="-10" width="4.4" height="14.6" rx="2" fill="#c9ced4"/>'
-  '<path d="M-5.4 -17 H-1.6 V-13.6 H1.6 V-17 H5.4 V-9.5 H-5.4 Z" fill="#d5dae0"/>'
-  '<rect x="-2.2" y="-3.8" width="4.4" height="4.4" fill="#e8c14a"/>'
-  '<path d="M-1.4 -2 H1.4" stroke="#8a6a3c" stroke-width="1"/>'
-  '</g>'
-  # 白色安全帽（橙色前带 + 脊线）
-  '<ellipse cx="32" cy="22.5" rx="11" ry="9.6" fill="#cfc9bb" stroke="#1d2733" stroke-width="1.5"/>'
-  '<circle cx="32" cy="21" r="8.7" fill="#f2efe7" stroke="#6f6a5f" stroke-width="1.2"/>'
-  '<rect x="27.4" y="13.2" width="9.2" height="2.4" rx="1.2" fill="#e08a2e"/>'
-  '<path d="M25 20.5 Q26.5 14.6 32 13.3" stroke="#d5d0c4" stroke-width="1.6" fill="none"/>'
-  '<path d="M39 20.5 Q37.5 14.6 32 13.3" stroke="#d5d0c4" stroke-width="1.6" fill="none"/>'
-  '<rect x="30.4" y="13.2" width="3.2" height="13.8" rx="1.6" fill="#fbf9f3"/>'
-  '<ellipse cx="27.4" cy="24.6" rx="2.6" ry="1.8" fill="#d5d0c4"/>'
-  '<ellipse cx="36.6" cy="24.6" rx="2.6" ry="1.8" fill="#d5d0c4"/>')
+  # 两只小圆手都在右前方握工具：左手托扳手前段、右手握住握把
+  '<circle cx="44.5" cy="13.6" r="3.1" fill="#6b4f32" stroke="#1c2229" stroke-width="1.6"/>'
+  '<circle cx="43.5" cy="12.6" r="1.1" fill="#8a6a3c"/>'
+  '<circle cx="46" cy="22.6" r="3.5" fill="#6b4f32" stroke="#1c2229" stroke-width="1.6"/>'
+  '<circle cx="45" cy="21.5" r="1.2" fill="#8a6a3c"/>')
 
-# 士兵：军绿头盔（护目镜/盔带）、军绿军装+弹药包、木托步枪在前，朝上。
+
+# 士兵：正上方俯视的圆形军绿躯干 + 深绿头盔（盔带/迷彩/前挂座）+ 前伸步枪，朝上。
 w('soldier.svg', E,
-  # 裤腿与军靴
-  '<rect x="23" y="43" width="8" height="9" rx="3" fill="#3f4f31" stroke="#1c2229" stroke-width="1.4"/>'
-  '<rect x="34" y="43" width="8" height="9" rx="3" fill="#3f4f31" stroke="#1c2229" stroke-width="1.4"/>'
-  '<rect x="22.5" y="49" width="9" height="7" rx="3" fill="#2c3326" stroke="#1c2229" stroke-width="1.4"/>'
-  '<rect x="33.5" y="49" width="9" height="7" rx="3" fill="#2c3326" stroke="#1c2229" stroke-width="1.4"/>'
-  '<rect x="24" y="51" width="6" height="2.2" rx="1.1" fill="#3b4432"/>'
-  '<rect x="35" y="51" width="6" height="2.2" rx="1.1" fill="#3b4432"/>'
-  # 军装躯干
-  '<rect x="17" y="26" width="30" height="19" rx="9" fill="#4a5d3a" stroke="#1c2229" stroke-width="1.5"/>'
-  '<rect x="21" y="28" width="15" height="12" rx="5" fill="#566b42"/>'
-  # 胸前背带
-  '<rect x="25.4" y="28" width="2.6" height="15" fill="#34452a"/>'
-  '<rect x="36.4" y="28" width="2.6" height="15" fill="#34452a"/>'
-  '<path d="M26.7 34 H37.7" stroke="#34452a" stroke-width="2"/>'
-  # 腰带与弹药包
-  '<rect x="20" y="41.5" width="24" height="4.4" rx="1" fill="#2f3d26" stroke="#1c2229" stroke-width="1.2"/>'
-  '<rect x="29.4" y="41" width="5.4" height="5.4" rx="1.2" fill="#c9ced4" stroke="#1c2229" stroke-width="1.1"/>'
-  '<rect x="18.4" y="40.6" width="6.2" height="6.6" rx="1.6" fill="#3a4a2e" stroke="#1c2229" stroke-width="1.1"/>'
-  '<rect x="39.4" y="40.6" width="6.2" height="6.6" rx="1.6" fill="#3a4a2e" stroke="#1c2229" stroke-width="1.1"/>'
-  '<path d="M19.6 42.4 H23.4 M40.6 42.4 H44.4" stroke="#566b42" stroke-width="1.1" fill="none"/>'
-  # 肩甲与军阶小黄条
-  '<rect x="12" y="28" width="10" height="13" rx="4" fill="#566b42" stroke="#1c2229" stroke-width="1.5"/>'
-  '<rect x="42" y="28" width="10" height="13" rx="4" fill="#566b42" stroke="#1c2229" stroke-width="1.5"/>'
-  '<rect x="14" y="30.4" width="6" height="2" rx="1" fill="#e8c14a"/>'
-  # 双臂（左臂横在胸前握护木，右臂握枪颈）
-  '<path d="M20 34 Q27 27 40 23" stroke="#1c2229" stroke-width="7.4" stroke-linecap="round" fill="none"/>'
-  '<path d="M48 34 Q48 33.4 47 32.6" stroke="#1c2229" stroke-width="7.4" stroke-linecap="round" fill="none"/>'
-  '<path d="M20 34 Q27 27 40 23" stroke="#4a5d3a" stroke-width="4.8" stroke-linecap="round" fill="none"/>'
-  '<path d="M48 34 Q48 33.4 47 32.6" stroke="#4a5d3a" stroke-width="4.8" stroke-linecap="round" fill="none"/>'
-  # 军绿头盔：盔檐、盔顶、盔带、迷彩斑与护目镜
-  '<ellipse cx="30.5" cy="22.5" rx="10.8" ry="9.6" fill="#3f4f31" stroke="#1c2229" stroke-width="1.5"/>'
-  '<circle cx="30.5" cy="21" r="8.6" fill="#5a6b45" stroke="#2c3326" stroke-width="1.1"/>'
-  '<ellipse cx="27.8" cy="18.4" rx="3.8" ry="3" fill="#6b7a55"/>'
-  '<ellipse cx="35.4" cy="24.4" rx="2.6" ry="1.8" fill="#4a5d3a"/>'
-  '<ellipse cx="26.6" cy="25.4" rx="2.2" ry="1.5" fill="#4a5d3a"/>'
-  '<rect x="29.4" y="12.8" width="2.4" height="13.4" rx="1.2" fill="#3f4f31"/>'
-  '<rect x="25.4" y="13.2" width="11.2" height="2.6" rx="1.3" fill="#2f3527"/>'
-  '<circle cx="28.4" cy="14.5" r="1.6" fill="#3f4f31"/>'
-  '<circle cx="33.8" cy="14.5" r="1.6" fill="#3f4f31"/>'
-  '<circle cx="27.9" cy="14" r="0.55" fill="#8a9a6a"/>'
-  '<circle cx="33.3" cy="14" r="0.55" fill="#8a9a6a"/>'
-  # 步枪：炮口制退器（朝上）→ 枪管 → 木护木 → 机匣 → 木枪托
-  '<rect x="37.5" y="6" width="7" height="4.5" rx="1.2" fill="#26292c" stroke="#14181c" stroke-width="1.2"/>'
-  '<rect x="38.6" y="6.7" width="4.8" height="1.1" rx="0.5" fill="#4a5058"/>'
-  '<rect x="39.2" y="8.4" width="1.4" height="2.2" fill="#0f1114"/>'
-  '<rect x="42" y="8.4" width="1.4" height="2.2" fill="#0f1114"/>'
-  '<rect x="39.2" y="10" width="4.2" height="17" fill="#33373c" stroke="#14181c" stroke-width="1.2"/>'
-  '<rect x="39.8" y="10.6" width="1.2" height="15.6" fill="#5a6068"/>'
-  '<rect x="37.5" y="14.5" width="9.5" height="12.5" rx="2.5" fill="#5a4632" stroke="#1c2229" stroke-width="1.3"/>'
-  '<rect x="38.6" y="15.4" width="1.8" height="10.5" rx="0.9" fill="#7a5f42"/>'
-  '<rect x="41.6" y="15" width="2" height="11.5" fill="#3a2f22"/>'
-  '<rect x="37" y="26" width="10.5" height="8" rx="1.5" fill="#33373c" stroke="#14181c" stroke-width="1.3"/>'
-  '<rect x="39.6" y="27.4" width="4" height="2.3" rx="0.8" fill="#5a6068"/>'
-  '<rect x="38.4" y="31" width="4.2" height="6.4" rx="1" fill="#26292c" stroke="#14181c" stroke-width="1.1"/>'
-  '<polygon points="42,32 47,32 49.4,39.4 45.4,43.4 40.4,41.4 41,36" fill="#6b4f32" stroke="#1c2229" stroke-width="1.3"/>'
-  '<path d="M43.4 34 L45.8 40.6" stroke="#8a6a46" stroke-width="1.4" fill="none"/>'
-  '<polygon points="45.4,43.4 49.4,39.4 50.6,41.2 46.6,44.8" fill="#2f2a24" stroke="#14181c" stroke-width="1"/>'
-  # 双手（左握护木、右握枪颈）
-  '<circle cx="40.2" cy="23" r="3.5" fill="#2f3a2a" stroke="#1c2229" stroke-width="1.3"/>'
-  '<circle cx="39.4" cy="22" r="1.2" fill="#4a5d3a"/>'
-  '<circle cx="47.2" cy="32.4" r="3.7" fill="#2f3a2a" stroke="#1c2229" stroke-width="1.3"/>'
-  '<circle cx="46.2" cy="31.2" r="1.3" fill="#4a5d3a"/>')
+  # 圆形躯干（俯视肩膀/躯干是一个圆）+ 深色勾边
+  '<circle cx="32" cy="32" r="19.5" fill="#4a5d3a" stroke="#1c2229" stroke-width="2.2"/>'
+  # 顶部高光弧与右后侧阴影弧
+  '<path d="M24.1 15.1 A18.6 18.6 0 0 1 39.9 15.1" fill="none" stroke="#63784a" stroke-width="2.2" stroke-linecap="round"/>'
+  '<path d="M47.2 40.8 A17.5 17.5 0 0 1 36.5 48.9" fill="none" stroke="#34452a" stroke-width="3" stroke-linecap="round"/>'
+  # 左右肩甲弧（墨线打底 + 军绿 + 外侧浅绿肩章）
+  '<path d="M16 23.8 A18 18 0 0 0 16 40.2" fill="none" stroke="#1c2229" stroke-width="7.2" stroke-linecap="round"/>'
+  '<path d="M48 23.8 A18 18 0 0 1 48 40.2" fill="none" stroke="#1c2229" stroke-width="7.2" stroke-linecap="round"/>'
+  '<path d="M16 23.8 A18 18 0 0 0 16 40.2" fill="none" stroke="#5a6b45" stroke-width="4.6" stroke-linecap="round"/>'
+  '<path d="M48 23.8 A18 18 0 0 1 48 40.2" fill="none" stroke="#5a6b45" stroke-width="4.6" stroke-linecap="round"/>'
+  '<path d="M15.1 27.5 A17.5 17.5 0 0 0 15.1 36.5" fill="none" stroke="#74855c" stroke-width="3.6" stroke-linecap="round"/>'
+  '<path d="M48.9 27.5 A17.5 17.5 0 0 1 48.9 36.5" fill="none" stroke="#74855c" stroke-width="3.6" stroke-linecap="round"/>'
+  # 背部弹药包 + 两个小包 + 军阶黄条
+  '<rect x="25" y="44.3" width="14" height="6.5" rx="2.2" fill="#34452a" stroke="#1c2229" stroke-width="1.5"/>'
+  '<rect x="27.2" y="45.8" width="3.4" height="3" rx="1" fill="#566b42"/>'
+  '<rect x="33.4" y="45.8" width="3.4" height="3" rx="1" fill="#566b42"/>'
+  '<rect x="29.6" y="49.2" width="4.8" height="1.5" rx="0.75" fill="#e8c14a"/>'
+  # 深绿头盔圆（盔檐/盔顶/前盔带/迷彩/前挂座 = 朝上）
+  '<circle cx="32" cy="29" r="12.6" fill="#3f4f31" stroke="#1c2229" stroke-width="2.2"/>'
+  '<circle cx="32" cy="28.3" r="9.8" fill="#566b45"/>'
+  '<path d="M25.6 25.6 A7.8 7.8 0 0 1 31.4 20.9" fill="none" stroke="#7a8c5f" stroke-width="2.2" stroke-linecap="round"/>'
+  '<ellipse cx="36.6" cy="25.8" rx="2.8" ry="1.8" fill="#4a5d3a"/>'
+  '<ellipse cx="27.4" cy="31.8" rx="2.6" ry="1.7" fill="#4a5d3a"/>'
+  '<ellipse cx="35" cy="33.6" rx="2.2" ry="1.4" fill="#4a5d3a"/>'
+  '<path d="M24.4 23.6 Q32 17.4 39.6 23.6" fill="none" stroke="#2f3a26" stroke-width="2.6" stroke-linecap="round"/>'
+  '<rect x="30.8" y="19.4" width="2.4" height="17.6" rx="1.2" fill="#3f4f31"/>'
+  '<rect x="30" y="17.2" width="4" height="3.2" rx="1.2" fill="#2f3527" stroke="#1c2229" stroke-width="1"/>'
+  '<rect x="30.8" y="17.8" width="2.4" height="1.4" rx="0.7" fill="#6b7a55"/>'
+  # 步枪：制退器朝正前方 → 枪管 → 木护木 → 机匣 → 弹匣/木枪托（位于右前方、伸出圆外）
+  '<rect x="40.2" y="5.2" width="7.6" height="4.8" rx="1.2" fill="#26292c" stroke="#14181c" stroke-width="1.2"/>'
+  '<rect x="41.3" y="5.9" width="5.4" height="1.2" rx="0.6" fill="#4a5058"/>'
+  '<rect x="41.9" y="7.6" width="1.5" height="2.2" fill="#0f1114"/>'
+  '<rect x="44.7" y="7.6" width="1.5" height="2.2" fill="#0f1114"/>'
+  '<rect x="42.2" y="9.5" width="3.6" height="11" fill="#33373c" stroke="#14181c" stroke-width="1.2"/>'
+  '<rect x="42.8" y="10.2" width="1.1" height="9.6" fill="#5a6068"/>'
+  '<rect x="40.4" y="15" width="7.2" height="11" rx="2.2" fill="#5a4632" stroke="#1c2229" stroke-width="1.3"/>'
+  '<rect x="41.5" y="16" width="1.8" height="9" rx="0.9" fill="#7a5f42"/>'
+  '<rect x="44.6" y="15.5" width="1.8" height="10" fill="#3a2f22"/>'
+  '<rect x="40.6" y="25" width="7.6" height="7" rx="1.5" fill="#33373c" stroke="#14181c" stroke-width="1.3"/>'
+  '<rect x="42.6" y="26.5" width="3.6" height="2.2" rx="0.8" fill="#5a6068"/>'
+  '<rect x="41" y="31.4" width="3.8" height="5.8" rx="1" fill="#26292c" stroke="#14181c" stroke-width="1.1"/>'
+  '<polygon points="43,31.8 48,31.8 49.2,38 45.6,40.6 41.8,38.6 42,34" fill="#6b4f32" stroke="#1c2229" stroke-width="1.3"/>'
+  '<path d="M44.4 33.4 L46.6 39.4" stroke="#8a6a46" stroke-width="1.4" fill="none"/>'
+  '<polygon points="45.6,40.6 49.2,38 50.2,39.8 46.6,42.4" fill="#2f2a24" stroke="#14181c" stroke-width="1"/>'
+  # 两只小手圆点：左手托护木、右手握机匣（都在右前方握枪）
+  '<circle cx="42.6" cy="19.8" r="3.8" fill="#2f3a2a" stroke="#1c2229" stroke-width="1.6"/>'
+  '<circle cx="41.7" cy="18.9" r="1.2" fill="#4a5d3a"/>'
+  '<circle cx="46" cy="28.4" r="4" fill="#2f3a2a" stroke="#1c2229" stroke-width="1.6"/>'
+  '<circle cx="45" cy="27.4" r="1.3" fill="#4a5d3a"/>')
+
 
 # 坦克车体层：履带+翼子板+车体+炮塔座圈+发动机格栅，不含炮塔，车头朝上。
 w('tank-hull.svg', E,
