@@ -2,6 +2,7 @@
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import GameCanvas from "../components/GameCanvas.vue";
+import FollowBadge from "../components/FollowBadge.vue";
 import DebugOverlay from "../components/DebugOverlay.vue";
 import PlayerLocator from "../components/PlayerLocator.vue";
 import RadarBox from "../components/RadarBox.vue";
@@ -127,7 +128,6 @@ function wireEvents(): void {
         droppedToasted.delete(frame.hostId);
       }
     }),
-    // instruction-update 无专用 UI（物流指令面板不在游戏页），忽略
   );
 }
 
@@ -567,6 +567,7 @@ const creativePlacingLabel = computed(() => {
 <template>
   <div class="oc-game">
     <GameCanvas />
+    <FollowBadge />
     <!-- 建造模式提示：从面板迁出，固定右上角（雷达上方，雷达在提示期间下移让位） -->
     <p v-if="buildPlacing !== null" class="oc-game-place-hint">
       {{ t("oc.game.panel.placeHint", { recipe: placingLabel }) }}

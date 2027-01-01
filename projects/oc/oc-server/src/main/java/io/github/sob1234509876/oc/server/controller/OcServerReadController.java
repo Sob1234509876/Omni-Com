@@ -1,7 +1,6 @@
 package io.github.sob1234509876.oc.server.controller;
 
 import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
-import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import io.github.sob1234509876.oc.server.service.OcServerChunkView;
@@ -98,12 +97,6 @@ public class OcServerReadController {
     public ResponseEntity<@Nullable OcServerApiPlayerEntity> getPlayerEntity(@AuthenticationPrincipal @NonNull OsaApiUser me) {
         var player = ocServerPlayerService.currentPlayer(me);
         return ocServerReadService.getPlayerEntity(player);
-    }
-
-    @GetMapping("/private/oc/instructions")
-    public ResponseEntity<@NonNull List<@NonNull OcServerApiInstruction>> getInstructions(@AuthenticationPrincipal @NonNull OsaApiUser me) {
-        var player = ocServerPlayerService.currentPlayer(me);
-        return ocServerReadService.getInstructions(player);
     }
 
     // One owned entity's order queue snapshot (current order summary, progress, fraction, state,

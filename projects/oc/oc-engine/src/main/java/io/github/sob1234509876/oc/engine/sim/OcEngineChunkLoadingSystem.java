@@ -30,7 +30,7 @@ import java.util.List;
 //    board.
 // 4. LRU eviction — when the loaded chunks of all dimensions combined exceed the engine's budget
 //    (OcEngine#getMaxLoadedChunks()), the oldest chunks that carry nothing alive (no entities, no
-//    buildings, no pipes) are dropped — isLoadedChunk turns false and the noise generator (or the
+//    buildings) are dropped — isLoadedChunk turns false and the noise generator (or the
 //    server's FTP layer) regenerates the data on demand — until the budget holds again. The stamp
 //    order (access tick, then chunk x/y as tie break) is engine deterministic, so a double run
 //    evicts in the same order.
@@ -117,7 +117,7 @@ public final class OcEngineChunkLoadingSystem implements OcEngineSimulationSyste
     }
 
     // The LRU pass at the end of the system tick: beyond the budget, candidates — no entities,
-    // no buildings, no pipes — are dropped oldest stamp first until the total holds again.
+    // no buildings — are dropped oldest stamp first until the total holds again.
     // Evicted chunks carry nothing alive, so the just rebuilt index stays correct; the next
     // tick's rebuild settles the rest.
     private void evictBeyondBudget(@NonNull OcEngine engine) {
@@ -135,8 +135,7 @@ public final class OcEngineChunkLoadingSystem implements OcEngineSimulationSyste
             for (OcEngineApiChunk rawChunk : dimension.getLoadedChunks()) {
                 if (rawChunk instanceof OcEngineChunk chunk
                         && chunk.getEntities().isEmpty()
-                        && OcEngineChunkAccess.buildingsIn(chunk).isEmpty()
-                        && chunk.getPipes().isEmpty()) {
+                        && OcEngineChunkAccess.buildingsIn(chunk).isEmpty()) {
                     candidates.add(chunk);
                 }
             }

@@ -2,7 +2,6 @@ package io.github.sob1234509876.oc.engine;
 
 import io.github.sob1234509876.oc.engine.api.gt.EntityType;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
-import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrier;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
@@ -24,7 +23,6 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
-import io.github.sob1234509876.oc.engine.instruction.OcEngineLogisticInstruction;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.engine.sim.OcEngineNoiseChunkGenerator;
 import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
@@ -244,38 +242,6 @@ public class OcEngineTestSupport {
                 dimension(engine), tileX, tileY);
         ((OcEngineBuilderInstance) instance.getBuilders().get(0)).setOwner(instance);
         return instance;
-    }
-
-    @NonNull
-    public OcEngineLogisticInstruction keepStocked(@NonNull String name,
-            @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
-            long amount) {
-        return keepStocked(name, source, target, amount, 0, 0L);
-    }
-
-    // Full lifecycle control: loops (0 = infinite) and intervalTicks (0 = none).
-    @NonNull
-    public OcEngineLogisticInstruction keepStocked(@NonNull String name,
-            @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
-            long amount, int loops, long intervalTicks) {
-        return new OcEngineLogisticInstruction(name, source, target, OcEngineAmounts.natural(amount),
-                OcEngineApiInstructionMode.KEEP_STOCKED, loops, intervalTicks);
-    }
-
-    @NonNull
-    public OcEngineLogisticInstruction transfer(@NonNull String name,
-            @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
-            long amount) {
-        return transfer(name, source, target, amount, 0, 0L);
-    }
-
-    // Full lifecycle control: loops (0 = infinite) and intervalTicks (0 = none).
-    @NonNull
-    public OcEngineLogisticInstruction transfer(@NonNull String name,
-            @NonNull OcEngineInventoryInstance source, @NonNull OcEngineInventoryInstance target,
-            long amount, int loops, long intervalTicks) {
-        return new OcEngineLogisticInstruction(name, source, target, OcEngineAmounts.natural(amount),
-                OcEngineApiInstructionMode.TRANSFER, loops, intervalTicks);
     }
 
     // Total number of flying bullets over all loaded chunks.

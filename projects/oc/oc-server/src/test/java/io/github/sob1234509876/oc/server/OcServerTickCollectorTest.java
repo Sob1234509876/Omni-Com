@@ -9,28 +9,24 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The broadcast-frame collector: chunk loads, portal placements and instruction lifecycle
-// frames queue up and drain in order. (Position/facing and detail changes alike travel as
+// The broadcast-frame collector: chunk loads and portal placements queue up and drain in order.
+// (Position/facing and detail changes alike travel as
 // entity-changed ids, assembled in OcServerEngineService.pushFrames from the dirty tracker's
 // per-tick diff — the former per-tick change lines retired with the entity-update frame.)
 class OcServerTickCollectorTest {
 
     @Test
-    @DisplayName("广播帧（chunk/指令生命周期）按序 draining")
+    @DisplayName("广播帧（chunk）按序 draining")
     void broadcastFramesDrainInOrder() {
         var collector = new OcServerTickCollectorService();
 
         collector.chunkLoaded(0, 0, 0);
-        collector.instructionChanged("flow", "registered");
 
         var frames = collector.drainBroadcastFrames();
-        assertEquals(2, frames.size());
+        assertEquals(1, frames.size());
         assertEquals("chunk", frames.get(0).get("event"));
         assertEquals(0L, frames.get(0).get("dimensionId"));
         assertEquals(0L, frames.get(0).get("x"));
-        assertEquals("instruction-update", frames.get(1).get("event"));
-        assertEquals("registered", frames.get(1).get("state"));
-        assertTrue(frames.get(1).containsKey("name"));
 
         assertTrue(collector.drainBroadcastFrames().isEmpty());
     }

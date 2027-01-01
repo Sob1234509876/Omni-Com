@@ -8,11 +8,14 @@ import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 
-// The engine's inventory mutation helpers. Every take/put goes through here so three invariants
-// hold no matter which system moves items: amounts never go negative (subtractClamped), the
-// observable items list carries every change for the server push, and usedSpace always equals the
-// sum of the stack amounts. Matching is by item name, so two independently built item types of
-// the same name are the same good for the engine.
+// The engine's inventory mutation helpers. Every take/put goes through here so two invariants
+// hold no matter which system moves items: amounts never go negative (subtractClamped), and the
+// stack amount's observable value fires for every quantity change (the observable items list
+// itself fires only when a stack enters, leaves or is replaced). The inventory itself recomputes
+// usedSpace from its stacks before its content change event fires, so usedSpace always equals the
+// sum of the stack amounts even when a stack is changed directly through its observable amount.
+// Matching is by item name, so two independently built item types of the same name are the same
+// good for the engine.
 @UtilityClass
 public class OcEngineInventoryAccess {
 
@@ -23,7 +26,7 @@ public class OcEngineInventoryAccess {
         OcGggIntegerNumber total = OcEngineAmounts.ZERO;
         for (OcEngineApiItemStack stack : inventory.getItems()) {
             if (stack.getType().getNameKey().equals(itemName)) {
-                total = OcEngineAmounts.add(total, stack.getAmount());
+                total = OcEngineAmounts.add(total, stack.getAmount().get().orElseThrow());
             }
         }
         return total;
@@ -61,16 +64,22 @@ public class OcEngineInventoryAccess {
             if (!stack.getType().getNameKey().equals(itemName)) {
                 continue;
             }
-            OcGggIntegerNumber available = OcEngineAmounts.natural(stack.getAmount());
+            OcGggIntegerNumber available = OcEngineAmounts.natural(
+                    stack.getAmount().get().orElseThrow());
             OcGggIntegerNumber move = OcEngineAmounts.min(available, remaining);
-            stack.setAmount(OcEngineAmounts.subtractClamped(available, move));
             remaining = OcEngineAmounts.subtractClamped(remaining, move);
             taken = OcEngineAmounts.add(taken, move);
-            if (stack.getAmount().isZero()) {
+            OcGggIntegerNumber left = OcEngineAmounts.subtractClamped(available, move);
+            if (left.isZero()) {
+                // Remove first: the list event closes the stack's inventory amount subscription
+                // and announces the content change once; zeroing the detached stack still lets
+                // its own amount listeners see the final zero without bumping the inventory again.
                 inventory.getItems().remove(i);
+                stack.getAmount().set(left);
+            } else {
+                stack.getAmount().set(left);
             }
         }
-        inventory.setUsedSpace(OcEngineAmounts.subtractClamped(inventory.getUsedSpace(), taken));
         return taken;
     }
 
@@ -89,14 +98,13 @@ public class OcEngineInventoryAccess {
         }
         for (OcEngineApiItemStack stack : inventory.getItems()) {
             if (stack.getType().getNameKey().equals(item.getNameKey())) {
-                stack.setAmount(OcEngineAmounts.add(stack.getAmount(), stored));
-                inventory.setUsedSpace(OcEngineAmounts.add(inventory.getUsedSpace(), stored));
+                stack.getAmount().set(OcEngineAmounts.add(stack.getAmount().get().orElseThrow(),
+                        stored));
                 return stored;
             }
         }
         OcEngineItemStack created = OcEngineItemStack.of(item, stored);
         inventory.getItems().add(created);
-        inventory.setUsedSpace(OcEngineAmounts.add(inventory.getUsedSpace(), stored));
         return stored;
     }
 }

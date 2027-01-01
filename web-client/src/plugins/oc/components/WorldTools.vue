@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import CreativePanel from "./CreativePanel.vue";
+import { stopFollow } from "../game/follow";
 import { displayNameOf, entriesOf, ensureAll, hasFailed } from "../game/registry";
 import {
   bootstrap,
@@ -61,6 +62,7 @@ const filteredDimensions = computed(() => {
 
 function chooseDimension(id: number): void {
   if (id === currentDimensionId.value) return;
+  stopFollow(); // 换维度后旧跟随目标已不在当前维度，显式退出跟随
   switchDimension(id);
   subscribe(id); // WS 重新收窄订阅维度（断线重连也会自动补发）
   pendingCenter.value = true; // 相机等 avatar 在新维度出现后重新居中

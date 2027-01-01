@@ -206,7 +206,7 @@ class OcTestContentMechanicsTest {
                 (io.github.sob1234509876.oc.engine.gt.logistic.OcEnginePipe)
                         OcTestSupport.pipe(engine, OcTestContentFactory.IRON_PIPE_KEY), sink);
         pipe.setFlow(OcEngineAmounts.natural(2L));
-        dimension.loadChunk(0L, 0L).getPipes().add(pipe);
+        sink.getPipes().add(pipe);
 
         engine.tick();
         OcTestSupport.assertAmount(5L, pipe.getFlow(), "2 + 3 regeneration");

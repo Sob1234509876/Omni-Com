@@ -52,19 +52,32 @@ export const ANIMATED_TYPES: ReadonlySet<string> = new Set([
 export const HOSTILE_COLOR = "#d04040";
 
 /**
- * 选中圈按阵营着色（#10）：键 = 实体行 team 注册名，值 = 圈色。undead 系沿用敌对红；
- * 玩家阵营沿用旧 ally 模板的绿（服务端 team 类型不携带颜色值，客户端建表映射并注明）。
- * 未知阵营回退主题 accent。
+ * 与玩家的关系（#12）：小地图点、世界单位/建筑默认染色、选中圈、射程圈共用。
+ * 我方 = 自己的单位与建筑（含 team=neutral 的玩家化身/基地）；友方 = 同阵营的其他玩家；
+ * 中立方 = 无主中立或未知阵营；敌对方 = 敌对阵营。
  */
-export const TEAM_RING_COLORS: Readonly<Record<string, string>> = {
-  "oc.testplugin.team.undead": HOSTILE_COLOR,
-  "oc.testplugin.team.player": "#5adf5a",
+export type Side = "self" | "friendly" | "neutral" | "enemy";
+
+/** 关系色（#12）：我方绿、友方黄、中立方灰、敌对方红 */
+export const SIDE_COLORS: Readonly<Record<Side, string>> = {
+  self: "#5adf5a",
+  friendly: "#e8c840",
+  neutral: "#9aa0aa",
+  enemy: HOSTILE_COLOR,
 };
 
-/** 玩家阵营的注册名（阵营→颜色表 TEAM_RING_COLORS 的键之一） */
+/** 玩家阵营的注册名：同阵营的其他玩家视为友方 */
 export const PLAYER_TEAM = "oc.testplugin.team.player";
 /** 无阵营类型的建筑在服务端行上的 team 值 */
 const NEUTRAL_TEAM = "neutral";
+
+/**
+ * 敌对阵营注册名（对一切非己方敌对；当前内容只有 undead）。team 是服务端下发的阵营来源，
+ * 但服务端目前不下发阵营间关系/颜色，所以客户端先按现有内容建表；未知阵营按中立处理。
+ */
+export const HOSTILE_TEAM_NAMES: ReadonlySet<string> = new Set([
+  "oc.testplugin.team.undead",
+]);
 
 /** 带阵营/签署玩家信息的对象（GameEntity / GameBuilding 的交集） */
 interface TeamBearer {
@@ -73,18 +86,36 @@ interface TeamBearer {
 }
 
 /**
- * 对象 → 选中圈色（#10）：实体行的 team 直接查表；行上没有 team（旧服务端）或建筑行的
- * team 是无专属颜色的 neutral（服务端建筑类型不带阵营）时，退一步按「签署玩家 = 本玩家」
- * 认作玩家阵营。未知阵营/无法推导 → null（调用方回退 accent）。
+ * 对象 → 与玩家的关系（#12），判定顺序：
+ * 1. ownerId = 本玩家 → self（覆盖 team=neutral 的玩家化身与基地建筑）；
+ * 2. team 在敌对阵营表 → enemy；
+ * 3. team = 玩家阵营 → friendly（同阵营其他玩家的单位）；
+ * 4. 无阵营（null/neutral）且已有主（其他玩家的基地/化身）→ friendly（同阵营玩家）；
+ * 5. 其余（无主中立 / 未知阵营）→ neutral。
+ * 当前内容没有独立的友方阵营，黄色只会出现在其他玩家同阵营的单位/建筑上。
  */
-export function teamColorOf(subject: TeamBearer, selfPlayerId: number | null): string | null {
-  const byTeam = subject.team === null ? undefined : TEAM_RING_COLORS[subject.team];
-  if (byTeam !== undefined) return byTeam;
-  const uncoloured = subject.team === null || subject.team === NEUTRAL_TEAM;
-  if (uncoloured && selfPlayerId !== null && subject.ownerId === selfPlayerId) {
-    return TEAM_RING_COLORS[PLAYER_TEAM] ?? null;
+export function sideOf(subject: TeamBearer, selfPlayerId: number | null): Side {
+  if (selfPlayerId !== null && subject.ownerId === selfPlayerId) return "self";
+  if (subject.team !== null && HOSTILE_TEAM_NAMES.has(subject.team)) return "enemy";
+  if (subject.team === PLAYER_TEAM) return "friendly";
+  if (subject.team === null || subject.team === NEUTRAL_TEAM) {
+    return subject.ownerId !== null ? "friendly" : "neutral";
   }
-  return null;
+  return "neutral";
+}
+
+/** 对象 → 关系色（我方绿 / 友方黄 / 中立方灰 / 敌对方红） */
+export function sideColorOf(subject: TeamBearer, selfPlayerId: number | null): string {
+  return SIDE_COLORS[sideOf(subject, selfPlayerId)];
+}
+
+/**
+ * 非我方对象的叠染色；我方返回 null（保持原贴图不染）。世界默认渲染（单位/建筑/炮塔）用它；
+ * 小地图直接用 sideColorOf（我方也是绿色点）。
+ */
+export function sideTintOf(subject: TeamBearer, selfPlayerId: number | null): string | null {
+  const side = sideOf(subject, selfPlayerId);
+  return side === "self" ? null : SIDE_COLORS[side];
 }
 
 /** entity-changed ID 通道单次批量拉取的 id 上限（= 服务端 entity-changed 帧的 id 上限

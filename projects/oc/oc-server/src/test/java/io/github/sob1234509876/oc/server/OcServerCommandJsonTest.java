@@ -32,7 +32,6 @@ class OcServerCommandJsonTest {
                 {"entityId":5,"componentId":7,"sourceInventoryId":9,"targetInventoryId":11,
                  "recipeName":"smelt-iron","amount":"12","dimensionId":1,"x":3.5,"y":4.5,
                  "unitName":"player","actionName":"scout","rallyDimensionId":0,"rallyX":6.5,"rallyY":7.5,
-                 "instructionName":"flow","instructionMode":"TRANSFER","itemTags":["metal","raw"],
                  "type":"TRAIN"}
                 """;
 
@@ -53,9 +52,6 @@ class OcServerCommandJsonTest {
         assertEquals(0L, command.getRallyDimensionId());
         assertEquals(6.5, command.getRallyX());
         assertEquals(7.5, command.getRallyY());
-        assertEquals("flow", command.getInstructionName());
-        assertEquals("TRANSFER", command.getInstructionMode());
-        assertEquals(List.of("metal", "raw"), command.getItemTags());
     }
 
     @Test
@@ -70,10 +66,6 @@ class OcServerCommandJsonTest {
     void kebabCommandTypeBindsAndOldStyleStillMaps() throws Exception {
         assertEquals(OcServerApiCommandType.ATTACK_MOVE,
                 mapper.readValue("{\"type\":\"attack-move\"}", OcServerApiCommand.class).getType());
-        assertEquals(OcServerApiCommandType.INSTRUCTION_SET,
-                mapper.readValue("{\"type\":\"instruction-set\"}", OcServerApiCommand.class).getType());
-        assertEquals(OcServerApiCommandType.INSTRUCTION_CANCEL,
-                mapper.readValue("{\"type\":\"instruction-cancel\"}", OcServerApiCommand.class).getType());
         assertEquals(OcServerApiCommandType.BOARD,
                 mapper.readValue("{\"type\":\"board\"}", OcServerApiCommand.class).getType());
         assertEquals(OcServerApiCommandType.DEBARK,

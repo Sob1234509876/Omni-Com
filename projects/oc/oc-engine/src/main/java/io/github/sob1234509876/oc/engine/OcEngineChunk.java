@@ -6,7 +6,6 @@ import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTile;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTileInstance;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
-import io.github.sob1234509876.oc.engine.api.gt.logistic.OcEngineApiPipeInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -20,8 +19,8 @@ import java.util.concurrent.atomic.AtomicLong;
 // given tile type instead of mutating it, so ids name one tile generation. Buildings stand on the
 // instances (placeBuilding, removeBuilding) — the chunk keeps no building list of its own;
 // everything that needs "the buildings of this chunk" walks the tile grid
-// (OcEngineChunkAccess#buildingsIn). The entities and pipes lists stay observable collections,
-// which is what the server's websocket push and the persistence dirty tracking subscribe to.
+// (OcEngineChunkAccess#buildingsIn). The entities list stays an observable collection, which is
+// what the server's websocket push and the persistence dirty tracking subscribe to.
 @Data
 public class OcEngineChunk implements OcEngineApiChunk {
 
@@ -59,9 +58,6 @@ public class OcEngineChunk implements OcEngineApiChunk {
 
     @NonNull
     private OccObservableList<@NonNull OcEngineApiEntityInstance> entities = Occ.list();
-
-    @NonNull
-    private OccObservableList<@NonNull OcEngineApiPipeInstance> pipes = Occ.list();
 
     // Creates a chunk whose every cell holds a fresh OcEngineTileInstance of fillTile.
     public OcEngineChunk(long x, long y, long creationDate, @NonNull OcEngineApiTile fillTile) {

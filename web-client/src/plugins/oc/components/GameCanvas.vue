@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { gameCamera } from "../game/camera";
+import { stopFollow } from "../game/follow";
 import { attachGameInput } from "../game/input";
 import { GameRenderer } from "../game/render";
 import { entities, pendingCenter, playerId, uiVersion } from "../game/state";
@@ -58,6 +59,7 @@ watch([uiVersion, playerId], () => {
   if (!pendingCenter.value || playerId.value === null) return;
   const entity = entities.get(playerId.value);
   if (entity === undefined) return;
+  stopFollow(); // 出生/换维度重新居中 = 不保留上一处跟随
   gameCamera.cx = entity.x;
   gameCamera.cy = entity.y;
   pendingCenter.value = false;

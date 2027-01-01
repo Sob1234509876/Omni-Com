@@ -17,6 +17,36 @@ export function readJwt(): string {
   return jwt.value;
 }
 
+let cachedSubToken: string | null = null;
+let cachedSub: string | null = null;
+
+/**
+ * JWT payload 的 sub（OSA 用户标识）；空/解不出 = null。按 token 字符串缓存解析结果：
+ * 地图缓存等高频调用方会反复读账号标识，不能每次都 atob + JSON.parse。登录/登出/换号时
+ * token 变了自动重算。
+ */
+export function readJwtSub(): string | null {
+  const token = readJwt();
+  if (token === cachedSubToken) return cachedSub;
+  cachedSubToken = token;
+  cachedSub = null;
+  if (token === "") return cachedSub;
+  const parts = token.split(".");
+  const payload = parts[1];
+  if (parts.length !== 3 || payload === undefined) return cachedSub;
+  const normalized = payload.replaceAll("-", "+").replaceAll("_", "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  try {
+    const claims: unknown = JSON.parse(window.atob(padded));
+    const sub = (claims as { sub?: unknown }).sub;
+    if (typeof sub === "string" && sub !== "") cachedSub = sub;
+    else if (typeof sub === "number") cachedSub = String(sub);
+  } catch {
+    cachedSub = null;
+  }
+  return cachedSub;
+}
+
 /** 唯一写入口：同步内存副本与 localStorage（空值 removeItem） */
 export function writeJwt(value: string): void {
   jwt.value = value;

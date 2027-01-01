@@ -79,10 +79,10 @@ class OcTestContentRegistrationTest {
         assertEquals(1, smeltIron.getInput().size());
         assertEquals(1, smeltIron.getOutput().size());
         OcEngineItemStack input = (OcEngineItemStack) smeltIron.getInput().get(0);
-        OcTestSupport.assertAmount(2L, input.getAmount());
+        OcTestSupport.assertAmount(2L, input.getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY, input.getType().getNameKey());
         OcEngineItemStack output = (OcEngineItemStack) smeltIron.getOutput().get(0);
-        OcTestSupport.assertAmount(1L, output.getAmount());
+        OcTestSupport.assertAmount(1L, output.getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY, output.getType().getNameKey());
         assertEquals(1, smeltIron.getRecipeUsers().size());
         assertEquals("oc.testplugin.factory.smelter-assembler", smeltIron.getRecipeUsers().get(0).getNameKey());
@@ -267,7 +267,7 @@ class OcTestContentRegistrationTest {
 
         var buildMine = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
                 OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_IRON_MINE_RECIPE_KEY);
-        OcTestSupport.assertAmount(2L, buildMine.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(2L, buildMine.getInput().get(0).getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY,
                 ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
                         buildMine.getInput().get(0)).getType().getNameKey());
@@ -277,14 +277,14 @@ class OcTestContentRegistrationTest {
 
         var buildTurret = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
                 OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_TURRET_POST_RECIPE_KEY);
-        OcTestSupport.assertAmount(10L, buildTurret.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(10L, buildTurret.getInput().get(0).getAmount().get().orElseThrow());
         assertSame(OcTestSupport.building(engine, OcTestContentFactory.TURRET_POST_BUILDING_KEY),
                 buildTurret.getOutput());
         assertEquals(2, buildTurret.getRecipeUsers().size());
 
         var trainSoldier = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
                 OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_SOLDIER_RECIPE_KEY);
-        OcTestSupport.assertAmount(3L, trainSoldier.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(3L, trainSoldier.getInput().get(0).getAmount().get().orElseThrow());
         assertSame(OcTestSupport.entity(engine, OcTestContentFactory.SOLDIER_ENTITY_KEY),
                 trainSoldier.getUnit());
         assertEquals(1, trainSoldier.getRecipeUsers().size());
@@ -301,7 +301,7 @@ class OcTestContentRegistrationTest {
         var buildRecipe = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
                 OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_WAREHOUSE_RECIPE_KEY);
         assertEquals(1, buildRecipe.getInput().size());
-        OcTestSupport.assertAmount(2L, buildRecipe.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(2L, buildRecipe.getInput().get(0).getAmount().get().orElseThrow());
         assertSame(OcTestSupport.building(engine, OcTestContentFactory.WAREHOUSE_BUILDING_KEY),
                 buildRecipe.getOutput());
         // The build recipes mount both builder arms: the player's construction arm and the
@@ -315,7 +315,7 @@ class OcTestContentRegistrationTest {
         var buildSmelter = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
                 OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_SMELTER_RECIPE_KEY);
         assertEquals(1, buildSmelter.getInput().size());
-        OcTestSupport.assertAmount(10L, buildSmelter.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(10L, buildSmelter.getInput().get(0).getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY,
                 ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
                         buildSmelter.getInput().get(0)).getType().getNameKey());
@@ -326,11 +326,11 @@ class OcTestContentRegistrationTest {
         var buildArsenal = (io.github.sob1234509876.oc.engine.gt.production.OcEngineBuildRecipe)
                 OcTestSupport.buildRecipe(engine, OcTestContentFactory.BUILD_ARSENAL_RECIPE_KEY);
         assertEquals(2, buildArsenal.getInput().size());
-        OcTestSupport.assertAmount(10L, buildArsenal.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(10L, buildArsenal.getInput().get(0).getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY,
                 ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
                         buildArsenal.getInput().get(0)).getType().getNameKey());
-        OcTestSupport.assertAmount(10L, buildArsenal.getInput().get(1).getAmount());
+        OcTestSupport.assertAmount(10L, buildArsenal.getInput().get(1).getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY,
                 ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
                         buildArsenal.getInput().get(1)).getType().getNameKey());
@@ -350,7 +350,7 @@ class OcTestContentRegistrationTest {
         var trainEngineer = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
                 OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_ENGINEER_RECIPE_KEY);
         assertEquals(1, trainEngineer.getInput().size());
-        OcTestSupport.assertAmount(5L, trainEngineer.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(5L, trainEngineer.getInput().get(0).getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY,
                 ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
                         trainEngineer.getInput().get(0)).getType().getNameKey());
@@ -364,7 +364,7 @@ class OcTestContentRegistrationTest {
         var trainTank = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
                 OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_TANK_RECIPE_KEY);
         assertEquals(1, trainTank.getInput().size());
-        OcTestSupport.assertAmount(10L, trainTank.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(10L, trainTank.getInput().get(0).getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY,
                 ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
                         trainTank.getInput().get(0)).getType().getNameKey());
@@ -377,11 +377,11 @@ class OcTestContentRegistrationTest {
         var trainBaseTruck = (io.github.sob1234509876.oc.engine.gt.production.OcEngineEntityRecipe)
                 OcTestSupport.entityRecipe(engine, OcTestContentFactory.TRAIN_BASE_TRUCK_RECIPE_KEY);
         assertEquals(2, trainBaseTruck.getInput().size());
-        OcTestSupport.assertAmount(10L, trainBaseTruck.getInput().get(0).getAmount());
+        OcTestSupport.assertAmount(10L, trainBaseTruck.getInput().get(0).getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_INGOT_ITEM_KEY,
                 ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
                         trainBaseTruck.getInput().get(0)).getType().getNameKey());
-        OcTestSupport.assertAmount(20L, trainBaseTruck.getInput().get(1).getAmount());
+        OcTestSupport.assertAmount(20L, trainBaseTruck.getInput().get(1).getAmount().get().orElseThrow());
         assertEquals(OcTestContentFactory.IRON_ORE_ITEM_KEY,
                 ((io.github.sob1234509876.oc.engine.gt.OcEngineItemStack)
                         trainBaseTruck.getInput().get(1)).getType().getNameKey());

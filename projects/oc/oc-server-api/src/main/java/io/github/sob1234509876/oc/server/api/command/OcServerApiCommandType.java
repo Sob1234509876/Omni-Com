@@ -9,8 +9,8 @@ import java.util.Locale;
 // The command vocabulary the game engine accepts. Each constant pairs with a fixed payload slot
 // set on OcServerApiCommand; see its comment for the per-type exactly-one semantics.
 //
-// The JSON form is the kebab-case wire name ("move", "attack-move", "instruction-set", "board",
-// "debark", ...), produced by json() and consumed by fromJson(String); the deserializer also
+// The JSON form is the kebab-case wire name ("move", "attack-move", "board", "debark", ...),
+// produced by json() and consumed by fromJson(String); the deserializer also
 // accepts the legacy uppercase underscore spelling ("ATTACK_MOVE") so documents written before
 // the kebab convention keep binding.
 public enum OcServerApiCommandType {
@@ -32,8 +32,6 @@ public enum OcServerApiCommandType {
     ENTER_PORTAL,
     BOARD,
     DEBARK,
-    INSTRUCTION_SET,
-    INSTRUCTION_CANCEL,
     PAUSE_ORDERS,
     RESUME_ORDERS,
     CANCEL_ORDERS;

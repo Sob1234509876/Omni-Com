@@ -11,6 +11,5 @@ module oc.projects.oc.server.api {
     exports io.github.sob1234509876.oc.server.api.world;
     exports io.github.sob1234509876.oc.server.api.entity;
     exports io.github.sob1234509876.oc.server.api.command;
-    exports io.github.sob1234509876.oc.server.api.instruction;
     exports io.github.sob1234509876.oc.server.api.registry;
 }

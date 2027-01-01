@@ -1,5 +1,6 @@
 package io.github.sob1234509876.oc.engine;
 
+import io.github.sob1234509876.oc.collection.OccSubscription;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineCarrierInstance;
@@ -13,8 +14,11 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
 import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineAntiBulletInstance;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
+import io.github.sob1234509876.oc.googology.api.OcGggIntegerNumber;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -146,13 +150,52 @@ class OcEngineInstancesTest {
         assertTrue(OcEngineAmounts.atLeast(OcEngineAmounts.natural(5L), OcEngineAmounts.natural(5L)));
         assertTrue(OcEngineAmounts.lessThan(OcEngineAmounts.natural(4L), OcEngineAmounts.natural(5L)));
         OcEngineItemStack stack = OcEngineTestSupport.stack(OcEngineTestSupport.item("ore"), 3L);
-        OcEngineTestSupport.assertAmount(3L, stack.getAmount());
+        OcEngineTestSupport.assertAmount(3L, stack.getAmount().get().orElseThrow());
         // The BEYOND sentinel saturates sums at the exact standard range ceiling and stays above
         // every plain long quantity, which is the unbounded semantics the engine relies on.
         assertEquals(0, OcEngineAmounts.add(OcEngineAmounts.BEYOND, OcEngineAmounts.ONE)
                 .compareTo(OcEngineAmounts.BEYOND), "sums saturate at BEYOND");
         assertTrue(OcEngineAmounts.atLeast(OcEngineAmounts.BEYOND,
                 OcEngineAmounts.natural(Long.MAX_VALUE)));
+    }
+
+    @Test
+    @DisplayName("物品组数量可观察：数量变化触发 subscribeOnSet，同值 set 不触发；put/take 经由该值派发")
+    void stackAmountIsObservable() {
+        var ore = OcEngineTestSupport.item("ore");
+
+        // A standalone stack: direct observable writes fire only for a real change.
+        OcEngineItemStack standalone = OcEngineItemStack.of(ore, OcEngineAmounts.natural(2L));
+        var seen = new ArrayList<OcGggIntegerNumber>();
+        try (OccSubscription subscription = standalone.getAmount().subscribeOnSet(seen::add)) {
+            standalone.getAmount().set(OcEngineAmounts.natural(2L));
+            assertTrue(seen.isEmpty(), "an equal set is silent");
+            standalone.getAmount().set(OcEngineAmounts.natural(7L));
+            assertEquals(1, seen.size());
+            OcEngineTestSupport.assertAmount(7L, seen.get(0));
+        }
+
+        // The inventory access path changes the existing stack in place through the observable,
+        // so quantity changes fire the stack's own subscription while the stack stays in the list.
+        OcEngine engine = OcEngineTestSupport.engine(5L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance holder = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("pack-mule"), dimension, 3L, 3L);
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) holder.getInventories().get(0);
+        bag.getType().setSize(OcEngineAmounts.natural(10L));
+        OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(2L));
+        OcEngineItemStack stack = (OcEngineItemStack) bag.getItems().get(0);
+        var changes = new ArrayList<OcGggIntegerNumber>();
+        try (OccSubscription subscription = stack.getAmount().subscribeOnSet(changes::add)) {
+            OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(3L));
+            assertEquals(1, changes.size());
+            OcEngineTestSupport.assertAmount(5L, changes.get(0));
+            OcEngineInventoryAccess.take(bag, "ore", OcEngineAmounts.natural(2L));
+            assertEquals(2, changes.size());
+            OcEngineTestSupport.assertAmount(3L, changes.get(1));
+            OcEngineTestSupport.assertAmount(3L, stack.getAmount().get().orElseThrow());
+            OcEngineTestSupport.assertAmount(3L, bag.getUsedSpace());
+        }
     }
 
     @Test
@@ -176,6 +219,82 @@ class OcEngineInstancesTest {
                 "the anchor tile instance carries the building");
         assertTrue(OcEngineChunkAccess.buildingOn(dimension, 6, 8),
                 "the whole footprint blocks movement like a finished build");
+    }
+
+    @Test
+    @DisplayName("背包内容事件：栈增删/数量变化推进 contentVersion，事件前已重算 usedSpace，监听可自注销")
+    void inventoryContentVersionTracksChanges() {
+        OcEngine engine = OcEngineTestSupport.engine(6L);
+        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
+        OcEngineEntityInstance holder = OcEngineInstances.spawn(engine,
+                OcEngineTestSupport.entity("pack-mule"), dimension, 3L, 3L);
+        OcEngineInventoryInstance bag = (OcEngineInventoryInstance) holder.getInventories().get(0);
+        bag.getType().setSize(OcEngineAmounts.natural(10L));
+        var ore = OcEngineTestSupport.item("ore");
+        var ingot = OcEngineTestSupport.item("ingot");
+
+        var versions = new ArrayList<Long>();
+        var usedAtEvent = new ArrayList<OcGggIntegerNumber>();
+        try (OccSubscription subscription = bag.getContentVersion().subscribeOnSet(version -> {
+            versions.add(version);
+            usedAtEvent.add(bag.getUsedSpace());
+        })) {
+            OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(2L));
+            assertEquals(1, versions.size());
+            assertEquals(1L, versions.get(0));
+            OcEngineTestSupport.assertAmount(2L, bag.getUsedSpace());
+            OcEngineTestSupport.assertAmount(2L, usedAtEvent.get(0), "usedSpace is in sync at the event");
+
+            OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(3L));
+            assertEquals(2, versions.size());
+            assertEquals(2L, versions.get(1));
+            OcEngineTestSupport.assertAmount(5L, bag.getUsedSpace());
+            OcEngineTestSupport.assertAmount(5L, usedAtEvent.get(1));
+
+            OcEngineItemStack oreStack = (OcEngineItemStack) bag.getItems().get(0);
+            oreStack.getAmount().set(OcEngineAmounts.natural(4L));
+            assertEquals(3, versions.size());
+            assertEquals(3L, versions.get(2));
+            OcEngineTestSupport.assertAmount(4L, bag.getUsedSpace(),
+                    "usedSpace follows the stack before the event dispatches");
+            OcEngineTestSupport.assertAmount(4L, usedAtEvent.get(2));
+
+            OcEngineInventoryAccess.put(bag, ingot, OcEngineAmounts.natural(2L));
+            assertEquals(4, versions.size());
+            OcEngineTestSupport.assertAmount(6L, bag.getUsedSpace());
+            OcEngineTestSupport.assertAmount(6L, usedAtEvent.get(3));
+
+            OcEngineItemStack ingotStack = (OcEngineItemStack) bag.getItems().get(1);
+            ingotStack.getAmount().set(OcEngineAmounts.natural(3L));
+            assertEquals(5, versions.size());
+            OcEngineTestSupport.assertAmount(7L, bag.getUsedSpace());
+            OcEngineTestSupport.assertAmount(7L, usedAtEvent.get(4));
+
+            bag.getItems().remove(ingotStack);
+            assertEquals(6, versions.size());
+            OcEngineTestSupport.assertAmount(4L, bag.getUsedSpace());
+            OcEngineTestSupport.assertAmount(4L, usedAtEvent.get(5));
+
+            ingotStack.getAmount().set(OcEngineAmounts.natural(5L));
+            assertEquals(6, versions.size(), "a detached stack no longer changes the inventory");
+
+            OcEngineInventoryAccess.take(bag, "ore", OcEngineAmounts.natural(4L));
+            assertEquals(7, versions.size(), "emptying a stack is one inventory content change");
+            OcEngineTestSupport.assertAmount(0L, bag.getUsedSpace());
+            OcEngineTestSupport.assertAmount(0L, usedAtEvent.get(6));
+            assertTrue(bag.getItems().isEmpty());
+        }
+
+        // A content listener can remove itself from inside its own callback.
+        var calls = new int[1];
+        OccSubscription[] handle = new OccSubscription[1];
+        handle[0] = bag.subscribeOnContentChange(() -> {
+            calls[0]++;
+            handle[0].close();
+        });
+        OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(1L));
+        OcEngineInventoryAccess.put(bag, ore, OcEngineAmounts.natural(1L));
+        assertEquals(1, calls[0], "the listener closed itself during its first callback");
     }
 
     @Test

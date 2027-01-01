@@ -228,7 +228,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
     // rules over the recipe output's full footprint (width by height, anchored at the location):
     //
     // Ground — every tile must carry at least one tag of the output's tilesCanBeOn list, matched
-    // by name like the instruction system's item matching; an empty list means any ground.
+    // by tag name; an empty list means any ground.
     //
     // Occupancy — every tile must be bare: any standing body there (a complete building or a
     // site body under construction — both occupy their whole footprint) makes the footprint
@@ -568,7 +568,8 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
         for (var stack : order.getRecipe().getOutput()) {
             OcEngineItemStack outputStack = (OcEngineItemStack) stack;
             OcEngineInventoryAccess.put(order.getOutput(), outputStack.getType(),
-                    OcEngineAmounts.natural(outputStack.getAmount()).multiply(batches));
+                    OcEngineAmounts.natural(outputStack.getAmount().get().orElseThrow())
+                            .multiply(batches));
         }
         queue.addProgress(batches);
         if (OcEngineAmounts.atLeast(progressOf(queue), order.getAmount())) {
@@ -792,7 +793,8 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull Iterable<OcEngineApiItemStack> inputs,
             @NonNull OcGggIntegerNumber batches) {
         for (var stack : inputs) {
-            OcGggIntegerNumber needed = OcEngineAmounts.natural(stack.getAmount()).multiply(batches);
+            OcGggIntegerNumber needed = OcEngineAmounts.natural(
+                    stack.getAmount().get().orElseThrow()).multiply(batches);
             if (!OcEngineInventoryAccess.hasAtLeast(inventory, stack.getType().getNameKey(), needed)) {
                 return false;
             }
@@ -804,7 +806,8 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull Iterable<OcEngineApiItemStack> inputs,
             @NonNull OcGggIntegerNumber batches) {
         for (var stack : inputs) {
-            OcGggIntegerNumber needed = OcEngineAmounts.natural(stack.getAmount()).multiply(batches);
+            OcGggIntegerNumber needed = OcEngineAmounts.natural(
+                    stack.getAmount().get().orElseThrow()).multiply(batches);
             OcEngineInventoryAccess.take(inventory, stack.getType().getNameKey(), needed);
         }
     }
@@ -815,7 +818,8 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
             @NonNull Iterable<OcEngineApiItemStack> inputs) {
         OcGggIntegerNumber affordable = OcEngineAmounts.BEYOND;
         for (var stack : inputs) {
-            OcGggIntegerNumber perBatch = OcEngineAmounts.natural(stack.getAmount());
+            OcGggIntegerNumber perBatch = OcEngineAmounts.natural(
+                    stack.getAmount().get().orElseThrow());
             if (perBatch.isZero()) {
                 continue;
             }
@@ -940,7 +944,7 @@ public final class OcEngineOrderProgressSystem implements OcEngineSimulationSyst
                 continue;
             }
             OcGggIntegerNumber wanted = OcEngineAmounts.min(
-                    OcEngineAmounts.natural(stack.getAmount()), free);
+                    OcEngineAmounts.natural(stack.getAmount().get().orElseThrow()), free);
             OcGggIntegerNumber moved = OcEngineInventoryAccess.put(target, item, wanted);
             if (moved.isZero()) {
                 return;

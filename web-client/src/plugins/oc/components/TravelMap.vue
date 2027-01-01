@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import UiDialog from "../../../shared/components/UiDialog.vue";
 import { subscribe } from "../composables/event-bus";
 import { gameCamera } from "../game/camera";
 import {
@@ -13,6 +14,8 @@ import {
   WAYPOINT_PRESET_COLORS,
 } from "../game/constants";
 import { mouseScreen } from "../game/debug";
+import { pauseFollow, resumeFollow, stopFollow } from "../game/follow";
+import { clearSavedMapTiles } from "../game/mapTiles";
 import { radarPxPerTile, radarToWorld, drawRadar } from "../game/radar";
 import {
   bootstrap,
@@ -43,6 +46,8 @@ import { showInfo } from "../errors";
 const { t } = useI18n();
 
 const open = ref(false);
+const clearDialogOpen = ref(false);
+const clearing = ref(false);
 const wrapRef = ref<HTMLDivElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const nameInputRef = ref<HTMLInputElement | null>(null);
@@ -134,6 +139,8 @@ function openMap(): void {
   mapCy = gameCamera.cy;
   mapRadius = RADAR_RADIUS_TILES;
   menu.value = null;
+  clearDialogOpen.value = false;
+  pauseFollow(); // 在地图里看别处时，镜头别继续跟着单位跑（关地图后恢复）
   open.value = true;
   startTimer();
 }
@@ -142,7 +149,26 @@ function close(): void {
   open.value = false;
   stopTimer();
   menu.value = null;
+  clearDialogOpen.value = false;
   dragging = false;
+  resumeFollow();
+}
+
+/* ---------- 已探索地图记忆：清空 ---------- */
+function openClearDialog(): void {
+  clearDialogOpen.value = true;
+}
+
+async function confirmClearMap(): Promise<void> {
+  if (clearing.value) return;
+  clearing.value = true;
+  try {
+    const removed = await clearSavedMapTiles();
+    showInfo(t("oc.game.waypoints.clearMapDone", { count: removed }));
+    draw();
+  } finally {
+    clearing.value = false;
+  }
 }
 
 function toggle(): void {
@@ -217,6 +243,7 @@ function onContextMenu(event: MouseEvent): void {
 function moveViewToMenuPoint(): void {
   const target = menu.value;
   if (target === null) return;
+  stopFollow(); // 手动把视野移走 = 退出跟随
   gameCamera.teleportTo(target.wx, target.wy);
   menu.value = null;
   close();
@@ -295,7 +322,7 @@ function onKey(event: KeyboardEvent): void {
   if (event.key.length !== 1) return;
   const key = event.key.toLowerCase();
   if (key !== "j" && key !== "b") return;
-  if (dialog.value !== null) return; // 对话框输入期间不抢键
+  if (dialog.value !== null || clearDialogOpen.value) return; // 对话框输入期间不抢键
   event.preventDefault();
   if (key === "j") toggle();
   else createAtMouse();
@@ -320,6 +347,7 @@ function gotoWaypoint(waypoint: OcWaypoint): void {
     showInfo(t("oc.game.waypoints.switchedDimension"));
   }
   pendingCenter.value = false; // 用户显式定位到已知坐标，不等 spawn 居中逻辑再覆盖
+  stopFollow(); // 跳到路标 = 手动把视角挪走，退出跟随
   gameCamera.teleportTo(waypoint.x, waypoint.y);
   close();
 }
@@ -382,6 +410,16 @@ onActivated(() => {
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
+      <button
+        type="button"
+        class="travel-clear"
+        :title="t('oc.game.waypoints.clearMapHint')"
+        :disabled="clearing"
+        @click="openClearDialog"
+      >
+        <i class="fa-solid fa-eraser"></i>
+        {{ t("oc.game.waypoints.clearMap") }}
+      </button>
     </div>
 
     <!-- 右键上下文菜单 -->
@@ -433,6 +471,15 @@ onActivated(() => {
       </button>
     </div>
   </div>
+
+  <!-- 清空已探索地图记忆：删除本账号在本服务器/本世界保存的地形小图（所有维度） -->
+  <UiDialog
+    v-model:open="clearDialogOpen"
+    :title="t('oc.game.waypoints.clearMapTitle')"
+    @confirm="confirmClearMap"
+  >
+    <p class="travel-clear-confirm">{{ t("oc.game.waypoints.clearMapConfirm") }}</p>
+  </UiDialog>
 </template>
 
 <style scoped>
@@ -589,6 +636,40 @@ onActivated(() => {
 .travel-waypoint-del:hover {
   color: var(--oc-warn-text);
   border-color: var(--oc-warn-text);
+}
+
+.travel-clear {
+  margin-top: auto;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--oc-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--oc-text-dim);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.travel-clear:hover:not(:disabled) {
+  color: var(--oc-warn-text);
+  border-color: var(--oc-warn-text);
+}
+
+.travel-clear:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.travel-clear-confirm {
+  margin: 0;
+  color: var(--oc-text);
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 /* 右键上下文菜单 */

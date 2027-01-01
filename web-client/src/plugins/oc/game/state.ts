@@ -17,6 +17,7 @@ import type {
   OcPortalDetail,
 } from "../api/types";
 import { DEFAULT_ENTITY_RADIUS, PORTAL_FOOTPRINT } from "./constants";
+import { readJwtSub } from "../../../shared/auth/jwt";
 import * as interp from "./interp";
 import * as flow from "./flow";
 
@@ -177,6 +178,26 @@ export const bullets = new Map<number, GameBullet>();
 export const entityDetails = new Map<number, OcEntityDetails>();
 /** 已放置的传送门（组件实例 id → 门；chunk view 与 portal-update 帧共同维护） */
 export const portals = new Map<number, GamePortal>();
+
+/**
+ * 本玩家的账号 id（关系色判定「我方/友方/敌方」用，见 constants.sideOf）。注意：playerId
+ * 是**化身实体 id**，不是账号 id；实体/建筑行上的 ownerId 才是账号 id。优先取本玩家化身
+ * 行的 ownerId（与服务端签署一致，input.ts 双击选己方同源）；化身尚未进入本地表时退一步
+ * 用 OSA JWT 的 sub（= 服务端按 sub 懒创建玩家用的账号 id）；都拿不到返回 null。
+ */
+export function selfOwnerId(): number | null {
+  const avatarId = playerId.value;
+  if (avatarId !== null) {
+    const owner = entities.get(avatarId)?.ownerId;
+    if (owner !== undefined && owner !== null) return owner;
+  }
+  const sub = readJwtSub();
+  if (sub !== null && /^\d+$/.test(sub)) {
+    const parsed = Number(sub);
+    if (Number.isSafeInteger(parsed)) return parsed;
+  }
+  return null;
+}
 
 /** 实体自身订单队列的快照（GET /private/oc/orders 缓存 + hostKind=entity 的 order-update 帧热更新）；
  * 键 = 宿主实体 id */

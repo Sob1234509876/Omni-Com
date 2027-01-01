@@ -33,7 +33,7 @@ public class OcServerCommandService {
     private OcServerApiCommandDao commandDao;
 
     // Validates and translates one JSON-bound command, then hands it to the engine (order offer
-    // into an instance queue, staged task or instruction). Throws OcServerCommandRejected when
+    // into an instance queue or a staged task). Throws OcServerCommandRejected when
     // the payload does not satisfy the type's exactly-one slots or an ownership check fails.
     public ResponseEntity<@Nullable OcServerApiCommand> submit(@NonNull OcServerApiPlayer me, @NonNull OcServerApiCommand command) {
         if (command.getType() == null)

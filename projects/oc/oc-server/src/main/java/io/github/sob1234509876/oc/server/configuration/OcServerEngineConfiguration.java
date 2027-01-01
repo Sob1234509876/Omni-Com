@@ -5,7 +5,6 @@ import io.github.sob1234509876.oc.engine.OcEnginePlugins;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiBuildingDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDocDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
-import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiWorld;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiWorldDao;
 import io.github.sob1234509876.oc.server.component.OcServerPropertyComponent;
@@ -47,7 +46,7 @@ public class OcServerEngineConfiguration {
     // plugins provide it now. A plugin that cannot be loaded (missing jar, unknown class, no
     // OcEnginePlugin implementation) fails the start loudly: a silently missing content set is a
     // worse failure mode than a failed boot. The install order matters — plugins register before
-    // the engine service's afterPropertiesSet restores instructions, so restored instructions see
+    // the engine service's afterPropertiesSet runs, so whatever the service restores at boot sees
     // plugin content.
     //
     // Plugins reach the engine through two coexisting channels: the oc.server.plugins-folder
@@ -97,7 +96,6 @@ public class OcServerEngineConfiguration {
                                                        @NonNull OcServerApiEntityDao entityDao,
                                                        @NonNull OcServerApiBuildingDao buildingDao,
                                                        @NonNull OcServerApiPortalDocDao portalDao,
-                                                       @NonNull OcServerApiInstructionDao instructionDao,
                                                        @NonNull OcServerFtpChunkDao chunkDao,
                                                        @NonNull OcServerTilePaletteService tilePaletteService,
                                                        @NonNull OcServerDirtyTrackerService dirtyTracker,
@@ -105,7 +103,7 @@ public class OcServerEngineConfiguration {
                                                        @NonNull OcServerOrderFrameService orderFrameService,
                                                        @NonNull OcServerEventBusService eventBusService,
                                                        @NonNull OcServerPropertyComponent ocServerPropertyComponent) {
-        return new OcServerEngineService(engine, worldDao, entityDao, buildingDao, portalDao, instructionDao,
+        return new OcServerEngineService(engine, worldDao, entityDao, buildingDao, portalDao,
                 chunkDao, tilePaletteService, dirtyTracker, tickCollector, orderFrameService,
                 eventBusService, ocServerPropertyComponent);
     }

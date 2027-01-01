@@ -21,7 +21,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public abstract class OcEngineAbstractTask implements OcEngineApiTask {
 
-    // Marker of who requested the task; instruction-issued tasks carry the instruction name.
+    // Marker of who requested the task: the player id string for command-issued tasks, the task
+    // name for engine-internal ones.
     @NonNull
     private final String issuer;
 

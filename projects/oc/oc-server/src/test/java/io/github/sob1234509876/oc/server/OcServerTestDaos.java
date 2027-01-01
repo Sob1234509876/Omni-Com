@@ -8,8 +8,6 @@ import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDoc;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDocDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntity;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
-import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
-import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerDao;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiWorld;
@@ -569,90 +567,6 @@ public final class OcServerTestDaos {
             return commands.values().stream()
                     .filter(c -> playerId == c.getPlayerId())
                     .sorted(Comparator.comparingLong(OcServerApiCommand::getId))
-                    .toList();
-        }
-    }
-
-    public static final class MapInstructionDao implements OcServerApiInstructionDao {
-
-        public final Map<String, OcServerApiInstruction> instructions = new LinkedHashMap<>();
-
-        @Override
-        public <S extends OcServerApiInstruction> S save(S entity) {
-            instructions.put(entity.getName(), entity);
-            return entity;
-        }
-
-        @Override
-        public <S extends OcServerApiInstruction> Iterable<S> saveAll(Iterable<S> entities) {
-            for (var e : entities)
-                save(e);
-            return entities;
-        }
-
-        @Override
-        public Optional<OcServerApiInstruction> findById(String name) {
-            return Optional.ofNullable(instructions.get(name));
-        }
-
-        @Override
-        public boolean existsById(String name) {
-            return instructions.containsKey(name);
-        }
-
-        @Override
-        public Iterable<OcServerApiInstruction> findAll() {
-            return List.copyOf(instructions.values());
-        }
-
-        @Override
-        public Iterable<OcServerApiInstruction> findAllById(Iterable<String> names) {
-            var out = new ArrayList<OcServerApiInstruction>();
-            for (var name : names) {
-                var found = instructions.get(name);
-                if (found == null)
-                    return Collections.emptyList();
-                out.add(found);
-            }
-            return out;
-        }
-
-        @Override
-        public long count() {
-            return instructions.size();
-        }
-
-        @Override
-        public void deleteById(String name) {
-            instructions.remove(name);
-        }
-
-        @Override
-        public void delete(OcServerApiInstruction entity) {
-            instructions.remove(entity.getName());
-        }
-
-        @Override
-        public void deleteAllById(Iterable<? extends String> names) {
-            for (var name : names)
-                instructions.remove(name);
-        }
-
-        @Override
-        public void deleteAll(Iterable<? extends OcServerApiInstruction> entities) {
-            for (var e : entities)
-                instructions.remove(e.getName());
-        }
-
-        @Override
-        public void deleteAll() {
-            instructions.clear();
-        }
-
-        @Override
-        public List<OcServerApiInstruction> findByMode(String mode) {
-            return instructions.values().stream()
-                    .filter(i -> mode.equals(i.getMode()))
                     .toList();
         }
     }

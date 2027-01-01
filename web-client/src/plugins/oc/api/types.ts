@@ -300,21 +300,6 @@ export interface OcChunkView {
   portals?: OcPortal[];
 }
 
-/** GET /private/oc/instructions 条目（OcApiInstruction，name 兼作存储 id） */
-export interface OcInstruction {
-  name: string;
-  mode: string;
-  sourceInventoryId: number;
-  targetInventoryId: number;
-  itemWhiteList: string[];
-  itemBlackList: string[];
-  amount: string;
-  /** 完成多少轮后自注销；0 = 无限轮 */
-  loops: number;
-  /** 两次实际派发之间的最小 tick 间隔；0 = 不限速 */
-  intervalTicks: number;
-}
-
 /**
  * POST /private/oc/command 的 type 枚举（OcApiCommandType，@JsonValue 杠式 wire 名；
  * 服务端 fromJson 同时容错旧式大写下划名，但客户端统一发 kebab）。
@@ -333,8 +318,6 @@ export type OcCommandType =
   | "portal"
   | "board"
   | "debark"
-  | "instruction-set"
-  | "instruction-cancel"
   | "enter-portal"
   | "pause-orders"
   | "resume-orders"
@@ -360,11 +343,6 @@ export interface OcCommand {
   rallyDimensionId: number | null;
   rallyX: number | null;
   rallyY: number | null;
-  instructionName: string | null;
-  instructionMode: string | null;
-  itemTags: string[] | null;
-  loops: number;
-  intervalTicks: number;
 }
 
 /**
@@ -394,13 +372,6 @@ export interface OcCommandPayload {
   rallyDimensionId?: number;
   rallyX?: number;
   rallyY?: number;
-  instructionName?: string;
-  instructionMode?: string;
-  itemTags?: string[];
-  /** INSTRUCTION_SET 生命周期：完成多少轮后自注销；0 = 无限轮（缺省） */
-  loops?: number;
-  /** INSTRUCTION_SET 派发限速：最小 tick 间隔；0 = 不限速（缺省） */
-  intervalTicks?: number;
   /**
    * 队列追加开关（move/attack-move/attack/enter-portal 的顶层布尔）：缺省/false = 打断
    * 当前订单队列后执行；true = 追加到队尾（Shift+右键）。
@@ -676,7 +647,6 @@ export type OcEventFrame =
    */
   | { event: "snapshot"; dimensionId: number; tick: number; entities: OcEntity[] }
   | { event: "chunk"; dimensionId: number; x: number; y: number }
-  | { event: "instruction-update"; name: string; state: string }
   | OcEntityChangedFrame
   | OcBulletsFrame
   | OcPortalUpdateFrame

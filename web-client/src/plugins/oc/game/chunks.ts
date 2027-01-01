@@ -10,6 +10,7 @@ import {
 import { capsOfType } from "./registry";
 import { ingestBuildings, ingestPortals } from "./state";
 import { loadTexture, resolveTextureUrl, textureFailed } from "./textures";
+import { rememberChunkTile } from "./mapTiles";
 
 /**
  * 地形区块缓存：GET /public/oc/chunk → palette + indices（行主序 64×64）→ 每区块一张
@@ -137,6 +138,7 @@ export function refreshPendingMapColors(nowMs: number): void {
   for (const entry of cache.values()) {
     if (entry.state === "ready" && entry.view !== null) {
       entry.canvas = paintChunk(entry.view);
+      rememberChunkTile(entry.dimensionId, entry.cx, entry.cy, entry.canvas);
     }
   }
 }
@@ -217,6 +219,8 @@ async function fetchOne(entry: ChunkEntry, nowMs: number): Promise<void> {
     const view = await getChunk(entry.dimensionId, entry.cx, entry.cy);
     entry.view = view;
     entry.canvas = paintChunk(view);
+    // 加载便保存：这块地形小图写进已探索地图记忆（同一块内容没变会按 hash 跳过）
+    rememberChunkTile(entry.dimensionId, entry.cx, entry.cy, entry.canvas);
     entry.state = "ready";
     entry.retryAt = 0;
     entry.readyPending = false;

@@ -18,7 +18,7 @@ import java.util.function.Function;
 
 // Implementation of OcEngineApiEngine.OcEngineApiRegistries: the class keyed
 // registry-of-registries the engine exposes. Keys are content interface Class objects
-// (OcEngineApiEntity.class, OcEngineApiInstruction.class, ...), values are the per kind
+// (OcEngineApiEntity.class, OcEngineApiBuilding.class, ...), values are the per kind
 // OcEngineApiRegistry instances. Backed by an Occ#map() like every engine state store, so
 // registry-of-registry changes are observable too.
 @Getter

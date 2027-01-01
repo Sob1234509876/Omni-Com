@@ -14,8 +14,9 @@ import java.util.List;
 
 // After portal: passive recovery, all arithmetic saturating: entity and building health and
 // shield regenerate up to their type maximums, anti bullet batteries recharge their power,
-// portal instances refill their flow budget and pipe instances refill theirs. Regeneration caps
-// at the type maximum, so no amount can push a value past its ceiling.
+// portal instances refill their flow budget and pipe instances (attached to the inventories of
+// loaded entities and buildings) refill theirs. Regeneration caps at the type maximum, so no
+// amount can push a value past its ceiling.
 public final class OcEngineRegenerationSystem implements OcEngineSimulationSystem {
 
     @Override
@@ -34,7 +35,7 @@ public final class OcEngineRegenerationSystem implements OcEngineSimulationSyste
                 for (OcEngineBuildingInstance building : OcEngineChunkAccess.buildingsIn(chunk)) {
                     regenerate(building);
                 }
-                for (var pipe : chunk.getPipes()) {
+                for (var pipe : OcEngineChunkAccess.pipesIn(chunk)) {
                     pipe.setFlow(OcEngineAmounts.min(
                             OcEngineAmounts.add(pipe.getFlow(), pipe.getType().getFlowRegenerationRate()),
                             pipe.getType().getMaxFlow()));

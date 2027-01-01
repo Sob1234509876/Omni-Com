@@ -86,7 +86,6 @@ class OcServerRestartRestoreTest {
             OcServerTestDaos.MapEntityDao entityDao,
             OcServerTestDaos.MapBuildingDao buildingDao,
             OcServerTestDaos.MapPortalDocDao portalDao,
-            OcServerTestDaos.MapInstructionDao instructionDao,
             OcServerFtpChunkDao chunkDao) {
             this.entityDao = entityDao;
             this.buildingDao = buildingDao;
@@ -108,7 +107,7 @@ class OcServerRestartRestoreTest {
                     new OcServerEventBusService.OcServerDimensionSnapshot(engine.getTick(), List.of()));
             this.engineService = new OcServerEngineService(engine, worldDao, entityDao, buildingDao,
                     portalDao,
-                    instructionDao, chunkDao, tilePalette, dirtyTracker, tickCollector,
+                    chunkDao, tilePalette, dirtyTracker, tickCollector,
                     new OcServerOrderFrameService(new OcServerPropertyComponent()), eventBus,
                     properties);
             engineService.afterPropertiesSet();
@@ -140,11 +139,10 @@ class OcServerRestartRestoreTest {
         var entityDao = new OcServerTestDaos.MapEntityDao();
         var buildingDao = new OcServerTestDaos.MapBuildingDao();
         var portalDao = new OcServerTestDaos.MapPortalDocDao();
-        var instructionDao = new OcServerTestDaos.MapInstructionDao();
         var chunkDao = memoryChunkDao();
 
         // run 1：落盘 hauler 文档
-        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         var dimension1 = run1.engine.dimensions().get(0);
         var haulerType = (OcEngineEntity) run1.engine.registryOf(io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity.class)
                 .get(OcServerTestContent.HAULER_ENTITY_KEY);
@@ -155,7 +153,7 @@ class OcServerRestartRestoreTest {
         assertTrue(entityDao.entities.containsKey(docId));
 
         // run 2：重启 → 区块加载恢复 → 身体铸出（消费登记 i_new → docId）
-        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         run2.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
         run2.engine.tick();
         assertEquals(1, countInChunk(run2, CHUNK_X, CHUNK_Y, OcServerTestContent.HAULER_ENTITY_KEY),
@@ -198,11 +196,10 @@ class OcServerRestartRestoreTest {
         var entityDao = new OcServerTestDaos.MapEntityDao();
         var buildingDao = new OcServerTestDaos.MapBuildingDao();
         var portalDao = new OcServerTestDaos.MapPortalDocDao();
-        var instructionDao = new OcServerTestDaos.MapInstructionDao();
         var chunkDao = memoryChunkDao();
 
         // run 1：落盘 hauler 文档
-        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         var dimension1 = run1.engine.dimensions().get(0);
         var haulerType = (OcEngineEntity) run1.engine.registryOf(io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity.class)
                 .get(OcServerTestContent.HAULER_ENTITY_KEY);
@@ -217,7 +214,7 @@ class OcServerRestartRestoreTest {
         assertNotNull(doc);
         doc.setHealth("not-a-number");
 
-        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         run2.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
         run2.engine.tick();
 
@@ -238,11 +235,10 @@ class OcServerRestartRestoreTest {
         var entityDao = new OcServerTestDaos.MapEntityDao();
         var buildingDao = new OcServerTestDaos.MapBuildingDao();
         var portalDao = new OcServerTestDaos.MapPortalDocDao();
-        var instructionDao = new OcServerTestDaos.MapInstructionDao();
         var chunkDao = memoryChunkDao();
 
         // run 1：原点区块 (0,0) 落盘 31 个插件类型实体（与现场等量）
-        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         var dimension1 = run1.engine.dimensions().get(0);
         var haulerType = (OcEngineEntity) run1.engine.registryOf(io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity.class)
                 .get(OcServerTestContent.HAULER_ENTITY_KEY);
@@ -254,7 +250,7 @@ class OcServerRestartRestoreTest {
         run1.engineService.saveOnce();
 
         // run 2：boot 式重启——原点区块被引擎 pin 住并自动恢复；推进 55 tick。
-        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         for (int i = 0; i < 55; i++) {
             // tickOnce = 生产 tick 循环（含 sweep / pushFrames / 保存管线），不能只 tick 引擎
             run2.engineService.tickOnce();
@@ -291,10 +287,9 @@ class OcServerRestartRestoreTest {
         var entityDao = new OcServerTestDaos.MapEntityDao();
         var buildingDao = new OcServerTestDaos.MapBuildingDao();
         var portalDao = new OcServerTestDaos.MapPortalDocDao();
-        var instructionDao = new OcServerTestDaos.MapInstructionDao();
         var chunkDao = memoryChunkDao();
 
-        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         var haulerType = (OcEngineEntity) run1.engine.registryOf(io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity.class)
                 .get(OcServerTestContent.HAULER_ENTITY_KEY);
         var hauler = OcEngineInstances.spawn(run1.engine, haulerType,
@@ -304,7 +299,7 @@ class OcServerRestartRestoreTest {
         var docId = OcServerEngineService.apiId(hauler.getId());
 
         // run 2：首次恢复铸出身体；身体死亡（无 remove 键、替换文档未落盘）→ 卸载重访
-        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         run2.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
         run2.engine.tick();
         var chunk = run2.engine.dimensions().get(0).loadChunk(CHUNK_X, CHUNK_Y);
@@ -339,11 +334,10 @@ class OcServerRestartRestoreTest {
         var entityDao = new OcServerTestDaos.MapEntityDao();
         var buildingDao = new OcServerTestDaos.MapBuildingDao();
         var portalDao = new OcServerTestDaos.MapPortalDocDao();
-        var instructionDao = new OcServerTestDaos.MapInstructionDao();
         var chunkDao = memoryChunkDao();
 
         // ---- run 1：世界状态构建并落盘 ----
-        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run1 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         var dimension = run1.engine.dimensions().get(0);
         var haulerType = (OcEngineEntity) run1.engine.registryOf(io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity.class)
                 .get(OcServerTestContent.HAULER_ENTITY_KEY);
@@ -363,7 +357,7 @@ class OcServerRestartRestoreTest {
                 "the warehouse document was persisted");
 
         // ---- run 2：重启（全新引擎，同一 Mongo）——区块加载后必须全部恢复 ----
-        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, instructionDao, chunkDao);
+        var run2 = new Run(worldDao, entityDao, buildingDao, portalDao, chunkDao);
         run2.engineService.chunkView(0L, CHUNK_X, CHUNK_Y);
         run2.engine.tick();
 

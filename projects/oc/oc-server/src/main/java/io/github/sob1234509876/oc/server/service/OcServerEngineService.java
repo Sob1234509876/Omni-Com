@@ -18,7 +18,6 @@ import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItem;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemStack;
-import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiItemTag;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortal;
 import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiPortalInstance;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiBuildRecipe;
@@ -28,8 +27,6 @@ import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiProduction
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiFactory;
 import io.github.sob1234509876.oc.engine.api.ancestor.OcEngineApiTypeAncestor;
 import io.github.sob1234509876.oc.engine.api.gt.production.OcEngineApiRecipe;
-import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
-import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstructionMode;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrderQueue;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiTrainOrder;
@@ -44,7 +41,6 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItem;
 import io.github.sob1234509876.oc.engine.gt.OcEngineItemStack;
-import io.github.sob1234509876.oc.engine.gt.OcEngineItemTag;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortal;
 import io.github.sob1234509876.oc.engine.gt.OcEnginePortalInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
@@ -56,7 +52,6 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilderInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineLoadOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineRecipe;
-import io.github.sob1234509876.oc.engine.instruction.OcEngineLogisticInstruction;
 import io.github.sob1234509876.oc.engine.order.OcEngineActionOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackMoveOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
@@ -88,8 +83,6 @@ import io.github.sob1234509876.oc.server.api.entity.OcServerApiEntityDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDoc;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortalDocDao;
 import io.github.sob1234509876.oc.server.api.entity.OcServerApiPortal;
-import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
-import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstructionDao;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiChunkMeta;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiDimension;
 import io.github.sob1234509876.oc.server.api.world.OcServerApiWorld;
@@ -135,15 +128,15 @@ import java.util.concurrent.TimeUnit;
 // snapshot the tick thread re-publishes at every afterTick scan — the dimension's live chunk
 // collection is the tick thread's (loaded and evicted inside engine.tick), and iterating it
 // from the save thread throws ConcurrentModificationException mid-save. REST threads only touch
-// the handoff surface: engine.submit/engine.register/engine.cancelInstruction stage into
-// concurrent queues the next tick drains, and reading the observable collections is safe
+// the handoff surface: engine.submit stages into a concurrent queue the next tick drains, and
+// reading the observable collections is safe
 // everywhere. The two deliberate engine-thread staging points reachable from REST are foreign
 // Runnable tasks: player spawn and the FTP-restored tile application (which now also re-stands
 // the chunk's persisted entities and buildings from Mongo after the tiles), both scheduled
 // through engine.submit so they run at a well defined point.
 //
-// Data flow. REST command → ownership/payload validation → engine task or instruction via handoff
-// queue → engine tick mutates observable collections → dirty tracker listeners serialize payloads
+// Data flow. REST command → ownership/payload validation → engine task via handoff queue →
+// engine tick mutates observable collections → dirty tracker listeners serialize payloads
 // into the dirty map (Mongo upsert semantics) and change lines into the tick collector → tick end
 // groups the lines into entity-update frames and pushes them through the event bus → the save
 // pass snapshots the dirty map, drains the removal keys and archives the tiles whose content no
@@ -158,7 +151,6 @@ import java.util.concurrent.TimeUnit;
 // - {"event":"portal-update","id":n,"typeName":..,"kind":"add|set|remove","dimensionId":n,
 //   "x":tx,"y":ty,"destinationDimensionId":n|null,"destinationX":n|null,"destinationY":n|null} —
 //   one frame per placed portal placement/destination change (OcServerApiPortal's field names).
-// - {"event":"instruction-update","name":..,"state":"registered"|"cancelled"}.
 // - {"event":"snapshot","dimensionId":n,"tick":n,"entities":[OcServerApiEntity...]} — the immediate
 //   answer to a subscribe frame (sent by the event bus through the snapshot supplier); the
 //   entity list covers the dimension's loaded chunks only.
@@ -268,9 +260,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     private OcServerApiPortalDocDao portalDao;
 
     @NonNull
-    private OcServerApiInstructionDao instructionDao;
-
-    @NonNull
     private OcServerFtpChunkDao chunkDao;
 
     @NonNull
@@ -304,7 +293,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     private Map<@NonNull Long, @NonNull Long> carriedPassengerHosts = new ConcurrentHashMap<>();
 
     // Inventory component api id to owning player id; populated when a host's claim covers its
-    // components (opening base spawn, claim()). The TRANSFER/LOAD/INSTRUCTION_SET source gate
+    // components (opening base spawn, claim()). The TRANSFER/LOAD source gate
     // validates straight off this map — inventories carry no back reference to a host player,
     // so the claim is registered per component instead of derived per command.
     @NonNull
@@ -482,10 +471,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     @NonNull
     private Map<@NonNull Long, @NonNull List<@NonNull Long>> hostInventories = new ConcurrentHashMap<>();
 
-    // Instruction name to owning player id; in-memory, re-derivable from the persisted docs.
-    @NonNull
-    private Map<@NonNull String, @NonNull Long> instructionOwners = new ConcurrentHashMap<>();
-
     // Players with an opening base task already staged, so double calls do not double stage.
     @NonNull
     private Set<@NonNull Long> openingBaseStaging = ConcurrentHashMap.newKeySet();
@@ -529,8 +514,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             worldDao.save(world);
             log.info("Created the default world document with seed {}", world.getSeed());
         }
-
-        restoreInstructions();
 
         // The placed gates are dimension level objects: no chunk restore ever brings them back,
         // so the service stands them up itself — but not here. The content types a gate
@@ -986,49 +969,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return Math.round(value * factor) / factor;
     }
 
-    private void restoreInstructions() {
-        for (var doc : instructionDao.findAll()) {
-            try {
-                engine.register(restoreInstruction(doc));
-                log.info("Restored the persisted instruction '{}'", doc.getName());
-            } catch (@NonNull RuntimeException e) {
-                // The engine instances the instruction references come back through the chunk load
-                // restore, which runs per chunk when its tiles arrive — at boot nothing is loaded
-                // yet, so an instruction whose inventories sit in an unloaded chunk is skipped
-                // here and re-registered by its owner with INSTRUCTION_SET.
-                log.warn("Skipped the persisted instruction '{}' ({}): {}", doc.getName(),
-                        doc.getSourceInventoryId(), e.getMessage());
-            }
-        }
-    }
-
-    // Translates a persisted instruction document back into a standing engine instruction.
-    @NonNull
-    public OcEngineLogisticInstruction restoreInstruction(@NonNull OcServerApiInstruction doc) {
-        var source = resolveInventory(doc.getSourceInventoryId());
-        var target = resolveInventory(doc.getTargetInventoryId());
-
-        if (source == null || target == null)
-            throw new IllegalStateException("the instruction's inventories are not loaded");
-
-        // The full lifecycle constructor keeps the persisted loops/intervalTicks alive across the
-        // restart; pre-lifecycle documents default to 0/0 (unlimited, unthrottled).
-        var instruction = new OcEngineLogisticInstruction(doc.getName(), (OcEngineInventoryInstance) source,
-                (OcEngineInventoryInstance) target,
-                OcGggBigIntegerNumber.of(new BigInteger(doc.getAmount())),
-                OcEngineApiInstructionMode.fromJson(doc.getMode()),
-                doc.getLoops(), doc.getIntervalTicks());
-
-        for (var tagName : doc.getItemWhiteList()) {
-            instruction.getEntityWhiteList().add(resolveItemTag(tagName));
-        }
-        for (var tagName : doc.getItemBlackList()) {
-            instruction.getEntityBlackList().add(resolveItemTag(tagName));
-        }
-
-        return instruction;
-    }
-
     // ---------- placed portal persistence ----------
 
     // Live gate api id to the portal document it was restored from (the portal twin of
@@ -1209,8 +1149,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // ---------- chunk instance restore ----------
 
     // The engine thread body of a chunk load, run after the staged tile application: translates
-    // the chunk's persisted documents back into live instances, the same document to engine
-    // shape restoreInstructions uses for the instruction registry. A reloaded chunk (eviction,
+    // the chunk's persisted documents back into live instances. A reloaded chunk (eviction,
     // restart) keeps its entities and buildings this way; the docs were queried on the view's
     // REST thread and are detached DTOs, so nothing here races a tick.
     //
@@ -1457,10 +1396,9 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // (move, attack move, attack, train, produce, build, load, unload, action, board, debark) are
     // offered straight onto the target instance's order queue — no engine-thread staging needed,
     // the queues are the concurrent-safe handoff surface. TRANSFER and PORTAL keep their staged
-    // tasks, the two instruction types keep the instruction registry path. Thread safe: only the
-    // handoff surface, the order queues and concurrent maps are touched. Returns the staged engine
-    // object — the offered order, the task or the instruction (null for a cancellation) — so
-    // callers and tests can see exactly what entered the engine. Throws OcServerCommandRejected
+    // tasks. Thread safe: only the handoff surface, the order queues and concurrent maps are
+    // touched. Returns the staged engine object — the offered order or the task — so callers and
+    // tests can see exactly what entered the engine. Throws OcServerCommandRejected
     // with the HTTP status the controller answers with.
     public Object submitCommand(@NonNull OcServerApiCommand command) {
         var issuer = String.valueOf(command.getPlayerId());
@@ -1658,7 +1596,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 var item = resolveItem(requireText(command.getRecipeName(), "recipeName"));
                 var amount = requireNatural(command.getAmount());
 
-                // The transfer instruction flow keeps its staged task path (retired task family
+                // The TRANSFER command keeps its staged task path (the retired task family
                 // deliberately excludes it).
                 yield (Object) new OcEngineTransferTask(issuer, engine.getTick(),
                         (OcEngineInventoryInstance) source, (OcEngineInventoryInstance) target,
@@ -1671,11 +1609,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 yield (Object) new OcEnginePortalTask(issuer, engine.getTick(), portal, entity);
             }
             case ENTER_PORTAL -> submitPortalEntry(command);
-            case INSTRUCTION_SET -> submitInstruction(command);
-            case INSTRUCTION_CANCEL -> {
-                cancelInstruction(command);
-                yield null;
-            }
             case PAUSE_ORDERS -> {
                 var queue = resolveQueue(command.getEntityId(), command.getComponentId(),
                         command.getPlayerId());
@@ -1698,8 +1631,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         if (staged instanceof OcEngineApiTask task)
             engine.submit(task);
-        else if (staged instanceof OcEngineApiInstruction instruction)
-            engine.register(instruction);
 
         return staged;
     }
@@ -2078,7 +2009,8 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         var missing = new ArrayList<String>();
 
         for (OcEngineApiItemStack stack : inputs) {
-            var needed = OcEngineAmounts.natural(stack.getAmount()).multiply(batches);
+            var needed = OcEngineAmounts.natural(stack.getAmount().get().orElseThrow())
+                    .multiply(batches);
             var available = OcEngineInventoryAccess.amountOf(input, stack.getType().getNameKey());
             var shortfall = OcEngineAmounts.subtractClamped(needed, available);
 
@@ -2214,7 +2146,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
 
         for (var stack : build.getRecipe().getInput()) {
             OcEngineInventoryAccess.put(build.getInput(), resolveItem(stack.getType().getNameKey()),
-                    OcEngineAmounts.natural(stack.getAmount()));
+                    OcEngineAmounts.natural(stack.getAmount().get().orElseThrow()));
         }
         var ghost = build.getBuilding();
         if (ghost.getChunk() != null) {
@@ -2254,48 +2186,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return dto;
     }
 
-    private OcEngineLogisticInstruction submitInstruction(@NonNull OcServerApiCommand command) {
-        var name = requireText(command.getInstructionName(), "instructionName");
-        var source = requireOwnedInventory(command.getSourceInventoryId(), command.getPlayerId());
-        var target = requireInventory(command.getTargetInventoryId());
-        var amount = requireNatural(command.getAmount());
-        var mode = parseMode(command.getInstructionMode());
-
-        if (command.getLoops() < 0 || command.getIntervalTicks() < 0)
-            throw OcServerCommandRejected.badRequest("loops and intervalTicks must not be negative");
-
-        var existingOwner = instructionOwners.get(name);
-
-        if (engine.getInstructions().containsKey(name) && existingOwner != null
-                && existingOwner != command.getPlayerId())
-            throw OcServerCommandRejected.forbidden("instruction '" + name + "' belongs to another player");
-
-        // The full lifecycle constructor: the command's loops/intervalTicks travel into the engine
-        // instruction and the persisted document, so a restart restores the same throttling.
-        var instruction = new OcEngineLogisticInstruction(name, (OcEngineInventoryInstance) source,
-                (OcEngineInventoryInstance) target, amount, mode,
-                command.getLoops(), command.getIntervalTicks());
-
-        for (var tagName : orEmpty(command.getItemTags())) {
-            instruction.getEntityWhiteList().add(resolveItemTag(tagName));
-        }
-
-        var doc = new OcServerApiInstruction();
-        doc.setName(name);
-        doc.setMode(mode.json());
-        doc.setSourceInventoryId(apiId(source.getId()));
-        doc.setTargetInventoryId(apiId(target.getId()));
-        doc.setItemWhiteList(orEmpty(command.getItemTags()));
-        doc.setItemBlackList(List.of());
-        doc.setAmount(decimal(amount));
-        doc.setLoops(command.getLoops());
-        doc.setIntervalTicks(command.getIntervalTicks());
-        instructionDao.save(doc);
-        instructionOwners.put(name, command.getPlayerId());
-        tickCollector.instructionChanged(name, "registered");
-        return instruction;
-    }
-
     // cancel-orders: the whole queue goes (current dropped, pending cleared). Refund and
     // demolition semantics per order family: a started build order refunds its consumed inputs
     // to the builder's input pack and demolishes the site body (cancel = demolish + refund); a
@@ -2304,34 +2194,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
     // materials; pending orders never started and simply clear.
     private void cancelEntityOrders(@NonNull OcEngineEntityInstance entity) {
         cancelQueue(OcEngineOrderQueue.engine(entity.getOrderQueue()));
-    }
-
-    private void cancelInstruction(@NonNull OcServerApiCommand command) {
-        var name = requireText(command.getInstructionName(), "instructionName");
-
-        if (!engine.getInstructions().containsKey(name))
-            throw OcServerCommandRejected.notFound("instruction '" + name + "' is not registered");
-
-        // Map.get is nullable even with a @NonNull value type; the owner is resolved (possibly
-        // from the persisted instruction) before the permission check below.
-        @Nullable Long owner = instructionOwners.get(name);
-
-        if (owner == null) {
-            // Restart lost the in-memory owner: fall back to the persisted source inventory's owner.
-            var doc = instructionDao.findById(name).orElse(null);
-            var sourceOwner = doc == null ? null : ownerOf(resolveInventory(doc.getSourceInventoryId()));
-            owner = sourceOwner instanceof OcEngineEntityInstance sourceEntity
-                    ? entityOwners.get(apiId(sourceEntity.getId()))
-                    : null;
-        }
-
-        if (owner == null || owner != command.getPlayerId())
-            throw OcServerCommandRejected.forbidden("instruction '" + name + "' belongs to another player");
-
-        engine.cancelInstruction(name);
-        instructionDao.deleteById(name);
-        instructionOwners.remove(name);
-        tickCollector.instructionChanged(name, "cancelled");
     }
 
     // ---------- opening base spawn ----------
@@ -2493,7 +2355,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             stockOpeningSupplies(warehouse);
         }
         // The warehouse floor is claimed for the base's owner: the stock is the player's opening
-        // estate, and the inventory gates (TRANSFER/LOAD/INSTRUCTION_SET sources) validate
+        // estate, and the inventory gates (TRANSFER/LOAD sources) validate
         // through the inventory claim.
         claimBuilding(apiId(warehouse.getId()), playerId, warehouse);
 
@@ -3670,7 +3532,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
         return inventory;
     }
 
-    // The source inventory gate of TRANSFER/LOAD/INSTRUCTION_SET: the inventory must carry an
+    // The source inventory gate of TRANSFER/LOAD: the inventory must carry an
     // inventory claim for the issuing player. Claims are registered when a host is claimed
     // (opening base spawn, claim()) and released when the host leaves the world, so an unclaimed
     // inventory — a foreign base's floor, a host that was never claimed — belongs to nobody and
@@ -3988,18 +3850,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
                 OcEngineTextures.DEFAULT_TEXTURE);
     }
 
-    // The item tag by name; a server-side placeholder keeps unknown tag names working.
-    @NonNull
-    private OcEngineItemTag resolveItemTag(@NonNull String name) {
-        var tag = engine.registryOf(OcEngineApiItemTag.class).get(name);
-
-        if (tag instanceof OcEngineItemTag concrete)
-            return concrete;
-
-        return new OcEngineItemTag(name, "Server-side placeholder for the tag " + name + ".", 0L,
-                OcEngineTextures.DEFAULT_TEXTURE);
-    }
-
     // The crafting recipe by name.
     @NonNull
     private OcEngineRecipe requireRecipe(String recipeName) {
@@ -4081,20 +3931,6 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             throw OcServerCommandRejected.badRequest("amount '" + text + "' is not a natural number");
 
         return OcGggBigIntegerNumber.of(value);
-    }
-
-    @NonNull
-    private OcEngineApiInstructionMode parseMode(String mode) {
-        try {
-            return OcEngineApiInstructionMode.fromJson(requireText(mode, "instructionMode"));
-        } catch (@NonNull IllegalArgumentException e) {
-            throw OcServerCommandRejected.badRequest("instructionMode '" + mode + "' is not a mode");
-        }
-    }
-
-    @NonNull
-    private List<@NonNull String> orEmpty(List<String> tags) {
-        return tags == null ? List.of() : tags;
     }
 
     // ---------- id and dimension plumbing ----------
@@ -4270,7 +4106,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             for (int i = 0; i < stacks.size() && i < INVENTORY_ITEMS_CAP; i++) {
                 var stack = stacks.get(i);
                 items.add(new OcServerApiEntity.ItemEntry(stack.getType().getNameKey(),
-                        decimal(stack.getAmount())));
+                        decimal(stack.getAmount().get().orElseThrow())));
             }
             summary.setItems(items);
             summary.setTruncated(stacks.size() > INVENTORY_ITEMS_CAP);
@@ -4324,7 +4160,7 @@ public class OcServerEngineService implements InitializingBean, DisposableBean, 
             var items = new ArrayList<OcServerApiEntity.ItemEntry>();
             for (var stack : inventory.getItems()) {
                 items.add(new OcServerApiEntity.ItemEntry(stack.getType().getNameKey(),
-                        decimal(stack.getAmount())));
+                        decimal(stack.getAmount().get().orElseThrow())));
             }
             doc.setItems(items);
             doc.setTruncated(false);

@@ -1,7 +1,6 @@
 package io.github.sob1234509876.oc.server.service;
 
 import io.github.sob1234509876.oc.server.api.entity.OcInstanceView;
-import io.github.sob1234509876.oc.server.api.instruction.OcServerApiInstruction;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayer;
 import io.github.sob1234509876.oc.server.api.player.OcServerApiPlayerEntity;
 import lombok.Data;
@@ -16,8 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// The read side the controllers delegate to: world bootstrap, chunk views, chunk entities, the
-// private player endpoint (which also stages player provisioning) and the player's instructions.
+// The read side the controllers delegate to: world bootstrap, chunk views, chunk entities and the
+// private player endpoint (which also stages player provisioning).
 // Errors follow the shared contract: status code plus description header, no JSON body.
 @Data
 @NoArgsConstructor
@@ -119,20 +118,6 @@ public class OcServerReadService {
         } catch (@NonNull OcServerCommandRejected e) {
             return error(e);
         }
-    }
-
-    // Every standing instruction the player claimed with INSTRUCTION_SET (in-memory ownership).
-    public ResponseEntity<@NonNull List<@NonNull OcServerApiInstruction>> getInstructions(@NonNull OcServerApiPlayer me) {
-        var out = new ArrayList<OcServerApiInstruction>();
-
-        for (var doc : ocServerEngineService.getInstructionDao().findAll()) {
-            var owner = ocServerEngineService.getInstructionOwners().get(doc.getName());
-
-            if (owner != null && owner == me.getId())
-                out.add(doc);
-        }
-
-        return ResponseEntity.ok(out);
     }
 
     // One owned entity's order queue snapshot: current order summary, progress, fraction, state

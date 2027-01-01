@@ -313,7 +313,7 @@ public class OcServerContentService {
         for (var stack : input) {
             out.add(new OcRegistryInput(
                     stack.getType().getNameKey(),
-                    OcServerEngineService.decimal(stack.getAmount())));
+                    OcServerEngineService.decimal(stack.getAmount().get().orElseThrow())));
         }
         return out;
     }

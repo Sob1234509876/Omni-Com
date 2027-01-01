@@ -10,6 +10,56 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 ## [Unreleased]
 
 ### Added
+- New `oc.engine.api.logistic` package with `OcEngineApiLogisticSystem`: a standalone
+  (non-inheriting) description of a standing logistics policy. It carries `getCreationTime()`,
+  `isEnabled()` (an order failure disables the system; deletion stays with the client),
+  `getContentVersion()` (bumped with the description so a listener can tell it has become
+  obsolete and remove itself) and `createOrder()` returning the `OcEngineApiOrder` the system
+  wants published. The engine pre-registers an empty name-keyed observable registry for it
+  (`getRegistries()` under `OcEngineApiLogisticSystem`, reachable through
+  `registryOf(OcEngineApiLogisticSystem.class)`); there is no concrete implementation, trigger
+  or listener machinery, commands or persistence yet.
+- Relationship colours on the minimap and in the world. The radar and travel map now colour
+  every unit dot and building marker by its relationship to the player: self = green,
+  friendly = yellow, neutral = grey, enemy = red. In the world, every non-self unit and
+  building is drawn with the same relationship colour overlaid on its sprite (plus its
+  turret), while the player's own units and buildings keep their original textures. The
+  overlay draws the sprite into an off-screen 128×128 canvas and fills the existing pixels with
+  the relationship colour (`source-atop`, 55% opacity), so transparency, outlines and shading
+  survive; results are cached per (sprite, colour) so zooming, rotating and frame animation
+  cost nothing extra. Self-owned objects are recognised by ownerId (which also covers the
+  player's neutral-team avatar and base buildings); other players in the player faction and
+  their owned neutral objects count as friendly, the undead team counts as hostile, and
+  unowned neutral or unknown teams count as neutral. Selection rings and turret-range rings
+  now use the same relationship colours. No server or protocol changes.
+- The camera can follow a unit. Selecting an entity shows a Follow toggle in its selection
+  panel entry, and F follows the first selected entity (F again stops it, or switches to a
+  different selected unit; with nothing selected and a follow active, F stops it). The
+  camera centre is pinned to the unit's interpolated display position every frame, so the
+  unit stays centred and moves smoothly; following works on any entity (not buildings or
+  portals) and never persists across worlds. Manual camera input ends the follow: keyboard
+  or edge-scroll panning, a radar click, the player locator, or the travel map's move-view /
+  waypoint jump. The travel map pauses the follow while open and resumes it on close
+  (unless one of its jumps already ended it); a followed unit dying, being removed or
+  leaving the dimension stops the follow automatically. A small top-centre badge shows who
+  is being followed with a × to stop, and the follower is cleared when leaving the world
+  page. No server or protocol changes.
+- The minimap remembers explored terrain. Every chunk the client loads has its 64×64 map
+  colour tile (the same 1px-per-tile canvas the radar already paints) saved to IndexedDB, and
+  the radar and travel map draw those saved tiles beneath the live chunks, so areas the player
+  passed through but that are no longer loaded — or were evicted from the chunk LRU — still
+  show their terrain. Saving is automatic ("save on load"): a chunk's tile is written when its
+  canvas is painted or repainted after texture colours settle, deduplicated by a pixel hash
+  and debounced into one IndexedDB transaction; a tile is write-once per session unless its
+  colours change. Loading is lazy: visible chunks are looked up in a small in-memory LRU
+  (1024 decoded tiles), missing tiles are read from IndexedDB through a capped queue at
+  limited concurrency, and live `ready` chunks overwrite the remembered layer so terrain
+  edits and texture changes win. Tiles are keyed by server + account + world + dimension +
+  chunk coordinates (per-account, per-world isolation; terrain only — entities, buildings,
+  portals and waypoints are never baked in). The travel map's sidebar gained a "Clear saved
+  map" action (with confirmation) that drops every saved tile for the current account,
+  server and world; failures (private mode, quota, no IndexedDB) silently fall back to the
+  live map. No server or protocol changes.
 - Fired bullets are now rendered by the client. The server pushes a per-tick `bullets` frame
   (one per dimension that has bullets, the full live set routed to that dimension's
   subscribers, plus repeated empty frames when the last one dies to clear the client's rows)
@@ -331,6 +381,30 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
   the frame's key — so a stale `running` lasts at most one poll.
 
 ### Changed
+- Item stack amounts are now observable. `OcEngineApiItemStack.getAmount()` returns
+  `OccObservableValue<@NonNull OcGggIntegerNumber>` and the write method `setAmount` is gone:
+  callers read `getAmount().get()` and write `getAmount().set(...)`, so every real quantity
+  change fires the stack value's set subscription even while the stack stays in the same
+  inventory slot. The inventory now follows both signals: it subscribes to each contained
+  stack's amount, recomputes `usedSpace` from the stacks before dispatching (so direct amount
+  writes keep `usedSpace` consistent too), and exposes a content version through
+  `OcEngineApiInventoryInstance.getContentVersion()` /
+  `subscribeOnContentChange(Runnable)` as a long counter (`OccObservableValue<Long>`), bumped
+  once per real content change — a stack entering, leaving or being replaced, or a quantity
+  changing — after `usedSpace` is in sync;
+  a listener may close its own subscription from inside the callback. `OcEngineInventoryAccess`
+  keeps enforcing non-negative amounts and capacity, but no longer writes `usedSpace` itself.
+  Persisted inventory documents and wire rows are unchanged (they still carry the decimal
+  amount string).
+- Pipes are no longer chunk fields. `OcEngineChunk` lost its `pipes` list and
+  `OcEngineApiChunk.getPipes()` is gone; a live pipe now hangs off the inventory whose output
+  side it feeds (`OcEngineInventoryInstance.pipes`, an observable list, excluded from the
+  inventory's `equals`/`hashCode`/`toString` because every pipe holds its output inventory —
+  including the list would recurse). Pipe flow regeneration and `OcEngine.snapshot()`'s
+  `pipe:<id>` render instructions now reach pipes by walking the inventories of the entities
+  and buildings standing in each loaded chunk (new `OcEngineChunkAccess.pipesIn`), and the
+  chunk LRU candidate test no longer treats pipes as chunk contents. No protocol or client
+  changes.
 - Projectile sprites are a quarter of their previous size. The five textured bullet SVGs in the
   test plugin have their `width`/`height` cut to one fourth (cannon-shell `16×32` → `4×8`,
   tank-shell `20×36` → `5×9`, sidearm-shell `12×28` → `3×7`, claw-swipe `32×32` → `8×8`,
@@ -2393,7 +2467,29 @@ version, **Sync** is a mid-version progress snapshot, **Final** closes a version
 - Repo housekeeping riding along: Gradle wrapper 8.13 → 8.14.8 and stale
   version-catalog entries (okhttp/cglib/math3/jocl/jsoup) removed.
 
-## Alpha 2.2 Final (2026-11-29)
+### Removed
+- The standing logistics instruction subsystem is gone. The `oc.engine.api.instruction`
+  package (`OcEngineApiInstruction`, `OcEngineApiInstructionMode`,
+  `OcEngineApiLogisticInstruction`), its engine implementation
+  (`OcEngineInstructionSystem`, `OcEngineLogisticInstruction`), the `OcEngine` instruction
+  registry and `register` / `cancelInstruction` handoff, and the `instructions` pipeline
+  phase were removed; `OcEngineApiEngine.getInstructions()` is gone and the pipeline now
+  ends at regeneration. On the server the `INSTRUCTION_SET` / `INSTRUCTION_CANCEL` commands,
+  their payload slots, `OcServerApiInstruction` documents and DAO,
+  `GET /private/oc/instructions`, the boot restore and the `instruction-update` WS frame
+  were deleted; the client lost the matching types, endpoint and event union member. No
+  instruction was ever persisted or issued on the live server (no
+  `ocServerApiInstruction` collection and zero instruction commands in the command log), so
+  no data migration is needed. Pipes (the inventory-owned `pipes` list, pipe flow
+  regeneration and `pipe:<id>` render instructions) are untouched; direct `TRANSFER`
+     command tasks and `OcEngineLogisticSystem` remain.
+- The stale extensionless root `readme` from the pre-OC era was deleted; its Alpha 1.0–1.2
+  notes already live in this file's Alpha 1.x sections, and README.md is now the single root
+  readme. The root README's module notes were refreshed for the current tree (no instruction
+  layer; the `OcEngineApiLogisticSystem` contract; the `oc` client plugin and the unified
+  Vite proxy), and it now links TODO.md.
+
+ ## Alpha 2.2 Final (2026-11-29)
 
 ### Added
 - New `projects/oc/oc-client` module: `OcTemplate` (the `FtpTemplate` shape) over

@@ -303,8 +303,8 @@ public class OcEngineInstances {
         return new OcEnginePipeInstance(engine.nextInstanceId(), type, output);
     }
 
-    // Copies one stack's item into a fresh live stack of the given amount; used by tasks and the
-    // instruction system so the source stack object is never shared between inventories.
+    // Copies one stack's item into a fresh live stack of the given amount; used by tasks so the
+    // source stack object is never shared between inventories.
     @NonNull
     public OcEngineItemStack stackOf(@NonNull OcEngineItem item,
             @NonNull OcGggIntegerNumber amount) {

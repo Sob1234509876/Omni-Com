@@ -64,13 +64,11 @@ class OcServerPortalPersistenceTest {
 
     // The stores that survive a restart.
     private record Stores(OcServerTestDaos.MapWorldDao world, OcServerTestDaos.MapEntityDao entities,
-            OcServerTestDaos.MapBuildingDao buildings, OcServerTestDaos.MapPortalDocDao portals,
-            OcServerTestDaos.MapInstructionDao instructions) {
+            OcServerTestDaos.MapBuildingDao buildings, OcServerTestDaos.MapPortalDocDao portals) {
 
         static Stores fresh() {
             return new Stores(new OcServerTestDaos.MapWorldDao(), new OcServerTestDaos.MapEntityDao(),
-                    new OcServerTestDaos.MapBuildingDao(), new OcServerTestDaos.MapPortalDocDao(),
-                    new OcServerTestDaos.MapInstructionDao());
+                    new OcServerTestDaos.MapBuildingDao(), new OcServerTestDaos.MapPortalDocDao());
         }
     }
 
@@ -256,7 +254,7 @@ class OcServerPortalPersistenceTest {
         var eventBus = new OcServerEventBusService(new ObjectMapper(), dimensionId ->
                 new OcServerEventBusService.OcServerDimensionSnapshot(engine.getTick(), List.of()));
         var service = new OcServerEngineService(engine, stores.world(), stores.entities(),
-                stores.buildings(), stores.portals(), stores.instructions(), new OcServerFtpChunkDao(),
+                stores.buildings(), stores.portals(), new OcServerFtpChunkDao(),
                 new OcServerTilePaletteService(), dirtyTracker, tickCollector, orderFrames, eventBus,
                 properties);
         service.afterPropertiesSet();

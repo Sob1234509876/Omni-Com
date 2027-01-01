@@ -2,6 +2,7 @@
 import { onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { gameCamera } from "../game/camera";
+import { stopFollow } from "../game/follow";
 import { drawRadar, radarToWorld } from "../game/radar";
 import { buildPlacing } from "../game/state";
 
@@ -45,6 +46,7 @@ function onClick(event: MouseEvent): void {
     SIZE,
     gameCamera,
   );
+  stopFollow(); // 点雷达 = 手动把视角挪走，退出跟随
   gameCamera.teleportTo(target.x, target.y);
 }
 

@@ -79,29 +79,4 @@ class OcEngineDeterminismTest {
         assertNotEquals(seedA, seedB, "the world seed must shape the generated world");
     }
 
-    @Test
-    @DisplayName("确定性：指令驱动的补给同样可重放")
-    void instructionDrivenRunsReplay() {
-        String first = instructionRun(9L);
-        assertEquals(first, instructionRun(9L));
-    }
-
-    private String instructionRun(long seed) {
-        OcEngine engine = new OcEngine(seed);
-        engine.init();
-        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
-        OcEngineEntity type = OcEngineTestSupport.entity("keeper");
-        OcEngineEntityInstance from = OcEngineInstances.spawn(engine, type, dimension, 4L, 4L);
-        OcEngineEntityInstance to = OcEngineInstances.spawn(engine, type, dimension, 8L, 4L);
-        var ore = OcEngineTestSupport.item("ore");
-        OcEngineInventoryAccess.put(from.getInventories().get(0), ore, OcEngineAmounts.natural(8L));
-        engine.register(OcEngineTestSupport.keepStocked("replay-stock",
-                (OcEngineInventoryInstance) from.getInventories().get(0),
-                (OcEngineInventoryInstance) to.getInventories().get(0), 5L));
-        for (int i = 0; i < 6; i++) {
-            engine.tick();
-        }
-        return engine.snapshot().stream().map(Object::toString).collect(Collectors.joining("\n"))
-                + "|targetOre=" + OcEngineInventoryAccess.amountOf(to.getInventories().get(0), "ore");
-    }
 }

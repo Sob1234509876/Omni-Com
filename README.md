@@ -12,9 +12,9 @@ whole collection is licensed under the GNU General Public License v3.0; see
 |---|---|
 | `projects/oc/oc-googology-library` | Googology number library: exact finite and transfinite quantities (`OcGgg*` API), ordinals, Bashicu matrix system and its extensions. |
 | `projects/oc/oc-collection-library` | Observable collections (`OccObservableList/Map/Set/Queue/Value`) with decorator implementations, subscription handles and unmodifiable views (factory `Occ`). |
-| `projects/oc/oc-engine-api` | The RTS engine contract: pure interfaces (`OcEngineApi*`), quantities typed as `OcGggNaturalNumber`, plus the `OcEngineApiInstruction` standing-policy layer. |
-| `projects/oc/oc-engine` | The engine implementation: deterministic single-threaded tick pipeline, the one-shot task family, the instruction system, and the algorithms ported from the pre-rewrite oc-rts-engine (A*, noise terrain, steering, combat, production). |
-| `projects/oc/oc-server-api` | The oc-server contract: player/world/entity/command/instruction DTOs and DAOs (`OcApi*` prefix). |
+| `projects/oc/oc-engine-api` | The RTS engine contract: pure interfaces (`OcEngineApi*`), quantities typed as `OcGggNaturalNumber`, and the `OcEngineApiLogisticSystem` policy contract (logistics systems are under construction). |
+| `projects/oc/oc-engine` | The engine implementation: deterministic single-threaded tick pipeline, the one-shot task family, the inventory/pipe foundation, and the algorithms ported from the pre-rewrite oc-rts-engine (A*, noise terrain, steering, combat, production). |
+| `projects/oc/oc-server-api` | The oc-server contract: player/world/entity/command DTOs and DAOs (`OcApi*` prefix). |
 | `projects/oc/oc-server` | The game server (2.x): Spring Boot on port 8082 hosting oc-engine — REST bootstrap/chunk/entities/command, WebSocket event bus with dimension interest, MongoDB persistence and FTP chunk-tile blobs, OSA JWT authentication (modeled on osc-server). |
 | `projects/osa/osa-api` | OSA contract: user/avatar DTOs and DAO interfaces (`OsaApi*` prefix). |
 | `projects/osa/osa-server` | Authorization and user database server: Spring Boot, JWT (Ed25519 + JWKS), MongoDB, mail-verified registration, avatar storage via OSFTP. |
@@ -24,7 +24,7 @@ whole collection is licensed under the GNU General Public License v3.0; see
 | `projects/osc/osc-client` | OSC client library: `OscTemplate` (all REST endpoints) plus the `OscTemplateEventBus` WebSocket client with reconnect. |
 | `projects/oc/oc-plugin-test` | Test game content plugin: the classic content plus extra units and buildings, with a single-process dev launcher (`run` task) hosting OSA, OSC and OC in one JVM. |
 | `projects/osftp/osftp-library` | Light-weight FTP client library (`FtpTemplate`), used by OSA and oc-server to store avatars and chunk tiles. |
-| `web-client` | Vue 3 + Vite browser client: a plugin-registry shell with the `osa` and `osc` plugins (Pinia, vue-router hash mode, vue-i18n, design tokens in `tokens.css`). |
+| `web-client` | Vue 3 + Vite browser client: a plugin-registry shell with the `oc`, `osa` and `osc` plugins (Pinia, vue-router hash mode, vue-i18n, design tokens in `tokens.css`). |
 
 Root package convention: `io.github.sob1234509876.<family>...`; every Java module is a
 JPMS module on Java 17. Versioning is `N.Ma` (e.g. `2.1a`).
@@ -50,8 +50,9 @@ gradlew test
 ```
 
 For the web client alone: `cd web-client && pnpm install && pnpm dev` (Vite proxies
-`/anonymous`, `/public`, `/private`, `/.well-known` to `localhost:8080` and `/osc-api`
-to `localhost:8081`).
+`/anonymous`, `/public`, `/private`, `/.well-known`, `/osc-api` and `/oc-api` to
+`localhost:8080`, the default single-process dev launcher; see `web-client/vite.config.ts`
+for the two-process variant).
 
 ## Documentation
 
@@ -62,6 +63,7 @@ to `localhost:8081`).
 - `documents/` — bilingual design documents (`Human/` for the cardinals, ordinals,
   set theory and the vanilla plugin; `AI/bms/` for the pinned Bashicu matrix reference).
 - `documents/Human/Ordinals.md` — the reference that `RelativePath` resolves against.
+- [TODO.md](TODO.md) — the open work list for the logistics system currently being built.
 
 ## 历史（中文摘要）
 

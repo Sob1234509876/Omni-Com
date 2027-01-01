@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { readJwt } from "../../../shared/auth/jwt";
+import { readJwtSub } from "../../../shared/auth/jwt";
 import { WAYPOINT_LIMIT, WAYPOINT_NAME_MAX_CHARS } from "./constants";
 
 /**
@@ -35,29 +35,9 @@ export const waypoints = ref<OcWaypoint[]>([]);
 /** 当前已加载的存储键（null = 尚未读过；账号变化后由 ensureWaypointsLoaded 重读） */
 let loadedKey: string | null = null;
 
-/** JWT payload 的 sub（OSA 登录用户标识）；解不出 = null */
-function jwtSub(): string | null {
-  const jwt = readJwt();
-  if (jwt === "") return null;
-  const parts = jwt.split(".");
-  const payload = parts[1];
-  if (parts.length !== 3 || payload === undefined) return null;
-  const normalized = payload.replaceAll("-", "+").replaceAll("_", "/");
-  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-  try {
-    const claims: unknown = JSON.parse(window.atob(padded));
-    const sub = (claims as { sub?: unknown }).sub;
-    if (typeof sub === "string" && sub !== "") return sub;
-    if (typeof sub === "number") return String(sub);
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 /** 当前账号的存储键：登录 = 前缀 + "." + sub；未登录 = 公共键 */
 function storageKey(): string {
-  const sub = jwtSub();
+  const sub = readJwtSub();
   return sub === null ? STORAGE_PREFIX : `${STORAGE_PREFIX}.${sub}`;
 }
 

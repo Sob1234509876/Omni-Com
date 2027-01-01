@@ -13,12 +13,10 @@ import lombok.NonNull;
 import java.util.ArrayList;
 import java.util.List;
 
-// After order progress: executes the movement-of-goods transfer tasks (the internal mechanism the
-// standing instruction system issues its replenishments with; entity cargo and location pickups
-// are order queue concerns now, see OcEngineOrderProgressSystem). Transfers respect both the
-// source's stock and the target's free space, so an overfilled request moves what actually fits;
-// the task is marked done either way, which is the signal the instruction system watches for its
-// in-flight accounting.
+// After order progress: executes the movement-of-goods transfer tasks (the TRANSFER command's
+// staged tasks; entity cargo and location pickups are order queue concerns now, see
+// OcEngineOrderProgressSystem). Transfers respect both the source's stock and the target's free
+// space, so an overfilled request moves what actually fits; the task is marked done either way.
 //
 // Pipe instances are recharged by the regeneration system right after this phase, like portals:
 // the API pipe exposes only its output side, so the engine defines no automatic pipe routing.
@@ -51,7 +49,8 @@ public final class OcEngineLogisticSystem implements OcEngineSimulationSystem {
         OcGggIntegerNumber available = OcEngineInventoryAccess.amountOf(task.getSource(), itemName);
         OcGggIntegerNumber free = OcEngineInventoryAccess.freeSpace(task.getTarget());
         OcGggIntegerNumber amount = OcEngineAmounts.min(
-                OcEngineAmounts.min(OcEngineAmounts.natural(stack.getAmount()), available), free);
+                OcEngineAmounts.min(OcEngineAmounts.natural(
+                        stack.getAmount().get().orElseThrow()), available), free);
         OcGggIntegerNumber taken = OcEngineInventoryAccess.take(task.getSource(), itemName, amount);
         OcEngineInventoryAccess.put(task.getTarget(), stack.getType(), taken);
         task.setDone(true);

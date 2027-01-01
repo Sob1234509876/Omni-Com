@@ -61,6 +61,20 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         limitReached: "路标已达上限（64 条），请先删除一些",
         nameRequired: "请先输入路标名称",
         created: "路标「{name}」已创建",
+        clearMap: "清空地图记忆",
+        clearMapTitle: "清空地图记忆",
+        clearMapHint: "删除本账号保存在本浏览器里的已探索地图图片（加载过的区块）",
+        clearMapConfirm:
+          "将删除当前账号在本服务器、当前世界已保存的全部已探索地图（所有维度）。已加载的区块仍会正常显示，但离开后不再保留；此操作不可撤销，确定继续？",
+        clearMapDone: "已清空已保存的探索地图（{count} 块）",
+      },
+      follow: {
+        badge: "跟随：{name}",
+        hint: "移动视角 / F 取消",
+        button: "跟随",
+        buttonActive: "停止跟随",
+        stop: "停止跟随",
+        noSelection: "先选中一个单位，再按 F 跟随",
       },
       creative: {
         title: "创造模式",
@@ -255,6 +269,20 @@ export const ocMessages: Record<"zh-CN" | "en-US", object> = {
         limitReached: "Waypoint limit reached (64) — delete some first",
         nameRequired: "Enter a waypoint name first",
         created: 'Waypoint "{name}" created',
+        clearMap: "Clear saved map",
+        clearMapTitle: "Clear saved map",
+        clearMapHint: "Delete the explored map tiles this account saved in this browser",
+        clearMapConfirm:
+          "This deletes every saved explored map tile of this account on this server and world (all dimensions). Loaded chunks still render live, but they will not be remembered after you leave. This cannot be undone — continue?",
+        clearMapDone: "Cleared the saved explored map ({count} tiles)",
+      },
+      follow: {
+        badge: "Following: {name}",
+        hint: "Pan the view or press F to stop",
+        button: "Follow",
+        buttonActive: "Stop",
+        stop: "Stop following",
+        noSelection: "Select a unit first, then press F to follow it",
       },
       creative: {
         title: "Creative",

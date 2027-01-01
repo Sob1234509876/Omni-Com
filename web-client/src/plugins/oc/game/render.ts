@@ -5,6 +5,7 @@ import { tileOf, DEFAULT_FOOTPRINT } from "./input";
 import * as interp from "./interp";
 import * as flow from "./flow";
 import * as chunks from "./chunks";
+import { stopFollow, updateFollow } from "./follow";
 import { drawEntity, drawBuilding, drawSelectionRing, drawTurret } from "./sprites";
 import {
   buildings,
@@ -14,8 +15,8 @@ import {
   entities,
   componentOrderSnapshots,
   orderSnapshots,
-  playerId,
   portals,
+  selfOwnerId,
   selectedIds,
 } from "./state";
 import { creativePlacing } from "./creative";
@@ -31,7 +32,8 @@ import {
   PORTAL_FLOW_COLOR,
   CAPACITY_BAR_COLOR,
   PORTAL_FOOTPRINT,
-  teamColorOf,
+  sideColorOf,
+  sideTintOf,
   turretVisible,
   TURRET_RANGE_LINE_ALPHA,
   TURRET_RANGE_LINE_WIDTH_PX,
@@ -171,7 +173,11 @@ export class GameRenderer {
       this.height,
       this.input.inside,
     );
-    this.camera.panByInput(dx * boost + edge.dx, dy * boost + edge.dy, dtSec);
+    const panX = dx * boost + edge.dx;
+    const panY = dy * boost + edge.dy;
+    // 跟随中只要手动平移（键盘/贴边滚动）就退出跟随，把视角控制权交还给玩家
+    if (panX !== 0 || panY !== 0) stopFollow();
+    this.camera.panByInput(panX, panY, dtSec);
 
     /* 插值（位置 + 车体/炮塔朝向） */
     for (const entity of entities.values()) {
@@ -183,6 +189,9 @@ export class GameRenderer {
         interp.tick(building.id, now);
       }
     }
+
+    /* 视角跟随：实体显示位置（已完成本帧插值）就是镜头中心；手动平移在上面已取消跟随 */
+    updateFollow();
 
     /* 视野区块保障 + 定期 LRU */
     const halfW = this.width / 2 / this.camera.tileSize;
@@ -282,7 +291,7 @@ export class GameRenderer {
   private drawBuildings(ctx: CanvasRenderingContext2D, now: number): void {
     const dimension = currentDimensionId.value;
     const ts = this.camera.tileSize;
-    const accent = this.accent();
+    const self = selfOwnerId();
     for (const building of buildings.values()) {
       if (building.dimensionId !== dimension) continue;
       const sx = this.camera.worldToScreenX(building.x, this.width);
@@ -293,8 +302,10 @@ export class GameRenderer {
         sx <= this.width &&
         sy <= this.height;
       if (!visible) continue;
-      // #10 选中描边用所属阵营色（行上无 team 时按签署玩家推导），未知阵营回退 accent
+      // #12 关系色：选中描边 = 关系色；非我方建筑默认渲染叠染关系色（我方保持原贴图）
       const selected = selectedIds.value.includes(building.id);
+      const sideColor = sideColorOf(building, self);
+      const tint = sideTintOf(building, self);
       // 施工中的建筑（isBuilding 幽灵楼）半透明绘制：可辨识的脚手架观感，
       // 完工转正后恢复正常不透明
       const ghost = building.isBuilding;
@@ -305,7 +316,8 @@ export class GameRenderer {
         sx,
         sy,
         ts,
-        selected ? (teamColorOf(building, playerId.value) ?? accent) : null,
+        selected ? sideColor : null,
+        tint,
       );
       // #3 炮塔：带炮塔建筑（turret-post）在底座之上叠炮塔，朝向取 interp 的显示值
       // （最短弧插值 + 转速预测），中心 = footprint 中心，炮塔盒边长 = 短边 × 0.95
@@ -320,6 +332,7 @@ export class GameRenderer {
           turret,
           Math.min(building.width, building.height) * ts * 0.95,
           capsOfType(building.typeName).turretTextureUrl,
+          tint,
         );
       }
       if (ghost) ctx.globalAlpha = 1;
@@ -440,7 +453,7 @@ export class GameRenderer {
   private drawEntities(ctx: CanvasRenderingContext2D, now: number): void {
     const dimension = currentDimensionId.value;
     const ts = this.camera.tileSize;
-    const accent = this.accent();
+    const self = selfOwnerId();
     for (const entity of entities.values()) {
       if (entity.dimensionId !== dimension) continue;
       // #2 旋转：优先用 interp 的显示旋转（最短弧插值 + 转速预测），缺席回退实体 rotation
@@ -450,15 +463,17 @@ export class GameRenderer {
       const sy = this.camera.worldToScreenY(display.y, this.height);
       const cull = Math.max(entity.radius * ts, ts) * 2;
       if (sx < -cull || sx > this.width + cull || sy < -cull || sy > this.height + cull) continue;
-      drawEntity(ctx, { ...entity, rotation }, sx, sy, ts, now);
-      // #10 选中圈按阵营着色（undead 系红、玩家阵营绿、未知回退 accent）
+      // #12 关系色：非我方单位默认渲染叠染关系色（我方保持原贴图）；选中圈同色
+      const sideColor = sideColorOf(entity, self);
+      const tint = sideTintOf(entity, self);
+      drawEntity(ctx, { ...entity, rotation }, sx, sy, ts, now, tint);
       if (selectedIds.value.includes(entity.id)) {
         drawSelectionRing(
           ctx,
           sx,
           sy,
           entity.radius * ts * 1.15,
-          teamColorOf(entity, playerId.value) ?? accent,
+          sideColor,
         );
       }
       // #3 炮塔：坦克等带炮塔单位在车体之上叠炮塔，朝向取 interp 的显示值（车体贴图
@@ -472,6 +487,7 @@ export class GameRenderer {
           turret,
           entity.radius * ts * 2.4,
           capsOfType(entity.typeName).turretTextureUrl,
+          tint,
         );
       }
       // #11 血条/盾条贴在脚下；宽度 = 直径×1.5（钳最小 18px）
@@ -567,7 +583,7 @@ export class GameRenderer {
   private drawTurretRanges(ctx: CanvasRenderingContext2D): void {
     const dimension = currentDimensionId.value;
     const ts = this.camera.tileSize;
-    const accent = this.accent();
+    const self = selfOwnerId();
     for (const id of selectedIds.value) {
       const entity = entities.get(id);
       const building = entity === undefined ? buildings.get(id) : undefined;
@@ -590,7 +606,7 @@ export class GameRenderer {
         0,
         Math.PI * 2,
       );
-      ctx.strokeStyle = withAlpha(teamColorOf(unit, playerId.value) ?? accent, TURRET_RANGE_LINE_ALPHA);
+      ctx.strokeStyle = withAlpha(sideColorOf(unit, self), TURRET_RANGE_LINE_ALPHA);
       ctx.lineWidth = TURRET_RANGE_LINE_WIDTH_PX;
       ctx.stroke();
     }

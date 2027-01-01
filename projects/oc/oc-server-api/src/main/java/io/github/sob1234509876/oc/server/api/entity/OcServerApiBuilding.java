@@ -87,7 +87,7 @@ public class OcServerApiBuilding implements OcInstanceView {
     private List<OcServerApiEntity.Portal> portals;
     // The player whose builder raised the building (the opening warehouse: its base's owner).
     // Null while nobody owns it. Persisted, so a restored building answers the inventory
-    // ownership gates (TRANSFER source, LOAD source, INSTRUCTION_SET) for its owner again.
+    // ownership gates (TRANSFER source, LOAD source) for its owner again.
     @Nullable
     private Long ownerId;
 

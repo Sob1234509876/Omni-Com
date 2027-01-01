@@ -10,8 +10,7 @@ import lombok.ToString;
 
 // Move the stack's amount of its item from source to target. The logistic system executes it in
 // the logistic phase, transferring up to what the source holds and the target can still store,
-// then marks the task done — which is what the instruction system watches for its in-flight
-// accounting.
+// then marks the task done.
 @Getter
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
@@ -26,7 +25,7 @@ public class OcEngineTransferTask extends OcEngineAbstractTask {
     @NonNull
     private final OcEngineItemStack stack;
 
-    // Set by the logistic system when the transfer attempt ran; watched by the instruction system.
+    // Set by the logistic system when the transfer attempt ran.
     @Setter
     @EqualsAndHashCode.Exclude
     private boolean done;

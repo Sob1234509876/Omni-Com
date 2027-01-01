@@ -227,10 +227,10 @@ class OcTestContentFeedbackTest {
         var costs = recipe.getInput();
         assertEquals(2, costs.size());
         assertEquals(OcEngine.IRON_INGOT_ITEM_KEY, costs.get(0).getType().getNameKey());
-        assertEquals(0, OcEngineAmounts.natural(costs.get(0).getAmount())
+        assertEquals(0, OcEngineAmounts.natural(costs.get(0).getAmount().get().orElseThrow())
                 .compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(20L))));
         assertEquals(OcEngine.IRON_ORE_ITEM_KEY, costs.get(1).getType().getNameKey());
-        assertEquals(0, OcEngineAmounts.natural(costs.get(1).getAmount())
+        assertEquals(0, OcEngineAmounts.natural(costs.get(1).getAmount().get().orElseThrow())
                 .compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(20L))));
         // The site reserves the gate's own footprint.
         var output = recipe.getOutput();

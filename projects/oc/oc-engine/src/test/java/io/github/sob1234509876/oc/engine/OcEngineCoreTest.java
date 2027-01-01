@@ -1,9 +1,8 @@
 package io.github.sob1234509876.oc.engine;
 
-import io.github.sob1234509876.oc.engine.api.OcEngineApiRegistry;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiTileInstance;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntity;
-import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
+import io.github.sob1234509876.oc.engine.api.logistic.OcEngineApiLogisticSystem;
 import io.github.sob1234509876.oc.engine.api.order.OcEngineApiOrder;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiSingleColorRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiEmptyTask;
@@ -12,7 +11,6 @@ import io.github.sob1234509876.oc.engine.gt.OcEngineEntity;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.team.OcEngineTeams;
-import io.github.sob1234509876.oc.engine.instruction.OcEngineLogisticInstruction;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineMoveOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineOrderQueue;
@@ -53,8 +51,8 @@ class OcEngineCoreTest {
     }
 
     @Test
-    @DisplayName("注册表：getByClass 命中预登记内容注册表，getInstructions 默认方法走通")
-    void registriesExposeContentKindsAndInstructions() {
+    @DisplayName("注册表：getByClass 命中预登记内容注册表，logisticSystem 注册表已就绪")
+    void registriesExposeContentKinds() {
         OcEngine engine = OcEngineTestSupport.engine(2L);
         var entities = engine.getRegistries().getByClass(OcEngineApiEntity.class);
         assertTrue(entities.isPresent());
@@ -64,11 +62,10 @@ class OcEngineCoreTest {
         // own entry makes three.
         assertEquals(3, engine.registryOf(OcEngineApiEntity.class).size());
 
-        OcEngineApiRegistry<OcEngineApiInstruction> instructions = engine.getInstructions();
-        assertSame(engine.registryOf(OcEngineApiInstruction.class), instructions);
-
-        OcEngine cold = new OcEngine(1L);
-        assertThrows(IllegalStateException.class, cold::getInstructions);
+        var logisticSystems = engine.registryOf(OcEngineApiLogisticSystem.class);
+        assertSame(logisticSystems,
+                engine.getRegistries().getByClass(OcEngineApiLogisticSystem.class).orElseThrow());
+        assertTrue(logisticSystems.isEmpty(), "a fresh engine registers no logistic systems");
     }
 
     @Test
@@ -206,46 +203,6 @@ class OcEngineCoreTest {
         engine.tick();
         engine.tick();
         assertEquals(before + 2, dimension.getTime());
-    }
-
-    @Test
-    @DisplayName("指令交接：register/cancelInstruction 经 ConcurrentLinkedQueue 在 tick 生效")
-    void instructionHandoffAppliesAtTickStart() {
-        OcEngine engine = OcEngineTestSupport.engine(8L);
-        OcEngineDimension dimension = OcEngineTestSupport.dimension(engine);
-        OcEngineEntityInstance holder = OcEngineInstances.spawn(engine,
-                OcEngineTestSupport.entity("holder"), dimension, 4, 4);
-        OcEngineInventoryInstance source =
-                (OcEngineInventoryInstance) holder.getInventories().get(0);
-        OcEngineInventoryInstance target =
-                (OcEngineInventoryInstance) holder.getInventories().get(0);
-        OcEngineLogisticInstruction instruction =
-                OcEngineTestSupport.keepStocked("stock", source, target, 0L);
-        engine.register(instruction);
-        assertTrue(engine.getInstructions().isEmpty(), "registration waits for the tick");
-        engine.tick();
-        assertSame(instruction, engine.getInstructions().get("stock"));
-        engine.cancelInstruction("stock");
-        engine.tick();
-        assertFalse(engine.getInstructions().containsKey("stock"));
-    }
-
-    @Test
-    @DisplayName("非指令对象注册被拒绝，避免无名字的常驻策略进入注册表")
-    void registeringAnUnnamedInstructionIsRejected() {
-        OcEngine engine = OcEngineTestSupport.engine(9L);
-        engine.register(new OcEngineApiInstruction() {
-            @Override
-            public int getLoops() {
-                return 0;
-            }
-
-            @Override
-            public long getIntervalTicks() {
-                return 0L;
-            }
-        });
-        assertThrows(IllegalArgumentException.class, engine::tick);
     }
 
     @Test

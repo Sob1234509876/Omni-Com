@@ -1,7 +1,8 @@
 import type { Camera } from "./camera";
 import { readyChunk, readyKeys, refreshPendingMapColors } from "./chunks";
-import { CHUNK_TILES, COMBAT_TYPES, ENGINEER_TYPES, HOSTILE_TYPES, RADAR_RADIUS_TILES } from "./constants";
-import { entities, buildings, currentDimensionId, portals } from "./state";
+import { CHUNK_TILES, RADAR_RADIUS_TILES, sideColorOf } from "./constants";
+import { rememberedTile } from "./mapTiles";
+import { entities, buildings, currentDimensionId, portals, selfOwnerId } from "./state";
 import { waypointsInDimension } from "./waypoints";
 
 /**
@@ -11,8 +12,9 @@ import { waypointsInDimension } from "./waypoints";
  *   或 renders/palette 色），逐区块一次 drawImage 缩放贴上，不逐像素取色；之后罩一层
  *   半透明黑（terrainDim）压暗，让实体点、路标点、视野框在地块色上仍然清楚；
  * - 已加载 chunk 网格：淡色描边方块；
- * - 实体点：己方/普通 = --oc-accent，敌对 = 红，战斗/工程类型再做色相微调；
- * - 建筑点：稍大暗块；路标点：路标色圆点 + 白描边（大地图另画名称标签）；
+ * - 实体点与建筑点：按与玩家的关系着色（#12）——我方绿、友方黄、中立方灰、敌对方红
+ *   （关系判定见 constants.sideOf；小地图点不区分单位类型）；
+ * - 传送门点：--oc-accent；路标点：路标色圆点 + 白描边（大地图另画名称标签）；
  * - 视野矩形框：白描边（主视口按 camera.tileSize 换算成瓦片）。
  * 小雷达以相机为中心、半径固定 RADAR_RADIUS_TILES；旅行地图经 options 换中心与半径
  * （滚轮缩放/拖拽平移）。颜色经参数注入（canvas 里读不到 CSS 变量）。
@@ -86,6 +88,22 @@ export function drawRadar(
   // 平滑平均，接近「该区域内多瓦片的平均色」观感），再罩半透明黑压暗
   const dimension = currentDimensionId.value;
   const chunkPx = CHUNK_TILES * pxPerTile;
+  // 已探索地图记忆：把当前视野内已存过的地形小图先铺在底层（走过但当前没加载的区域也能
+  // 看到）。实时 ready 区块随后覆盖在上面，所以地形/贴图变化仍以实时数据为准；正在加载
+  // 或暂时缺失的区块也能被旧图先垫上，减少空洞。没有缓存到的块由 mapTiles 异步取，下一帧
+  // 重画时出现。
+  const rememberMinCx = Math.floor((center.x - radiusTiles) / CHUNK_TILES);
+  const rememberMaxCx = Math.floor((center.x + radiusTiles) / CHUNK_TILES);
+  const rememberMinCy = Math.floor((center.y - radiusTiles) / CHUNK_TILES);
+  const rememberMaxCy = Math.floor((center.y + radiusTiles) / CHUNK_TILES);
+  for (let cy = rememberMinCy; cy <= rememberMaxCy; cy++) {
+    for (let cx = rememberMinCx; cx <= rememberMaxCx; cx++) {
+      const image = rememberedTile(dimension, cx, cy);
+      if (image !== null) {
+        ctx.drawImage(image, toX(cx * CHUNK_TILES), toY(cy * CHUNK_TILES), chunkPx, chunkPx);
+      }
+    }
+  }
   const chunksInView = readyKeys(dimension);
   for (const { cx, cy } of chunksInView) {
     const entry = readyChunk(dimension, cx, cy);
@@ -102,19 +120,22 @@ export function drawRadar(
     ctx.strokeRect(toX(cx * CHUNK_TILES), toY(cy * CHUNK_TILES), chunkPx, chunkPx);
   }
 
-  // 建筑点（暗块）
-  ctx.fillStyle = "rgba(200, 190, 150, 0.7)";
+  // 建筑点：按与玩家的关系着色（我方绿 / 友方黄 / 中立方灰 / 敌对方红）
+  const self = selfOwnerId();
+  ctx.globalAlpha = 0.85;
   for (const building of buildings.values()) {
     if (building.dimensionId !== dimension) continue;
     const w = Math.max(2, building.width * pxPerTile);
     const h = Math.max(2, building.height * pxPerTile);
+    ctx.fillStyle = sideColorOf(building, self);
     ctx.fillRect(toX(building.x), toY(building.y), w, h);
   }
+  ctx.globalAlpha = 1;
 
-  // 实体点（类型微调色 + 敌对红）
+  // 实体点：按与玩家的关系着色（我方绿 / 友方黄 / 中立方灰 / 敌对方红）
   for (const entity of entities.values()) {
     if (entity.dimensionId !== dimension) continue;
-    ctx.fillStyle = dotColor(entity.typeName, accent);
+    ctx.fillStyle = sideColorOf(entity, self);
     ctx.beginPath();
     ctx.arc(toX(entity.x), toY(entity.y), 2, 0, Math.PI * 2);
     ctx.fill();
@@ -167,11 +188,4 @@ export function drawRadar(
   // 材质平均色的就绪探测：贴图晚于首画就绪时，这里（200ms 重画周期、内部限频 1s）
   // 顺带把已 ready 区块的离屏 canvas 重画换色，雷达与旅行地图随下一帧自动更新
   refreshPendingMapColors(performance.now());
-}
-
-function dotColor(typeName: string, accent: string): string {
-  if (HOSTILE_TYPES.has(typeName)) return "#e05050";
-  if (COMBAT_TYPES.has(typeName)) return "#8ab4ff";
-  if (ENGINEER_TYPES.has(typeName)) return accent;
-  return "#c8c8d0";
 }

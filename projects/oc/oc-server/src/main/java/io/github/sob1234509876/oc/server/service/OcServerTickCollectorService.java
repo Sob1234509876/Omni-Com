@@ -14,14 +14,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 // The broadcast-frame collector: dimension-less frames that carry no entity rows —
-// chunk-loaded notifications, portal placements and instruction lifecycle. (The former
+// chunk-loaded notifications and portal placements. (The former
 // per-tick change lines were retired with the entity-update frame: position/facing and detail
 // changes alike travel as entity-changed ids, assembled in OcServerEngineService.pushFrames
 // from the dirty tracker's per-tick diff, and the client pulls the rows by id.)
 //
 // Written from the engine/scheduler thread (dirty tracker listeners) and from REST threads
-// (instruction lifecycle frames), drained by the scheduler thread — hence the concurrent
-// broadcast queue.
+// (portal lifecycle frames), drained by the scheduler thread — hence the concurrent broadcast
+// queue.
 //
 // Portal update frame: one frame per placed portal placement/destination change (每个门一帧，
 // 不挤 entity-update——该帧已退役，门帧仍独立)。
@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 @NoArgsConstructor
 public class OcServerTickCollectorService {
 
-    // Chunk-loaded and instruction-update frames waiting to be pushed; dimension-less broadcasts.
+    // Chunk-loaded and portal-update frames waiting to be pushed; dimension-less broadcasts.
     @NonNull
     private ConcurrentLinkedQueue<@NonNull Map<@NonNull String, @NonNull Object>> broadcastFrames = new ConcurrentLinkedQueue<>();
 
@@ -45,18 +45,7 @@ public class OcServerTickCollectorService {
         broadcastFrames.add(frame);
     }
 
-    // Records an instruction lifecycle frame (state is "registered" or "cancelled").
-    public void instructionChanged(@NonNull String name, @NonNull String state) {
-        var frame = new LinkedHashMap<String, Object>();
-
-        frame.put("event", "instruction-update");
-        frame.put("name", name);
-        frame.put("state", state);
-
-        broadcastFrames.add(frame);
-    }
-
-    // Takes every queued broadcast frame (chunk loads, instruction lifecycle).
+    // Takes every queued broadcast frame (chunk loads, portal updates).
     @NonNull
     public List<@NonNull Map<@NonNull String, @NonNull Object>> drainBroadcastFrames() {
         var out = new ArrayList<@NonNull Map<@NonNull String, @NonNull Object>>();

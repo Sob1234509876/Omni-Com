@@ -1,7 +1,7 @@
 module oc.projects.oc.engine {
 
     // The API contract travels to every consumer, so transitive: oc-server constructs tasks and
-    // instructions with API types without declaring the api module itself.
+    // orders with API types without declaring the api module itself.
     requires transitive oc.projects.oc.engine.api;
     requires oc.projects.oc.collection.library;
     requires oc.projects.oc.googology;
@@ -27,7 +27,6 @@ module oc.projects.oc.engine {
     exports io.github.sob1234509876.oc.engine.gt.production;
     exports io.github.sob1234509876.oc.engine.gt.team;
     exports io.github.sob1234509876.oc.engine.gt.turret;
-    exports io.github.sob1234509876.oc.engine.instruction;
     exports io.github.sob1234509876.oc.engine.order;
     exports io.github.sob1234509876.oc.engine.render;
     exports io.github.sob1234509876.oc.engine.sim;

@@ -5,14 +5,19 @@ import io.github.sob1234509876.oc.engine.OcEngineChunk;
 import io.github.sob1234509876.oc.engine.OcEngineDimension;
 import io.github.sob1234509876.oc.engine.OcEnginePreciseLocation;
 import io.github.sob1234509876.oc.engine.api.OcEngineApiChunk;
+import io.github.sob1234509876.oc.engine.api.gt.logistic.OcEngineApiPipeInstance;
+import io.github.sob1234509876.oc.engine.api.gt.misc.OcEngineApiInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuildingInstance;
 import io.github.sob1234509876.oc.engine.gt.OcEngineEntityInstance;
+import io.github.sob1234509876.oc.engine.gt.OcEngineInventoryInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 // Typed access to the chunk instance storage. The API chunk stores entities and bullets in one
 // entities list (the API face only names the entity type; bullets ride along so the observable
@@ -72,6 +77,32 @@ public class OcEngineChunkAccess {
             }
         }
         return found;
+    }
+
+    // The pipes attached to the inventories of the chunk's entities and buildings, in
+    // deterministic order (entities first, then buildings; each inventory's pipes in list order).
+    // Pipes stopped being chunk fields: an inventory owns the pipes whose output side it feeds,
+    // and every live inventory belongs to an entity or a building standing in a loaded chunk.
+    @NonNull
+    public List<@NonNull OcEngineApiPipeInstance> pipesIn(@NonNull OcEngineChunk chunk) {
+        Set<OcEngineApiPipeInstance> found = new LinkedHashSet<>();
+        for (OcEngineEntityInstance entity : entitiesIn(chunk)) {
+            collectPipes(entity.getInventories(), found);
+        }
+        for (OcEngineBuildingInstance building : buildingsIn(chunk)) {
+            collectPipes(building.getInventories(), found);
+        }
+        return new ArrayList<>(found);
+    }
+
+    private static void collectPipes(
+            @NonNull Iterable<? extends OcEngineApiInventoryInstance> inventories,
+            @NonNull Set<OcEngineApiPipeInstance> out) {
+        for (OcEngineApiInventoryInstance inventory : inventories) {
+            if (inventory instanceof OcEngineInventoryInstance pack) {
+                out.addAll(pack.getPipes());
+            }
+        }
     }
 
     // Whether a building's footprint covers the tile: every footprint cell holds the body

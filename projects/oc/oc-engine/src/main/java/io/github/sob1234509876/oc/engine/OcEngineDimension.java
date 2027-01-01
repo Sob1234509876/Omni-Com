@@ -85,7 +85,7 @@ public class OcEngineDimension implements OcEngineApiDimension {
 
     // Engine internal eviction entry: drops the chunk from the loaded set so isLoadedChunk turns
     // false and the noise generator (or the server's FTP layer) regenerates the data on demand.
-    // Callers must ensure the chunk carries nothing alive — no entities, no buildings, no pipes;
+    // Callers must ensure the chunk carries nothing alive — no entities, no buildings;
     // the LRU pass of the chunk loading system is the sanctioned caller.
     public void unloadChunk(long chunkX, long chunkY) {
         chunks.remove(pack(chunkX, chunkY));

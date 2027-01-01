@@ -2,7 +2,6 @@ package io.github.sob1234509876.oc.engine.api;
 
 import io.github.sob1234509876.oc.collection.OccObservableList;
 import io.github.sob1234509876.oc.engine.api.gt.OcEngineApiEntityInstance;
-import io.github.sob1234509876.oc.engine.api.gt.logistic.OcEngineApiPipeInstance;
 import lombok.NonNull;
 
 public interface OcEngineApiChunk {
@@ -33,8 +32,5 @@ public interface OcEngineApiChunk {
 
     @NonNull
     OccObservableList<@NonNull OcEngineApiEntityInstance> getEntities();
-
-    @NonNull
-    OccObservableList<@NonNull OcEngineApiPipeInstance> getPipes();
 
 }

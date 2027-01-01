@@ -35,7 +35,7 @@ import java.util.function.Function;
 // per-session dimension interest set. Unlike osc (which never reads inbound frames), a client
 // narrows its interest with one inbound JSON frame {"event":"subscribe","dimensionId":n}; until
 // such a frame arrives the session receives every dimension, so plain clients and tests stay
-// simple. Frames without dimension routing (instruction updates) are broadcast to every session.
+// simple. Frames without dimension routing (chunk and portal updates) are broadcast to every session.
 //
 // Sending is asynchronous: push() runs on the tick thread (and REST threads), so it only
 // serializes the frame, filters by interest and queues the serialized frame on each target

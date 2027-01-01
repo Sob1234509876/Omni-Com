@@ -1,6 +1,7 @@
 import type { GameBuilding, GameEntity } from "./state";
 import { ANIMATED_TYPES, HOSTILE_COLOR, HOSTILE_TYPES } from "./constants";
 import { capsOfType } from "./registry";
+import { tintedSprite } from "./teamTint";
 import { loadTexture, resolveTextureUrl } from "./textures";
 
 /**
@@ -13,10 +14,20 @@ import { loadTexture, resolveTextureUrl } from "./textures";
  * 贴图自带，类型专属矢量逻辑跳过）；未就绪/加载失败/字段缺席完整走矢量回退。炮塔层
  * 同理优先 registry 的 turretTextureUrl（tank-turret / turret-post-turret 贴图），未就绪
  * 时回退旧矢量炮塔。
+ * 关系色叠染（#12）：调用方传入 tint（非我方的关系色；我方为 null）时，贴图/矢量先画进
+ * 离屏 canvas 再 source-atop 叠色（结果缓存，见 teamTint），多张同一贴图共用缓存；炮塔
+ * 随本体同色。建筑同理。
  */
 
 /** SVG 图形主体半径（64 视箱内），实体像素半径 / 此值 = 绘制缩放 */
 const SPRITE_HALF = 26;
+
+/**
+ * 关系色缓存的光栅倍率：64 视箱按 2× 光栅化（128×128），最大缩放（zoom=3）下贴图/矢量
+ * 仍接近原生清晰度；主画布绘制坐标仍是 64 逻辑像素，缓存只提升采样密度。
+ */
+const TINT_RASTER = 2;
+const TINT_SPRITE_PX = 64 * TINT_RASTER;
 
 /** rotation（圈）→ 精灵局部坐标系的旋转角（弧度，含朝上 → 朝 +X 的 π/2 基准偏移） */
 function spriteAngle(rotationTurns: number): number {
@@ -185,6 +196,7 @@ const SPRITE_PAINTERS: Record<string, (ctx: CanvasRenderingContext2D) => void> =
  * 中心 (32,32)、炮管朝上），贴图未就绪/加载失败/地址缺席时回退旧矢量炮塔（dome + 炮管）。
  * 两者都在 64×64 局部坐标系里「朝上」绘制后绕中心按朝向旋转。
  * sizePx = 炮塔局部 64 盒的边长（像素）；textureUrl 是炮塔贴图的相对路径（缺席 = 矢量）。
+ * tint = 关系色（非我方时与本体同色叠染；null = 保持原色）。
  */
 export function drawTurret(
   ctx: CanvasRenderingContext2D,
@@ -193,6 +205,7 @@ export function drawTurret(
   rotationTurns: number,
   sizePx: number,
   textureUrl?: string,
+  tint: string | null = null,
 ): void {
   const scale = sizePx / 64;
   // 贴图就绪时：与 drawEntity 同样的「translate → rotate → scale」局部 64×64 中心对齐，
@@ -200,21 +213,45 @@ export function drawTurret(
   if (textureUrl !== undefined) {
     const texture = loadTexture(resolveTextureUrl(textureUrl));
     if (texture !== null) {
+      const sprite =
+        tint === null
+          ? texture
+          : tintedSprite(
+              `turret-tex:${textureUrl}`,
+              TINT_SPRITE_PX,
+              TINT_SPRITE_PX,
+              tint,
+              (c) => {
+                c.scale(TINT_RASTER, TINT_RASTER);
+                c.drawImage(texture, 0, 0, 64, 64);
+              },
+            );
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(spriteAngle(rotationTurns));
       ctx.scale(scale, scale);
-      ctx.drawImage(texture, -32, -32, 64, 64);
+      ctx.drawImage(sprite, -32, -32, 64, 64);
       ctx.restore();
       return;
     }
   }
+  const vector =
+    tint === null
+      ? null
+      : tintedSprite("turret-vec", TINT_SPRITE_PX, TINT_SPRITE_PX, tint, (c) => {
+          c.scale(TINT_RASTER, TINT_RASTER);
+          drawTankTurret(c);
+        });
   ctx.save();
   ctx.translate(sx, sy);
   ctx.rotate(spriteAngle(rotationTurns));
   ctx.scale(scale, scale);
-  ctx.translate(-32, -32);
-  drawTankTurret(ctx);
+  if (vector !== null) {
+    ctx.drawImage(vector, -32, -32, 64, 64);
+  } else {
+    ctx.translate(-32, -32);
+    drawTankTurret(ctx);
+  }
   ctx.restore();
 }
 
@@ -244,6 +281,15 @@ function drawTankHull(ctx: CanvasRenderingContext2D): void {
 
 /* ---------- 实体主入口 ---------- */
 
+/** 矢量实体（含坦克车体；炮塔另画）——坐标在 64×64 局部视箱内，原点 (0,0) */
+function paintEntityVector(ctx: CanvasRenderingContext2D, typeName: string): void {
+  if (typeName === "oc.testplugin.entity.tank") {
+    drawTankHull(ctx);
+  } else {
+    (SPRITE_PAINTERS[typeName] ?? drawDefault)(ctx);
+  }
+}
+
 export function drawEntity(
   ctx: CanvasRenderingContext2D,
   entity: GameEntity,
@@ -251,6 +297,7 @@ export function drawEntity(
   sy: number,
   tileSize: number,
   nowMs: number,
+  tint: string | null = null,
 ): void {
   const scale = (entity.radius * tileSize) / SPRITE_HALF;
   const frame = entityFrame(entity.typeName, nowMs);
@@ -264,11 +311,24 @@ export function drawEntity(
   if (textureUrl !== undefined) {
     const texture = loadTexture(resolveTextureUrl(textureUrl));
     if (texture !== null) {
+      const sprite =
+        tint === null
+          ? texture
+          : tintedSprite(
+              `entity-tex:${textureUrl}`,
+              TINT_SPRITE_PX,
+              TINT_SPRITE_PX,
+              tint,
+              (c) => {
+                c.scale(TINT_RASTER, TINT_RASTER);
+                c.drawImage(texture, 0, 0, 64, 64);
+              },
+            );
       ctx.save();
       ctx.translate(sx, sy - bob);
       ctx.rotate(spriteAngle(entity.rotation));
       ctx.scale(scale, scale);
-      ctx.drawImage(texture, -32, -32, 64, 64);
+      ctx.drawImage(sprite, -32, -32, 64, 64);
       ctx.restore();
       return;
     }
@@ -285,15 +345,22 @@ export function drawEntity(
     ctx.globalAlpha = 1;
   }
 
+  const vector =
+    tint === null
+      ? null
+      : tintedSprite(`entity-vec:${entity.typeName}`, TINT_SPRITE_PX, TINT_SPRITE_PX, tint, (c) => {
+          c.scale(TINT_RASTER, TINT_RASTER);
+          paintEntityVector(c, entity.typeName);
+        });
   ctx.save();
   ctx.translate(sx, sy - bob);
   ctx.rotate(spriteAngle(entity.rotation));
   ctx.scale(scale, scale);
-  ctx.translate(-32, -32);
-  if (entity.typeName === "oc.testplugin.entity.tank") {
-    drawTankHull(ctx);
+  if (vector !== null) {
+    ctx.drawImage(vector, -32, -32, 64, 64);
   } else {
-    (SPRITE_PAINTERS[entity.typeName] ?? drawDefault)(ctx);
+    ctx.translate(-32, -32);
+    paintEntityVector(ctx, entity.typeName);
   }
   ctx.restore();
 }
@@ -311,31 +378,16 @@ const BUILDING_COLORS: Record<string, { fill: string; edge: string; abbr: string
 
 const BUILDING_DEFAULT = { fill: "#4a4a52", edge: "#70707c", abbr: "??" };
 
-export function drawBuilding(
+/** 矢量建筑回退（坐标以 sx,sy 为左上角，占地像素 w×h） */
+function paintBuildingVector(
   ctx: CanvasRenderingContext2D,
   building: GameBuilding,
   sx: number,
   sy: number,
   tileSize: number,
-  selectedAccent: string | null,
 ): void {
   const w = building.width * tileSize;
   const h = building.height * tileSize;
-  // 服务端下发贴图路径：按建筑占地（瓦数 × tileSize）整铺贴图（配色/缩写由贴图自带），
-  // 选中描边保留；未就绪/失败/字段缺席走下方矢量建筑回退。
-  const textureUrl = capsOfType(building.typeName).textureUrl;
-  if (textureUrl !== undefined) {
-    const texture = loadTexture(resolveTextureUrl(textureUrl));
-    if (texture !== null) {
-      ctx.drawImage(texture, sx, sy, w, h);
-      if (selectedAccent !== null) {
-        ctx.strokeStyle = selectedAccent;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx - 2, sy - 2, w + 4, h + 4);
-      }
-      return;
-    }
-  }
   const style = BUILDING_COLORS[building.typeName] ?? BUILDING_DEFAULT;
   ctx.fillStyle = style.fill;
   ctx.fillRect(sx, sy, w, h);
@@ -350,6 +402,62 @@ export function drawBuilding(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(style.abbr, sx + w / 2, sy + h / 2);
+  }
+}
+
+export function drawBuilding(
+  ctx: CanvasRenderingContext2D,
+  building: GameBuilding,
+  sx: number,
+  sy: number,
+  tileSize: number,
+  selectedAccent: string | null,
+  tint: string | null = null,
+): void {
+  const w = building.width * tileSize;
+  const h = building.height * tileSize;
+  // 服务端下发贴图路径：按建筑占地（瓦数 × tileSize）整铺贴图（配色/缩写由贴图自带），
+  // 选中描边保留；未就绪/失败/字段缺席走下方矢量建筑回退。
+  const textureUrl = capsOfType(building.typeName).textureUrl;
+  if (textureUrl !== undefined) {
+    const texture = loadTexture(resolveTextureUrl(textureUrl));
+    if (texture !== null) {
+      const sprite =
+        tint === null
+          ? texture
+          : tintedSprite(
+              `building-tex:${textureUrl}`,
+              TINT_SPRITE_PX,
+              TINT_SPRITE_PX,
+              tint,
+              (c) => {
+                c.scale(TINT_RASTER, TINT_RASTER);
+                c.drawImage(texture, 0, 0, 64, 64);
+              },
+            );
+      ctx.drawImage(sprite, sx, sy, w, h);
+      if (selectedAccent !== null) {
+        ctx.strokeStyle = selectedAccent;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx - 2, sy - 2, w + 4, h + 4);
+      }
+      return;
+    }
+  }
+  if (tint === null) {
+    paintBuildingVector(ctx, building, sx, sy, tileSize);
+  } else {
+    // 矢量回退按占地像素尺寸缓存（随缩放变化，LRU 上限兜底）；画到 0,0 再整块贴回 sx,sy
+    const cw = Math.max(1, Math.ceil(w));
+    const ch = Math.max(1, Math.ceil(h));
+    const sprite = tintedSprite(
+      `building-vec:${building.typeName}:${cw}x${ch}:${tileSize.toFixed(2)}`,
+      cw,
+      ch,
+      tint,
+      (c) => paintBuildingVector(c, building, 0, 0, tileSize),
+    );
+    ctx.drawImage(sprite, sx, sy, cw, ch);
   }
   if (selectedAccent !== null) {
     ctx.strokeStyle = selectedAccent;

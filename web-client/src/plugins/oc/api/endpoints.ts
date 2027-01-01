@@ -9,7 +9,6 @@ export const endpoints = {
   i18n: "/public/oc/i18n",
   player: "/private/oc/player",
   playerEntity: "/private/oc/player/entity",
-  instructions: "/private/oc/instructions",
   command: "/private/oc/command",
   orders: "/private/oc/orders",
   eventBus: "/private/oc/event-bus",

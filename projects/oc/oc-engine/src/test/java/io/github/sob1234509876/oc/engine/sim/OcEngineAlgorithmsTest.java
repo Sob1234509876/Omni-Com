@@ -286,7 +286,7 @@ class OcEngineAlgorithmsTest {
         OcEngine engine = OcEngineTestSupport.engine(3L);
         List<OcEngineSimulationSystem> systems = engine.getPipeline().getSystems();
         List<String> expectedNames = List.of("chunk-loading", "tasks", "movement", "combat",
-                "order-progress", "logistic", "portal", "regeneration", "instructions");
+                "order-progress", "logistic", "portal", "regeneration");
         assertEquals(expectedNames.size(), systems.size(), "one system per assembled slot");
         for (int i = 0; i < expectedNames.size(); i++) {
             assertEquals(expectedNames.get(i), systems.get(i).name(),

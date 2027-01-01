@@ -36,6 +36,11 @@ export function configureBaseUrlAccessor(accessor: () => string): void {
   getBaseUrl = accessor;
 }
 
+/** 当前配置的 OC 服务器地址（空串 = 同源 /oc-api 代理）；本地地图缓存的服务器分键用 */
+export function currentBaseUrl(): string {
+  return getBaseUrl();
+}
+
 /** HTTP 路径解析：配置了绝对 baseUrl 直连，否则走 /oc-api 同源代理前缀 + query 串 */
 export function resolveHttpPath(path: string, query?: Query): string {
   const base = getBaseUrl();

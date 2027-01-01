@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Logistic and portal systems: transfers with capacity bounds (the internal mechanism the
-// standing instructions ride on), the portal flow budget and pipe regeneration. The former entity
+// Logistic and portal systems: transfers with capacity bounds, the portal flow budget and pipe
+// regeneration. The former entity
 // cargo tasks retired with the task family — location pickups are load/unload orders now, covered
 // by the order system suite. One behaviour group per @Test.
 class OcEngineLogisticPortalTest {
@@ -140,7 +140,7 @@ class OcEngineLogisticPortalTest {
         var pipeType = OcEngineTestSupport.pipe(10L, 3L);
         var pipe = OcEngineInstances.instantiate(engine, pipeType, sink);
         pipe.setFlow(OcEngineAmounts.natural(2L));
-        dimension.loadChunk(0L, 0L).getPipes().add(pipe);
+        sink.getPipes().add(pipe);
 
         engine.tick();
         OcEngineTestSupport.assertAmount(5L, pipe.getFlow());

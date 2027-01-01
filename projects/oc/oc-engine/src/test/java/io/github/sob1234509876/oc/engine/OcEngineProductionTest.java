@@ -56,7 +56,7 @@ class OcEngineProductionTest {
         assertEquals(1, output.getItems().size());
         OcEngineItemStack produced = (OcEngineItemStack) output.getItems().get(0);
         assertSame(ingot, produced.getType());
-        OcEngineTestSupport.assertAmount(3L, produced.getAmount());
+        OcEngineTestSupport.assertAmount(3L, produced.getAmount().get().orElseThrow());
         OcEngineTestSupport.assertAmount(3L, output.getUsedSpace());
         assertTrue(worker.getFactories().get(0).getOrderQueue().getCurrent().get().isEmpty(),
                 "the order is done");
@@ -154,7 +154,7 @@ class OcEngineProductionTest {
         assertSame(built, chunk.getTileInstance(30, 30).getBuilding().orElse(null),
                 "the building stands on the anchor tile instance");
         assertEquals(1, bag.getItems().size(), "one partial plank stack remains");
-        OcEngineTestSupport.assertAmount(1L, bag.getItems().get(0).getAmount(),
+        OcEngineTestSupport.assertAmount(1L, bag.getItems().get(0).getAmount().get().orElseThrow(),
                 "six planks minus five");
         assertTrue(builder.getBuilders().get(0).getOrderQueue().getCurrent().get().isEmpty());
     }

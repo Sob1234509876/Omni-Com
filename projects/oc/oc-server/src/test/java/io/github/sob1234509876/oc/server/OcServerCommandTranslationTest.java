@@ -28,7 +28,6 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactory;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineFactoryInstance;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineLoadOrder;
 import io.github.sob1234509876.oc.engine.gt.production.OcEngineProductionOrder;
-import io.github.sob1234509876.oc.engine.instruction.OcEngineLogisticInstruction;
 import io.github.sob1234509876.oc.engine.order.OcEngineActionOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackMoveOrder;
 import io.github.sob1234509876.oc.engine.order.OcEngineAttackOrder;
@@ -57,7 +56,7 @@ import static org.junit.jupiter.api.Assertions.*;
 // Command to engine order translation over a real engine with plugin-loaded content: each order
 // command must produce the right engine order on the right instance queue (the entity's mixed
 // queue, the factory's production/train queue or the builder's build queue); TRANSFER and PORTAL
-// keep their staged task path and the two instruction types keep the registry path.
+// keep their staged task path.
 class OcServerCommandTranslationTest {
 
     private static final AtomicLong TYPE_IDS = new AtomicLong();
@@ -789,7 +788,8 @@ class OcServerCommandTranslationTest {
 
         var task = assertInstanceOf(OcEngineTransferTask.class, fx.engineService.submitCommand(command));
         assertEquals(OcEngine.IRON_ORE_ITEM_KEY, task.getStack().getType().getNameKey());
-        assertEquals(0, task.getStack().getAmount().compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(2L))));
+        assertEquals(0, task.getStack().getAmount().get().orElseThrow()
+                .compareTo(OcGggBigIntegerNumber.of(BigInteger.valueOf(2L))));
     }
 
     @Test
@@ -804,69 +804,6 @@ class OcServerCommandTranslationTest {
 
         var task = assertInstanceOf(OcEnginePortalTask.class, fx.engineService.submitCommand(command));
         assertSame(traveller, task.getEntityInstance());
-    }
-
-    @Test
-    @DisplayName("INSTRUCTION_SET 注册常驻指令并持久化文档，tick 后进入指令注册表")
-    void instructionSetRegistersAndPersists() {
-        var fx = fixture();
-        var giver = fx.spawnPlayer(2, 2);
-        var taker = fx.spawnPlayer(3, 3);
-
-        var command = fx.command(OcServerApiCommandType.INSTRUCTION_SET);
-        command.setInstructionName("flow");
-        command.setInstructionMode("KEEP_STOCKED");
-        command.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
-        command.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
-        command.setAmount("7");
-        command.setItemTags(List.of("metal"));
-        command.setLoops(3);
-        command.setIntervalTicks(50L);
-
-        fx.engineService.submitCommand(command);
-        fx.engine.tick();
-
-        var instruction = assertInstanceOf(OcEngineLogisticInstruction.class,
-                fx.engine.getInstructions().get("flow"));
-        assertEquals(3, instruction.getLoops());
-        assertEquals(50L, instruction.getIntervalTicks());
-        assertTrue(fx.instructionDao.existsById("flow"));
-
-        var doc = fx.instructionDao.findById("flow").orElseThrow();
-        assertEquals("keep-stocked", doc.getMode());
-        assertEquals("7", doc.getAmount());
-        assertEquals(3, doc.getLoops());
-        assertEquals(50L, doc.getIntervalTicks());
-        assertEquals(List.of("metal"), doc.getItemWhiteList());
-        assertEquals(OcServerTestSupport.PLAYER, fx.engineService.getInstructionOwners().get("flow"));
-    }
-
-    @Test
-    @DisplayName("INSTRUCTION_CANCEL 注销指令并删除持久化文档")
-    void instructionCancelRemovesInstruction() {
-        var fx = fixture();
-        var giver = fx.spawnPlayer(2, 2);
-        var taker = fx.spawnPlayer(3, 3);
-
-        var set = fx.command(OcServerApiCommandType.INSTRUCTION_SET);
-        set.setInstructionName("flow");
-        set.setInstructionMode("TRANSFER");
-        set.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
-        set.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
-        set.setAmount("7");
-
-        fx.engineService.submitCommand(set);
-        fx.engine.tick();
-        assertTrue(fx.engine.getInstructions().containsKey("flow"));
-
-        var cancel = fx.command(OcServerApiCommandType.INSTRUCTION_CANCEL);
-        cancel.setInstructionName("flow");
-
-        fx.engineService.submitCommand(cancel);
-        fx.engine.tick();
-
-        assertFalse(fx.engine.getInstructions().containsKey("flow"));
-        assertFalse(fx.instructionDao.existsById("flow"));
     }
 
     @Test
@@ -890,33 +827,6 @@ class OcServerCommandTranslationTest {
 
         var notFound = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(unknown));
         assertEquals(404, notFound.getStatus());
-    }
-
-    @Test
-    @DisplayName("指令名被其他玩家占用拒绝（403）")
-    void instructionNameOwnedByAnotherPlayerRejected() {
-        var fx = fixture();
-        var giver = fx.spawnPlayer(2, 2);
-        var taker = fx.spawnPlayer(3, 3);
-
-        var first = fx.command(OcServerApiCommandType.INSTRUCTION_SET);
-        first.setInstructionName("flow");
-        first.setInstructionMode("TRANSFER");
-        first.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
-        first.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
-        first.setAmount("1");
-        fx.engineService.submitCommand(first);
-
-        var second = fx.command(OcServerApiCommandType.INSTRUCTION_SET);
-        second.setPlayerId(OcServerTestSupport.PLAYER + 1);
-        second.setInstructionName("flow");
-        second.setInstructionMode("TRANSFER");
-        second.setSourceInventoryId(OcServerEngineService.apiId(giver.getInventories().get(0).getId()));
-        second.setTargetInventoryId(OcServerEngineService.apiId(taker.getInventories().get(0).getId()));
-        second.setAmount("1");
-
-        var rejected = assertThrows(OcServerCommandRejected.class, () -> fx.engineService.submitCommand(second));
-        assertEquals(403, rejected.getStatus());
     }
 
     @Test

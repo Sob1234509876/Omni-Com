@@ -31,6 +31,7 @@ import {
   commandTrain,
 } from "../game/commands";
 import { PANEL_SHRINK_PREFIX } from "../game/constants";
+import { followId, toggleFollow } from "../game/follow";
 
 /**
  * 底部选择面板：每个选中的类型一条目（多选同型只渲染代表性单位详情，命令对
@@ -89,6 +90,12 @@ function toggleShrink(typeName: string): void {
   shrunk[typeName] = next;
   if (next) localStorage.setItem(PANEL_SHRINK_PREFIX + typeName, "1");
   else localStorage.removeItem(PANEL_SHRINK_PREFIX + typeName);
+}
+
+/** 视角跟随：只跟实体条目（建筑/传送门不动）；跟随条目的代表单位（多选同型时跟第一个） */
+function toggleFollowEntry(entry: SelectionEntry): void {
+  if (entry.isBuilding || entry.isPortal) return;
+  toggleFollow(entry.representativeId);
 }
 
 /* ---------- 生产 / 训练 ---------- */
@@ -455,6 +462,17 @@ function onEnterPortal(entry: SelectionEntry): void {
       <p class="entry-header">
         <span class="entry-type">{{ displayNameOfType(entry.typeName) }}</span>
         <span v-if="entry.count > 1" class="entry-count">×{{ entry.count }}</span>
+        <button
+          v-if="!entry.isBuilding && !entry.isPortal"
+          type="button"
+          class="entry-follow"
+          :class="{ 'entry-follow-active': followId === entry.representativeId }"
+          :title="followId === entry.representativeId ? t('oc.game.follow.buttonActive') : t('oc.game.follow.button')"
+          @click="toggleFollowEntry(entry)"
+        >
+          <i class="fa-solid fa-crosshairs"></i>
+          {{ followId === entry.representativeId ? t("oc.game.follow.buttonActive") : t("oc.game.follow.button") }}
+        </button>
         <span v-if="!entry.isPortal" class="entry-hp">
           <i class="fa-solid fa-heart entry-icon"></i>
           {{ (entities.get(entry.representativeId) ?? buildings.get(entry.representativeId))?.health ?? "-" }}
@@ -790,6 +808,32 @@ function onEnterPortal(entry: SelectionEntry): void {
 
 .entry-count {
   color: var(--oc-text-dim);
+}
+
+.entry-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--oc-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--oc-text-dim);
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.entry-follow:hover {
+  color: var(--oc-accent);
+  border-color: var(--oc-accent);
+}
+
+.entry-follow-active {
+  color: var(--oc-accent);
+  border-color: var(--oc-accent);
+  background-color: var(--oc-accent-soft);
 }
 
 .entry-hp {

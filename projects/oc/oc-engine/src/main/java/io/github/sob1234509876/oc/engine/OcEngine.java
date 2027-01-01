@@ -30,7 +30,7 @@ import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineAntiBullet;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiBullet;
 import io.github.sob1234509876.oc.engine.api.gt.turret.OcEngineApiTurret;
 import io.github.sob1234509876.oc.engine.api.i18n.OcEngineApiLanguagePack;
-import io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiInstruction;
+import io.github.sob1234509876.oc.engine.api.logistic.OcEngineApiLogisticSystem;
 import io.github.sob1234509876.oc.engine.api.render.OcEngineApiRenderInstruction;
 import io.github.sob1234509876.oc.engine.api.task.OcEngineApiTask;
 import io.github.sob1234509876.oc.engine.gt.OcEngineBuilding;
@@ -43,7 +43,6 @@ import io.github.sob1234509876.oc.engine.gt.production.OcEngineBuilder;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBullet;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineBulletInstance;
 import io.github.sob1234509876.oc.engine.gt.turret.OcEngineTurret;
-import io.github.sob1234509876.oc.engine.instruction.OcEngineInstructionSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkAccess;
 import io.github.sob1234509876.oc.engine.sim.OcEngineChunkLoadingSystem;
 import io.github.sob1234509876.oc.engine.sim.OcEngineCombatSystem;
@@ -71,8 +70,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 
 // The engine implementation: one deterministic, single threaded simulation step per tick() call,
-// plus a handoff surface (submit, register, cancelInstruction) that REST/WS threads may call
-// between ticks.
+// plus a handoff surface (submit) that REST/WS threads may call between ticks.
 //
 // Thread contract. The engine is not thread safe and only the engine thread may call tick(); the
 // handoff methods stage their inputs in concurrent queues, and the tick drains them at a well
@@ -81,7 +79,7 @@ import java.util.concurrent.atomic.AtomicLong;
 //
 // Tick phases. tick() runs: handoff drain, then the pipeline in its assembled list order (chunk
 // loading with streaming route prefetch and LRU eviction, task system, movement, combat, order
-// progress, logistic, portal, regeneration, instruction system), then nextTick().
+// progress, logistic, portal, regeneration), then nextTick().
 @Getter
 public class OcEngine implements OcEngineApiEngine {
 
@@ -119,10 +117,6 @@ public class OcEngine implements OcEngineApiEngine {
     @NonNull
     private final ConcurrentLinkedQueue<@NonNull OcEngineApiTask> pendingTasks = new ConcurrentLinkedQueue<>();
 
-    // Handoff staging: instruction registrations and cancellations, applied on tick.
-    @NonNull
-    private final ConcurrentLinkedQueue<@NonNull Object> pendingInstructionOps = new ConcurrentLinkedQueue<>();
-
     // Spatial broad phase per dimension, rebuilt every tick by the chunk loading system.
     @NonNull
     private final Map<OcEngineApiDimension, OcEngineGridSpatialIndex> spatialIndexes = new HashMap<>();
@@ -144,14 +138,6 @@ public class OcEngine implements OcEngineApiEngine {
 
     @NonNull
     private final OcEnginePortalSystem portalSystem = new OcEnginePortalSystem();
-
-    // Handoff op: register a standing instruction.
-    private record RegisterInstruction(@NonNull OcEngineApiInstruction instruction) {
-    }
-
-    // Handoff op: cancel the standing instruction registered under the name.
-    private record CancelInstruction(@NonNull String name) {
-    }
 
     // Default streaming budget: the loaded chunks kept across all dimensions before LRU eviction.
     public static final int DEFAULT_MAX_LOADED_CHUNKS = 256;
@@ -219,8 +205,7 @@ public class OcEngine implements OcEngineApiEngine {
                 orderProgressSystem,
                 logisticSystem,
                 portalSystem,
-                new OcEngineRegenerationSystem(),
-                new OcEngineInstructionSystem()));
+                new OcEngineRegenerationSystem()));
     }
 
     @Override
@@ -346,9 +331,11 @@ public class OcEngine implements OcEngineApiEngine {
     }
 
     // Registers one empty registry per content kind; callers (and plugins, through
-    // OcEnginePlugin#onRegister) fill them via registryOf(...) or getByClass(...). The instruction
-    // registry under OcEngineApiInstruction.class is what getInstructions() resolves. Tiles and
-    // tile tags are content too: plugins register them under their keys, and the build order
+    // OcEnginePlugin#onRegister) fill them via registryOf(...) or getByClass(...). The logistic
+    // system registry is runtime state rather than content, but shares the same class-keyed
+    // registry-of-registries (reachable through registryOf(OcEngineApiLogisticSystem.class) or
+    // getRegistries().getByClass(...)). Tiles and tile tags are content too: plugins register them
+    // under their keys, and the build order
     // ground check and the palette resolution work from these registries — init() pre-registers
     // no tile, the generator's six noise tiles stay engine internal constants outside any
     // registry. The language pack registry under OcEngineApiLanguagePack.class is the i18n one
@@ -360,8 +347,9 @@ public class OcEngine implements OcEngineApiEngine {
                 OcEngineApiPipe.class, OcEngineApiFactory.class, OcEngineApiBuilder.class,
                 OcEngineApiRecipe.class, OcEngineApiEntityRecipe.class, OcEngineApiBuildRecipe.class,
                 OcEngineApiTurret.class,
-                OcEngineApiBullet.class, OcEngineAntiBullet.class, OcEngineApiInstruction.class,
-                OcEngineApiTeam.class, OcEngineApiTile.class, OcEngineApiTileTag.class};
+                OcEngineApiBullet.class, OcEngineAntiBullet.class,
+                OcEngineApiTeam.class, OcEngineApiTile.class, OcEngineApiTileTag.class,
+                OcEngineApiLogisticSystem.class};
         for (Class<?> kind : kinds) {
             registries.put(kind, new OcEngineRegistry<>());
         }
@@ -390,37 +378,11 @@ public class OcEngine implements OcEngineApiEngine {
         pendingTasks.add(task);
     }
 
-    // Handoff: register a standing instruction from any thread; the instruction system evaluates
-    // it from the next tick on. Registered under the instruction's own name in the instruction
-    // registry.
-    public void register(@NonNull OcEngineApiInstruction instruction) {
-        pendingInstructionOps.add(new RegisterInstruction(instruction));
-    }
-
-    // Handoff: cancel the standing instruction registered under name from any thread; removal
-    // happens at the start of the next tick.
-    public void cancelInstruction(@NonNull String name) {
-        pendingInstructionOps.add(new CancelInstruction(name));
-    }
-
     // Applies the staged handoff ops; engine thread, start of tick.
     private void drainHandoff() {
         OcEngineApiTask task;
         while ((task = pendingTasks.poll()) != null) {
             taskQueue.offer(task);
-        }
-        Object op;
-        while ((op = pendingInstructionOps.poll()) != null) {
-            if (op instanceof RegisterInstruction register) {
-                if (!(register.instruction() instanceof io.github.sob1234509876.oc.engine.api.instruction.OcEngineApiLogisticInstruction logistic)) {
-                    throw new IllegalArgumentException("a standing instruction must implement "
-                            + "OcEngineApiLogisticInstruction to carry its registry name, was "
-                            + register.instruction().getClass().getName());
-                }
-                getInstructions().put(logistic.getName(), register.instruction());
-            } else if (op instanceof CancelInstruction cancel) {
-                getInstructions().remove(cancel.name());
-            }
         }
     }
 
@@ -509,7 +471,7 @@ public class OcEngine implements OcEngineApiEngine {
                 for (OcEngineBulletInstance bullet : OcEngineChunkAccess.bulletsIn(chunk)) {
                     out.add(bullet.getType().getRender().getInstruction(bullet));
                 }
-                for (var pipe : chunk.getPipes()) {
+                for (var pipe : OcEngineChunkAccess.pipesIn(chunk)) {
                     out.add(io.github.sob1234509876.oc.engine.render.OcEnginePipeRender.getInstance()
                             .getInstruction(pipe));
                 }

@@ -5,6 +5,7 @@ import { ApiError } from "../api/client";
 import { getPlayerEntity } from "../api/oc";
 import { subscribe } from "../composables/event-bus";
 import { gameCamera } from "../game/camera";
+import { stopFollow } from "../game/follow";
 import { bootstrap, currentDimensionId, pendingCenter, switchDimension } from "../game/state";
 import { showError, showInfo } from "../errors";
 
@@ -33,6 +34,7 @@ async function locate(): Promise<void> {
       subscribe(target.id); // WS 收窄订阅维度（WorldTools.chooseDimension 同款两步，断线重连也会自动补发）
     }
     pendingCenter.value = false; // 用户显式定位到已知坐标，不等 spawn 居中逻辑再覆盖
+    stopFollow(); // 定位 = 手动把视角挪走，退出跟随
     gameCamera.teleportTo(result.x, result.y);
     showInfo(t("oc.game.locator.done", { x: result.x, y: result.y }));
   } catch (error) {

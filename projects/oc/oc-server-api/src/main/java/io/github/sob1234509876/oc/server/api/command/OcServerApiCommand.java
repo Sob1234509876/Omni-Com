@@ -44,10 +44,6 @@ import java.util.List;
 // interrupts the executor's movement-class orders first, true appends to the queue.
 // entityId is the entity (or, for the queue commands, building) host; entityIds is the
 // ENTER_PORTAL entity list.
-// - INSTRUCTION_SET: instructionName + instructionMode + sourceInventoryId + targetInventoryId +
-//   amount + itemTags (+ optional loops + intervalTicks) — register a transfer instruction
-//   between the two inventories.
-// - INSTRUCTION_CANCEL: instructionName — cancel the named instruction.
 // componentId is the generic slot for the builder/factory/carrier/portal component.
 @Data
 @NoArgsConstructor
@@ -71,11 +67,6 @@ public class OcServerApiCommand {
     public static final String RALLY_DIMENSION_ID_FIELD = "rallyDimensionId";
     public static final String RALLY_X_FIELD = "rallyX";
     public static final String RALLY_Y_FIELD = "rallyY";
-    public static final String INSTRUCTION_NAME_FIELD = "instructionName";
-    public static final String INSTRUCTION_MODE_FIELD = "instructionMode";
-    public static final String ITEM_TAGS_FIELD = "itemTags";
-    public static final String LOOPS_FIELD = "loops";
-    public static final String INTERVAL_TICKS_FIELD = "intervalTicks";
     public static final String APPEND_FIELD = "append";
     public static final String ENTITY_IDS_FIELD = "entityIds";
 
@@ -115,12 +106,6 @@ public class OcServerApiCommand {
     // The TRAIN unit type name resolved against the entity type registry.
     @Nullable
     private String unitName;
-    // The INSTRUCTION_SET lifecycle: how many completed rounds before the instruction unregisters
-    // itself; 0 (the default for an absent slot) means unlimited rounds.
-    private int loops;
-    // The INSTRUCTION_SET rate limit: minimum tick distance between two actual dispatches; 0
-    // (the default for an absent slot) disables throttling.
-    private long intervalTicks;
     // The ACTION action name resolved against the target entity type's mounted actions.
     @Nullable
     private String actionName;
@@ -133,12 +118,6 @@ public class OcServerApiCommand {
     // The TRAIN rally tile (floored server-side); optional, null keeps the unit in place.
     @Nullable
     private Double rallyY;
-    @Nullable
-    private String instructionName;
-    @Nullable
-    private String instructionMode;
-    @Nullable
-    private List<String> itemTags;
     // The ENTER_PORTAL entity list: every entity api id that should go through the gate.
     @Nullable
     private List<@NonNull Long> entityIds;

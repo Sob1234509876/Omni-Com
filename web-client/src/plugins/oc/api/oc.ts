@@ -12,7 +12,6 @@ import type {
   OcCreativeSpawnResult,
   OcCreativeStatus,
   OcEntity,
-  OcInstruction,
   OcOrderSnapshot,
   OcPlayer,
   OcPlayerEntity,
@@ -92,11 +91,6 @@ export function getPlayer(): Promise<OcPlayer> {
 /** 玩家 avatar 实体的当前位置与维度（定位按钮用；404 = 实体尚未生成） */
 export function getPlayerEntity(): Promise<OcPlayerEntity> {
   return requestJson<OcPlayerEntity>(endpoints.playerEntity);
-}
-
-/** 本账号的常驻物流指令列表 */
-export function getInstructions(): Promise<OcInstruction[]> {
-  return requestJson<OcInstruction[]>(endpoints.instructions);
 }
 
 /** 提交玩家命令：JSON body（camelCase 槽位直绑 OcApiCommand），成功回显落库命令 */
